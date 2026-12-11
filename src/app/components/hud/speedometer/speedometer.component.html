@@ -1,0 +1,35 @@
+<section class="instrument" aria-label="Instrumento de condução" [class.hot]="redline() > 0" [style.--heat]="redline()">
+  <svg class="dial" viewBox="0 0 300 300" aria-hidden="true">
+    <circle class="dial-ring" cx="150" cy="150" r="138" />
+    <path class="accent-ring" d="M54 63 A129 129 0 0 1 246 63" />
+    @for (tick of dialTicks; track $index) {
+      <line x1="150" y1="24" x2="150" [attr.y2]="tick.major ? 35 : 29" [attr.transform]="'rotate(' + tick.angle + ' 150 150)'" [class.major]="tick.major" [class.red-zone]="tick.angle >= 78" />
+      @if (tick.major) { <text class="scale-label" [attr.x]="tick.x" [attr.y]="tick.y">{{ tick.labelIndex * scaleMaximum() / 10 }}</text> }
+    }
+    <g class="needle" [attr.transform]="'rotate(' + needleAngle() + ' 150 150)'">
+      <path d="M147 158 149 49 150 42 151 49 153 158Z" />
+    </g>
+    <circle class="needle-pivot" cx="150" cy="150" r="5" />
+  </svg>
+  <div class="dial-brand" aria-hidden="true">FG <span>/</span> GRID</div>
+  <div class="readout">
+    <div class="speed-reading"><span id="hud-speed" [class.over]="overLimit() && !limiter()">{{ speed() }}</span><span id="hud-speedUnit">{{ unit() }}</span></div>
+    <div class="gear-reading"><span class="meter-label">MARCHA</span><b id="hud-gear">{{ gear() }}</b></div>
+  </div>
+  <div class="odometer"><span>ODO</span><b id="hud-odo">{{ odometer() }}</b></div>
+  <div class="aux-meters">
+    <div class="aux nitro" [class.exhausted]="exhausted()" [class.firing]="boosting()">
+      <div class="meter-caption"><span>{{ exhausted() ? 'SEM NITRO' : 'NITRO' }}</span><b>{{ boostLevel() | number:'1.0-0' }}%</b></div>
+      <div class="meter-track" role="meter" aria-label="Nitro" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="boostLevel()"><i id="hud-boostBar" [style.width.%]="boostLevel()"></i></div>
+    </div>
+    <div class="aux integrity" [class.critical]="critical()" [style.--integrity]="integrityColor()">
+      <div class="meter-caption"><span>{{ gear() === 'PÉ' ? 'SAÚDE' : 'LATARIA' }}</span><b>{{ integrityLevel() | number:'1.0-0' }}%</b></div>
+      <div class="meter-track" role="meter" aria-label="Integridade" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="integrityLevel()"><i id="hud-hpBar" [style.width.%]="integrityLevel()"></i></div>
+    </div>
+  </div>
+  <div class="alerts">
+    <span id="hud-limiter" [class.visible]="limiter()">LIMITADOR</span>
+    <span id="hud-wrong-way" [class.visible]="wrongWay()">CONTRAMÃO</span>
+    <span class="health-alert" [class.visible]="critical()">INTEGRIDADE CRÍTICA</span>
+  </div>
+</section>

@@ -1,0 +1,73 @@
+<section #panel class="street-map" role="dialog" aria-labelledby="street-map-title" tabindex="-1" (keydown)="onKey($event)">
+  <header class="map-header">
+    <div>
+      <h2 id="street-map-title">Mapa da cidade</h2>
+      <span>Raio de 1 km</span>
+    </div>
+    <button type="button" class="map-close" (click)="close()" aria-label="Fechar mapa">Fechar <kbd>M</kbd></button>
+  </header>
+
+  <div class="map-viewport">
+    <canvas #canvas [width]="width" [height]="height" tabindex="0" role="img"
+      aria-label="Mapa de ruas, construções e áreas verdes. Use as setas para mover e Enter para selecionar a rua no centro."
+      (wheel)="onWheel($event)" (pointerdown)="startDrag($event, canvas)" (pointermove)="moveDrag($event, canvas)"
+      (pointerup)="endDrag($event, canvas)" (pointercancel)="endDrag($event, canvas)" (lostpointercapture)="endDrag($event, canvas)"></canvas>
+    <span class="map-center" aria-hidden="true">+</span>
+
+    <div class="map-north" aria-label="Norte para cima"><span aria-hidden="true">▲</span>N</div>
+    <div class="map-tools" aria-label="Controles do mapa">
+      <button type="button" aria-label="Aproximar" title="Aproximar" [disabled]="zoom() >= maxZoom" (click)="changeZoom(1)">+</button>
+      <button type="button" aria-label="Afastar" title="Afastar" [disabled]="zoom() <= 1" (click)="changeZoom(-1)">−</button>
+      <button type="button" aria-label="Reenquadrar no jogador" title="Reenquadrar no jogador" (click)="recenter()">◎</button>
+    </div>
+
+    @for (marker of markers(); track marker.spot) {
+      @let selected = target()?.x === marker.spot.x && target()?.z === marker.spot.z;
+      <button type="button" class="map-pin" [class.active]="selected"
+        [style.left.%]="marker.left" [style.top.%]="marker.top" [attr.aria-label]="'Traçar rota para ' + labels[marker.kind]"
+        [attr.aria-pressed]="selected" (click)="pickService(marker.spot)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons[marker.kind]" /></svg>
+        <span>{{ labels[marker.kind] }}{{ marker.distance ? ' · ' + marker.distance : '' }}{{ marker.isRespawn ? ' · renascer' : '' }}</span>
+      </button>
+    }
+    @if (centralOfficeMarker(); as marker) {
+      @let selected = target()?.x === marker.spot.x && target()?.z === marker.spot.z;
+      <button type="button" class="map-pin" [class.active]="selected"
+        [style.left.%]="marker.left" [style.top.%]="marker.top" aria-label="Traçar rota para Edifício Central"
+        [attr.aria-pressed]="selected" (click)="pickCentralOffice(marker.spot)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.destino" /></svg>
+        <span>Edifício Central</span>
+      </button>
+    }
+    @if (playerVisible()) {
+      <svg class="map-player" viewBox="0 0 24 24" aria-hidden="true" [style.left.%]="playerLeft()" [style.top.%]="playerTop()" [style.rotate.deg]="heading()">
+        <path d="M12 2 20 21 12 17 4 21Z" />
+      </svg>
+    }
+    <div class="map-scale" [style.width.%]="scalePercent()"><span>{{ scaleMeters() }} m</span></div>
+  </div>
+
+  <footer class="map-footer">
+    <div class="map-legend" aria-label="Legenda">
+      <span class="legend-player">Você</span>
+      <span class="legend-buildings">Construções</span>
+      <span class="legend-parks">Áreas verdes</span>
+    </div>
+    <div class="map-gps" aria-live="polite">
+      @if (commercialReworks().length) {
+        <select #building aria-label="Novas construções" (change)="pickCommercialRework(building.value); building.value = ''">
+          <option value="" disabled selected>Novas construções</option>
+          @for (rework of commercialReworks(); track rework.placementId) {
+            <option [value]="rework.placementId">{{ rework.name }}</option>
+          }
+        </select>
+      }
+      @if (target()) {
+        <span class="gps-status">{{ routeAvailable() ? 'GPS · ' + targetLabel() : 'Sem rota para ' + targetLabel() }}</span>
+        <button type="button" (click)="clear()">Limpar rota</button>
+      } @else {
+        <span>Clique em uma rua ou marcador para traçar uma rota.</span>
+      }
+    </div>
+  </footer>
+</section>

@@ -1,0 +1,58 @@
+/**
+ * Street city police soak: runs the real StreetPolice at heat 3 on the lane graph of the three main seeds, with the
+ * street traffic soak (ghost player driving the graph, real StreetTraffic yielding to the cops) and a stubbed world
+ * (no solids, everything is road). Prints the counters per seed. Exits 1 on NaN, no cop spawned, or no sighting.
+ *
+ * Usage: node tools/street-police/soak.cjs [seconds] [--region]
+ */
+const path = require('path');
+const esbuild = require('esbuild');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const args = process.argv.slice(2);
+const SECONDS = Number(args.find(arg => !arg.startsWith('--'))) || 300;
+const REGION = args.includes('--region');
+const MAX_ROUTE_MS = 20;
+
+const STUB = [
+  'export class AssetsService {} export class GraphicsService {} export class VehicleFactoryService {}',
+  'export class CityService {} export class AudioService {}',
+  'export class GameStateService {} export class VisibilityService {}',
+  'export class TrafficService {} export class PoliceService {}',
+  'export class RunService {} export class MissionService {}',
+  'export class CatalogService {} export class SettingsService {}',
+].join(' ');
+const stubs = {
+  name: 'service-stubs',
+  setup(b) {
+    b.onResolve({ filter: /services\/[a-z-]+\.service$|(?:^|\/)assets\.service$/ }, (a) => ({ path: a.path, namespace: 'svcstub' }));
+    b.onLoad({ filter: /.*/, namespace: 'svcstub' }, () => ({ contents: STUB }));
+  },
+};
+
+async function main() {
+  const built = await esbuild.build({
+    entryPoints: [path.join(ROOT, 'tools/street-police/soak-harness.ts')],
+    bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'error',
+    tsconfig: path.join(ROOT, 'tsconfig.app.json'),
+    plugins: [stubs],
+  });
+  const mod = { exports: {} };
+  new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require);
+  const H = mod.exports;
+
+  let failures = 0;
+  for (const seed of H.MAIN_SEEDS) {
+    const r = H.policeSoakRun(seed, SECONDS, undefined, REGION);
+    const problems = [];
+    if (r.nan) problems.push('NaN');
+    if (!r.spawned) problems.push('no cop spawned');
+    if (!r.sightings) problems.push('no sighting');
+    if (r.routeMaxMs > MAX_ROUTE_MS) problems.push(`route>${MAX_ROUTE_MS}ms`);
+    console.log(`${seed.slice(0, 6)} cops ${r.spawned} (max ${r.maxCops}) chase ${r.chaseSeconds.toFixed(1)}s sightings ${r.sightings} busted ${r.bustedSeconds.toFixed(1)}s despawns ${r.despawned} recycles ${r.recycled} reverses ${r.reverses} destroyed ${r.destroyed} NaN ${r.nan} routeMax ${r.routeMaxMs.toFixed(2)}ms/${r.routeBuilds} traffic spawned ${r.traffic.spawned} evicted ${r.traffic.evicted}${problems.length ? '  FAIL ' + problems.join(',') : ''}`);
+    if (problems.length) failures++;
+  }
+  process.exit(failures ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

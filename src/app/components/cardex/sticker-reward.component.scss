@@ -1,0 +1,145 @@
+@use '../../styles/collectible-palette' as collectible;
+
+:host { position: relative; z-index: 160; pointer-events: none; }
+.pickup {
+  position: fixed;
+  z-index: 12;
+  inset: var(--y) auto auto var(--x);
+  display: grid;
+  place-items: center;
+  width: 106px;
+  height: 42px;
+  animation: pull 680ms cubic-bezier(.2, .8, .3, 1) both;
+
+  &::before {
+    content: '';
+    position: absolute;
+    width: 55px;
+    aspect-ratio: 1;
+    border: 3px solid #ffdf82;
+    border-radius: 50%;
+    box-shadow: 0 0 18px #ffbe40;
+    animation: ring 520ms ease-out both;
+  }
+
+  img { width: 100%; border: 3px solid #fff4cd; box-shadow: 2px 4px 0 #13131c; }
+}
+.reward {
+  @include collectible.palette;
+  position: fixed;
+  z-index: 13;
+  top: clamp(12px, 7vh, 72px);
+  left: 50%;
+  width: min(310px, calc(100% - 28px));
+  color: var(--collection-ink);
+  font-family: 'Chakra Petch', Arial, sans-serif;
+  text-align: center;
+  animation: celebrate var(--reward-duration) ease-out both;
+
+  &[data-collection='sticker'] { width: min(430px, calc(100% - 28px)); }
+
+  &::before, &::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    width: 34px;
+    aspect-ratio: 1;
+    background: var(--collection-light);
+    clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 37%);
+    animation: shine 1s 420ms ease-out both;
+  }
+  &::before { inset: -12px auto auto 4px; }
+  &::after { inset: auto 3px -12px auto; width: 26px; animation-delay: 620ms; }
+}
+.foil {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 20px 18px;
+  clip-path: polygon(4% 0, 100% 0, 100% 87%, 94% 100%, 0 100%, 0 13%);
+  background: var(--collection-foil);
+  box-shadow: inset 0 -5px var(--collection-shadow);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: repeating-conic-gradient(from 10deg at 50% 83%, color-mix(in srgb, var(--collection-light) 40%, transparent) 0deg 8deg, transparent 8deg 23deg);
+  }
+
+  span { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .11em; }
+  strong { font: italic clamp(17px, 4vw, 25px) 'Russo One', sans-serif; text-transform: uppercase; }
+  img { width: 100%; margin-top: 5px; border: 4px solid var(--collection-light); box-shadow: 3px 4px 0 var(--collection-shadow); transform: rotate(-2deg); }
+  .reward-artwork { background: var(--collection-backdrop); }
+  .sticker-slogan { margin: 8px 0 0; font-size: 14px; font-weight: 700; line-height: 1.25; }
+}
+
+.reward.complete {
+  top: clamp(20px, 10vh, 100px);
+  width: min(460px, calc(100% - 36px));
+  &[data-collection='sticker'] .foil img { width: min(100%, 390px); }
+  filter: drop-shadow(0 12px 24px #0b080b88);
+  .foil {
+    gap: 6px;
+    padding: 20px 18px 25px;
+    box-shadow: inset 0 -7px var(--collection-shadow);
+    strong { font-size: clamp(22px, 6vw, 35px); }
+    img { width: min(86%, 300px); margin-top: 10px; }
+  }
+  &::before { inset: -14px auto auto 25px; width: 42px; }
+  &::after { inset: auto 23px -14px auto; width: 34px; }
+}
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  overflow: hidden;
+  span {
+    --spin: 530deg;
+    position: absolute;
+    top: -16px;
+    width: 8px;
+    height: 13px;
+    border-radius: 1px;
+    animation: confetti-fall linear both;
+    &:nth-child(even) { --spin: -530deg; width: 10px; height: 7px; }
+  }
+}
+
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  8%, 80% { opacity: 1; }
+  100% { transform: translate3d(var(--drift), calc(100dvh + 24px), 0) rotate(var(--spin)) rotateY(540deg); opacity: 0; }
+}
+@keyframes pull {
+  0% { transform: translate(-50%, -50%) scale(.35) rotate(-12deg); opacity: 0; }
+  22% { transform: translate(-50%, -65%) scale(.95) rotate(8deg); opacity: 1; }
+  100% { transform: translate(-50%, -250%) scale(.65) rotate(-14deg); opacity: 0; }
+}
+@keyframes ring {
+  from { transform: scale(.55); opacity: 1; }
+  to { transform: scale(2); opacity: 0; }
+}
+@keyframes shine {
+  0%, 100% { opacity: 0; transform: scale(.3) rotate(-20deg); }
+  28% { opacity: 1; transform: scale(1.3) rotate(15deg); }
+}
+@keyframes celebrate {
+  0%, 7% { transform: translate(-50%, -10px) scale(.72) rotate(-4deg); opacity: 0; }
+  15% { transform: translate(-50%, 0) scale(1.05) rotate(1deg); opacity: 1; }
+  20%, 93% { transform: translate(-50%, 0); opacity: 1; }
+  100% { transform: translate(-50%, -10px); opacity: 0; }
+}
+@media (max-width: 600px) {
+  .reward, .reward.complete { top: auto; bottom: 14%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pickup, .confetti { display: none; }
+  .reward { animation: none; transform: translateX(-50%); }
+  .reward::before, .reward::after { animation: none; }
+}
+
+.reward .foil img.portrait { width: min(100%, 108px); }

@@ -1,0 +1,139 @@
+import { CONFIG } from '../../models/constants';
+import { AudioService } from '../audio.service';
+import { GameStateService } from '../game-state.service';
+import { GraphicsService } from '../graphics.service';
+import { MissionService } from '../mission.service';
+import { AutoQuality } from './auto-quality';
+import { LoopClock } from './loop-clock';
+import { LoopHost } from './loop-host';
+import { OnFoot } from './on-foot';
+import { RoadRage } from './road-rage';
+import { WaveHeat } from './wave-heat';
+import { cycleNeon, NeonMode } from '../vehicles/neon';
+
+const NEON_LABEL: Record<NeonMode, string> = { off: 'NEON DESLIGADO', fixed: 'NEON LIGADO', pulse: 'NEON PULSANTE' };
+
+export interface KeyActions {
+  restart(): void;
+  backToMenu(): void;
+  toggleHitch(): void;
+  setRespawn(): void;
+  handleMenuKeys(event: KeyboardEvent): boolean;
+}
+
+export class KeyBindings {
+  readonly keys: { [key: string]: boolean } = {};
+  private once: { [key: string]: boolean } = {};
+  private audioStarted = false;
+
+  constructor(
+    private readonly doc: Document,
+    private readonly host: Pick<LoopHost, 'player' | 'state' | 'onFoot' | 'stealthMode'>,
+    private readonly clock: LoopClock,
+    private readonly quality: AutoQuality,
+    private readonly roadRage: RoadRage,
+    private readonly foot: OnFoot,
+    private readonly waves: WaveHeat,
+    private readonly gameState: GameStateService,
+    private readonly graphics: GraphicsService,
+    private readonly audio: AudioService,
+    private readonly mission: MissionService,
+    private readonly actions: KeyActions,
+  ) {}
+
+  install(): void {
+    this.doc.addEventListener('visibilitychange', () => {
+      if (this.doc.hidden && this.host.state === 'PLAYING' && !this.clock.paused) {
+        this.clock.pause('JOGO PAUSADO (ABA INATIVA)');
+      } else if (!this.doc.hidden && this.host.state === 'PLAYING') {
+        this.clock.resync();
+      }
+    });
+
+    const win = this.doc.defaultView;
+    win?.addEventListener('keydown', (e) => this.onKeyDown(e));
+    win?.addEventListener('keyup', (e) => {
+      this.keys[e.code] = false;
+      this.once[e.code] = false;
+    });
+
+    this.roadRage.setupRoadRageKeys();
+    win?.addEventListener('blur', () => {
+      for (const k in this.keys) this.keys[k] = false;
+      if (this.host.state === 'PLAYING' && !this.clock.paused) this.clock.pause('JOGO PAUSADO (JANELA SEM FOCO)');
+    });
+    win?.addEventListener('focus', () => {
+      if (this.host.state === 'PLAYING') this.clock.resync();
+    });
+    win?.addEventListener('mousedown', () => {
+      if (this.host.state === 'PLAYING' && this.clock.paused) this.clock.resume();
+    });
+  }
+
+  private onKeyDown(e: KeyboardEvent): void {
+    if (!this.gameState.loadingDone() || this.gameState.isSettingsOpen()) return;
+    if (this.actions.handleMenuKeys(e)) return;
+    this.keys[e.code] = true;
+    if (!this.audioStarted) {
+      this.audioStarted = true;
+      this.audio.init();
+      this.audio.resume();
+    }
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
+    const live = this.host.state === 'PLAYING' && !this.gameState.isGameOver();
+    switch (e.code) {
+      case 'KeyE': if (this.host.onFoot || this.host.player.deckLevel === 0) this.foot.toggleFoot(); break;
+      case 'KeyC': if (live) this.mission.togglePhone(); break;
+      case 'KeyM': if (live && !e.repeat) this.gameState.isMapOpen.update(v => !v); break;
+      case 'KeyL': this.toggleStealth(); break;
+      case 'KeyO': if (live && !this.gameState.isShopOpen()) this.trySave(); break;
+      case 'KeyT': if (live) this.actions.toggleHitch(); break;
+      case 'KeyH': this.audio.playHorn(); break;
+      case 'KeyN': if (live && !this.host.onFoot) this.gameState.toast(NEON_LABEL[cycleNeon(this.host.player)], '#2ff3ff'); break;
+      case 'KeyR': if (this.inRun() && !e.repeat) this.actions.restart(); break;
+      case 'KeyG': if (live && !e.repeat) this.actions.setRespawn(); break;
+      case 'Escape': if (this.inRun()) this.actions.backToMenu(); break;
+      case 'KeyP': if (this.host.state === 'PLAYING') this.clock.toggle(); break;
+      case 'Digit1': this.quality.setManual(0, 'low', 'QUALIDADE: BAIXA (MÁXIMA PERFORMANCE)'); break;
+      case 'Digit2': this.quality.setManual(1, 'medium', 'QUALIDADE: MÉDIA'); break;
+      case 'Digit3': this.quality.setManual(2, 'high', 'QUALIDADE: ALTA (MELHORES GRÁFICOS)'); break;
+    }
+  }
+
+  private inRun(): boolean {
+    return this.host.state === 'PLAYING' || this.host.state === 'BUSTED';
+  }
+
+  private toggleStealth(): void {
+    if (this.host.stealthMode) {
+      this.host.stealthMode = false;
+      this.gameState.toast('MODO DISCRETO OFF', '#ff8a3d');
+      return;
+    }
+    // Só permite ligar se o veículo já estiver a 60 km/h (CONFIG.SPEED_LIMIT) ou menos; desligar é sempre permitido.
+    const currentSpeed = this.host.onFoot ? 0 : this.host.player.groundSpeed();
+    if (currentSpeed > CONFIG.SPEED_LIMIT) {
+      this.gameState.toast('REDUZA PARA MENOS DE 60 KM/H PARA ATIVAR', '#ff8a3d');
+      return;
+    }
+    this.host.stealthMode = true;
+    this.gameState.toast('MODO DISCRETO ON', '#3dff9e');
+  }
+
+  private trySave(): void {
+    const player = this.host.player;
+    if (this.host.onFoot) {
+      this.gameState.toast('ENTRE NO CARRO PARA SALVAR', '#ff8a3d');
+    } else if (this.waves.heat > 0) {
+      this.gameState.toast('DESPISTE A POLÍCIA PARA SALVAR', '#ff2b2b');
+    } else if (player.fireTimer > 0) {
+      this.gameState.toast('CARRO CONDENADO! IMPOSSÍVEL SALVAR', '#ff2b2b');
+    } else if (Math.abs(player.speed) > 2) {
+      this.gameState.toast('PARE O CARRO COMPLETAMENTE PARA SALVAR', '#ff8a3d');
+    } else {
+      this.graphics.addPopupOverlay(player.pos.x, 3.5, player.pos.y, 'COORDENADAS SALVAS!', '#3dff9e');
+      this.gameState.toast('PROGRESSO SEGURO. PODE SAIR DO JOGO.', '#3dff9e');
+      // TODO: Future API call to POST /api/session/save
+    }
+  }
+}

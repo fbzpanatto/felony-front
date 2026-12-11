@@ -1,0 +1,125 @@
+@let course = game.course();
+@let result = game.result();
+@if (game.screen() === 'list') {
+  <main class="overlay">
+    <section class="panel">
+      <header><h1>{{ game.mountain() ? 'Desafios Drift' : 'Desafios' }}</h1><button (click)="game.close()">Menu principal</button></header>
+      @if (game.mountain()) {
+        <article class="mountain-selector">
+          <label>Serra <select aria-label="Serra"><option>Campos do Jordão · SP-123</option></select></label>
+          <h2>Serra de Campos do Jordão</h2><p>{{ course.goal }}</p>
+          <p>{{ game.vehicleEntry()?.name }} · km {{ game.routeInfo().startKm.toFixed(2).replace('.', ',') }} ao km {{ game.routeInfo().endKm.toFixed(2).replace('.', ',') }} · {{ (game.routeInfo().length / 1000).toFixed(2).replace('.', ',') }} km</p>
+          <label>Sentido <select #direction [value]="game.direction()" (change)="game.direction.set(direction.value === 'up' ? 'up' : 'down')">
+            <option value="down">Descida</option><option value="up">Subida</option>
+          </select></label>
+          <label>Percurso <select #courseSize [value]="game.short() ? 'short' : 'long'" (change)="game.short.set(courseSize.value === 'short')">
+            <option value="short">Short · piloto original de duas curvas</option><option value="long">Long · serra completa</option>
+          </select></label>
+          <label><input type="checkbox" [checked]="game.practice()" (change)="game.practice.set(!game.practice())"> Treino livre · continuar ao sair da pista</label>
+          <p class="hint">WASD ou setas para dirigir. Shift + acelerador para nitro. Sombras: 1 desliga, 2 médio, 3 alto. Espaço para freio de mão. Arraste para girar a câmera. Y alterna o acompanhamento. Clique duas vezes para voltar à vista traseira. Esc para pausar.</p>
+          <button class="primary" #primary (click)="game.start()">Iniciar {{ game.direction() === 'down' ? 'descida' : 'subida' }}</button>
+          <p class="hint">Marcos DER-SP · Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Curvas conferidas nas ortofotos IGC-SP 2023/2024 · Relevo Mapzen Terrain Tiles</p>
+        </article>
+      } @else {
+      <div class="licenses" role="group" aria-label="Licenças">
+        @for (license of licenses; track license.name) {
+          <button [attr.aria-pressed]="game.license() === license.name" (click)="game.index.set(license.start)">Licença {{ license.name }}</button>
+        }
+      </div>
+      <div class="columns">
+        <nav aria-label="Provas">
+          @let license = game.license() === 'D' ? licenses[0] : licenses[1];
+          @for (item of license.courses; track item.name) {
+            @let i = license.start + $index;
+            <button [attr.aria-pressed]="game.index() === i" (click)="game.index.set(i)">
+              <span>{{ item.name }}</span>
+              @if (game.records()[i] !== undefined) { <b>{{ '★'.repeat(stars(item, game.records()[i])) }}</b> }
+            </button>
+          }
+        </nav>
+        <article>
+          <small>{{ game.cityName }} · {{ game.vehicleEntry()?.name }} · {{ course.build ? 'Preparado para a prova' : 'De fábrica' }}</small>
+          <h2>{{ course.name }}</h2><p>{{ course.goal }}</p>
+          @if (course.build) {
+            <p class="hint">Melhorias de PF e peças do carro emprestado</p>
+            <p>{{ game.preparationNames() }}</p>
+          }
+          <ul>@for (target of course.targets; track target) {
+            <li><b>{{ medals[$index] }}</b> {{ course.drift ? 'Pelo menos' : 'Até' }} {{ mark(course, target) }}</li>
+          }</ul>
+          <p>Recorde da sessão · {{ game.records()[game.index()] === undefined ? 'Sem marca' : mark(course, game.records()[game.index()]) }}</p>
+          @if (game.notice()) { <p role="alert">{{ game.notice() }}</p> }
+          <button class="primary" #primary (click)="game.start()">Iniciar prova</button>
+          <p class="hint">WASD ou setas para dirigir. Espaço para freio de mão. P ou Esc para pausar.</p>
+        </article>
+      </div>
+      }
+    </section>
+  </main>
+} @else if (game.screen() === 'drive' || game.screen() === 'paused') {
+  <div class="instruments">
+    @if (game.mountain()) {
+      @let road = game.roadHud();
+      <div class="road-hud" aria-label="Perfil da SP-123">
+        <b>SP-123 · {{ road && road.km !== null ? 'km ' + road.km.toFixed(2).replace('.', ',') : 'Fora da pista' }}</b>
+        @if (road) {
+          <span>Altitude {{ road.altitude.toFixed(0) }} m</span>
+          <span>{{ road.grade > 0.05 ? 'Subindo' : road.grade < -0.05 ? 'Descendo' : 'Plano' }} · {{ road.grade > 0.05 ? '+' : '' }}{{ road.grade.toFixed(1).replace('.', ',') }}%</span>
+        }
+        @if (game.screen() === 'drive') {
+          <button type="button" class="camera-experiment" aria-label="Câmera experimental" aria-keyshortcuts="Y"
+            [attr.aria-pressed]="game.cameraExperiment()" (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()">
+            <kbd>Y</kbd> {{ game.cameraExperiment() ? 'Ângulo experimental' : 'Ângulo padrão' }}
+          </button>
+          @if (game.cameraExperiment()) {
+            <button type="button" class="camera-follow" aria-label="Acompanhar curvas" [attr.aria-pressed]="game.cameraFollow()"
+              (mousedown)="$event.preventDefault()" (click)="game.toggleCameraFollow()">
+              {{ game.cameraFollow() ? 'Acompanhar curvas' : 'Câmera manual' }}
+            </button>
+          }
+        }
+      </div>
+    }
+    <app-speedometer [speed]="settings.speedForDisplay(game.speed())" [unit]="settings.displayUnit()"
+      [gear]="game.gear()" [odometer]="settings.formatDistance(game.distance())"
+      [boost]="game.boost()" [exhausted]="game.boostExhausted()" [integrity]="100" integrityColor="#3dff9e"
+      [critical]="false" [limiter]="false" [wrongWay]="false" [overLimit]="false" />
+    @if (game.driftState() !== 'off') {
+      <app-drift-meter [state]="game.driftState()" [ratio]="game.driftRatio()" [degrees]="game.degrees()" />
+    }
+    @if (course.drift && game.screen() === 'drive' && !game.count()) {
+      <div class="stop-cue">Drift <strong>{{ game.driftPoints() }} pts</strong></div>
+    }
+    @let meters = game.stopMeters();
+    @if (meters !== null && game.screen() === 'drive') {
+      <div class="stop-cue">
+        @if (game.insideStop()) { Pare aqui }
+        @else if (meters === 0) { Enquadre o carro na área }
+        @else { Área de parada <strong>{{ meters }} m</strong> }
+      </div>
+    }
+    @if (game.count()) { <strong class="count" role="status">{{ game.count() }}</strong> }
+  </div>
+  @if (game.screen() === 'paused') {
+    <app-pause-menu>
+      <div class="actions">
+        <button #primary class="primary" (click)="game.resume()">Continuar</button>
+        <button (click)="game.start()">Reiniciar prova</button>
+        <button (click)="game.open()">Escolher prova</button>
+      </div>
+    </app-pause-menu>
+  }
+} @else if (result) {
+  <main class="overlay"><section class="panel result" aria-live="polite">
+    <small>{{ course.name }}</small><h1>{{ game.mountain() && game.practice() ? (game.direction() === 'down' ? 'Descida concluída' : 'Subida concluída') : result.stars ? medals[result.stars - 1] : 'Tente novamente' }}</h1>
+    <b class="rating" [attr.aria-label]="result.stars + ' estrelas'">{{ '★'.repeat(result.stars) }}{{ '☆'.repeat(3 - result.stars) }}</b>
+    <h2>{{ mark(course, result.value) }}</h2>
+    @if (result.reason) { <p>{{ result.reason }}</p> }
+    @if (result.stars > 0 && result.stars < 3) {
+      <p>Faltaram {{ mark(course, course.drift ? course.targets[result.stars] - result.value : result.value - course.targets[result.stars]) }} para {{ medals[result.stars] }}.</p>
+    }
+    @if (!game.mountain() && game.records()[game.index()] !== undefined) { <p>Recorde da sessão · {{ mark(course, game.records()[game.index()]) }}</p> }
+    <button #primary class="primary" (click)="game.start()">Tentar de novo</button>
+    <button (click)="game.open()">Escolher prova</button>
+  </section></main>
+}

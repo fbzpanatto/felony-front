@@ -1,0 +1,222 @@
+import * as THREE from 'three';
+import { Vehicle } from '../../../models/vehicle';
+import { STREET_STOP_MARGIN, type StreetSignals } from '../../city/street-signals';
+import type { StreetPath, StreetPathKind } from './lane-graph';
+import { type PopulationCar, StreetPopulation } from './street-population';
+import { StreetTraffic, type StreetTrafficContext, type StreetTrafficDeps } from './street-traffic';
+
+function path(id: number, rank: number, x: number, length: number, kind: StreetPathKind = 'lane', ...next: number[]): StreetPath {
+  return {
+    id, rank, kind, length, edgeId: String(id), junction: -1, ring: null, merge: -1, ringPrev: -1,
+    xs: Float64Array.of(x, x + length), zs: Float64Array.of(0, 0), cum: Float64Array.of(0, length),
+    fx: Float64Array.of(1, 1), fz: Float64Array.of(0, 0), angle: Float64Array.of(Math.PI / 2, Math.PI / 2), level: 0, ys: new Float64Array(2),
+    speedLimit: 25, terminal: false, deadBound: false, portalBound: false,
+    succ: Int32Array.from(next), prefer: Int32Array.from(next), conflicts: new Int32Array(),
+    rightOf: new Int32Array(), zoneFrom: new Float64Array(), zoneTo: new Float64Array(),
+  };
+}
+
+describe('StreetPopulation', () => {
+  it('seeds each road class by weighted lane length', () => {
+    spyOn(Math, 'random').and.returnValue(0.5);
+    const population = new StreetPopulation(Array.from({ length: 4 }, (_, id) => path(id, id, id * 4500, 4500)));
+    population.seed(() => 'sedan');
+    expect([0, 1, 2, 3].map(rank => population.cars.filter(c => c.path === rank).length)).toEqual([25, 45, 90, 150]);
+  });
+
+  it('holds red traffic at the stop line then moves on green', () => {
+    spyOn(Math, 'random').and.returnValue(0.5);
+    const population = new StreetPopulation([path(0, 3, 0, 45, 'lane', 1), path(1, 3, 45, 15, 'connector', 0)]);
+    const car = new Vehicle('traffic', 'sedan', 0);
+    let green = false;
+    const demand = jasmine.createSpy('demand');
+    const signals = { demand, color: () => green ? 'green' : 'red' } as unknown as StreetSignals;
+    population.seed(() => 'sedan');
+    const ghost = population.cars[0]!;
+    const cruise = ghost.speed;
+    population.advance(0.2, signals);
+    expect(ghost.speed).toBeGreaterThan(0);
+    expect(ghost.speed).toBeLessThan(cruise);
+    const approachSpeed = ghost.speed;
+    population.advance(0.2, signals);
+    expect(ghost.speed).toBeGreaterThan(0);
+    expect(ghost.speed).toBeLessThan(approachSpeed);
+    for (let i = 0; i < 20; i++) population.advance(0.2, signals);
+    expect(ghost.s).toBeCloseTo(45 - car.halfLen - STREET_STOP_MARGIN);
+    expect(ghost.speed).toBe(0);
+    expect(demand).toHaveBeenCalled();
+    green = true;
+    population.advance(0.2, signals);
+    expect(ghost.speed).toBeGreaterThan(0);
+  });
+
+  it('still honors red after entering a short approach in the same step', () => {
+    spyOn(Math, 'random').and.returnValue(0.5);
+    const population = new StreetPopulation([
+      path(0, 3, 0, 45, 'lane', 1), path(1, 3, 45, 1, 'lane', 2), path(2, 3, 46, 20, 'connector', 0),
+    ]);
+    const car = new Vehicle('traffic', 'sedan', 0);
+    const signals = { demand: () => undefined, color: (id: number) => id === 1 ? 'red' : 'green' } as unknown as StreetSignals;
+    population.seed(() => 'sedan');
+    const ghost = population.cars[0]!;
+    population.promote(ghost, car);
+    population.demote(ghost, 0, 44, 0, 1, 25);
+    population.advance(0.2, signals);
+    expect(ghost.path).toBe(1);
+    expect(ghost.s).toBe(0);
+    expect(ghost.speed).toBe(0);
+  });
+
+  it('keeps the logical car and requires five seconds after both switches', () => {
+    spyOn(Math, 'random').and.returnValue(0.5);
+    const population = new StreetPopulation([path(0, 3, 0, 450, 'lane', 0)]);
+    const car = new Vehicle('traffic', 'semi', 0);
+    population.seed(() => 'semi');
+    const ghost = population.cars[0]!;
+    const id = ghost.id;
+    population.promote(ghost, car);
+    population.advance(4.9, undefined);
+    expect(population.switchable(ghost)).toBeFalse();
+    population.advance(0.1, undefined);
+    expect(population.switchable(ghost)).toBeTrue();
+    population.demote(ghost, 0, 120, 0, 0, 8);
+    expect(ghost).toEqual(jasmine.objectContaining<Partial<PopulationCar>>({ id, type: 'semi', car: null, x: 120, speed: 8 }));
+    population.advance(4.9, undefined);
+    expect(population.switchable(ghost)).toBeFalse();
+    population.advance(0.11, undefined);
+    expect(population.switchable(ghost)).toBeTrue();
+  });
+});
+
+describe('StreetTraffic signal gate', () => {
+  it('slows a visible sedan over several metres with the brake lamps on', () => {
+    const car = new Vehicle('traffic', 'sedan', 0);
+    car.cruise = car.speed = 12;
+    car.reaction = 0.6;
+    const state = { path: 0, next: 1, s: 0, seg: 0, claimed: -1, held: -1 };
+    const approach = path(0, 3, 0, 45, 'lane', 1);
+    const traffic = new StreetTraffic({
+      graph: { paths: [approach, path(1, 3, 45, 15, 'connector')], junctions: [] },
+      signals: { demand: () => undefined, color: () => 'red' },
+      sensors: { fillNeighbors: () => undefined, neighbors: [] },
+    } as unknown as StreetTrafficDeps) as unknown as {
+      accelerate(t: Vehicle, s: typeof state, dt: number, ctx: StreetTrafficContext): void;
+    };
+    const ctx = { heat: 0, player: car, time: 0, forEachVehicle: () => undefined, forEachVehicleInto: () => 0 };
+    const stop = approach.length - car.halfLen - STREET_STOP_MARGIN;
+    let firstBrake = Infinity;
+    let maxDrop = 0;
+    for (let i = 0; i < 720; i++) {
+      const before = car.speed;
+      traffic.accelerate(car, state, 1 / 60, ctx);
+      if (car.braking) firstBrake = Math.min(firstBrake, state.s);
+      maxDrop = Math.max(maxDrop, before - car.speed);
+      state.s += car.speed / 60;
+    }
+    expect(stop - firstBrake).toBeGreaterThan(15);
+    expect(maxDrop).toBeLessThanOrEqual(car.spec.brake / 60);
+    expect(state.s).toBeCloseTo(stop);
+    expect(car.speed).toBeLessThan(0.01);
+  });
+
+  it('holds an unclaimed car on a short red approach and lets a committed car clear', () => {
+    const approach = path(0, 3, 0, 1, 'lane', 1);
+    const connector = path(1, 3, 1, 20, 'connector');
+    const car = new Vehicle('traffic', 'sedan', 0);
+    let color: 'red' | 'yellow' | 'green' = 'red';
+    const signals = { demand: () => undefined, controlsLane: () => true, color: () => color } as unknown as StreetSignals;
+    const state = { path: 0, next: 1, claimed: -1, held: -1, waitT: 0, forceT: 0, rear: car.halfLen, red: false, seq: 0 };
+    const traffic = new StreetTraffic({
+      graph: { paths: [approach, connector], buckets: new Map(), junctions: [] }, signals,
+    } as unknown as StreetTrafficDeps) as unknown as {
+      gate(t: Vehicle, gateState: typeof state, next: StreetPath, remaining: number, brake: number, dt: number): number;
+    };
+
+    expect(traffic.gate(car, state, connector, 0.5, 4, 1 / 60)).toBe(0);
+    expect(state.claimed).toBe(-1);
+    color = 'green';
+    expect(traffic.gate(car, state, connector, 0.5, 4, 1 / 60)).toBe(Infinity);
+    expect(state.claimed).toBe(1);
+    color = 'yellow';
+    car.speed = 8;
+    expect(traffic.gate(car, state, connector, car.halfLen + STREET_STOP_MARGIN + 2, 4, 1 / 60)).toBe(Infinity);
+    expect(state.claimed).toBe(1);
+    color = 'red';
+    expect(traffic.gate(car, state, connector, 0.25, 4, 1 / 60)).toBe(Infinity);
+    expect(state.claimed).toBe(1);
+    expect(traffic.gate(car, state, connector, car.halfLen + STREET_STOP_MARGIN + 1, 4, 1 / 60)).toBeCloseTo(1);
+    expect(state.claimed).toBe(-1);
+  });
+});
+
+describe('StreetTraffic population admission', () => {
+  const scene = new THREE.Scene();
+
+  function setup(type: Vehicle['type']): { traffic: StreetTraffic; ctx: StreetTrafficContext; cars: Vehicle[]; cops: Vehicle[] } {
+    spyOn(Math, 'random').and.returnValue(0.5);
+    const cars: Vehicle[] = [], cops: Vehicle[] = [];
+    const player = new Vehicle('player', 'sedan', 0);
+    player.pos.x = 205;
+    player.angle = Math.PI / 2;
+    const inView = (x: number, _z: number, margin: number): boolean => Math.abs(x - 175) < 27 + margin;
+    const graph = { paths: [path(0, 3, 0, 450, 'lane', 0)], buckets: new Map(), junctions: [] };
+    const ctx: StreetTrafficContext = {
+      player, time: 0, heat: 0, forEachVehicle: () => undefined, forEachVehicleInto: (_x, _z, out) => out.push(...cops),
+    };
+    const traffic = new StreetTraffic({
+      graph, cars, scene, inView: (x: number, z: number): boolean => inView(x, z, 12),
+      graphics: { spawnCamera: true, inView },
+      vehicleFactory: { randomTrafficType: () => type },
+      sensors: { neighbors: cops, fillNeighbors: () => undefined },
+      spawner: {
+        makeCar: (x: number, z: number, _dir: number[], _visible: (x: number, z: number) => boolean, angle: number) => {
+          const car = new Vehicle('traffic', type, 0);
+          car.pos.set(x, z);
+          car.angle = angle;
+          car.cruise = 20;
+          cars.push(car);
+          return car;
+        },
+      },
+    } as unknown as StreetTrafficDeps);
+    return { traffic, ctx, cars, cops };
+  }
+
+  it('uses the last slot for the incoming ghost at its own lane position', () => {
+    const { traffic, ctx, cars } = setup('sedan');
+    traffic.update(0.01, ctx, 1, 20);
+    expect(cars.length).toBe(1);
+    expect(cars[0]!.pos.x).toBeCloseTo(135);
+  });
+
+  it('skips visible and police-occupied candidates after initial fill', () => {
+    const { traffic, ctx, cars, cops } = setup('sedan');
+    const cop = new Vehicle('police', 'sedan', 0);
+    cop.pos.x = 140;
+    cop.angle = Math.PI / 2;
+    cops.push(cop);
+    traffic.update(0.05, ctx, 1, 20);
+    expect(cars.length).toBe(1);
+    expect(cars[0]!.pos.x).toBeCloseTo(225);
+  });
+
+  it('keeps the player clear during the initial visible fill', () => {
+    const { traffic, ctx, cars } = setup('sedan');
+    traffic.initialSpawn(ctx.player, () => true);
+    expect(cars.length).toBeGreaterThan(0);
+    expect(cars.every(car => car.pos.distanceTo(ctx.player.pos) > car.halfLen + ctx.player.halfLen)).toBeTrue();
+  });
+
+  it('fills the new spawn when the last camera frame still shows another district', () => {
+    const { traffic, ctx, cars } = setup('sedan');
+    ctx.player.pos.x = 405;
+    traffic.initialSpawn(ctx.player, () => false);
+    expect(cars.some(car => car.pos.distanceTo(ctx.player.pos) < 60)).toBeTrue();
+  });
+
+  it('requires a budget slot for the trailer too', () => {
+    const { traffic, ctx, cars } = setup('semi');
+    traffic.update(0.05, ctx, 1, 20);
+    expect(cars.length).toBe(0);
+  });
+});

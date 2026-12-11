@@ -1,0 +1,29 @@
+# CI do game3d_v2 — DORMENTE até o repositório ter um remote no GitHub.
+# Quando houver, todo push/PR roda o build de produção (AOT + budgets),
+# que reprova erros de template/TS que o `ng serve` esconde em dev.
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Build de produção: mais estrito que o development (otimizações e
+      # budgets de tamanho do angular.json também viram erro aqui).
+      - run: npm run build
+
+      # Futuro: `npm test -- --watch=false --browsers=ChromeHeadless`
+      # quando a suíte Karma estiver verde e for parte do contrato.

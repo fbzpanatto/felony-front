@@ -1,0 +1,31 @@
+<div class="mission-phone" *ngIf="missionService.isPhoneOpen()" [style.transform]="transform()">
+  <div class="phone-header" (mousedown)="startDrag($event)">
+    <div class="signal-bars">||||</div>
+    <div class="time">12:00</div>
+    <button class="close-btn" aria-label="Fechar" (click)="missionService.closePhone()">X</button>
+  </div>
+  
+  <div class="phone-screen">
+    <h2 class="app-title">MISSÕES</h2>
+
+    <div *ngIf="missionService.isAllCompleted()" class="completed-all">
+      <div class="status-badge green">FRONTEIRA MÁXIMA ALCANÇADA</div>
+      <p>Você dominou todas as fronteiras da cidade!</p>
+    </div>
+
+    <div *ngIf="!missionService.isAllCompleted()">
+      <div class="mission-info" *ngIf="missionService.activeFrontierMission() as activeMission">
+        <h3>{{ activeMission.title }}</h3>
+        <p class="objective">{{ activeMission.description }}</p>
+        <p class="reward">Recompensa: {{ activeMission.rewardText }}</p>
+        
+        <div class="progress-area" style="margin-top: 15px;">
+          <div class="status-badge yellow blink">RASTREIO PASSIVO ATIVO</div>
+          <div class="dist-display" style="margin-top: 10px; font-size: 0.85rem;">
+             Seu avanço é registrado automaticamente ao cruzar novas fronteiras no mapa (se afastando da base 0,0).
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

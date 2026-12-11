@@ -1,0 +1,76 @@
+import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoad, roadBends, roadChunks, type RoadPoint } from './real-road';
+
+function straightRoad() {
+  const axis = [[0, 0], [50, 0], [100, 0], [150, 0], [200, 0]];
+  const origin = { x: 0, z: 0 };
+  const points: RoadPoint[] = axis.map(([x, z]) => [x, z]);
+  return realRoad({
+    points, heights: axis.map(() => 0), stations: axis.map(([x]) => x),
+    sections: [{ fromIndex: 0, lanes: 2, travelLanes: 1, structure: 'road' }, { fromIndex: 2, lanes: 2, travelLanes: 2, structure: 'bridge' }],
+    bendAxis: axis, origin, heightAt: () => 0, kilometerMarks: [[0, 9.5], [200, 11.5]], altitude: y => 1000 + y,
+  });
+}
+
+describe('realRoad on a straight 200 m axis', () => {
+  it('measures a straight bend length of 200 m', () => {
+    expect(roadBends([[0, 0], [200, 0]], { x: 0, z: 0 }).length).toBeCloseTo(200, 3);
+  });
+
+  it('sizes each section from its lanes and keeps the divider by travel lanes', () => {
+    const road = straightRoad();
+    expect(road.layout.length).toBe(5);
+    expect(road.layout[0].radius).toBeCloseTo(LANE_WIDTH + EDGE_INSET, 6);
+    expect(road.layout[4].radius).toBeCloseTo(LANE_WIDTH + EDGE_INSET, 6);
+    expect(road.layout[0].divider).toBeCloseTo(0, 6);
+    expect(road.layout[4].divider).toBeCloseTo(LANE_WIDTH, 6);
+    expect(road.layout.map(l => l.structure)).toEqual(['road', 'road', 'bridge', 'bridge', 'bridge']);
+    expect(road.points[1][0]).toBeCloseTo(50, 3);
+  });
+
+  it('puts a rail on both sides at the radius plus the rail offset', () => {
+    const road = straightRoad(), i = 10, a = road.sections[i];
+    expect(road.rails.length).toBe(road.sections.length - 1);
+    for (const [k, side] of [-1, 1].entries()) {
+      const rail = road.rails[i][k];
+      expect(rail.x).toBeCloseTo(a.p.x + side * a.tz * (a.radius + RAIL_OFFSET), 6);
+      expect(rail.z).toBeCloseTo(a.p.z - side * a.tx * (a.radius + RAIL_OFFSET), 6);
+      expect(Math.abs(rail.z)).toBeCloseTo(LANE_WIDTH + EDGE_INSET + RAIL_OFFSET, 3);
+    }
+  });
+
+  it('samples offset, height and structure along the road', () => {
+    const road = straightRoad();
+    const onRoad = road.sample(50, 3), onBridge = road.sample(150, 0);
+    expect(onRoad.offset).toBeCloseTo(3, 3);
+    expect(onRoad.height).toBeCloseTo(0, 6);
+    expect(onRoad.structure).toBe('road');
+    expect(onBridge.structure).toBe('bridge');
+    expect(road.sample(50, 500).offset).toBe(Infinity);
+  });
+
+  it('lays the terrain on the bed near the road', () => {
+    const road = straightRoad();
+    expect(road.terrainHeight(50, 0)).toBeCloseTo(-0.32, 3);
+    expect(road.terrainHeight(150, 0)).toBeCloseTo(-1.8, 3);
+  });
+
+  it('reports km, altitude and grade from the marks', () => {
+    const t = straightRoad().telemetry(50, 0)!;
+    expect(t.km!).toBeCloseTo(10, 2);
+    expect(t.altitude).toBeCloseTo(1000, 3);
+    expect(t.grade).toBeCloseTo(0, 3);
+  });
+
+  it('buckets spans by chunk key and signs only on plain road', () => {
+    const road = straightRoad();
+    const chunks = roadChunks(road, x => String(Math.floor(x / 100)));
+    const total = [...chunks.spans.values()].reduce((sum, list) => sum + list.length, 0);
+    expect(total).toBe(road.sections.length - 1);
+    const first = chunks.spans.get('0')!;
+    expect(first.every((value, i) => !i || value === first[i - 1] + 1)).toBeTrue();
+    const kms = [...chunks.signs.values()].flat();
+    expect(kms.map(sign => sign.km)).toEqual([10]);
+    expect(kms[0].section.layout.structure).toBe('road');
+    expect(chunks.signs.get('0')!.length).toBe(1);
+  });
+});

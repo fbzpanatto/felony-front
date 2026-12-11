@@ -1,0 +1,18 @@
+<canvas #gameCanvas [class.sticker-cursor]="stickerCursor()" aria-hidden="true"></canvas>
+@if (webglError()) {
+  <div class="webgl-error" role="alert">
+    <h1>WebGL indisponível</h1>
+    <p>O navegador não conseguiu iniciar o gráfico 3D. Feche outras abas do jogo e verifique a aceleração de hardware do navegador antes de recarregar.</p>
+  </div>
+} @else {
+  @if (!carregando()) {
+    @if (challenges.screen() !== 'closed') {
+      <app-challenges />
+    } @else if (isStarted()) {
+      <app-hud></app-hud>
+    } @else {
+      <app-main-menu></app-main-menu>
+    }
+  }
+  <app-loading-screen></app-loading-screen>
+}

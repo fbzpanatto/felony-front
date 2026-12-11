@@ -1,0 +1,20 @@
+export const BOTTOM = 0.18;
+export const BELT = 0.94;
+export const SCREEN_BASE = 0.955;
+export const WIN_TOP = 1.27;
+export const ROOF_Y = 1.345;
+export const DECK_TOP = 1.06;
+
+export const WHEEL_TUCK = 0.23;
+export const WHEEL_HALF_FACTOR = 0.56;
+export const WELL_CLEARANCE = 0.03;
+export const LINER_INSET = 0.004;
+export const LINER_THICK = 0.02;
+export const LINER_WALL_GAP = 0.01;
+export const ARCH_RX = 1.12;
+export const ARCH_RY = 1.1;
+export const ARCH_LIP_CROWN = 0.03;
+export const ARCH_LIP_BOTTOM = 0.06;
+export const ARCH_HOLE_INSET = 0.012;
+export const ARCH_DIVISIONS = 18;
+export const SPLIT_CLEARANCE = 0.03;

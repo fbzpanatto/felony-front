@@ -1,0 +1,205 @@
+import { Injectable } from '@angular/core';
+import * as THREE from 'three';
+import { GraphicsService } from './graphics.service';
+import { GameStateService } from './game-state.service';
+import { streetServiceGpsTarget } from './game/street-gps';
+import { setStreetDeck } from './game/vehicle-support';
+import { setStreetOverpass } from './game/street-overpass-support';
+import { CONFIG } from '../models/constants';
+import { GuestWorldRun } from '../models/guest-world';
+import { Signals } from './city/signals';
+import { selectBreakableRun } from './city/breakables';
+import { ChunkMesh, Chunk } from './city/chunk-mesh';
+import { ChunkStreaming } from './city/streaming';
+import { CityCollision } from './city/city-collision';
+import { organicSurfaceContains, organicSurfaceY, type DistrictSurface } from '../models/organic-district-surfaces';
+import type { OrganicChunkFeed, OrganicChunkInspection } from './city/organic-district-chunks';
+import { buildStreetWorld, streetSeed, type StreetWorld } from './city/street-world';
+import { StreetStreamWorld } from './city/street-stream-world';
+import { OpenGround } from './city/open-ground';
+import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../models/world-descriptor';
+import type { StreamCounters } from './city/street-tile-stream';
+
+export interface ServiceZone { type: 'safe' | 'repair' | 'home'; x: number; z: number; r: number }
+export interface BusStop { id: string;x: number;z: number;r: number;wx: number;wz: number;dir: readonly [number, number] }
+export interface Landmark { name: string;x: number;z: number;h: number }
+
+@Injectable({
+  providedIn: 'root'
+})
+export class CityService {
+  public services: ServiceZone[] = [];
+  public busStops: BusStop[] = [];
+  public landmarks: Landmark[] = [];
+
+  public get chunks(): Map<string, Chunk> { return this.streaming.chunks; }
+
+  private readonly signals: Signals;
+  private readonly mesh: ChunkMesh;
+  private readonly streaming: ChunkStreaming;
+  private readonly collision: CityCollision;
+  private organicPreview: OrganicChunkFeed | null = null;
+  private street: StreetWorld | null = null;
+  private openGround: OpenGround | null = null;
+  private stream: StreetStreamWorld | null = null;
+  private sceneInitialized = false;
+
+  constructor(private graphics: GraphicsService, private gameState: GameStateService) {
+    this.signals = new Signals(graphics);
+    this.mesh = new ChunkMesh(graphics, this.services, this.busStops);
+    this.streaming = new ChunkStreaming(gameState, this.mesh, this.services, this.busStops, this.landmarks, (cx, cy, key) => {
+      if (!this.organicPreview) throw new Error(`No street chunk source for ${key}`);
+      return this.organicPreview.prepare(cx, cy, key);
+    });
+    this.collision = new CityCollision(this.streaming, this.signals, graphics);
+  }
+
+  get streetWorld(): StreetWorld | null { return this.street; }
+
+  init(sc: THREE.Scene) {
+    this.mountStreet(sc, buildStreetWorld(this.graphics, streetSeed(), true));
+  }
+
+  async initAsync(sc: THREE.Scene): Promise<void> {
+    await this.mountStream(sc);
+  }
+
+  holdsAt(x: number, z: number): boolean {
+    if (!this.stream?.inStreetCity(x, z)) return false;
+    if (this.stream.holds(x, z)) return true;
+    return !this.streaming.chunks.get(`${Math.round(x / CONFIG.CHUNK)},${Math.round(z / CONFIG.CHUNK)}`)?.group.visible;
+  }
+
+  isOpenLand(x: number, z: number): boolean {
+    return this.stream !== null && tileKind(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M)) === 'open';
+  }
+
+  get streamCounters(): StreamCounters | null { return this.stream?.counters() ?? null; }
+
+  pinStreetRespawn(chunk: { readonly cx: number; readonly cy: number } | null): ReturnType<StreetStreamWorld['pinRespawn']> {
+    return this.stream?.pinRespawn(chunk) ?? null;
+  }
+
+  private async mountStream(sc: THREE.Scene): Promise<void> {
+    const host = new StreetStreamWorld(this.graphics, streetSeed());
+    const { world, ms } = await host.boot();
+    console.info(`Street stream: 3x3 drivable in ${Math.round(ms)} ms`);
+    this.stream = host;
+    this.openGround = new OpenGround(sc);
+    this.graphics.floatingOrigin = true;
+    host.source.onChange = () => this.streaming.invalidate();
+    host.onServiceMoved = (from, spot) => {
+      if (this.gameState.gpsTarget()?.key === `street:${from.x}:${from.z}`) this.gameState.setStreetGpsTarget(streetServiceGpsTarget(spot));
+    };
+    this.mountStreet(sc, world);
+  }
+
+  private mountStreet(sc: THREE.Scene, world: StreetWorld): void {
+    this.initOrganicPreview(sc, world.source);
+    this.street = world;
+    setStreetDeck((x, z, out) => world.source.riverDeckAt(x, z, out));
+    setStreetOverpass((x, z, out) => world.source.overpassAt(x, z, out));
+    selectBreakableRun(true);
+    this.signals.initStreet(sc, world.signals, world.ground);
+  }
+
+  initOrganicPreview(scene: THREE.Scene, source: OrganicChunkFeed): void {
+    if (this.sceneInitialized) throw new Error('Organic preview needs a fresh CityService');
+    this.sceneInitialized = true;
+    this.organicPreview = source;
+    this.mesh.setScene(scene);
+    this.streaming.setScene(scene);
+    this.streaming.setOrganicPreview(source);
+  }
+
+  private world: GuestWorldRun | null = null;
+
+  get guestRun(): GuestWorldRun | null { return this.world; }
+
+  reset(world: GuestWorldRun | null = null) {
+    this.world = world;
+    this.streaming.reset();
+    this.street?.signals.reset();
+    this.signals.reset();
+    selectBreakableRun(true);
+  }
+
+  updateLights(px: number, pz: number) {
+    if (this.street) this.signals.updateStreetLights(px, pz, this.street.signals);
+  }
+
+  update(px: number, pz: number): void {
+    this.stream?.update(px, pz);
+    this.openGround?.update(px, pz);
+    this.streaming.update(px, pz);
+  }
+
+  setNight(isNight: boolean): void {
+    this.streaming.setNight(isNight);
+  }
+
+  // shortcut: the street ground ignores the margin; nothing in the street world reads it.
+  isOnRoad(x: number, z: number, _margin: number = 0): boolean {
+    return !!this.street && this.street.ground.sample(x, z) && this.street.ground.isRoad;
+  }
+
+  wheelSurface(x: number, z: number): { y: number; grass: boolean; finish: DistrictSurface['finish'] } {
+    if (this.stream && !this.stream.inStreetCity(x, z)) return { y: 0, grass: true, finish: 'grass' };
+    const cx = Math.round(x / CONFIG.CHUNK), cz = Math.round(z / CONFIG.CHUNK);
+    const data = this.chunks.get(`${cx},${cz}`)?.group.userData;
+    const organic = data?.['organic'] as OrganicChunkInspection | undefined;
+    let y = organic ? 0 : this.isOnRoad(x, z) ? 0 : CONFIG.SIDEWALK_H;
+    let finish: DistrictSurface['finish'] = y > 0 ? 'paving' : 'asphalt';
+    if (organic) {
+      for (const surface of organic.surfaces) {
+        if (!organicSurfaceContains(surface, x, z)) continue;
+        const level = organicSurfaceY(surface, x, z);
+        if (level < y) continue;
+        y = level;
+        finish = surface.finish;
+      }
+    }
+    return { y, grass: finish === 'grass', finish };
+  }
+
+  collideBuildings(pos: THREE.Vector2, radius: number, out: THREE.Vector2, includeLotBoundary = false): THREE.Vector2 | null {
+    const source = includeLotBoundary ? this.street?.source : undefined;
+    const lotHit = source?.collideLotBoundary(pos, radius, out);
+    const hit = lotHit ?? this.collision.collideBuildings(pos, radius, out, source !== undefined);
+    return this.street ? this.pushInsideEdge(pos, radius, out, hit) : hit;
+  }
+
+  private pushInsideEdge(pos: THREE.Vector2, radius: number, out: THREE.Vector2, hit: THREE.Vector2 | null): THREE.Vector2 | null {
+    let nx = hit ? out.x : 0, nz = hit ? out.y : 0;
+    let pushed = false;
+    if (this.stream) {
+      const wall = this.stream.pushOut(pos, radius);
+      if (wall) { nx += wall.nx; nz += wall.nz; pushed = true; }
+    } else {
+      const { minX, maxX, minZ, maxZ } = this.street!.extent;
+      if (pos.x - radius < minX) { pos.x = minX + radius; nx += 1; pushed = true; }
+      else if (pos.x + radius > maxX) { pos.x = maxX - radius; nx -= 1; pushed = true; }
+      if (pos.y - radius < minZ) { pos.y = minZ + radius; nz += 1; pushed = true; }
+      else if (pos.y + radius > maxZ) { pos.y = maxZ - radius; nz -= 1; pushed = true; }
+    }
+    if (!pushed) return hit;
+    const length = Math.hypot(nx, nz);
+    return length > 0 ? out.set(nx / length, nz / length) : out.set(nx, nz);
+  }
+
+  smashProps(pos: THREE.Vector2, radius: number, vel: THREE.Vector2): number {
+    return this.collision.smashProps(pos, radius, vel);
+  }
+
+  collideSignals(pos: THREE.Vector2, radius: number, out: THREE.Vector2): THREE.Vector2 | null {
+    return this.collision.collideSignals(pos, radius, out);
+  }
+
+  serviceAt(x: number, z: number): ServiceZone | null {
+    for (const s of this.services) {
+      const dx = s.x - x, dz = s.z - z;
+      if (dx * dx + dz * dz < s.r * s.r) return s;
+    }
+    return null;
+  }
+}

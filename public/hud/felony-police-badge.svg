@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 164">
+ <defs>
+  <linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff2b3"/><stop offset=".3" stop-color="#e1b849"/><stop offset=".55" stop-color="#fff1a0"/><stop offset=".75" stop-color="#987025"/><stop offset="1" stop-color="#edc65e"/></linearGradient>
+  <linearGradient id="blue" x2=".5" y2="1"><stop stop-color="#155271"/><stop offset=".4" stop-color="#092841"/><stop offset="1" stop-color="#030f24"/></linearGradient>
+ </defs>
+ <path d="M70 4Q39 17 9 22l5 64q-8 42 56 73 64-31 56-73l5-64Q101 17 70 4Z" fill="url(#gold)" stroke="#4a3616" stroke-width="2"/>
+ <path d="M70 12Q40 25 17 28l5 57q-7 37 48 65 55-28 48-65l5-57Q100 25 70 12Z" fill="url(#blue)" stroke="#fff0a0" stroke-width="1.5"/>
+ <path d="M70 18Q42 30 23 32l5 52q-5 34 42 59 47-25 42-59l5-52Q98 30 70 18Z" fill="none" stroke="#50839b"/>
+ <text x="70" y="52" fill="#fff0bb" text-anchor="middle" font-family="Arial,sans-serif" font-size="23" font-weight="900">POLÍCIA</text>
+ <path d="M40 88V77h5v11h4V68h5v20h4V73h5v15h4V61h6v27h4V70h5v18h4V76h5v12h8" fill="url(#gold)" stroke="#f5d580" stroke-width="1"/>
+ <path d="M32 64Q18 105 53 129M108 64q14 41-21 65" fill="none" stroke="#e4b847" stroke-width="2"/>
+
+ <g fill="#f3f5ee" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-style="italic" font-weight="900"><text x="70" y="107">FELONY</text><text x="70" y="121">GRID</text></g>
+</svg>

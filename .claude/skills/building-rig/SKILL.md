@@ -1,0 +1,276 @@
+---
+name: building-rig
+description: Build or refine any Felony Grid building, house or city construction in real geometry, and add new architectural styles (European, Italian, Portuguese, American, Parisian, Brazilian and others). Use whenever the user wants a new building type, a new house type, a whole regional style, more variety in the city, or changes to facades, windows, roofs, shopfronts, signs, rooftop props or district mixes, even if they only send a reference image or say "the city looks repetitive". For cars use car-rig instead.
+---
+
+# Building rig
+
+Buildings in this game are real geometry, not boxes with painted facades. The old city read as primitives stacked on primitives with the detail painted on, the same flaw the cars once had. Everything here exists to keep that from coming back while the city grows in variety and in new styles.
+
+Work as an architect who also ships a game: first decide what makes a building recognizable, then spend geometry only on what a player can read, and measure the cost.
+
+## Art direction
+
+Use approved images as the target when matching a specific building. For new work, use the four Porto Norte images in `~/Documents/Repositorios/pilot/referencias/imagens/` and the approved Edifício Central, Pão da Luz, Mercado Vila and Livros do Bairro as references for proportions, materials and detail. Adapt those principles to each building's use and regional architecture. The Porto Norte HTML pilot is the implementation reference.
+
+- Judge the block as well as the building. Keep adjoining sidewalks, ground-floor scale and the material palette coherent. Vary the rhythm of openings, rooflines and setbacks. Use chamfered, curved and circular forms where the footprint supports them.
+- Review a continuous route in the gameplay camera, at driving and pursuit speed by day and night. Check how corner silhouettes, shop windows and landmarks read as players approach and turn. The street view during play is the primary art review.
+
+- Ground the architecture in real proportions and material response. Use doors, curb heights, storefront bays, joints and signs to establish scale beside the current production cars. Keep stone and plaster matte, give glazing and metal restrained reflections, and let roughness and subtle wear distinguish surfaces.
+- Check a representative street with the Fuoco, Bavarian M, Kaidō GT or Charger 69 in frame. Use the gameplay camera and game lighting at day and night. Prioritize details players can read on a drive past, using existing material batches and the original geometry budget.
+- The silhouette and the depth carry the detail: recessed windows, projecting sills, parapets, eaves, awnings, rooftop clutter. If a detail only exists as a color, it will look painted.
+- The game has a dynamic clock, so a building must work at day, afternoon and night. Never tune a style for one hour. There is no rain, so nothing depends on wet reflections.
+- Night comes from `windowGlow` (rooms lit by the pilot schedule), shop interiors, neon signs and the amber street light pools, not from new lights.
+- Signs use invented glyphs and invented names. No real brands or logos.
+
+- Compare an approved reference with an engine render at comparable angle and scale before checking the gameplay camera. Check the silhouette, structural rhythm, depth of recesses and material relationships in both views. Count triangles and instances against the same footprint and exposure. If the reference needs a tradeoff, spend the existing budget on the shapes that are most visible and report the remaining discrepancy.
+
+## Standing decisions from the user
+
+- Set building names directly on the facade or its structural frieze, in a color that belongs to the building. Keep only a small depth-buffer gap under the lettering. Omit separate projecting signboards, including on public buildings.
+
+- No fire escapes until the user asks for them again.
+- No balcony may project out from the facade (2026-11-23). The only balconies allowed are recessed ones inside the wall line, behind `recessedCore` (Indian haveli, residential recessed block). Never add slab-and-railing balconies on the outer face.
+- No coloured ground flowers (2026-11-23): no flower beds, blossoms on shrubs, parterre or park bed fills. Trees (blossom trees included), grass and plain shrubs stay.
+- An approved reference takes priority over the default Porto Norte look for form and finish. Match the main proportions, spacing and depth of openings, connected base and trim, and visible materials before spending geometry on accessories. Preserve the agreed geometry, instance, collision and performance limits.
+- Keep what works. New types and styles are added beside the existing ones.
+- No bare solid boxes: a plain slab or block with no deck, parapet, cap, door or vents reads as a scale model (maquette). Roofs get a deck and a parapet. Rooftop rooms use `plantRoom(job, u, v, ...)` (plinth, body, flashing cap, door, louvres). Nothing goes on top of it: the shophouse spec flags anything resting on it as hanging. `apartment` sits at its 14,000 triangle cap, so it keeps its simpler room.
+- Without an approved reference specifying a different finish, trim follows the pilot: cornices, parapets, sills and frames read lighter than the wall, in warm beige to cream (`PILOT_TRIMS` in `facade-lookup.ts`). Recipes keep passing trim keys (`trimTone(wall)`, `job.trim`, `job.accent`); `pilotTones` resolves every trim key to a pilot tone at render time, so change the look there, never per recipe. `job.accent` still gives offices their body color through `officeJob`.
+- Never run `git commit`. Propose the command and the user runs it.
+
+## Where things live
+
+| Purpose | File |
+|---|---|
+| Cached geometry, window shapes, roofs, rooftop props, `Placer` | `src/app/services/city/building-kit.ts` |
+| Row planning, sizes and floors per type | `src/app/services/city/shophouse.ts` |
+| Shared facade parts and the base recipes | `src/app/services/city/facade-parts.ts` |
+| Style-neutral buildings (mall, hotel, stadium, factory...) | `src/app/services/city/zone-buildings.ts` |
+| One file per regional style | `src/app/services/city/styles/` |
+| Zones, style regions, green block hearts, open lot odds | `src/app/services/city/zones.ts` |
+| Parks, gas stations, car lots | `src/app/services/city/parks.ts` |
+| House bodies and house types | `src/app/services/city/house-body.ts` |
+| House lots: setback, fence, garage, yard | `src/app/services/city/houses.ts` |
+| Entry point from a lot, what a lot becomes | `blockBuilding` in `src/app/services/city/buildings.ts` |
+| Colors and their pairings | `SHOP_*`, `WALLS_*`, `HOUSE_LOOKS*`, `PLATES_*` in `src/app/models/palette.ts` |
+| Material lookup by key | `cityBatch` in `src/app/services/graphics/facade-lookup.ts` |
+| Wall materials: pilot brick and plaster; roof decks | `src/app/services/graphics/wall-surface.ts` |
+| Pilot colour retoning (walls, trims, roof decks) | `pilotTones` in `src/app/services/graphics/facade-lookup.ts` |
+| Tree species, shrubs, hedges | `src/app/services/city/flora.ts` |
+| Park and yard props, organic shapes, stands | `src/app/services/city/park-kit.ts` |
+| Big park lots and the football ground (`Site` frame) | `src/app/services/city/landmarks.ts` |
+| Courtyard contents | `src/app/services/city/courtyard.ts` |
+| Perimeter block rule | `src/app/services/city/perimeter.ts` |
+| Tests | `src/app/services/city/shophouse.spec.ts` |
+| Isolated renders | `tools/city-preview/` |
+
+The whole system sits behind the `shophouse` flag in `localStorage`. Setting it to `0` brings back the old city, which is useful for comparing cost.
+
+## How a building is made
+
+- `shopRow` receives a lot footprint, splits deep lots into two rows back to back, and `planRow` fills each row with buildings chosen from a district mix.
+- `buildUnit` picks a wall and trim pair and runs the recipe for that type from `RECIPES`.
+- A recipe works in the frame of `Placer`: `u` runs along the street, `v` points to the street, `y` is up. Coordinates are relative to the building center, so the same recipe works in all four orientations. Use `p.box` for loose boxes and `p.piece` for cached geometry, and pass the outward normal.
+- Use `p.roll(salt)` and `p.pick(list, salt)` for every random choice. They are deterministic per building, which the city needs because chunks are rebuilt. Never call `Math.random` here. Reuse of a salt in one recipe makes two choices move together, so give each decision its own.
+- Window frames, sills, heads and the floor band live in one `framePanel` in the trim color, so richer windows cost no extra instance. The core box is `shopGlass`, which the shader turns into glass with a soft reflection. Curtains use `curtainPanel`.
+- Windows are real holes: the wall is built from piers and spandrels around them, and the dark core box behind shows through. `wallPanel`, `framePanel` and `panePanel` share the same `windowBox`, so a new window shape stays aligned across all three when it is added to `WINDOWS`.
+- `face` is the shared way to dress one side: wall, frames, daytime lit panes and night panes.
+
+A house follows the same idea through `houseBody`. It returns the door position, which `houses.ts` uses for the walkway. `houses.ts` still owns the plot, so keep lot rules there and body rules in `house-body.ts`.
+
+## Rules that protect the game
+
+**Collision.** The lot footprint is registered as solid. The visible body has to fill it, or the player hits an invisible wall. Only small things may leave it, up to `MAX_OVERHANG`, which the spec enforces.
+
+**Height.** Respect `cap`. It keeps buildings near the camera side low enough not to hide the road, and it comes from the lot. Use `FLOORS` for the range of a type and let `planRow` fall back when the type does not fit.
+
+**Instances are the real budget.** `CHUNK_INST_BUDGET` in `tools/perf/city.cjs` is 1000 per chunk. Today a building costs about 20 to 35 instances inside a row, up to about 60 with every side exposed, and a house about 30. Stay in that range. To do so:
+
+- Merge repeated pieces into one cached geometry. Mullions, parapets and rooftop units already work this way. A loop of `p.box` calls is the usual cause of an overrun.
+- Skip faces nobody can see. A side wall next to a neighbor of equal or greater height is not generated at all, and `left`, `right` and `back` carry that information. A back wall in a double row stays as a plain box, because the row behind may be shorter.
+- Prefer flat faces built with `Faces` for custom shapes when hidden sides can be dropped. A roof course costs far less that way than as a box.
+
+**Draw calls.** Nearly everything lands in the single `solid` batch with a per-instance color, so a new color costs nothing. Add keys to `SHOP_SOLIDS` or `SHOP_SIGNS`, and they reach the batch through `SOLID_COLORS` and `NEON_COLORS`. Add a material only for something the solid batch cannot do, such as `windowGlow`, which is unlit and only visible at night.
+
+**Geometry.** Build once and cache it through `cached` in `building-kit.ts`. Geometry is never rebuilt on reset and never disposed, as the project rules require. Custom geometry must be indexed with `position`, `normal` and `uv`, because it shares a `BatchedMesh` with boxes. `Faces` handles that and writes flat normals itself. Do not call `computeVertexNormals` on merged geometry.
+
+**One building, one language.** A facade treatment (fins, brise, shutters, arched heads, balconies) wraps every visible face through `eachFace`, and all faces share the same window kind. Applied to the front only, the two faces read as two buildings glued together. A portico, a shopfront or a sign is the exception, because those belong to one entrance. Fins sit between windows, so use `finPanel` with `bayCols` of the same bay as the wall.
+
+**Roofs and neighbors.** Nothing leaves the building's width on a side that touches a neighbor, and the spec enforces it for every type that can sit in a row.
+
+- `left` and `right` mean a side is exposed, which includes a shorter neighbor. `freeLeft` and `freeRight` mean no neighbor at all. Eaves, cornices and bands only reach past the wall on a free side, because a roof over a shorter neighbor still cuts into its roof.
+- Use `eaveRect` and `band` for anything that projects, and `eachFace` for side panels. A plain `p.w + x` goes into the neighbor.
+- An attached building runs its ridge along the street (`ridgeAlongStreet`). Ridges pointing at the street turn a row into V-shaped valleys.
+- Never put a box inside a roof shell to fill it. The eave already closes the top, and the box pokes through the slopes as a square block or as long stripes.
+- No crow-stepped gables. Bricks above the roof line were rejected.
+
+**Rooftop details.** `flatRoof` adds a flashing ring and details from the style's `roofLife` list: planters, vents, walkway pads, chimney pots, laundry. They stay small and thin, and they live in a strip along the two edges far from the camera (`Placer.farEdges`), because low things behind the near parapet are never seen. Roof clutter keeps out of that strip, and the spec checks it.
+
+**Scaling.** Panels are normalized and scaled by `p.piece`, so their thin parts scale too. Convert real sizes into panel fractions, as `framePanel` does, or quantize the fraction, as `parapet` does.
+
+## Blocks must stay open
+
+The player sees the city from above, so the middle of a block is part of the view. A full block of roofs reads as a carpet. Keep these rules:
+
+- A chunk with no streets never holds buildings. `heartAt` always returns a park, a landmark or a pocket of open uses.
+- Deep lots use a perimeter block: the row stays on the street, the back half becomes a courtyard, and a short wing closes the corner on a cross street. `opensYard` sets how often this happens per zone, and downtown keeps some dense rows for contrast.
+- Rows may break with an alley. The lot footprint stays solid, so an alley always has a gate at the sidewalk.
+
+## Big parks and landmarks
+
+- Each park or landmark fills one street-less lot through `Site`, which works in `(u, v)` with a random quarter turn. The football ground stays fixed so its tall stands sit on the far sides and the near stands stay low.
+- Landmark bodies are furniture for the lot identity tool: use `Site.block`, never `lot.footprint`, or the probe reports a building on top of a park.
+- Give every paint in one lot the same class, or the probe reports two identities.
+- Stack ground layers by height. `lot.paint` starts at `y = 0.53`, and geometry above it starts near `GROUND + 0.04`. Lines go at `GROUND + 0.1`.
+- Football ground (`football` in `landmarks.ts`) and `buildStadium` follow the pilot: concrete terraces (`standConcrete`, `standGeo` with treads, stepped ends, bench rows with backrests split by aisles), brick back walls (`standBrick`) with a cream coping and gates, a sloped zinc roof (`shedRoof` in `euZinc`) with an oxblood fascia, a dark board with cream letters, olive pitch stripes, matte floodlight banks (`pitchLine`, not the emissive `signWhite`). Seat colours are the pilot's muted tones. The collision block covers every stand and its back wall.
+- Trees come from `style.flora`, so a new style only lists its species. `Buckets.plant` takes a fixed species for a place that needs one, such as willows by a lake.
+
+## Traps already paid for
+
+- Every geometry in a `BatchedMesh` must be indexed. A single non-indexed piece throws inside chunk assembly, the frame is skipped and that chunk never appears. `cached` in `building-kit.ts` and `flora.ts` index what they store, so route new geometry through them.
+- Importing `squares.ts` or `landmarks.ts` from `shophouse.spec.ts` pulls in Angular and makes the plain Node spec run exit silently. Keep pure rules in files like `perimeter.ts`.
+- `style.key` is an atlas key such as `facade_16`, not a family name, and the painted family is `paint_*`. A check on those names silently matches nothing. This is why the old balcony pilot never ran.
+- An unknown color key does not fail. `cityBatch` falls back to concrete without a word. The spec lists the known keys, so run it.
+- `chunk-mesh.ts` reads materials with `graphics.mat[info.key]`. Searching for uses of `m['name']` finds nothing even when the material is in use. A material was once deleted as unused this way and the street lamps lost theirs. Trace `cityBatch` before removing one.
+- A log placed before a condition does not prove the code after it ran. Only trust a feature once you have seen it on screen.
+- The iso camera looks from `CAM_ISO_OFFSET`, so it only ever shows the `+x` and `+z` sides. Half of all buildings face away from it, which means backs and sides have to look finished too. `groundFaces` exists for that.
+- The preview lights the scene with the Porto Norte daylight the game uses (`samplePilotDaylight`, fixed `PILOT_SUN_DIR`, ACES at `PILOT_EXPOSURE`) at the named hour (`day` 11, `afternoon` 15.5, `golden` 17.6, `night` 22, or a number), and colors pieces through `cityBatch`, so pilot tones apply. It has no post pass. `EXTRA="&light=legacy"` brings back the old fixed rig, `&fog=on` adds the pilot FogExp2.
+- Unit-space repeats (slats, bars, ribs) stretch with the piece's scale. `latticeGeo()` has 11 fixed slats, so on a 20 m machiya front each slat became a 1 m plank that read as random doors and shutters over the windows. Pass the real width (`latticeGeo(width)` keeps a fixed slat pitch) and leave the door clear. Judge from a close street camera too, not only the iso view.
+- `houseBody` silently re-rolls a requested `type` the style does not list, per unit seed. Row houses (`buildGeminados`) then got mixed types and hipped units, and two flush hips make an M roof with a valley at the party wall. Pick the row type from `ROW_TYPES` filtered by the style's `houseTypes`; keep hipped types (`hip`, `mansard`, `cross`) out of rows.
+- `shopfront` (via `traditionalBody`) and `entrance` open the front face only. Any wall overlay that loops `eachFace` over the ground floor (timber, lattice) must skip the front face (`nv === 1`) or split around the opening, or it runs across the glazing and the door (fixed in `german.ts` fachwerk and `korean.ts` hanok).
+- Fachwerk braces in `timberPanel` run from the post down and out to the sill (Λ, the "Mann" figure). A V that rises from the post reads upside down next to a real photo.
+- German houses (`house-body.ts`) get no open shutters: the leaves land on the `timberPanel` posts and braces between windows. Any wall overlay that fills the piers between windows rules out open shutters on that face.
+- The striped `awningGeo` hangs `AWNING_DROP` times its height scale below the mount. Scaled by its depth it reached about 1.7 m and hit the walking player's head. `awning()` now flattens it so the valance stays at or above `AWNING_CLEAR` (2.3 m), and the shophouse spec checks every style and type. Anything people walk under needs the same clearance.
+- `Placer` turns front pieces by 180 degrees on half the lots, so a piece's local x can run along -u (`p.frontSign`). Any panel with an asymmetric column (the house door `skip`) must mirror that column, or the door lands in one bay and the open hole in another.
+- `shellFaces` builds no front ground wall: `upperFaces` starts at `GROUND_H` and `groundFaces` covers sides and back only. A recipe without `shopfront`, `vitrine` or `entrance` must add its own front wall box, or the lit core shows around the doors (`logisticsCenter`).
+- A canopy or slab goes in the wall band between the door head and the window sill (below `GROUND_H`), never across a window row. Dock doors reach the ground: a thin plate floating at dock height with no platform under it reads as a stray balcony. A raised dock needs a full platform, as `freightDepot` has.
+- The core `shopGlass` box ends `WALL_T` (0.3 m) behind the facade. Anything meant to be seen through a shop window (glow plane, furniture) sits in that 0.3 m band, in front of the core; set 0.4 m back it is swallowed and the window shows the reflective core glass. Kit storefront `MI_FakeInterior` planes are dropped for the same reason: their atlas UVs hit the room-pane branch of the glow shader and are discarded by day.
+- Place letters on a solid band clear of windows, arches, columns and canopies. With `entrance`, check the band between the canopy and `GROUND_H`; with a structural frieze, follow its face. Use a clear parapet face for rooftop lettering.
+- One entrance gets one cover. `entrance` already builds a canopy, so a recipe that adds its own marquee, portico or awning calls `entrance(job, 0)`. `traditionalBody` already builds a `shopfront`: a hall that calls `entrance` passes `shop = false`, or the two ground floors overlap (old `rathaus` and `guildHall`).
+- A balcony slab always carries its railing: every `balconyPanel` is paired with `apartmentRailings` of the same `cols`, `rows` and `continuous`, in the same frame and scale. Pass a lower `density` on long slabs (`slabBlock` uses 1) to stay inside the triangle cap. A grille or lattice patch alone on a wall is not a balcony.
+- Units of one terrace share one roof color. A roof pick per unit leaves a dark patch in the middle of the row.
+- Every flat top gets `roofCap(job, u, v, w, d, y)` (deck, low parapet, coping): setback tiers, penthouses, fly towers, crowns. A tier closed with one thin slab is the maquette look again. Small service rooms that cannot afford it keep plinth, flashing cap and door.
+- Z-fighting comes from two colors sharing one plane, and it hides in round numbers. Known cases: a trim plate the exact size of the body (use `band` with a small reach), a pier or pilaster whose side lands on the building edge, a sign plate with the same thickness as the string course behind it, a door set 2 cm off a wall, roof pads at the flashing height, and a coping that shares height with the parapet face under it. Run `zfight.ts` (see Checks) after any facade change.
+- The game camera is a perspective with near 0.1 at about 78 m, so two surfaces closer than about 1 cm fight in the depth buffer. Every flat layer stack keeps 1.5 cm steps: `Lot.paint` raises a paint 1.5 cm over any overlapping paint of another key (same key shares its level), park ground pieces use `deck(n)` in `landmarks.ts`, road decals use `DRAIN_Y`/`POOL_Y` in `street-kit.ts`. Never place a new floor piece at a hand-picked 4 or 5 mm offset.
+- A trim that projects only where it may (`band`, copings, corner posts) stops 2 cm short, inside the wall, on every other side. Flush with the wall face it z-fights; past the party line it overlaps the neighbor's identical trim.
+- A machiya kōshi is a lattice fitted to each ground-floor window opening, a little proud of the wall (degōshi). Run as one fence from door to corner, it reads as a hoarding in front of the house.
+- A cut (45°) street corner belongs to the whole mass, as in the pilot `marketBuilding`: upper walls get a diagonal face, and the string course, roof deck, parapet and coping follow the same chamfered footprint. Cutting only the shopfront leaves the upper box overhanging the corner door. `market-corner.ts` builds the chamfered prism and ring geometry (local x mirrored by `side * p.frontSign`) and reserves the cut square on the roof. In the preview, `row` items take a fourth field for the corner side (`cornerRestaurant:14:1:1`).
+- Shutters are louvred leaves (stiles plus slanted slats in `shutterPanel`), not flat plates.
+- A railing or lattice placed flat on the wall reads as a sticker over the windows. A recessed balcony needs its slab: reuse `balconyPanel` with `apartmentRailings` behind `recessedCore` instead of a bare `latticeGeo` band.
+- Street city: a block face bounded only by roundabout edges is the island inside the ring. It must stay a park (grass, at most trees or a monument), never lots. `buildStreetParcels` skips lots on such faces. The 3×3 region merge produces islands large enough to take a building, and the owner flagged it with a real reference photo.
+
+## Wall materials
+
+Walls carry a material drawn in the shader, in world coordinates, so a brick has the same size on every building however a panel is stretched. To give a wall color a material, add its key to `BRICK_WALLS` or `PLASTER_WALLS` in `wall-surface.ts`; there are no other wall materials. The material travels in the alpha of the per-instance color, so it costs no draw call and no texture memory.
+
+- Check masonry at street distance against the reference images. Brick has staggered courses and fine mortar joints. Plaster has low-contrast mineral grain. Both should resolve into a continuous surface from above.
+- Wall colors are retoned once in `facade-lookup.ts` (`pilotTones`): brick keys take a pilot brick theme; plaster walls, trims and flat roof decks are pulled 80% toward the pilot plaster mains, cornice tones and gravel roof (`PILOT_PLASTERS`, `PILOT_TRIMS`, `PILOT_ROOF`). Palette entries stay as the style's intent; do not hand-tune them to compensate.
+- Window glass has no daytime glow. At night, room panes (uv.y = 2 from `panePanel`) light by the pilot room schedule (`pilotRooms`) in `pilotWindowGlow`; anything else on `windowGlow` is a shop interior and brightens with occupancy.
+- Judge every material at the game's camera, on a wall of that material, at day, afternoon and night.
+- The pattern only applies to walls. Trims, frames, cornices and small pieces stay plain, and relief stays real geometry. The spec keeps trims out of `WALL_SURFACES`.
+- No block quoins on corners. They were tried and rejected: they collide with windows, shutters and arches. Corners keep the plain post.
+- Pitched roofs are retoned there too: `ROOF_TILE` keys pull toward the pilot terracotta (`PILOT_TILES`), and teal, green, copper and dark shingle roofs (`DARK_ROOFS`) toward the pilot grey. The pilot has no green or teal roofs; a new roof colour key goes into one of those two groups. `domeCopper` stays as the landmark dome colour.
+- Awnings are plain pilot canvas, one colour per awning (`shopAwningRed`, `shopAwningTeal`, `shopAwningTan`), never stripes.
+- Shop windows follow the pilot storefront: dark frames (`shopFrame`), a warm interior (`windowGlow`, amber by day, lit at night) and furniture behind the glass, never a pale flat pane. About two in three shops get an awning.
+- The sign and the window agree. One roll per shop (`shopWord`) gives the word of the fascia, the parapet plate and the blade sign, and `shopInterior` picks the furniture from it (`SHOP_INTERIORS`: books for LIVROS, tables for CAFE/BAR/PIZZA/LANCHES, a counter for PADARIA, plants for FLORES, shelves of goods for MERCADO/FARMA). A building with one identity passes its fixed word (`signIndex('HOTEL')`, MERCADO on the supermarket, LIVROS on the library). An `entrance` is a lobby (desk and plant) and its sign comes from `lobbyWord`. Only OFICINA gets a rolling shutter. A new sign word that names a shop goes into `SHOP_WORDS` and `SHOP_INTERIORS` together.
+- Roof decks shade flat faces only (membrane, gravel, pavers, standing seams; keys `6` to `9`). A style may still pick `roofDecks`, but `pilotTones` pulls every deck 80% toward the pilot gravel (`PILOT_ROOF`), so regional coatings are a hint, not a colour block.
+- Shader names are compiled by the driver, so a type check proves nothing. `flat` is a reserved word in GLSL and turned the whole `solid` batch black. Render after every shader change.
+- Set `wallSurface` to `0` in `localStorage` to compare without materials. In the preview, pass `0` as the eighth argument of `shot.cjs`.
+
+## Map composition
+
+The player reads the city from one fixed camera, and that drives where things go.
+
+- **Filling a lot.** A building lot has one setback per street. `Lot.frontOf` gives only the sidewalk on a street toward the camera, and only what keeps the road visible on a street behind the building. Do not bring back one uniform setback: that left 61% of lot area as bare pavement.
+- **Fronts face the camera.** On a corner lot the shopfront goes to the street the camera can see.
+- **Low lots are the open lots.** The lots with `cap` 5 sit between the camera and the road, and the player only sees their backs. Parks, gardens, gas stations and car lots belong there, with odds per zone in `LOW_LOT_USES`.
+- **Green hearts.** A chunk with no road is the middle of a big block and shows only roofs. `heartAt` turns some of them into a lake, a grove or a meadow, some only partly (`pocketUses`), and leaves the rest dense. Never green every big block.
+- **Parks are shortcuts.** Open lots have no hedge, and trees stay off the cross paths, so a car can cut through. A street lot next to a heart can open as a garden so the heart is reachable.
+- **Zones.** `zoneAt` derives the zone from the same district hashes that `programAt` and the house district use. Keep `programAt` as it is, other systems read it.
+
+## Adding a building or house type
+
+1. Read the reference and write down what makes it recognizable: massing, roof line, window rhythm, ground floor. Show this in a few lines. It is a report, not a question.
+2. Add the type to `BuildingType` in `styles/style.ts`, to `SIZES` and `FLOORS` in `shophouse.ts`, to the recipes of a style or to `ZONE_RECIPES`, and to at least one style mix. For a house, add it to `HouseType`, `HOUSE_TYPES` and the switch in `houseBody`.
+3. Write the recipe with existing kit pieces first. Add a new kit piece only when the shape is part of the identity.
+4. Add it to `CATALOG` in `tools/city-preview/preview.ts` and to `TYPES` in the spec.
+5. Run the checks below.
+
+## Adding a whole style
+
+Read `references/style-notes.md` for starting points on each regional style.
+
+A style is a complete vocabulary, not a recolor. Cover all of these, and treat a style that only changes colors as unfinished:
+
+- **Palette:** wall, trim and roof sets drawn from the place; `pilotTones` brings them into the pilot range, so pick by intent (brick or plaster, warm or cool), not by exact hex.
+- **Windows:** proportion, frames, shutters, and arches when the style has them. Arched windows need a new panel, because `wallPanel` only cuts rectangles.
+- **Roofs:** the line seen from the iso camera is the strongest cue a style has.
+- **Ground floor:** shopfronts, arcades, stoops, entrances.
+- **Facade relief:** cornices, string courses, pilasters, balconies, bay windows.
+- **Rooftops:** `roofDecks` and `roofLife` with what is typical of the place.
+- **Wall materials:** every wall in the palette is listed in `BRICK_WALLS` or `PLASTER_WALLS`, and the spec enforces it.
+- **Street rhythm:** width of a building, attached or detached, height range.
+- **Signs:** `glyphRow` draws strokes that read as Asian characters. A Latin-alphabet style needs its own invented lettering.
+- **Placement:** which districts use it, and how styles meet at their edges.
+
+The seam exists: `BuildingStyle` in `styles/style.ts` holds the walls, window choices, roofs, plates, sign lettering, a mix for every zone, fallback types, recipes and house looks. To add a style, write one file in `styles/` and add it to `STYLES` in `zones.ts`. `styleAt` picks the style per region, and neighboring regions never repeat a style as long as there are at least three. A type a style does not override uses the shared recipe, so a new style starts useful and grows.
+
+Put each new style in its own file. Shared shapes go to `building-kit.ts`, and anything a style reuses from another style moves there too.
+
+## Checks
+
+Render first, because it takes seconds and the game takes minutes. Arguments are the times, seed, mode (`street`, `types` or `houses`) and zoom.
+
+```bash
+node tools/city-preview/shot.cjs afternoon,night 4 types 44
+```
+
+To see a style or the zone buildings, use `catalog` with the style and the set. The set is `zones` or a style name.
+
+```bash
+node tools/city-preview/shot.cjs afternoon 4 catalog 42 european european
+```
+
+To judge facades from the street side, use `row`: the listed `type:width:floors` items stand side by side and `cam` lowers the camera. This view is where signs over windows and stray slabs show up, so check every touched type in it.
+
+```bash
+SIZE=1600,760 EXTRA="&items=bank:18:3,library:22:2,theater:24:3&w=1600&h=760&cam=40,30,90" node tools/city-preview/shot.cjs afternoon 4 row 22 american
+```
+
+Images land in `tools/city-preview/out/`. Open them and compare side by side with the reference. Then look again as a critic: does it read as that place from the iso camera?
+
+Run the building specs alone in Node. This works even when unrelated work in progress breaks the Karma build:
+
+```bash
+node tools/city-preview/spec.cjs
+```
+
+Look for coplanar faces of different colors (z-fighting) across every style and type. It lists exposed overlaps by type with a sample point; `TYPE=bank` narrows it and `DETAIL=1` prints each hit. A hit inside a closed roof (temple gable) is a false positive.
+
+```bash
+node_modules/.bin/esbuild tools/city-preview/zfight.ts --bundle --platform=node --format=cjs --log-level=error --outfile=tools/city-preview/out/zfight.cjs && node tools/city-preview/out/zfight.cjs
+```
+
+Then run the project checks:
+
+```bash
+npm run verify
+```
+
+```bash
+npm test -- --watch=false
+```
+
+Measure the city with the dev server running. Check `instâncias por chunk`, overlaps and house lot failures in the output. Set `CITY_URL` if the game is not on port 4200.
+
+```bash
+node tools/perf/city.cjs 8 6 my-style
+```
+
+Finally look at it in the real game, with the camera the player uses. Add `?perf` to the URL for the triangle and draw call overlay. The first click on `INICIAR JOGO` may only start the loading, so wait for the city and click again. To reach other districts, send `keydown` and `keyup` events with `KeyW` and `KeyD` to `window`.
+
+Say plainly what was seen and what was not, by hour and by type. A type that was only rendered in the preview has not been checked in the game.
+
+## Report
+
+End with what was added, what was left out of the style and why, the worst chunk from the city probe, which types and hours were seen in the game, and the commit command for the user. Files with unrelated changes need `git add -p`, so say which ones.

@@ -1,0 +1,197 @@
+@switch (only()) {
+  @case ('parts') {
+    <div class="parts-layout">
+      <section>
+        <header class="section-head">
+          <h3>No veículo</h3>
+          <span>{{ build().count }} / {{ build().slots }}</span>
+        </header>
+        <div class="slots">
+          @for (slot of slots; track slot.key) {
+            @let part = defOfSlot(slot.key);
+            <button type="button" class="slot" [class.filled]="part" [style.--tier]="part ? tierColor[part.tier] : null"
+                    [attr.aria-pressed]="selectedSlot() === slot.key" [class.can-drop]="slotAccepts(slot.key)"
+                    [class.over]="overSlot() === slot.key && slotAccepts(slot.key)"
+                    [class.wrong]="overSlot() === slot.key && !slotAccepts(slot.key)" [attr.draggable]="part ? 'true' : null"
+                    (click)="selectSlot(slot.key)" (dragstart)="onDragStartSlot($event, slot.key)" (dragend)="onDragEnd()"
+                    (dragover)="onDragOver($event, slot.key)" (dragleave)="onDragLeave(slot.key)" (drop)="onDrop($event, slot.key)">
+              <span class="part-copy">
+                <span class="slot-label">{{ slot.label }}</span>
+                <strong>{{ part?.short ?? (slot.key === 'tire' ? 'Pneu de rua' : 'De fábrica') }}</strong>
+                @if (part) {
+                  <span class="part-meta">
+                    <span class="part-status installed">Instalada</span>
+                    <span class="tier">{{ slot.key === 'tire' ? tireBadge(part) : chipTier(part) }}</span>
+                  </span>
+                } @else if (slot.key === 'tire') {
+                  <span class="part-status">De fábrica</span>
+                }
+              </span>
+              <img class="part-art" [src]="partArt(slot.key, part?.id)" alt="" draggable="false">
+            </button>
+          }
+        </div>
+      </section>
+
+      <section class="inventory" [class.can-drop]="canStoreDrag()" [class.over]="overBackpack()"
+               (dragover)="onBackpackDragOver($event)" (dragleave)="onBackpackDragLeave($event)" (drop)="onBackpackDrop($event)">
+        <header class="section-head">
+          <h3>Mochila</h3>
+          <button type="button" class="shop" (click)="openWorkshop()">Visitar oficina</button>
+        </header>
+        <div class="pack-list">
+          @for (item of backpack(); track item.instance.id) {
+            <button type="button" class="chip" [attr.aria-pressed]="selectedInstance() === item.instance.id"
+                    [style.--tier]="tierColor[item.def.tier]" draggable="true"
+                    (dragstart)="onDragStartPart($event, item.instance.id)" (dragend)="onDragEnd()" (click)="selectBackpackItem(item)">
+              <span class="part-copy">
+                <strong>{{ item.def.short }}</strong>
+                <span class="tier">{{ chipTier(item.def) }}</span>
+                @if (item.equippedOn) {
+                  <span class="part-status installed">Instalada em {{ carNameOf(item.equippedOn) }}</span>
+                } @else {
+                  <span class="part-status">Na mochila</span>
+                }
+              </span>
+              <img class="part-art" [src]="partArt(item.def.slot, item.def.id)" [alt]="slotLabel(item.def.slot)" loading="lazy" draggable="false">
+            </button>
+          } @empty {
+            <p class="hint">Mochila vazia. Compre peças na oficina.</p>
+          }
+        </div>
+        @if (canStoreDrag()) { <p class="hint drop-hint">Solte aqui para guardar a peça.</p> }
+      </section>
+
+      <section class="detail" aria-label="Peça selecionada">
+        @if (selectedPart(); as item) {
+          <img class="part-art detail-art" [src]="partArt(item.def.slot, item.def.id)" [alt]="slotLabel(item.def.slot)" draggable="false">
+          <div class="detail-copy">
+            <span class="tier" [style.--tier]="tierColor[item.def.tier]">{{ tierLabelOf(item.def) }}</span>
+            <h3>{{ item.def.name }}</h3>
+            <div class="modifiers">
+              @for (mod of modLines(item.def.mods); track mod.label) {
+                <span [class.positive]="mod.positivo">{{ mod.label }} <strong>{{ mod.value }}</strong></span>
+              }
+            </div>
+          </div>
+          @if (item.equippedOn === carId()) {
+            <button type="button" (click)="removeSelected()">Guardar na mochila</button>
+          } @else {
+            <button type="button" class="primary" (click)="equipSelected()">{{ item.equippedOn ? 'Mover para este carro' : 'Instalar peça' }}</button>
+          }
+        } @else if (selectedSlot() === 'tire') {
+          <p class="hint">Pneu de rua de fábrica. Selecione outro pneu na mochila para trocar.</p>
+        } @else {
+          <p class="hint">Selecione uma peça ou arraste da mochila para equipar.</p>
+        }
+      </section>
+    </div>
+  }
+  @case ('setup') {
+    <section class="setup">
+      <header class="section-head"><h3>Estilo de pilotagem</h3></header>
+      <div class="presets" aria-label="Presets de acerto">
+        @for (preset of presets; track preset.id) {
+          <button type="button" class="preset" [attr.aria-pressed]="presetAtivo() === preset.id" (click)="aplicarPreset(preset)">{{ preset.label }}</button>
+        }
+      </div>
+      <details class="fine-tuning">
+        <summary>Ajuste fino</summary>
+        @for (eixo of axes; track eixo.key) {
+          <div class="axis"
+             role="group"
+             [attr.aria-label]="eixo.label"
+             (keydown)="onAxisKey($event, eixo.key)">
+            <span class="axis-label">
+              {{ eixo.label }}
+              @if (eixoCustom(eixo.key)) {
+                <button class="custom-badge"
+                        title="Ajuste fino ativo no avançado — clique para voltar ao centro"
+                        (click)="resetEixoCustom(eixo.key); $event.stopPropagation()">Resetar eixo</button>
+              }
+            </span>
+            <div class="stops">
+              @for (parada of eixo.stops; track parada) {
+                <button class="stop"
+                        [attr.aria-pressed]="setup()[eixo.key] === $index - 2"
+                        [title]="eixo.dicas[$index]"
+                        (click)="pararEm(eixo.key, $index - 2)">{{ parada }}</button>
+              }
+            </div>
+            <span class="axis-hint">{{ dicaDoEixo(eixo) }}</span>
+          </div>
+        }
+
+        <!-- Avançado (Fase 2, TUNNING §5.4.3): drawer, não tela nova.
+             Só mostra o que a peça instalada permite; bloqueado vira cadeado. -->
+        <button class="adv-toggle" [attr.aria-expanded]="avancadoAberto()" (click)="avancadoAberto.set(!avancadoAberto())">
+          <span>Avançado</span>
+          <span class="fold-icon">{{ avancadoAberto() ? '▾' : '▸' }}</span>
+        </button>
+
+        @if (avancadoAberto()) {
+          <div class="adv-drawer">
+            @for (grupo of advGroups; track grupo.key) {
+              <div class="adv-group">
+                <div class="adv-group-head">
+                  <span class="adv-group-label">{{ grupo.label }}</span>
+                  <button class="adv-reset"
+                          [disabled]="grupoZerado(grupo)"
+                          title="Zera os campos do grupo (volta ao que o slider/preset diz)"
+                          (click)="resetGrupo(grupo)">Restaurar preset</button>
+                </div>
+                @for (campo of grupo.fields; track campo.key) {
+                  @if (desbloqueios()[campo.key]) {
+                    <div class="axis adv-axis"
+                       role="group"
+                       [attr.aria-label]="campo.label"
+                       (keydown)="onAdvKey($event, campo.key)">
+                      <span class="axis-label">{{ campo.label }}</span>
+                      <div class="stops">
+                        @for (parada of campo.stops; track parada) {
+                          <button class="stop"
+                                  [attr.aria-pressed]="indiceDoCampo(campo.key) === $index - 2"
+                                  [title]="campo.dicas[$index]"
+                                  (click)="pararAvancadoEm(campo.key, $index - 2)">{{ parada }}</button>
+                        }
+                      </div>
+                      <span class="axis-hint">{{ dicaDoCampo(campo) }}</span>
+                    </div>
+                  } @else {
+                    <div class="adv-locked">
+                      <span class="axis-label">{{ campo.label }}</span>
+                      <span class="adv-lock-text">{{ campo.unlockLabel }}</span>
+                    </div>
+                  }
+                }
+              </div>
+            }
+          </div>
+        }
+      </details>
+    </section>
+  }
+  @case ('dyno') {
+    <section class="dyno">
+      <header class="section-head"><h3>Teste de pista</h3><span>Sem peças → atual</span></header>
+      <div class="dyno-hero">
+        @for (line of dynoHighlights(); track line.label) {
+          <div class="dyno-gauge" [class.better]="line.melhor === true" [class.worse]="line.melhor === false" [attr.title]="line.hint ?? null">
+            <span class="dyno-label">{{ line.label }}</span>
+            <strong>{{ line.depois }}</strong>
+            <span class="baseline">Antes {{ line.antes }}</span>
+          </div>
+        }
+      </div>
+      <details class="dyno-extra">
+        <summary>Leitura completa</summary>
+        @for (line of dynoDetails(); track line.label) {
+          <div class="dyno-row" [class.better]="line.melhor === true" [class.worse]="line.melhor === false" [attr.title]="line.hint ?? null">
+            <span>{{ line.label }}</span>
+            <span>{{ line.antes }} → <strong>{{ line.depois }}</strong></span>
+          </div>
+        }
+      </details>
+    </section>
+  }
+}

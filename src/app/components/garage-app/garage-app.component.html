@@ -1,0 +1,119 @@
+<div class="overlay" [attr.inert]="gameState.isShopOpen() ? '' : null" (click)="close()">
+  <section class="garage" role="dialog" aria-modal="true" aria-labelledby="garage-title" (click)="$event.stopPropagation()">
+    <header class="garage-head">
+      <h1 id="garage-title">Garagem</h1>
+      <span class="capacity">{{ garage.garageOccupancy().used }} / {{ garage.garageOccupancy().max }} vagas</span>
+      <button type="button" class="expand" [disabled]="!garage.canBuySlot()" (click)="garage.buyGarageSlot()"
+              [attr.aria-label]="'Comprar vaga por ' + slotPriceLabel()">+ Vaga <span>{{ slotPriceLabel() }}</span></button>
+      <button #closeButton type="button" class="close" (click)="close()" aria-label="Fechar garagem">×</button>
+    </header>
+
+    @let tab = aba();
+    @if (selectedStoredCar(); as car) {
+      <nav class="garage-nav" aria-label="Seções da garagem">
+        <button type="button" [attr.aria-pressed]="tab === 'overview'" (click)="setTab('overview')">Veículo</button>
+        <button type="button" [attr.aria-pressed]="tab === 'parts'" (click)="setTab('parts')">Peças</button>
+        <button type="button" [attr.aria-pressed]="tab === 'setup'" (click)="setTab('setup')">Acerto</button>
+        <button type="button" [attr.aria-pressed]="tab === 'dyno'" (click)="setTab('dyno')">Dyno</button>
+        <button type="button" [attr.aria-pressed]="tab === 'upgrades'" (click)="setTab('upgrades')">Melhorias</button>
+      </nav>
+      <div #scroll class="garage-scroll">
+        @if (tab === 'overview') {
+          <div class="car-stage">
+            @if (carIcon.iconRendered() >= 0) {
+              <img class="car-icon" [src]="carIcon.getIcon(car.type, selectedCatalogEntry()?.livery)" alt="">
+            }
+            <div class="stage-copy">
+              @if (isActiveVehicle()) { <span class="current-car">Em uso</span> }
+              <h2>{{ nomeCarro(car) }}</h2>
+              @if (selectedStats(); as stats) {
+                <dl class="track-stats">
+                  <div><dt>Velocidade final</dt><dd>{{ stats.speedText }}</dd></div>
+                  <div><dt>0 a 100 km/h</dt><dd>{{ stats.accelText }}</dd></div>
+                  <div><dt>Lataria</dt><dd>{{ stats.hpText }}</dd></div>
+                </dl>
+              }
+              @if (gameState.isGameStarted() && !isActiveVehicle()) {
+                <button type="button" class="primary" (click)="equipSelected()">Retirar da garagem</button>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="tuning-head">
+            <h2>{{ nomeCarro(car) }}</h2>
+            @if (tab === 'upgrades') { <span><strong>{{ car.upgrades.frontierPoints }}</strong> PF livres</span> }
+          </div>
+          @if (tab === 'upgrades') {
+            <div class="build-strip" aria-label="Builds disponíveis">
+              @for (slot of buildSlots(); track slot) {
+                <button type="button" [attr.aria-pressed]="slot === buildAtiva()" [disabled]="!!remap()" (click)="ativarBuild(slot)">Build {{ slot }}</button>
+              }
+              @if (rotuloNovaBuild(car); as label) {
+                <button type="button" [disabled]="!!remap()" (click)="novaBuild()">{{ label }}</button>
+              }
+              @if (!remap()) {
+                <button type="button" class="remap-start" (click)="iniciarRemap()">Redistribuir PF</button>
+              }
+            </div>
+            @if (remap()) {
+              <div class="remap-panel">
+                <div><strong>{{ remapLivres() }} PF livres · {{ remapCustoTexto() }}</strong>
+                  <p>Retirar um ponto custa {{ remapPrecoTexto() }}.</p>
+                </div>
+                <button type="button" class="primary" (click)="confirmarRemap()">Confirmar</button>
+                <button type="button" (click)="remap.set(null)">Cancelar</button>
+              </div>
+            } @else if (car.upgrades.frontierPoints === 0) {
+              <p class="pf-hint">Ganhe PF ao chegar a um novo km da fronteira com este modelo.</p>
+            }
+            @if (deltaMsg(); as delta) { <p class="delta" role="status">{{ delta }}</p> }
+            @if (selectedStats(); as stats) {
+              <div class="attribute-grid">
+                @for (attribute of attributes; track attribute.key) {
+                  @let key = attribute.key;
+                  @let level = key === 'controle' ? nivelControle(remap() ?? car.upgrades.upgrades) : nivelDe(remap() ?? car.upgrades.upgrades, key);
+                  @let preview = (remap() || car.upgrades.frontierPoints > 0) ? (key === 'controle' ? previewTextoControle() : previewTexto(key)) : null;
+                  <section class="attribute">
+                    <h3>{{ attribute.label }}</h3>
+                    <strong>{{ stats[attribute.text] }}</strong>
+                    @if (preview) { <span class="next-value">{{ preview }}</span> }
+                    <div class="attribute-action">
+                      @if (remap()) {
+                        <button type="button" [disabled]="level < 1" [attr.aria-label]="'Retirar ponto de ' + attribute.label"
+                                (click)="key === 'controle' ? ajustarRemapControle(-1) : ajustarRemap(key, -1)">−</button>
+                        <span>Nível {{ level }}</span>
+                        <button type="button" [disabled]="remapLivres() < 1" [attr.aria-label]="'Adicionar ponto em ' + attribute.label"
+                                (click)="key === 'controle' ? ajustarRemapControle(1) : ajustarRemap(key, 1)">+</button>
+                      } @else {
+                        <span>Nível {{ level }}</span>
+                        <button type="button" [disabled]="car.upgrades.frontierPoints < 1" [attr.aria-label]="'Melhorar ' + attribute.label + ' por 1 PF'"
+                                (click)="key === 'controle' ? upgradeControle() : upgradeStat(key)">+ 1 PF</button>
+                      }
+                    </div>
+                  </section>
+                }
+              </div>
+            }
+          } @else {
+            <app-parts-bench [carId]="car.id" [only]="tab" />
+          }
+        }
+      </div>
+      <div class="vehicle-strip" aria-label="Carros da garagem">
+        @for (stored of garage.storedCars(); track stored.id) {
+          <button type="button" [attr.aria-pressed]="car.id === stored.id" (click)="selectCar(stored.id)">
+            @if (carIcon.iconRendered() >= 0) {
+              <img [src]="carIcon.getIcon(stored.type)" alt="">
+            }
+            <span>{{ nomeCarro(stored) }}</span>
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="garage-empty">
+        <h2>Garagem vazia</h2>
+        <p>Guarde um veículo na garagem segura para começar.</p>
+      </div>
+    }
+  </section>
+</div>

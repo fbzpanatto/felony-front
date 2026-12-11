@@ -1,0 +1,102 @@
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { GameLoopService } from '../../services/game-loop.service';
+import { GameStateService } from '../../services/game-state.service';
+import { rollStreetSeed, streetSeed } from '../../services/city/street-world';
+import { Vehicle } from '../../models/vehicle';
+import { CARDEX_CATALOG } from '../../services/garage/cardex-catalog';
+import { GraphicsService } from '../../services/graphics.service';
+import { VehicleFactoryService } from '../../services/vehicle-factory.service';
+import { FIXED_COLORS } from '../../services/vehicles/factory/vehicle-mix';
+import { repaintRig } from '../../services/vehicles/stylized/kaido/glb';
+
+/** MENU DEV — só em `ng serve` (`GameLoopService.devTools`); sem fundo, o jogo segue rodando atrás. */
+@Component({
+  selector: 'app-dev-menu',
+  standalone: true,
+  templateUrl: './dev-menu.component.html',
+  styleUrls: ['./dev-menu.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush
+})
+export class DevMenuComponent implements OnDestroy {
+  public readonly gameLoop = inject(GameLoopService);
+  public readonly gameState = inject(GameStateService);
+
+  public readonly open = signal(false);
+  private readonly document = inject(DOCUMENT);
+
+  public readonly seed = streetSeed();
+
+  private readonly factory = inject(VehicleFactoryService);
+  private readonly graphics = inject(GraphicsService);
+  readonly paintCars = CARDEX_CATALOG.filter(car => (FIXED_COLORS[car.id]?.length ?? 0) > 1);
+  readonly preview = signal<Vehicle | null>(null);
+  readonly paint = signal<number | null>(null);
+
+  showPaintCar(id: string): void {
+    const car = this.paintCars.find(entry => entry.id === id);
+    if (!car) {
+      this.clearPreview();
+      return;
+    }
+    const spot = this.gameLoop.devPaintPreviewSpot();
+    if (!spot) {
+      this.gameState.toast('Aproxime-se de uma rua para testar a pintura.', '#ffd23f');
+      return;
+    }
+    const color = FIXED_COLORS[car.id]![0];
+    this.clearPreview();
+    const vehicle = new Vehicle('traffic', car.id, color);
+    this.factory.createMesh(vehicle, this.graphics.scene);
+    vehicle.pos.set(spot.x, spot.z);
+    vehicle.roadY = spot.y;
+    vehicle.angle = spot.angle;
+    vehicle.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, 0);
+    this.preview.set(vehicle);
+    this.paint.set(color);
+  }
+
+  readonly colors = computed(() => {
+    const vehicle = this.preview();
+    return vehicle ? FIXED_COLORS[vehicle.type] ?? [] : [];
+  });
+
+  applyPaint(color: number): void {
+    const car = this.preview();
+    if (!car || !this.colors().includes(color) || !repaintRig(car.body, color)) return;
+    car.color = color;
+    this.paint.set(color);
+  }
+
+  rotatePreview(): void {
+    const car = this.preview();
+    if (!car) return;
+    car.angle += Math.PI / 4;
+    car.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, 0);
+  }
+
+  clearPreview(): void {
+    this.preview()?.dispose(this.graphics.scene);
+    this.preview.set(null);
+    this.paint.set(null);
+  }
+
+  ngOnDestroy(): void {
+    this.clearPreview();
+  }
+
+  public teleport(x: number): void {
+    if (!this.gameLoop.devTeleport(x, 0)) this.gameState.toast('Teleporte indisponível aqui.', '#ffd23f');
+  }
+
+  public newSeed(): void {
+    rollStreetSeed();
+    this.document.defaultView?.location.reload();
+  }
+
+  /** `gameState.clock` é o pulso: o relógio anda sozinho e o slider acompanha. */
+  public readonly hour = computed(() => {
+    this.gameState.clock();
+    return this.gameLoop.hour;
+  });
+}

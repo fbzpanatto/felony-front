@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Felony</title>
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="preload" as="image" href="hud/cursors/sticker-open.png">
+  <link rel="preload" as="image" href="hud/cursors/sticker-grab.png">
+  <!--
+    CSS CRÍTICO INLINE — de propósito, e não no bundle.
+
+    É o que elimina o "piscar branco": até o bundle carregar, o navegador pinta a página com
+    o estilo que já tem em mãos. Sem isto ele pinta BRANCO, e um jogo noturno abrindo com um
+    flash branco dói nos olhos. Aqui o fundo escuro e o splash valem desde o primeiro quadro,
+    antes de existir Angular.
+
+    O fundo e a marca seguem o loading do Angular; este splash cobre também o bootstrap
+    e as consultas iniciais, antes de existirem componentes e progresso mensurável.
+  -->
+  <style>
+    @font-face {
+      font-family: 'Chakra Petch'; font-style: normal; font-weight: 400; font-display: swap;
+      src: url('fonts/chakra-petch-400.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Chakra Petch'; font-style: normal; font-weight: 500; font-display: swap;
+      src: url('fonts/chakra-petch-500.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Chakra Petch'; font-style: normal; font-weight: 600; font-display: swap;
+      src: url('fonts/chakra-petch-600.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Chakra Petch'; font-style: normal; font-weight: 700; font-display: swap;
+      src: url('fonts/chakra-petch-700.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Russo One'; font-style: normal; font-weight: 400; font-display: swap;
+      src: url('fonts/russo-one-400.woff2') format('woff2');
+    }
+
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #070a10; color: #e9edf5; }
+
+    .boot-splash {
+      position: fixed; inset: 0; z-index: 100; height: 100vh; height: 100dvh; overflow: hidden; box-sizing: border-box;
+      display: grid; grid-template-rows: auto 1fr auto auto; justify-items: center;
+      padding: clamp(22px, 4vh, 50px) 24px clamp(40px, 12vh, 120px);
+      gap: 22px;
+      background: radial-gradient(circle at 50% 42%, #20232c 0%, #070a10 72%);
+      font-family: system-ui, sans-serif;
+    }
+    .boot-splash .boot-brand {
+      font-family: 'Russo One', 'Arial Black', Impact, sans-serif;
+      font-size: clamp(46px, 7.4vw, 102px); font-weight: 400; font-style: italic; letter-spacing: -.045em; text-align: center; line-height: .87;
+      color: #fff; transform: skew(-7deg);
+    }
+    .boot-brand span { display: block; }
+    .boot-brand span + span { margin-top: 6px; color: #ed1534; }
+    .boot-brand b { display: inline-block; width: .75em; height: .3em; margin-left: .12em; background: #ed1534; }
+    .boot-splash .boot-track {
+      grid-row: 3;
+      width: min(320px, 60vw); height: 3px; border-radius: 3px;
+      background: #1b2230; overflow: hidden;
+    }
+    /* Barra indeterminada: aqui ainda não há progresso para mostrar, só vida. */
+    .boot-splash .boot-track i {
+      display: block; width: 38%; height: 100%; border-radius: 3px;
+      background: linear-gradient(90deg, #ed1534, #d50e2c);
+
+      animation: bootSlide 1.1s ease-in-out infinite;
+    }
+    .boot-splash .boot-note { font-size: 11px; letter-spacing: 0.26em; color: #7d8ca3; }
+    @media (max-width: 600px) { .boot-splash .boot-brand { font-size: clamp(48px, 12vw, 72px); } }
+    @media (max-height: 600px) and (min-width: 601px) { .boot-splash { padding-top: 14px; } .boot-splash .boot-brand { font-size: 44px; } }
+    @keyframes bootSlide { 0% { transform: translateX(-110%); } 100% { transform: translateX(300%); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .boot-splash .boot-track i { animation: none; width: 38%; }
+    }
+  </style>
+</head>
+<body>
+  <app-root>
+    <!--
+      SPLASH ESTÁTICO — vive dentro de <app-root> e é substituído quando o Angular monta.
+      Não é enfeite: é o que o jogador vê nos primeiros instantes (carregar a API, montar os
+      serviços) em vez de uma tela branca.
+    -->
+    <div class="boot-splash" role="status" aria-label="Conectando ao jogo">
+      <div class="boot-brand" aria-label="Felony Grid"><span>FELONY</span><span>GRID<b aria-hidden="true"></b></span></div>
+      <div class="boot-track"><i></i></div>
+      <div class="boot-note">CONECTANDO AO JOGO</div>
+    </div>
+  </app-root>
+</body>
+</html>

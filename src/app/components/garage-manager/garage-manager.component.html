@@ -1,0 +1,37 @@
+<div class="overlay" (click)="close()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="garage-manager-title" (click)="$event.stopPropagation()">
+    <h2 id="garage-manager-title">Garagem</h2>
+    <p *ngIf="saveError" class="warning" role="alert">{{ saveError }}</p>
+
+    <ng-container *ngIf="!showDiscardMenu; else discardMenu">
+      <p>Você chegou em casa. Deseja guardar o veículo ou apenas descer?</p>
+      
+      <div class="stats">
+        <div>Vagas Ocupadas: {{ garage.garageOccupancy().used }} / {{ garage.garageOccupancy().max }}</div>
+      </div>
+      
+      <div class="actions">
+        <button class="btn primary" [disabled]="saving" (click)="saveCar()">{{ saving ? 'Guardando…' : 'Guardar Veículo' }}</button>
+        <button class="btn secondary" [disabled]="saving" (click)="exitCar()">Apenas Descer</button>
+      </div>
+    </ng-container>
+
+    <ng-template #discardMenu>
+      <p class="warning">Sua garagem está cheia! Escolha um veículo para descartar e substituir pelo atual:</p>
+      
+      <div class="car-list">
+        <div *ngFor="let car of garage.storedCars()" class="car-item">
+          <div class="car-info">
+            <span class="car-name">{{ car.type | uppercase }}</span>
+            <span class="car-pf">PF: {{ car.upgrades.totalEarnedPF }}</span>
+          </div>
+          <button class="btn danger" [disabled]="saving" (click)="discardAndSave(car.id)">Descartar</button>
+        </div>
+      </div>
+      
+      <div class="actions">
+        <button class="btn secondary" [disabled]="saving" (click)="showDiscardMenu = false">Voltar</button>
+      </div>
+    </ng-template>
+  </div>
+</div>

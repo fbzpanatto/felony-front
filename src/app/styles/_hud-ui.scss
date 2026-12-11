@@ -1,0 +1,15 @@
+@use 'menu-ui' as ui;
+
+// Instrumentos usam a mesma paleta dos menus, com menos espaço e sem blur.
+@mixin panel {
+  color: ui.$text; background: #10151ef2; border: 1px solid #424b5a; border-top: 2px solid ui.$accent;
+  border-radius: 0; box-shadow: 0 6px 20px #0003;
+  font-family: 'Chakra Petch', Arial, sans-serif; font-variant-numeric: tabular-nums;
+}
+@mixin label {
+  color: ui.$muted; font: 600 10px/1.3 'Chakra Petch', Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase;
+}
+@mixin heading {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding-bottom: 10px; border-bottom: 1px solid ui.$line;
+}

@@ -1,0 +1,48 @@
+@use '../../styles/menu-ui' as ui;
+
+.overlay { @include ui.backdrop; }
+.panel { @include ui.surface; width: min(800px, 100%); max-height: 100%; overflow: auto; padding: clamp(18px, 3vw, 32px); }
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid ui.$line; padding-bottom: 16px; }
+h1, h2, .count { @include ui.title; text-transform: uppercase; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding-top: 20px; }
+nav, .actions { display: grid; gap: 6px; }
+.licenses { display: flex; gap: 8px; padding-top: 16px; }
+button { @include ui.button; }
+button.primary { @include ui.button(true); }
+nav button { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; }
+button[aria-pressed=true] { background: #ed153414; border-color: ui.$accent; }
+ul { list-style: none; padding: 12px 0; border-block: 1px solid ui.$line; }
+li { display: flex; align-items: baseline; gap: 12px; padding: 3px 0; }
+li b { min-width: 3.5em; }
+b { color: #ffd23f; }
+small, .hint { color: ui.$muted; }
+.result { width: min(460px, 100%); text-align: center; }
+.result button { margin: 4px; }
+.rating { font-size: 32px; }
+.instruments { --margin: 20px; --dial-width: 300px; position: fixed; inset: 0; pointer-events: none; color: ui.$text; font-family: 'Chakra Petch', Arial, sans-serif; }
+app-speedometer { position: absolute; right: max(var(--margin), env(safe-area-inset-right)); bottom: max(var(--margin), env(safe-area-inset-bottom)); width: var(--dial-width); }
+.stop-cue { position: absolute; top: max(var(--margin), env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 6px 14px; background: ui.$surface; border-bottom: 2px solid ui.$accent; font-weight: 700; text-align: center; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.stop-cue strong { margin-left: 6px; }
+.count { position: absolute; top: 35%; left: 50%; transform: translateX(-50%); font-size: 52px; text-shadow: 0 2px 5px #000; }
+@media (max-width: 1200px), (max-height: 800px) { .instruments { --margin: 14px; --dial-width: 270px; } }
+@media (max-width: 800px) { .instruments { --margin: 12px; --dial-width: 230px; } }
+@media (max-width: 540px) {
+  .instruments { --margin: 10px; --dial-width: calc((100vw - 30px) / 2); }
+  app-drift-meter { position: absolute; inset: 0 0 calc(var(--dial-width) + 8px); }
+  .columns { grid-template-columns: 1fr; gap: 16px; }
+  nav { max-height: 26vh; overflow: auto; }
+}
+@media (max-height: 600px) and (min-width: 541px) { .instruments { --margin: 10px; --dial-width: 180px; } }
+
+.mountain-selector { display: grid; justify-items: start; gap: 12px; padding-top: 20px; }
+.mountain-selector h2, .mountain-selector p { margin: 0; }
+.mountain-selector label { display: flex; gap: 8px; align-items: center; }
+.mountain-selector select { padding: 6px; font: inherit; }
+.mountain-selector input { accent-color: ui.$accent; }
+.mountain-selector a { color: inherit; }
+
+.road-hud { position: absolute; top: var(--margin); left: var(--margin); display: grid; gap: 3px; padding: 8px 12px; background: ui.$surface; border-left: 2px solid ui.$accent; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .road-hud { top: calc(var(--margin) + 38px); font-size: 12px; } }
+
+.camera-follow, .camera-experiment { pointer-events: auto; display: flex; align-items: center; gap: 6px; margin-top: 3px; padding: 4px 8px; font-size: inherit; }
+.camera-follow kbd { font: inherit; font-weight: 700; }

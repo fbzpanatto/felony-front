@@ -1,0 +1,20 @@
+import type { GlbConfig } from './kaido/glb';
+
+export const DELTA_GLB: GlbConfig = {
+  url: 'assets/cars/delta/model.glb',
+  lenses: false,
+  textureLamps: true,
+  lampZones: {
+    head: [[0.159, 0.172, 0.458, 0.062], [-0.159, 0.172, 0.458, 0.062]],
+    blinkL: [[0.202, 0.114, 0.456, 0.038], [0.21, 0.213, -0.46, 0.024, 'red']],
+    blinkR: [[-0.202, 0.114, 0.456, 0.038], [-0.21, 0.213, -0.46, 0.024, 'red']],
+    reverse: [[0.117, 0.183, -0.482, 0.017], [-0.117, 0.183, -0.482, 0.017]],
+  },
+  paint: true,
+  baseColor: 0x21508f,
+  variants: [0xb52e31, 0xcacbd0],
+  shaderPaint: true,
+  glass: true,
+  glassLuma: 90,
+  glassZ: [-0.38, 0.22],
+};

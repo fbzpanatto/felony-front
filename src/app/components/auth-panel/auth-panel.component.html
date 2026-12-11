@@ -1,0 +1,55 @@
+<div class="auth-panel panel-box">
+  @if (auth.autenticado()) {
+    <div class="auth-logado">
+      <span class="auth-badge online">● ONLINE</span>
+      <span class="auth-user">👤 {{ auth.usuario()?.username }}</span>
+      <button class="auth-btn sair" (click)="sair()">SAIR</button>
+    </div>
+  } @else {
+    <div class="auth-anon">
+      <span class="auth-badge offline">● OFFLINE — SEM SALVAMENTO</span>
+      @if (!devTools) {
+        <div class="auth-form">
+          @if (modo() === 'registro') {
+            <input type="text" [(ngModel)]="username" placeholder="USUÁRIO" maxlength="32" />
+          }
+          <input type="email" [(ngModel)]="email" placeholder="EMAIL" aria-label="E-mail" autocomplete="email"
+            (keyup.enter)="entrar()" />
+          @if (modo() !== 'recuperar') {
+            <input type="password" [(ngModel)]="password"
+              [placeholder]="modo() === 'redefinir' ? 'NOVA SENHA' : 'SENHA'"
+              [attr.aria-label]="modo() === 'redefinir' ? 'Nova senha' : 'Senha'"
+              [attr.autocomplete]="modo() === 'redefinir' || modo() === 'registro' ? 'new-password' : 'current-password'"
+              (keyup.enter)="entrar()" />
+          }
+          @if (modo() === 'redefinir') {
+            <input type="password" [(ngModel)]="confirmarSenha" placeholder="CONFIRME A SENHA"
+              aria-label="Confirme a nova senha" autocomplete="new-password" (keyup.enter)="entrar()" />
+          }
+          @if (modo() === 'confirmar' || modo() === 'redefinir') {
+            <input type="text" [(ngModel)]="codigo" placeholder="CÓDIGO DO E-MAIL"
+              aria-label="Código recebido por e-mail" autocomplete="one-time-code" maxlength="43" (keyup.enter)="entrar()" />
+          }
+          <button class="auth-btn entrar" (click)="entrar()" [disabled]="carregando()">
+            {{ carregando() ? '...' : acaoPorModo[modo()] }}
+          </button>
+          <button class="auth-link" (click)="alternarModo()" [disabled]="carregando()">
+            {{ modo() === 'login' ? 'criar conta' : modo() === 'registro' ? 'já tenho conta' : 'voltar ao login' }}
+          </button>
+          @if (modo() === 'login') {
+            <button class="auth-link" (click)="recuperarSenha()" [disabled]="carregando()">esqueci minha senha</button>
+          }
+          @if (modo() === 'login' || modo() === 'registro') {
+            <app-google-sign-in (credential)="entrarComGoogle($event)" />
+          }
+        </div>
+        @if (aviso()) {
+          <div role="status">{{ aviso() }}</div>
+        }
+        @if (erro()) {
+          <div class="auth-erro" role="alert">{{ erro() }}</div>
+        }
+      }
+    </div>
+  }
+</div>

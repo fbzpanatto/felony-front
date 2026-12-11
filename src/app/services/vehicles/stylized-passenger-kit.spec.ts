@@ -1,0 +1,107 @@
+import * as THREE from 'three';
+import { CONFIG } from '../../models/constants';
+import { wheelSlotsFor } from './factory/wheels';
+import { PartBin } from './stylized/kit';
+import { roundedSlab } from './stylized/passenger/shell';
+import { FlankShape, flankCarve, flankOffset, flankPlanes, sliceCarve } from './stylized/passenger/carves';
+import { addBumper } from './stylized/passenger/bumper';
+import { dimsFor } from './stylized/hatch/dims';
+import { FRONT_BUMPER, REAR_BUMPER, archesFor, capFrame, frontCap, rearCap } from './stylized/hatch/body';
+
+const SLAB: [number, number][] = [[-1, 0], [1, 0], [1, 1], [0.2, 1.2], [-1, 1]];
+const SHAPE: FlankShape = { shellX: 0.5, rows: [{ y: 0.1, dx: -0.03 }, { y: 0.6, dx: 0 }, { y: 0.9, dx: 0.02 }] };
+
+function triangleArea(pos: THREE.BufferAttribute, i: number): number {
+  const a = new THREE.Vector3().fromBufferAttribute(pos, i);
+  const b = new THREE.Vector3().fromBufferAttribute(pos, i + 1).sub(a);
+  const c = new THREE.Vector3().fromBufferAttribute(pos, i + 2).sub(a);
+  return b.cross(c).length() / 2;
+}
+
+function totalArea(geo: THREE.BufferGeometry): number {
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  let sum = 0;
+  for (let i = 0; i < pos.count; i += 3) sum += triangleArea(pos, i);
+  return sum;
+}
+
+function slabWithColor(): THREE.BufferGeometry {
+  const geo = roundedSlab(SLAB, 1, 0.05, 3);
+  const count = geo.getAttribute('position').count;
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(1), 3));
+  geo.deleteAttribute('uv');
+  return geo;
+}
+
+describe('passenger kit carves', () => {
+  it('slices without crossing a plane and keeps the area', () => {
+    const planes = [{ n: [0, 1, 0] as [number, number, number], d: 0.5 }, { n: [0, 0, 1] as [number, number, number], d: 0.1 }];
+    const before = slabWithColor();
+    const area = totalArea(before);
+    const geo = sliceCarve(planes)(before);
+    expect(totalArea(geo)).toBeCloseTo(area, 4);
+    const pos = geo.getAttribute('position');
+    for (let i = 0; i < pos.count; i += 3) {
+      for (const [axis, d] of [[1, 0.5], [2, 0.1]] as const) {
+        const v = [0, 1, 2].map((k) => (axis === 1 ? pos.getY(i + k) : pos.getZ(i + k)) - d);
+        expect(v.some((s) => s > 1e-5) && v.some((s) => s < -1e-5)).toBeFalse();
+      }
+    }
+  });
+
+  it('bends a sliced flank with unit normals', () => {
+    const geo = flankCarve(SHAPE)(sliceCarve(flankPlanes(SHAPE))(slabWithColor()));
+    const pos = geo.getAttribute('position');
+    const nor = geo.getAttribute('normal');
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      expect(nor.getX(i) ** 2 + nor.getY(i) ** 2 + nor.getZ(i) ** 2).toBeCloseTo(1, 4);
+      if (Math.abs(pos.getX(i)) < 0.45) continue;
+      lo = Math.min(lo, pos.getX(i));
+      hi = Math.max(hi, pos.getX(i));
+    }
+    expect(hi - lo).toBeGreaterThan(0.01);
+  });
+
+  it('reads the same offset the carve applies', () => {
+    expect(flankOffset(SHAPE, 0.1, 0)).toBeCloseTo(-0.03, 6);
+    expect(flankOffset(SHAPE, 0.9, 0)).toBeCloseTo(0.02, 6);
+    expect(flankOffset(SHAPE, 5, 0)).toBeCloseTo(0.02, 6);
+  });
+});
+
+describe('passenger kit bumper', () => {
+  const spec = CONFIG.VEHICLES.hatch;
+  const rigSpec = { len: spec.len, wid: spec.wid, hgt: spec.hgt };
+  const d = dimsFor(rigSpec);
+  const arches = archesFor(d, wheelSlotsFor('hatch', spec));
+
+  for (const [name, cap, opts] of [['front', frontCap(d), FRONT_BUMPER], ['rear', rearCap(d), REAR_BUMPER]] as const) {
+    it(`wraps the ${name} bumper to the shell and stops at the arch`, () => {
+      const bin = new PartBin();
+      addBumper(bin, capFrame(d), cap, arches, opts);
+      const geo = bin.build();
+      const pos = geo.getAttribute('position');
+      const nor = geo.getAttribute('normal');
+      const arch = arches.find((a) => a.side === 1 && a.z * cap.dir > 0)!;
+      const mid = (opts.y0 + opts.y1) / 2;
+      let maxX = 0;
+      let nearest = Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        maxX = Math.max(maxX, Math.abs(pos.getX(i)));
+        if (pos.getX(i) < 0.9 || Math.abs(pos.getY(i) - mid) > 0.02) continue;
+        nearest = Math.min(nearest, Math.abs(pos.getZ(i) - arch.z));
+      }
+      expect(maxX).toBeGreaterThanOrEqual(d.shellX);
+      expect(Math.abs(nearest - (arch.rx + opts.gap))).toBeLessThan(opts.gap + 0.01);
+      let faceNormals = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(pos.getX(i)) > 0.05 || Math.abs(pos.getY(i) - mid) > 0.03) continue;
+        faceNormals++;
+        expect(nor.getZ(i) * cap.dir).toBeGreaterThan(0.7);
+      }
+      expect(faceNormals).toBeGreaterThan(0);
+    });
+  }
+});

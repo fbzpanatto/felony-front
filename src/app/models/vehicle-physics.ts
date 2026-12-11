@@ -1,0 +1,500 @@
+import type { Vector2 } from 'three';
+import { CONFIG } from './constants';
+import type { VehicleSpec } from './types';
+import { clamp } from './utils';
+import type { Vehicle } from './vehicle';
+
+export interface VehicleControls {
+  throttle: number;
+  brake: number;
+  reverseThrottle?: number;
+  steer: number;
+  handbrake: boolean;
+}
+
+const OFFROAD_BY_SURFACE = { asphalt: 0, paving: 0.35, grass: 1 } as const;
+
+export interface VehicleDriveAdapter {
+  readonly canMove?: (x: number, z: number, angle: number) => boolean;
+  readonly surfaceAt?: (x: number, z: number) => keyof typeof OFFROAD_BY_SURFACE;
+  readonly offroad?: number;
+}
+
+export interface WheelContact {
+  readonly x: number;
+  readonly z: number;
+  readonly r: number;
+}
+
+/**
+ * Caráter de drift de um carro: quanto a traseira está solta em relação ao carro de fábrica
+ * (`driftGrip` efetivo ÷ o do catálogo). Pneu de drift solta (mais ângulo e mais tolerância
+ * antes de rodar); slick prende (difícil de iniciar). Usado pela física e pelo dyno.
+ */
+export function driftCharacter(driftGrip: number, baseDriftGrip: number): { spinSlip: number; angle: number; kick: number } {
+  const loose = clamp(1 - driftGrip / (baseDriftGrip || driftGrip || 1), -0.6, 0.6);
+  return {
+    spinSlip: CONFIG.DRIFT_SPIN_SLIP * (1 + CONFIG.DRIFT_LOOSE_TOLERANCE * Math.max(0, loose)),
+    angle: 1 + CONFIG.DRIFT_LOOSE_ANGLE * loose,
+    kick: 1 + CONFIG.DRIFT_LOOSE_KICK * loose,
+  };
+}
+
+/**
+ * Velocidade que o carro ATINGE em reta no asfalto, sem boost e sem dano: o equilíbrio de
+ * step() entre accel, arrasto (accel/vmax²·v²) e ROLLING_RESIST — sempre abaixo de spec.maxSpeed.
+ */
+export function realTopSpeed(spec: VehicleSpec): number {
+  if (spec.accel <= CONFIG.ROLLING_RESIST) return 0;
+  return spec.maxSpeed * Math.sqrt(1 - CONFIG.ROLLING_RESIST / spec.accel);
+}
+
+export function rollingResistance(speedMagnitude: number): number {
+  return speedMagnitude > 0.05 ? Math.min(speedMagnitude, CONFIG.ROLLING_RESIST) : 0;
+}
+
+export function driveLaunchFactor(spec: { cls: string; drivetrain?: VehicleSpec['drivetrain'] }, speedMagnitude: number): number {
+  if (spec.cls !== 'heavy' || spec.drivetrain !== 'rwd') return 1;
+  return 1 - CONFIG.HEAVY_LAUNCH_REDUCTION * (1 - Math.min(1, speedMagnitude / CONFIG.HEAVY_LAUNCH_SPEED));
+}
+
+/**
+ * CURSO DA SUSPENSÃO — o quanto o CHASSI mergulha/rola sobre as rodas.
+ *
+ * Números de carro de rua e DELIBERADAMENTE macios: ~2,3° de pitch e ~3,7° de
+ * rolagem no curso nominal. O valor original (0,10/0,13 rad) era ~3× isso e,
+ * aplicado ao carro inteiro em torno do chão, enterrava o para-choque no
+ * asfalto a cada freada. A rolagem da MOTO é outra: ela inclina inteira.
+ */
+export const SUSPENSION_TRAVEL = {
+  /** Pitch por g longitudinal (acelerar/frear). */
+  pitchPerG: 0.030,
+  pitchLimit: 0.040,
+  /** Agachamento extra da traseira com nitro aceso. */
+  nitroSquat: 0.022,
+  /** Rolagem por g lateral (curva). */
+  rollPerG: 0.040,
+  rollLimit: 0.065,
+} as const;
+
+/** Quão rápido o chassi assenta (1/s). Menor = transferência mais macia. */
+const SUSPENSION_PITCH_SETTLE = 4;
+const SUSPENSION_ROLL_SETTLE = 6.5;
+const CHASSIS_PITCH_SCALE = 0.5;
+
+const BIKE_PITCH_SETTLE = 5.5;
+const BIKE_LEAN_PER_G = 0.085;
+const BIKE_LEAN_LIMIT = 0.13;
+
+export function terrainSpeedScale(offroad: number): number {
+  return 1 - CONFIG.OFFROAD_SPEED_LOSS * offroad;
+}
+
+export function terrainGrip(offroad: number): number {
+  return 1 - 0.25 * offroad;
+}
+
+export function terrainDrag(offroad: number, multiplier: number, speed: number): number {
+  return offroad * CONFIG.OFFROAD_DRAG * (multiplier || 1) * Math.min(1, Math.abs(speed) / CONFIG.OFFROAD_DRAG_SPEED);
+}
+
+export class VehiclePhysics {
+  private carryingBoostSpeed = false;
+  private driftYawRate: number = 0;
+  private driftSpinDir: number = 0;
+  private prevHandbrake: boolean = false;
+
+  public driftSpinSlip(vehicle: Vehicle): number {
+    return this.driftChar(vehicle).spinSlip;
+  }
+
+  private driftChar(vehicle: Vehicle): { spinSlip: number; angle: number; kick: number } {
+    return driftCharacter(vehicle.spec.driftGrip || CONFIG.GRIP_DRIFT, CONFIG.VEHICLES[vehicle.type]?.driftGrip ?? vehicle.spec.driftGrip);
+  }
+  public resetDrift(): void {
+    this.driftYawRate = 0;
+    this.prevHandbrake = false;
+  }
+
+  public applyImpulse(vehicle: Vehicle, ix: number, iz: number, approach?: number): void {
+    const inv = 1 / vehicle.mass;
+    const dvx = ix * inv;
+    const dvz = iz * inv;
+    const fx = Math.sin(vehicle.angle);
+    const fz = Math.cos(vehicle.angle);
+    const along = dvx * fx + dvz * fz;
+
+    vehicle.vel.x += dvx;
+    vehicle.vel.y += dvz;
+
+    if (vehicle.role === 'player') {
+      const forward = vehicle.vel.x * fx + vehicle.vel.y * fz;
+      vehicle.lateral = vehicle.vel.x * fz - vehicle.vel.y * fx;
+      const sliding = vehicle.drifting || vehicle.driftSpinT > 0 || vehicle.driftKickT > 0;
+      if (approach !== undefined) {
+        const sideHit = Math.abs(along) < Math.hypot(dvx, dvz) * 0.55;
+        const recovery = approach > 12 ? 0.6 : sideHit && approach > 0.8 ? 0.35 : sliding && approach > 2 ? 0.3 : 0;
+        if (recovery > 0) {
+          vehicle.traumaTimer = Math.max(vehicle.traumaTimer, recovery);
+          vehicle.drifting = false;
+          vehicle.driftSpinT = 0;
+          vehicle.driftKickT = 0;
+          vehicle.driftCarry = 0;
+          vehicle.driftSide = 0;
+          this.driftYawRate = 0;
+        }
+      }
+      vehicle.speed = sliding && vehicle.traumaTimer <= 0
+        ? Math.sign(vehicle.speed) * vehicle.vel.length() : forward;
+      return;
+    }
+
+    vehicle.speed = clamp(vehicle.speed + along, -vehicle.spec.maxSpeed, vehicle.spec.maxSpeed * 1.25);
+    vehicle.push.x += dvx - along * fx;
+    vehicle.push.y += dvz - along * fz;
+  }
+
+  public decayPush(vehicle: Vehicle, dt: number, gripK: number): void {
+    const k = Math.exp(-gripK * dt);
+    vehicle.push.x *= k;
+    vehicle.push.y *= k;
+    if (Math.abs(vehicle.push.x) < 0.02) vehicle.push.x = 0;
+    if (Math.abs(vehicle.push.y) < 0.02) vehicle.push.y = 0;
+  }
+
+  public offroadFraction(vehicle: Vehicle, wheels: readonly WheelContact[], isOnRoad: boolean,
+    surfaceAt?: VehicleDriveAdapter['surfaceAt']): number {
+    const ground = vehicle.groundAt;
+    if (!wheels.length || (!ground && !surfaceAt)) {
+      return surfaceAt ? OFFROAD_BY_SURFACE[surfaceAt(vehicle.pos.x, vehicle.pos.y)] : isOnRoad ? 0 : 1;
+    }
+    const sin = Math.sin(vehicle.angle), cos = Math.cos(vehicle.angle);
+    let offroad = 0;
+    for (const { x, z } of wheels) {
+      const wx = vehicle.pos.x + cos * x + sin * z, wz = vehicle.pos.y - sin * x + cos * z;
+      offroad += surfaceAt ? OFFROAD_BY_SURFACE[surfaceAt(wx, wz)] : Number(ground!(wx, wz) > 0);
+    }
+    return offroad / wheels.length;
+  }
+
+  /**
+   * Executa um passo de física. `grade` é o declive assinado na direção do rumo
+   * (positivo = subindo): a gravidade ao longo da ladeira entra como força
+   * longitudinal — idêntica para jogador, tráfego e polícia (plano drivable-viaduct).
+   */
+  public step(vehicle: Vehicle, wheels: readonly WheelContact[], dt: number, ctl: VehicleControls, isOnRoad: boolean,
+    grade: number, adapter?: VehicleDriveAdapter): number {
+    const S = vehicle.spec;
+    const isBike = S.cls === 'bike';
+    const towMassRatio = vehicle.trailer ? vehicle.trailer.mass / S.mass : 0;
+
+    let vmax = S.maxSpeed * vehicle.speedMult;
+    let accel = S.accel * vehicle.speedMult / (1 + towMassRatio * CONFIG.TRAILER_DRIVE_MASS_FACTOR);
+
+    const hpRatio = vehicle.hp / vehicle.maxHp;
+    if (hpRatio < 0.35) {
+      if (Math.random() < 0.3) accel *= (0.2 + hpRatio);
+      vmax *= (0.6 + hpRatio);
+    }
+
+    if (vehicle.limiter) vmax = Math.min(vmax, CONFIG.SPEED_LIMIT);
+
+    if (vehicle.punctureTimer > 0) {
+      vehicle.punctureTimer -= dt;
+      vmax *= 0.55;
+      accel *= 0.6;
+    }
+
+    if (vehicle.flatTires > 0) {
+      if (vehicle.punctureTimer <= 0 && (vehicle.tireHealT += dt) >= CONFIG.TIRE_REINFLATE_TIME) {
+        vehicle.flatTires--;
+        vehicle.tireHealT = 0;
+      }
+      const tirePenalty = Math.min(vehicle.flatTires, 4);
+      vmax *= Math.max(0.25, 1 - tirePenalty * 0.18);
+      accel *= Math.max(0.3, 1 - tirePenalty * 0.15);
+    }
+
+    const vAbs = Math.abs(vehicle.speed);
+    const tNorm = clamp(vAbs / S.maxSpeed, 0, 1);
+    const fade = 1 - CONFIG.STEER_SPEED_FADE * Math.pow(tNorm, CONFIG.STEER_SPEED_CURVE);
+    const steerMax = S.steerMax || CONFIG.STEER_MAX;
+    const target = ctl.steer * steerMax * fade;
+
+    let steerRate = S.steerRate || CONFIG.STEER_RATE;
+    // Light passenger cars turn in faster while tire grip still limits sustained cornering.
+    if (S.cls === 'car') steerRate *= clamp(Math.sqrt(1.35 / S.mass), 1, 1.3);
+    if (hpRatio < 0.35) steerRate *= 0.7;
+
+    const rate = (Math.abs(ctl.steer) < 0.01 ? CONFIG.STEER_RETURN : steerRate) * dt;
+    vehicle.steer += clamp(target - vehicle.steer, -rate, rate);
+
+    const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad, adapter?.surfaceAt);
+    const terrainSpeed = vmax * terrainSpeedScale(offroad);
+    const surfaceGrip = terrainGrip(offroad);
+    const drag = accel / (terrainSpeed * terrainSpeed);
+    const brakeLoad = (1 + towMassRatio * CONFIG.TRAILER_BRAKE_EFFICIENCY) / (1 + towMassRatio);
+    const brake = (S.brake || CONFIG.BRAKE_DECEL) * surfaceGrip * brakeLoad;
+    const speedSign = Math.sign(vehicle.speed);
+    const driftHb = ctl.handbrake && vehicle.usesDriftBrake;
+    const spaceBrake = ctl.handbrake && !vehicle.usesDriftBrake;
+    let a = 0;
+    vehicle.braking = spaceBrake || (!!ctl.brake && vehicle.speed > 0.4);
+
+    if (spaceBrake) {
+      a -= speedSign * (isBike ? brake * 0.30 : brake);
+      if (isBike && ctl.brake && speedSign > 0) a -= brake;
+    } else {
+      if (ctl.throttle) {
+        const offroadLoad = S.cls === 'heavy' && S.drivetrain === 'rwd' ? offroad * clamp(S.offroadMult, 0, 2) : 0;
+        const recoveryMult = speedSign < 0 && !ctl.brake && !ctl.handbrake ? CONFIG.REVERSE_RECOVERY_MULT : 1;
+        a += ctl.throttle * accel * recoveryMult * driveLaunchFactor(S, vAbs) * (1 - CONFIG.HEAVY_OFFROAD_DRIVE_LOSS * offroadLoad);
+      }
+      if (ctl.brake) {
+        // Ré: no carro é marcha (fração da aceleração); na moto é o piloto empurrando.
+        a -= vehicle.braking ? brake * clamp(ctl.brake, 0, 1) : isBike ? CONFIG.REVERSE_BIKE_ACCEL : accel * (ctl.reverseThrottle ?? (S.cls === 'heavy' ? 0.75 : 0.55));
+      }
+    }
+
+    a -= drag * vehicle.speed * Math.abs(vehicle.speed);
+
+    // Componente da gravidade ao longo da ladeira (9,81·sen ≈ 9,81·declive).
+    if (grade !== 0 && (vAbs > 0.05 || ctl.throttle || ctl.brake)) a -= 9.81 * grade;
+
+    a -= speedSign * rollingResistance(vAbs);
+    if (vAbs > 0.05) {
+      a -= speedSign * terrainDrag(offroad, S.offroadMult, vAbs);
+      if (driftHb) {
+        // Quando o freio de mão está puxado e o jogador está acelerando,
+        // grande parte da força do motor vira giro falso (wheelspin/drift) em vez de empuxo frontal.
+        a -= ctl.throttle * accel * 0.45;
+        // Arrasto base (fricção) das rodas travadas deslizando
+        a -= Math.sign(vehicle.speed) * 4.8;
+      }
+      if (vehicle.driftSpinT > 0) a -= Math.sign(vehicle.speed) * CONFIG.DRIFT_SPIN_DECEL;
+
+      // Arrasto de esterçamento (scrub). É perda por deslizamento de pneu, então cresce
+      // com a velocidade — como constante ele era uma força de 3,5·|steer| m/s² presente
+      // até parado, e isso IMPEDIA a manobra de ré virando nos veículos pesados: o ônibus
+      // tem empuxo de ré accel·0,55 = 2,09 m/s² contra 0,55 (rolamento) + 0,46·3,5 = 2,16,
+      // ou seja, saldo positivo — ele não saía do lugar. Acima de STEER_DRAG_SPEED o valor
+      // é idêntico ao anterior, então a dirigibilidade em velocidade não muda.
+      if (vehicle.drifting && !ctl.handbrake) a -= Math.sign(vehicle.speed) * CONFIG.DRIFT_SCRUB * Math.sin(Math.atan2(Math.abs(vehicle.lateral), vAbs));
+      const scrub = clamp(vAbs / CONFIG.STEER_DRAG_SPEED, 0, 1);
+      const steerDrag = Math.abs(vehicle.steer) * CONFIG.STEER_DRAG * scrub;
+      a -= Math.sign(vehicle.speed) * steerDrag;
+    }
+
+    if (vehicle.contact > 0) vehicle.contact = Math.max(0, vehicle.contact - dt);
+
+    const before = vehicle.speed;
+    vehicle.speed += a * dt;
+    if (spaceBrake && before * vehicle.speed <= 0) vehicle.speed = 0;
+
+    // Pitch — transferência de peso longitudinal: mergulha no freio, agacha na
+    // arrancada. É o CURSO da suspensão; o chassi gira sobre as rodas (ver
+    // `rigSuspension`), então o carro não tomba inteiro nem entra no asfalto.
+    const accelReal = (vehicle.speed - before) / dt;
+    const nitroSquat = vehicle.speedMult > 1 ? SUSPENSION_TRAVEL.nitroSquat * ctl.throttle : 0;
+    const targetPitch = clamp(
+      -(accelReal / 9.81) * SUSPENSION_TRAVEL.pitchPerG - nitroSquat,
+      -SUSPENSION_TRAVEL.pitchLimit - nitroSquat, SUSPENSION_TRAVEL.pitchLimit,
+    ) * (isBike ? 1 : CHASSIS_PITCH_SCALE);
+    vehicle.pitch += (targetPitch - vehicle.pitch) * (isBike ? BIKE_PITCH_SETTLE : SUSPENSION_PITCH_SETTLE) * dt;
+    if (!ctl.throttle && !ctl.brake && before * vehicle.speed < 0) vehicle.speed = 0;
+    const revMax = isBike ? CONFIG.REVERSE_BIKE_SPEED : vmax * CONFIG.REVERSE_MAX;
+    const forwardCap = this.carryingBoostSpeed && !vehicle.limiter ? Math.max(vmax, before) : vmax;
+    vehicle.speed = clamp(vehicle.speed, -revMax, forwardCap);
+    this.carryingBoostSpeed = vehicle.speed > vmax / vehicle.speedMult;
+
+    vehicle.driftThrottle += clamp(ctl.throttle - vehicle.driftThrottle, -dt / CONFIG.DRIFT_THROTTLE_RAMP, dt / CONFIG.DRIFT_THROTTLE_RAMP);
+
+    const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
+    let powerSlipAngle = 0;
+    let yaw = rawYaw;
+    if (vAbs > 2.0) {
+      // O pneu já está DENTRO do spec (é uma peça como motor/freio). Misturar
+      // um multiplicador extra aqui aplicaria o pneu duas vezes.
+      const maxG = (S.maxLateralG || 0.80) * surfaceGrip;
+      const lateralLimit = maxG * 9.81;
+      const maxYaw = lateralLimit / vAbs;
+      const powerOversteer = S.drivetrain === 'rwd' || !S.drivetrain ? S.powerOversteer ?? 0 : 0;
+      yaw = clamp(rawYaw, -maxYaw, maxYaw);
+      if ((powerOversteer > 0 || S.drivetrain === 'fwd') && vehicle.speed > CONFIG.DRIFT_MIN_SPEED
+        && !ctl.handbrake && !vehicle.drifting && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0) {
+        const cornerLoad = clamp(Math.abs(rawYaw) / maxYaw, 0, 1);
+        const driveLoad = clamp(accelReal / lateralLimit, 0, 1) * vehicle.driftThrottle;
+        const speedWindow = clamp((vAbs - CONFIG.DRIFT_MIN_SPEED) / CONFIG.DRIFT_MIN_SPEED, 0, 1) * (1 - tNorm);
+        const combinedLoad = cornerLoad ** 2 * driveLoad * speedWindow;
+        const leanLoad = isBike ? clamp(-vehicle.roll * Math.sign(yaw) / BIKE_LEAN_LIMIT, 0, 1) : 1;
+        powerSlipAngle = powerOversteer * combinedLoad * leanLoad;
+        if (S.drivetrain === 'fwd') yaw *= 1 - CONFIG.FWD_POWER_UNDERSTEER * combinedLoad;
+      }
+    }
+    // Contra-esterço no drift não gira o carro de volta: só fecha o ângulo-alvo abaixo.
+    if (vehicle.drifting && Math.abs(vehicle.lateral) > 1.5 && yaw * vehicle.lateral > 0) yaw = 0;
+    const startAngle = vehicle.angle;
+    vehicle.angle += yaw * dt;
+
+    const hbEdge = driftHb && !this.prevHandbrake;
+    this.prevHandbrake = driftHb;
+    // Freio de mão escolhe o lado do drift; a troca segue a traseira quando ela cruza para o outro lado.
+    if (vehicle.driftSpinT > 0) {
+      vehicle.angle += this.driftSpinDir * CONFIG.DRIFT_SPIN_YAW * (vehicle.driftSpinT / CONFIG.DRIFT_SPIN_TIME) * dt;
+      vehicle.driftSpinT -= dt;
+    }
+    if (hbEdge && vehicle.traumaTimer <= 0 && vehicle.driftSpinT <= 0 && vAbs > CONFIG.DRIFT_MIN_SPEED && Math.abs(ctl.steer) > 0.01) {
+      vehicle.driftKickT = CONFIG.DRIFT_KICK_TIME;
+      vehicle.driftSide = Math.sign(ctl.steer);
+    }
+    if (vehicle.driftKickT > 0) {
+      vehicle.driftKickT -= dt;
+      vehicle.angle += vehicle.driftSide * CONFIG.DRIFT_KICK * this.driftChar(vehicle).kick * (1 - vehicle.driftKickT / CONFIG.DRIFT_KICK_TIME) * dt;
+    }
+    const fx = Math.sin(vehicle.angle), fz = Math.cos(vehicle.angle);
+    const rx = fz, rz = -fx;
+
+    let vf = vehicle.vel.x * fx + vehicle.vel.y * fz;
+    let vl = vehicle.vel.x * rx + vehicle.vel.y * rz;
+
+    // No drift a velocidade lateral sai da frontal: |vel| fica em |speed|, sem ganho ao virar de lado.
+    const slidingSpeed = vehicle.drifting || vehicle.driftSpinT > 0 || powerSlipAngle > 0;
+    const vfTarget = slidingSpeed ? Math.sign(vehicle.speed) * Math.sqrt(Math.max(0, vehicle.speed * vehicle.speed - vl * vl)) : vehicle.speed;
+    vf += (vfTarget - vf) * (1 - Math.exp(-CONFIG.LONGITUDINAL_VELOCITY_RESPONSE * dt));
+
+    if (vehicle.traumaTimer > 0) vehicle.traumaTimer -= dt;
+
+    const slipSigned = Math.atan2(-vl, Math.max(1, Math.abs(vf)));
+    vehicle.slipAngle = slipSigned;
+    const sideLocked = vehicle.driftKickT > 0;
+    if (Math.abs(slipSigned) > CONFIG.DRIFT_EXIT_SLIP && (vehicle.driftSide === 0 || !sideLocked)) vehicle.driftSide = Math.sign(slipSigned);
+    const into = clamp(vehicle.steer / (steerMax * fade), -1, 1) * vehicle.driftSide;
+    const driftThrottle = vehicle.driftThrottle;
+    const throttleCarry = vehicle.drifting ? ctl.throttle : 0;
+    vehicle.driftCarry = driftHb || vehicle.driftKickT > 0 ? 1 : Math.max(throttleCarry, vehicle.driftCarry - dt / CONFIG.DRIFT_RELEASE);
+    const sliding = driftHb || vehicle.driftKickT > 0
+      || (vehicle.driftCarry > 0 && vehicle.drifting
+        && (Math.abs(vl) > Math.max(2, CONFIG.DRIFT_EXIT_SLIP * vAbs) || Math.abs(this.driftYawRate) > CONFIG.DRIFT_SWING_HOLD));
+    vehicle.drifting = sliding && vAbs > CONFIG.DRIFT_MIN_SPEED && vehicle.traumaTimer <= 0 && vehicle.driftSpinT <= 0;
+    if (!vehicle.drifting) { vehicle.driftCarry = 0; vehicle.driftSide = 0; this.driftYawRate = 0; }
+    let normalGrip = (S.grip || CONFIG.GRIP_NORMAL) * surfaceGrip;
+    let driftGrip = (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip;
+
+    if (hpRatio < 0.35) {
+      normalGrip *= (0.6 + hpRatio);
+      driftGrip *= (0.6 + hpRatio);
+    }
+
+    const grip = vehicle.driftSpinT > 0 ? driftGrip : vehicle.drifting ? driftGrip * (1 - CONFIG.DRIFT_SPIN_GRIP * driftThrottle) + (normalGrip - driftGrip) * (1 - vehicle.driftCarry) ** 2 : (vehicle.traumaTimer > 0 ? normalGrip * 2.5 : normalGrip);
+    const lateralTarget = powerSlipAngle > 0 ? -Math.sign(yaw) * vehicle.speed * Math.sin(powerSlipAngle) : 0;
+    const lateralRetention = Math.exp(-grip * dt);
+    vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
+    vehicle.lateral = vl;
+
+    // Roll — rolagem da carroceria sobre as molas. Moto inclina inteira (e mais);
+    // carro rola só o chassi, com as rodas plantadas.
+    const lateralG = (yaw * vehicle.speed + vehicle.lateral * 0.6) / 9.81;
+    const rollG = vehicle.drifting && vehicle.driftSide !== 0 ? Math.abs(lateralG) * vehicle.driftSide : lateralG;
+    const leanSign = isBike ? -1.6 : 1;
+    const rollTarget = clamp(
+      rollG * (isBike ? BIKE_LEAN_PER_G : SUSPENSION_TRAVEL.rollPerG) * leanSign,
+      isBike ? -BIKE_LEAN_LIMIT : -SUSPENSION_TRAVEL.rollLimit,
+      isBike ? BIKE_LEAN_LIMIT : SUSPENSION_TRAVEL.rollLimit,
+    );
+    vehicle.roll += (rollTarget - vehicle.roll) * (isBike ? 8 : SUSPENSION_ROLL_SETTLE) * dt;
+
+    if (vehicle.drifting && vehicle.driftSide !== 0) {
+      const shape = into >= 0 ? CONFIG.DRIFT_NEUTRAL + 0.45 * into : CONFIG.DRIFT_NEUTRAL + (CONFIG.DRIFT_NEUTRAL - CONFIG.DRIFT_COUNTER) * into;
+      const target = vehicle.driftSide * CONFIG.DRIFT_ANGLE * this.driftChar(vehicle).angle * (0.6 + 0.6 * driftThrottle) * shape;
+      // Mola + amortecedor no giro da carroceria: o embalo do contra-esterço passa a traseira para o outro lado.
+      const pull = CONFIG.DRIFT_STIFFNESS * clamp(target - slipSigned, -CONFIG.DRIFT_ANGLE, CONFIG.DRIFT_ANGLE);
+      this.driftYawRate += (pull - CONFIG.DRIFT_DAMPING * this.driftYawRate) * dt;
+      vehicle.angle += this.driftYawRate * vehicle.driftCarry * dt;
+    }
+    if (vehicle.drifting && Math.abs(slipSigned) > vehicle.driftSpinSlip) {
+      vehicle.driftSpinT = CONFIG.DRIFT_SPIN_TIME;
+      this.driftSpinDir = Math.sign(slipSigned);
+      vehicle.drifting = false;
+      vehicle.driftCarry = 0;
+      vehicle.driftSide = 0;
+    }
+
+    const pushDamping = vehicle.traumaTimer > 0 ? normalGrip * 2.5 : normalGrip * 0.55;
+    vehicle.decayPush(dt, pushDamping);
+    vehicle.vel.x = fx * vf + rx * vl + vehicle.push.x;
+    vehicle.vel.y = fz * vf + rz * vl + vehicle.push.y;
+
+    if (adapter?.canMove) {
+      const angle = vehicle.angle;
+      const x = vehicle.pos.x + vehicle.vel.x * dt;
+      const z = vehicle.pos.y + vehicle.vel.y * dt;
+      vehicle.angle = startAngle;
+      if (!adapter.canMove(x, z, angle)) return 0;
+      vehicle.angle = angle;
+      vehicle.pos.set(x, z);
+    } else {
+      vehicle.pos.x += vehicle.vel.x * dt;
+      vehicle.pos.y += vehicle.vel.y * dt;
+    }
+
+    return Math.abs(vehicle.speed) * dt;
+  }
+
+  // Resolve world collision (walls)
+  public resolveWorldCollision(vehicle: Vehicle, n: Vector2, dt: number, slide: boolean = false): number {
+    const vn = vehicle.vel.x * n.x + vehicle.vel.y * n.y;
+    const firstTouch = vehicle.contact <= 0;
+    vehicle.contact = 0.12;
+
+    if (vn >= 0) return 0;
+
+    const impact = -vn;
+    if (impact > 12) {
+      vehicle.traumaTimer = 0.6;
+    }
+
+    const pn = vehicle.push.x * n.x + vehicle.push.y * n.y;
+    if (pn < 0) {
+      vehicle.push.x -= pn * n.x;
+      vehicle.push.y -= pn * n.y;
+    }
+
+    const tx = -n.y;
+    const tz = n.x;
+    let vt = vehicle.vel.x * tx + vehicle.vel.y * tz;
+    const grazing = slide && Math.abs(vt) > impact;
+    const velMag = slide ? Math.hypot(vehicle.vel.x, vehicle.vel.y) : 0;
+    if (grazing) this.alignToWall(vehicle, tx, tz, dt);
+
+    if (firstTouch) {
+      const e = 0.685 * Math.exp(-0.1677 * impact);
+      const jn = (1 + e) * impact;
+      let loss = Math.min(Math.abs(vt), CONFIG.WALL_FRICTION * jn);
+      if (slide) loss = Math.min(loss, Math.abs(vt) * (1 - CONFIG.WALL_GRAZE_KEEP));
+      vt -= Math.sign(vt) * loss;
+
+      vehicle.vel.x = n.x * (e * impact) + tx * vt;
+      vehicle.vel.y = n.y * (e * impact) + tz * vt;
+
+      const fx = Math.sin(vehicle.angle);
+      const fz = Math.cos(vehicle.angle);
+      const along = vehicle.vel.x * fx + vehicle.vel.y * fz;
+      const kept = grazing ? Math.sign(along) * Math.abs(vt) : along;
+      vehicle.speed = clamp(kept, -vehicle.spec.maxSpeed * CONFIG.REVERSE_MAX, vehicle.spec.maxSpeed);
+      vehicle.lateral = vehicle.vel.x * fz - vehicle.vel.y * fx;
+    } else {
+      const drag = slide && velMag > 1e-6 ? CONFIG.WALL_DRAG * impact / velMag : CONFIG.WALL_DRAG;
+      vehicle.speed *= Math.exp(-drag * dt);
+      vehicle.vel.x = tx * vt;
+      vehicle.vel.y = tz * vt;
+    }
+
+    return firstTouch ? impact : 0;
+  }
+
+  private alignToWall(vehicle: Vehicle, tx: number, tz: number, dt: number): void {
+    const fx = Math.sin(vehicle.angle);
+    const fz = Math.cos(vehicle.angle);
+    vehicle.angle += (tx * fz - tz * fx) * Math.sign(tx * fx + tz * fz) * Math.min(1, CONFIG.WALL_ALIGN * dt);
+  }
+}

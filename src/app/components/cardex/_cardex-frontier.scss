@@ -1,0 +1,145 @@
+.frontier-chapter {
+  background: repeating-radial-gradient(ellipse at 96% 78%, transparent 0 13px, #52634228 14px 15px, transparent 16px 23px),
+    linear-gradient(112deg, #f3e5c5 32%, #dce0b3 100%);
+}
+.frontier-picker {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 300px);
+  color: #39452f;
+  font-size: 13px;
+  font-weight: 700;
+
+  select {
+    width: 100%;
+    min-height: 44px;
+    padding: 5px 8px;
+    border: 1px solid #7e8a63;
+    border-radius: 4px;
+    background: #f9f0d9;
+    color: #2f3d2a;
+    font: inherit;
+    &:focus-visible { outline: 2px solid #354b34; outline-offset: 2px; }
+  }
+}
+.frontier-chapter .frontier-picker { margin-block: 16px 8px; }
+.frontier-distance { display: grid; margin-top: 14px; }
+.frontier-distance strong {
+  font: italic clamp(48px, 7vw, 85px)/1 'Russo One', sans-serif;
+  small { font-size: .35em; }
+}
+.frontier-distance > span {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.frontier-chapter .frontier-guide {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-inline-start: 3px solid #718356;
+  background: #faf0d9bd;
+
+  h3 { margin: 0; font-size: 14px; }
+  p { max-width: none; margin: 4px 0 0; }
+  p + h3 { margin-top: 12px; }
+}
+.frontier-balances {
+  display: grid;
+  gap: 5px;
+  margin: 7px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+
+  li { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; }
+}
+.frontier-vehicle {
+  position: relative;
+  margin-top: 15px;
+  min-height: 146px;
+
+  h3 {
+    position: relative;
+    z-index: 1;
+    margin: 0;
+    font: italic clamp(21px, 3vw, 36px)/1.1 'Russo One', sans-serif;
+  }
+  img {
+    display: block;
+    width: min(76%, 290px);
+    height: 158px;
+    margin: -12px 0 0 auto;
+    object-fit: contain;
+    filter: drop-shadow(0 10px 8px #3d48274a);
+  }
+}
+.frontier-map {
+  gap: 12px;
+
+  h3 {
+    margin: 0;
+    color: #3d5338;
+    font: italic clamp(21px, 3vw, 38px)/1 'Russo One', sans-serif;
+  }
+  .frontier-map-summary { margin: 0; font-weight: 700; }
+}
+.frontier-markers, .frontier-legend {
+  --marker-ink: #615839;
+  --marker-bg: #e8dfbe;
+  --marker-border: #a89e76;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  .reached {
+    --marker-ink: #f8f3dc;
+    --marker-bg: #425e3b;
+    --marker-border: #30492d;
+  }
+  .pending {
+    --marker-ink: #50341b;
+    --marker-bg: #efd098;
+    --marker-border: #936228;
+  }
+}
+.frontier-markers {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: clamp(2px, .42vw, 6px);
+
+  li {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border: 1px solid var(--marker-border);
+    border-radius: 3px;
+    background: var(--marker-bg);
+    color: var(--marker-ink);
+    font-size: clamp(9px, 1.15vw, 15px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    &.reached { box-shadow: inset 0 -2px #26351d65; }
+    &.pending { border-style: dashed; }
+  }
+}
+.frontier-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  color: #423b2b;
+  font-size: 12px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    &::before {
+      content: '';
+      width: 11px;
+      height: 11px;
+      border: 1px solid var(--marker-border);
+      border-radius: 2px;
+      background: var(--marker-bg);
+    }
+  }
+}

@@ -1,0 +1,121 @@
+// Paleta da identidade visual e molduras dos menus.
+$accent: #ed1534;
+$text: #f4f5f7;
+$muted: #a3adbd;
+$line: #343d4c;
+$surface: #10151e;
+$raised: #191f29;
+@mixin backdrop {
+  position: fixed; inset: 0; width: 100%; height: 100dvh; padding: 24px;
+  display: flex; align-items: center; justify-content: center;
+  background: #05080ed9; backdrop-filter: blur(8px); z-index: 2000;
+  color: $text; font-family: 'Chakra Petch', Arial, sans-serif;
+}
+@mixin surface {
+  background: $surface; color: $text; border: 1px solid #424b5a; border-top: 3px solid $accent;
+  border-radius: 0; clip-path: none; box-shadow: 0 24px 90px #0008;
+}
+@mixin title {
+  margin: 0; color: $text; font-family: 'Chakra Petch', Arial, sans-serif;
+  font-size: clamp(20px, 2.5vw, 28px); font-weight: 700; font-style: italic; line-height: 1.2; letter-spacing: .06em;
+}
+@mixin button($primary: false) {
+  min-height: 40px; padding: 10px 16px; border: 1px solid #596170; border-radius: 0; clip-path: none;
+  background: transparent; color: $text; box-shadow: none; font-family: inherit; font-size: 12px;
+  font-weight: 700; letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+  transition: background 160ms, border-color 160ms, color 160ms;
+  @if $primary { background: $accent; border-color: $accent; }
+  &:hover:not(:disabled) { background: #303947; border-color: #a3adbd; color: $text; }
+  @if $primary { &:hover:not(:disabled) { background: #ff2a49; border-color: #ff2a49; } }
+  &:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+  &:disabled { opacity: .4; cursor: not-allowed; }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+// Estrutura comum da garagem, CarDex e oficina.
+@mixin catalog {
+  .cardex-backdrop { @include backdrop; }
+  .cardex-modal { @include surface; width: 1180px; max-width: 100%; height: min(780px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+  .cardex-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 24px; padding: 24px 28px; border-bottom: 1px solid $line; }
+  .title-group { min-width: 0; }
+  .cardex-title { @include title; }
+  .header-stats { display: flex; align-items: center; gap: 24px; }
+  .stat-chip { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 12px; color: $text; white-space: nowrap; }
+  .chip-label { color: $muted; font-size: 10px; letter-spacing: .12em; }
+  .chip-val { font-weight: 700; }
+  .close-btn { @include button; width: 40px; padding: 0; flex-shrink: 0; font-size: 20px; }
+  .cardex-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); flex: 1; min-height: 0; overflow: hidden; }
+  .grid-section { min-height: 0; padding: 24px; overflow-y: auto; border-right: 1px solid $line; }
+  .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .grid-card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; min-height: 140px; padding: 12px 10px; background: $raised; border: 1px solid $line; color: $text; font-family: inherit; text-align: center; cursor: pointer; transition: background 160ms, border-color 160ms;
+    &:hover { border-color: #8993a3; background: #232b37; }
+    &:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+    &.locked { background: #141923; .card-name { color: $muted; } }
+    &.selected { background: #ed153414; border-color: $accent; box-shadow: inset 0 -2px $accent; }
+  }
+  .card-num { align-self: flex-start; color: $muted; font-size: 10px; letter-spacing: .08em; }
+  .card-icon { height: 66px; display: flex; align-items: center; justify-content: center; }
+  .car-image { width: 110px; max-width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 5px #0005); }
+  .lock-symbol { font-size: 28px; opacity: .5; }
+  .card-name { max-width: 100%; font-size: 12px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .active-badge { position: absolute; top: 8px; right: 8px; padding: 3px 5px; background: #d0d5df; color: #10151e; font-size: 8px; font-weight: 700; letter-spacing: .05em; }
+  .detail-section { min-width: 0; min-height: 0; padding: 24px; overflow-y: auto; background: #0c1119; display: flex; flex-direction: column; }
+  .detail-box { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .detail-header { flex-shrink: 0; margin-bottom: 18px; }
+  .detail-num { color: $muted; font-size: 11px; letter-spacing: .12em; }
+  .detail-name { margin: 8px 0 10px; font-size: clamp(21px, 2.2vw, 30px); font-weight: 700; font-style: italic; text-transform: uppercase; line-height: 1.15; }
+  .category-tag { display: inline-block; padding: 4px 8px; border: 1px solid #596170; color: $muted; font-size: 10px; letter-spacing: .08em; }
+  .status-banner { padding: 10px 12px; margin-bottom: 18px; border-left: 2px solid #738376; background: $raised; color: #bac7bd; font-size: 11px; font-weight: 600; letter-spacing: .05em; &.locked { border-color: $accent; color: #e8b0b8; } }
+  .specs-list { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; }
+  .category-header { margin-top: 8px; padding-bottom: 8px; border-bottom: 1px solid $line; color: $muted; font-size: 10px; letter-spacing: .16em; }
+  .spec-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 11px;
+    .label { flex: 0 0 88px; color: $muted; font-size: 10px; }
+    .val { margin-left: auto; min-width: 70px; color: $text; text-align: right; font-variant-numeric: tabular-nums; }
+    .next-val { color: #bac7bd; font-size: 10px; }
+  }
+  .bar-wrap { flex: 1; min-width: 32px; height: 5px; background: #303947; overflow: hidden; }
+  .bar { height: 100%; background: $accent; }
+  .upgrade-btn { @include button; min-height: 30px; padding: 5px 8px; font-size: 10px; }
+  .pf-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid $line; background: $raised; font-size: 11px; color: $muted; strong { color: $text; } }
+  .pf-earned { font-size: 10px; }
+  .pf-hint, .upgrade-delta { padding: 10px; border-left: 2px solid #596170; color: $muted; font-size: 11px; line-height: 1.5; }
+  .upgrade-delta { border-color: #738376; color: #bac7bd; }
+  .mystery-box { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; border: 1px solid $line; background: $surface; text-align: center; }
+  .big-lock { font-size: 36px; opacity: .65; }
+  .mystery-title { margin: 0; font-size: 16px; font-style: italic; font-weight: 700; letter-spacing: .05em; }
+  .mystery-desc { margin: 0; color: $muted; font-size: 12px; line-height: 1.65; }
+  .actions-area { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding-top: 18px; }
+  .equip-btn { @include button(true); width: 100%; &.equipped { background: $raised; border-color: #596170; color: $muted; } }
+  .ghost-btn { @include button; width: 100%; }
+  .no-car-hint { color: $muted; font-size: 10px; line-height: 1.5; text-align: center; }
+  .cardex-footer { flex-shrink: 0; padding: 16px 28px; border-top: 1px solid $line; }
+  .footer-hint { color: $muted; font-size: 10px; line-height: 1.5; letter-spacing: .06em; }
+  .hub-tabs { display: flex; gap: 20px; margin-bottom: 20px; border-bottom: 1px solid $line; flex-shrink: 0; }
+  .hub-tab { padding: 10px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: $muted; font: 700 11px 'Chakra Petch', sans-serif; letter-spacing: .1em; cursor: pointer; &.active { border-color: $accent; color: $text; } &:hover { color: $text; } &:focus-visible { outline: 2px solid white; outline-offset: -2px; } }
+  * { scrollbar-width: thin; scrollbar-color: #596170 $surface; }
+  @media (max-width: 700px) {
+    .cardex-backdrop { padding: 12px; }
+    .cardex-header { padding: 18px; gap: 12px; align-items: flex-start; }
+    .cardex-title { font-size: 20px; }
+    .header-stats { gap: 12px; align-items: flex-end; }
+    .stat-chip { flex-direction: column; gap: 4px; font-size: 10px; }
+    .chip-label { font-size: 8px; }
+    .cardex-body { display: flex; flex-direction: column; overflow-y: auto; }
+    .grid-section { flex-shrink: 0; max-height: 38dvh; overflow-y: auto; border-right: 0; border-bottom: 1px solid $line; padding: 18px; }
+    .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .detail-section { flex-shrink: 0; overflow: visible; padding: 18px; }
+    .detail-box { min-height: 300px; }
+    .specs-list { overflow: visible; }
+    .cardex-footer { padding: 14px 18px; }
+    .mystery-box { overflow: visible; }
+  }
+  @media (max-height: 600px) and (min-width: 701px) {
+    .cardex-backdrop { padding: 12px; }
+    .cardex-header { padding: 12px 20px; }
+    .cardex-title { font-size: 22px; }
+    .grid-section, .detail-section { padding: 16px; }
+    .detail-box { min-height: min-content; }
+    .specs-list { overflow: visible; }
+    .cardex-footer { padding: 10px 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .grid-card { transition: none; } }
+}

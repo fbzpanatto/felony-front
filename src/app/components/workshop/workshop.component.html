@@ -1,0 +1,102 @@
+<div class="cardex-backdrop" (click)="close()">
+  <div class="cardex-modal" role="dialog" aria-modal="true" aria-labelledby="workshop-title" (click)="$event.stopPropagation()">
+    <header class="cardex-header">
+      <h1 class="cardex-title" id="workshop-title">Oficina</h1>
+      <div class="header-stats">
+        <div class="stat-chip">
+          <span class="chip-label">Saldo</span>
+          <span class="chip-val">{{ saldoTotal() }}</span>
+        </div>
+        <button type="button" class="close-btn" (click)="close()" aria-label="Fechar oficina">✕</button>
+      </div>
+    </header>
+
+    <div class="cardex-body">
+      <section class="grid-section" aria-label="Catálogo de peças">
+        <nav class="slot-filter" aria-label="Categorias de peças">
+          @for (slot of partSlots; track slot.key) {
+            <button type="button" class="slot-filter-btn" [attr.aria-pressed]="selectedPartSlot() === slot.key"
+                    (click)="selectPartSlot(slot.key)">
+              <img [src]="partArt(slot.key)" alt="">
+              {{ slot.label }}
+            </button>
+          }
+        </nav>
+
+        @if (selectedPartSlot() === 'tire') {
+          <p class="stock-note">Pneu de rua ×1,00 de fábrica. Transfira pneus comprados entre carros pela garagem.</p>
+        }
+
+        <div class="catalog-grid">
+          @for (part of partsForSlot(); track part.id) {
+            @let gated = bloqueadaPorGate(part);
+            @let owned = ownedCount(part);
+            <button type="button" class="grid-card part-card"
+                    [class.selected]="selectedPart()?.id === part.id" [attr.aria-pressed]="selectedPart()?.id === part.id"
+                    [class.gated]="gated" [style.--tier]="tierColor[part.tier]" (click)="selectPart(part)">
+              <span class="part-copy">
+                <span class="part-tier">{{ part.slot === 'tire' ? 'Pneu' : 'T' + part.tier + ' · ' + tierLabelOf(part) }}</span>
+                <strong class="card-name">{{ part.name }}</strong>
+                <span class="part-price">{{ partPriceLabel(part) }}</span>
+              </span>
+              <img class="part-art" [src]="partArt(part.slot, part.id)" alt="">
+              @if (gated) {
+                <span class="part-status gate">{{ gateLabelOf(part) }}</span>
+              } @else if (owned > 0) {
+                <span class="part-status owned">Você possui {{ owned }}</span>
+              }
+            </button>
+          } @empty {
+            <p class="stock-note">Nenhuma peça disponível nesta categoria.</p>
+          }
+        </div>
+      </section>
+
+      <section class="detail-section" aria-label="Peça selecionada">
+        @if (selectedPart(); as part) {
+          @let gated = bloqueadaPorGate(part);
+          @let owned = ownedCount(part);
+          <div class="detail-box" [style.--tier]="tierColor[part.tier]">
+            <div class="part-hero" [class.gated]="gated">
+              <div class="hero-copy">
+                <span class="part-tier">{{ part.slot === 'tire' ? 'Pneu' : 'T' + part.tier + ' · ' + tierLabelOf(part) }}</span>
+                <h2 class="detail-name">{{ part.name }}</h2>
+                <span class="part-price">{{ partPriceLabel(part) }}</span>
+              </div>
+              <img class="part-art" [src]="partArt(part.slot, part.id)" alt="">
+            </div>
+
+            <dl class="part-mods">
+              @for (m of modsOf(part); track m.label) {
+                <div class="part-mod">
+                  <dt>{{ m.label }}</dt>
+                  <dd [class.positive]="m.positivo" [class.negative]="!m.positivo">{{ m.value }}</dd>
+                </div>
+              }
+            </dl>
+
+            @if (gated) {
+              <p class="part-status gate">Bloqueada até a fronteira km {{ gateKmDo(part.tier) }}. Seu recorde é km {{ garage.fronteiraMaxKm() }}.</p>
+            } @else if (owned > 0) {
+              <p class="part-status owned">Você possui {{ owned }}. Cada compra adiciona uma nova unidade.</p>
+            }
+
+            <div class="actions-area">
+              @if (gated) {
+                <button type="button" class="equip-btn" disabled>{{ gateLabelOf(part) }}</button>
+              } @else {
+                <button type="button" class="equip-btn"
+                        [disabled]="!garage.activeVehicleId()"
+                        (click)="buyAndInstallSelectedPart()">
+                  Comprar e instalar — {{ partPriceLabel(part) }}
+                </button>
+                <button type="button" class="ghost-btn" (click)="buySelectedPart()">Comprar para a mochila</button>
+                <span class="no-car-hint">{{ garage.activeVehicleId() ? 'A instalação é feita no carro ativo.' : 'Escolha um carro na garagem para instalar.' }}</span>
+              }
+            </div>
+          </div>
+        }
+      </section>
+    </div>
+  </div>
+</div>

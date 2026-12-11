@@ -1,0 +1,14 @@
+@use '../../styles/menu-ui' as ui;
+.overlay { @include ui.backdrop; }
+.modal { @include ui.surface; padding: 28px; width: 480px; max-width: 100%; max-height: 100%; overflow-y: auto; text-align: left; }
+h2 { @include ui.title; text-transform: uppercase; margin-bottom: 20px; }
+p { color: ui.$muted; font-size: 14px; line-height: 1.6; margin: 0 0 24px; }
+p.warning { color: #e8b0b8; }
+.stats { padding: 16px 0; margin-bottom: 24px; border-block: 1px solid ui.$line; font-size: 13px; color: ui.$text; }
+.actions { display: flex; flex-direction: column; gap: 10px; }
+.btn { @include ui.button; &.primary { @include ui.button(true); } &.danger { color: #ff8495; border-color: #8e3443; } }
+.car-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; max-height: 280px; overflow-y: auto; }
+.car-item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px; background: ui.$raised; border: 1px solid ui.$line; }
+.car-info { display: flex; flex-direction: column; gap: 6px; }
+.car-name { font-size: 13px; font-weight: 700; }
+.car-pf { font-size: 11px; color: ui.$muted; }

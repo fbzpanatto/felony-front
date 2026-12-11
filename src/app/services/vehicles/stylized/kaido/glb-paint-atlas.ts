@@ -1,0 +1,72 @@
+import * as THREE from 'three';
+
+const linear = Float32Array.from({ length: 256 }, (_, i) => {
+  const value = i / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+});
+
+const retained = Uint8Array.from({ length: 256 * 256 }, (_, i) => {
+  const value = linear[i & 255] * (1 - (i >> 8) / 255);
+  const srgb = value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
+  return Math.round(srgb * 255);
+});
+
+export function packPaintAtlas(base: Uint8ClampedArray, weights: Uint8ClampedArray): Uint8Array {
+  const pixels = new Uint8Array(base.length);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const mask = weights[i];
+    const row = mask << 8;
+    const r = base[i], g = base[i + 1], b = base[i + 2];
+    pixels[i] = retained[row | r];
+    pixels[i + 1] = retained[row | g];
+    pixels[i + 2] = retained[row | b];
+    pixels[i + 3] = Math.round((linear[r] + linear[g] + linear[b]) * mask / 3);
+  }
+  return pixels;
+}
+
+const atlases = new WeakMap<THREE.Texture, THREE.DataTexture>();
+
+export function paintAtlas(map: THREE.Texture, mask: THREE.Texture): THREE.DataTexture {
+  const cached = atlases.get(map);
+  if (cached) return cached;
+  const base = map.image as CanvasImageSource & { width: number; height: number };
+  const weight = mask.image as CanvasImageSource & { width: number; height: number };
+  const width = Math.min(base.width, 2048);
+  const height = Math.min(base.height, 2048);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(base, 0, 0, width, height);
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+  if (mask instanceof THREE.DataTexture) {
+    const { data, width: w, height: h } = mask.image;
+    if (!data) throw new Error('GLB paint mask has no pixels');
+    const atlas = new ImageData(w, h);
+    for (let i = 0; i < data.length; i++) {
+      atlas.data[i * 4] = data[i];
+      atlas.data[i * 4 + 3] = 255;
+    }
+    const source = document.createElement('canvas');
+    source.width = w;
+    source.height = h;
+    source.getContext('2d')!.putImageData(atlas, 0, 0);
+    ctx.drawImage(source, 0, 0, width, height);
+  } else {
+    ctx.drawImage(weight, 0, 0, width, height);
+  }
+  // Pack the retained colour and paint luminance before filtering so a lens cannot pick up the old paint.
+  const tex = new THREE.DataTexture(packPaintAtlas(pixels, ctx.getImageData(0, 0, width, height).data), width, height);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = map.wrapS;
+  tex.wrapT = map.wrapT;
+  tex.flipY = map.flipY;
+  tex.anisotropy = map.anisotropy;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  atlases.set(map, tex);
+  return tex;
+}

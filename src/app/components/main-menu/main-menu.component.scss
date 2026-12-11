@@ -1,0 +1,46 @@
+:host { position: relative; z-index: 1000; }
+.menu-overlay { position: fixed; inset: 0; overflow: auto; color: #f4f5f7; font-family: 'Chakra Petch', Arial, sans-serif; isolation: isolate; background: linear-gradient(90deg, #080b12f5, #080b12cc 28%, #080b1220 64%), linear-gradient(0deg, #080b12f5, transparent 50%, #080b1233); }
+.menu-decoration { position: absolute; inset: 0; overflow: hidden; z-index: -1; pointer-events: none; }
+.menu-overlay { scrollbar-color: #646f80 #11151e; }
+.menu-decoration::after { content: ''; position: absolute; right: -80px; top: -200px; width: 180px; height: 420px; transform: rotate(39deg); background: linear-gradient(90deg, #9e102344 0 28%, transparent 28% 40%, #ed1534aa 40% 72%, transparent 72% 81%, #ed1534 81%); }
+.menu-container { width: 100%; min-height: 100%; padding: clamp(28px, 5vh, 64px) clamp(24px, 5vw, 88px) 22px; display: grid; grid-template-columns: minmax(260px, 350px) minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 7vw; row-gap: 32px; }
+.header { grid-column: 1; }
+.brand { margin: 0 0 25px; width: fit-content; font-family: 'Russo One', 'Arial Black', sans-serif; font-size: clamp(58px, 6.6vw, 94px); font-weight: 400; font-style: italic; line-height: .87; letter-spacing: -.045em; transform: skew(-7deg);
+  span { display: block; } span + span { color: #ed1534; margin-top: 6px; } i { display: inline-block; width: .75em; height: .3em; margin-left: .12em; background: #ed1534; }
+}
+.eyebrow { margin: 0; font-size: 10px; letter-spacing: .22em; font-weight: 600; color: #b1b6c2; }
+button { font-family: inherit; cursor: pointer; transition: background 160ms, color 160ms, border-color 160ms; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+.main-navigation { grid-column: 1; align-self: center; display: flex; flex-direction: column; gap: 4px; padding: 12px 0 30px; }
+.start-game-btn { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 62px; padding: 15px 24px; margin: 0 0 18px; background: #ed1534; border: 1px solid #ed1534; color: #fff; font-size: 21px; font-weight: 700; font-style: italic; letter-spacing: .045em; transform: skew(-7deg); box-shadow: 5px 5px 0 #ed153426;
+  > span { transform: skew(7deg); } &:hover { background: #ff2a49; border-color: #ff2a49; }
+}
+.menu-link { min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border: 0; border-left: 2px solid transparent; background: transparent; color: #d0d4dd; text-align: left; font-size: 17px; font-weight: 600; letter-spacing: .08em;
+  &:hover { color: #fff; border-left-color: #ed1534; background: linear-gradient(90deg, #ed15341a, transparent); }
+}
+.nav-detail { display: flex; align-items: center; gap: 18px; font-size: 11px; color: #a0a7b5; letter-spacing: .06em; white-space: nowrap; i { font-size: 20px; font-style: normal; color: #ed1534; } }
+.vehicle-selection { grid-column: 2; grid-row: 2; align-self: end; justify-self: end; width: min(100%, 410px); padding: 22px 0 24px; }
+.vehicle-caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #929aaa50; padding-top: 18px; }
+.vehicle-count { color: #969eae; font-size: 11px; letter-spacing: .12em; }
+.vehicle-heading { display: flex; align-items: center; gap: 16px; margin: 10px 0 12px; h2 { flex: 1; margin: 0; font-size: clamp(24px, 2.8vw, 38px); font-weight: 700; font-style: italic; text-transform: uppercase; line-height: 1.15; } }
+.nav-btn { flex: 0 0 36px; height: 40px; background: #0d111980; border: 1px solid #929aaa50; color: #fff; font-size: 30px; line-height: 1; &:hover { border-color: #ed1534; background: #ed1534; } }
+.empty-hint { color: #b1b6c2; font-size: 13px; line-height: 1.5; }
+.footer { grid-column: 1 / -1; display: flex; align-items: end; justify-content: space-between; gap: 24px; border-top: 1px solid #929aaa30; padding-top: 14px; }
+.footer-tools { display: flex; align-items: center; gap: 20px; }
+.keyboard-hint { color: #9099a9; font-size: 10px; white-space: nowrap; letter-spacing: .12em; kbd { border: 1px solid #626c7e; padding: 3px 6px; margin-right: 8px; font: inherit; color: #c6ccd6; } }
+@media (max-width: 700px) {
+  .menu-overlay { background: linear-gradient(90deg, #080b12e8, #080b1266), linear-gradient(0deg, #080b12, #080b1240); }
+  .menu-container { padding: 30px 24px 20px; grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; gap: 28px; }
+  .brand { font-size: 62px; } .main-navigation { width: min(100%, 350px); padding: 0; }
+  .menu-decoration::after { opacity: .4; }
+  .vehicle-selection { grid-column: 1; grid-row: 3; width: 100%; padding: 10px 0; }
+  .footer { grid-row: 4; flex-wrap: wrap; gap: 12px; } .keyboard-hint { display: none; }
+}
+@media (max-height: 600px) and (min-width: 701px) {
+  .menu-container { padding-top: 22px; row-gap: 18px; grid-template-columns: 290px minmax(0, 1fr); }
+  .brand { font-size: 54px; margin-bottom: 14px; } .main-navigation { padding: 0; }
+  .start-game-btn { min-height: 48px; font-size: 18px; margin-bottom: 6px; }
+  .menu-link { min-height: 42px; font-size: 14px; padding-block: 8px; } .vehicle-selection { padding-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }

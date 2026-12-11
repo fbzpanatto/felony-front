@@ -1,0 +1,157 @@
+@use '../../styles/menu-ui' as ui;
+
+.overlay { @include ui.backdrop; }
+.garage {
+  @include ui.surface;
+  width: min(100%, 1060px);
+  height: min(748px, 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  scrollbar-color: #646f80 #11151e;
+}
+.garage-head, .garage-nav, .vehicle-strip { flex-shrink: 0; }
+.garage-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px clamp(16px, 3vw, 32px);
+  h1 { @include ui.title; text-transform: uppercase; margin-right: auto; }
+}
+.capacity { color: #c4cbd7; font-weight: 700; font-size: 13px; white-space: nowrap; }
+button { @include ui.button; min-height: 44px; }
+button[aria-pressed='true'] { border-color: #ff5369; color: #fff; background: #ed15341b; }
+.close { width: 44px; padding: 0; font-size: 25px; }
+.garage-nav {
+  display: flex;
+  gap: 5px;
+  padding-inline: clamp(16px, 3vw, 32px);
+  border-bottom: 1px solid ui.$line;
+  button {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: ui.$muted;
+    font-size: 13px;
+    &[aria-pressed='true'] { border-color: ui.$accent; color: white; }
+  }
+}
+.garage-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; padding: 16px clamp(16px, 3vw, 32px) 20px; }
+.car-stage {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  min-height: 300px;
+  padding: clamp(16px, 4vw, 44px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 67% 45%, #343f4f, #151b26 75%);
+  border-left: 4px solid ui.$accent;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(0deg, #0b101bf5, #0b101b77 38%, transparent 70%), linear-gradient(90deg, #10151ecf, transparent 55%);
+  }
+}
+.car-icon { position: absolute; z-index: -2; inset: 0 2% auto auto; width: 70%; height: 85%; object-fit: contain; }
+.stage-copy { width: 100%; }
+.current-car { display: inline-block; padding: 4px 8px; background: #ed1534; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+h2 {
+  margin: 8px 0 16px;
+  color: #fff;
+  font: italic clamp(26px, 5vw, 60px)/1 'Russo One', 'Arial Black', sans-serif;
+  letter-spacing: -.035em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.track-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px clamp(14px, 4vw, 42px);
+  margin: 0;
+  div { min-width: 78px; border-top: 2px solid #ff5369; padding-top: 6px; }
+  dt { color: #d7dce6; font-size: 12px; font-weight: 600; }
+  dd { margin: 2px 0 0; font: italic clamp(17px, 2.6vw, 24px) 'Russo One', sans-serif; }
+}
+.primary { @include ui.button(true); min-height: 44px; }
+.stage-copy .primary { margin-top: 16px; }
+.vehicle-strip {
+  display: flex;
+  gap: 8px;
+  overflow: auto;
+  padding: 10px clamp(16px, 3vw, 32px) 12px;
+  border-top: 1px solid ui.$line;
+  scrollbar-width: thin;
+  background: #11151e;
+  button {
+    flex: 0 0 132px;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    min-height: 80px;
+    padding: 4px 6px;
+    background: #1d2430;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  img { width: 76px; height: 43px; object-fit: contain; }
+}
+.tuning-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 14px;
+  h2 { margin: 4px 0 0; font-size: clamp(23px, 4vw, 38px); }
+  span { color: #c8cfd9; flex-shrink: 0; }
+  strong { color: #ff6275; font-size: 20px; }
+}
+.build-strip, .remap-panel { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
+.remap-start { margin-left: auto; }
+.remap-panel { padding: 8px 12px; background: #232b37; }
+.remap-panel div { flex: 1 1 170px; }
+.remap-panel p, .pf-hint { margin: 4px 0; color: #c0cad7; font-size: 13px; }
+.delta { color: #a8e3b4; font-size: 14px; }
+.attribute-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.attribute {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  background: #1c2430;
+  border-left: 3px solid #ff5369;
+  h3 { margin: 0; font-size: 14px; text-transform: uppercase; }
+  > strong { font: italic clamp(17px, 2.5vw, 26px) 'Russo One', sans-serif; }
+}
+.next-value { color: #a8e3b4; font-size: 13px; &::before { content: '→ '; } }
+.attribute-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-top: 8px;
+  margin-top: auto;
+  color: #c0cad7;
+  font-size: 13px;
+  button { padding: 4px 8px; }
+}
+.garage-empty { padding: clamp(24px, 6vw, 56px); p { color: ui.$muted; } }
+@media (max-width: 640px) {
+  .overlay { padding: 10px; }
+  .garage-head { padding-block: 8px; }
+  .garage-nav { gap: 1px; padding-inline: 6px; justify-content: center; button { padding-inline: 6px; font-size: 11px; flex: 1; } }
+  .car-stage { min-height: 275px; }
+  .vehicle-strip button { flex-basis: 104px; }
+  .attribute-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .remap-start { margin-left: 0; }
+}
+.expand { display: flex; align-items: center; gap: 7px; padding: 4px 8px; white-space: nowrap; span { color: #c7cfd9; } }
+@media (max-width: 450px) {
+  .garage-head { gap: 7px; padding-inline: 10px; }
+  .capacity { font-size: 11px; }
+  .expand { gap: 3px; font-size: 10px; padding-inline: 5px; }
+}

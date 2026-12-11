@@ -1,0 +1,1630 @@
+{
+  "base_commit": "e2f8af00ba6d819e37c96b46644cc0f2b2a6138f",
+  "meaning": "Historical repair-time snapshot of the dirty working tree on base_commit, taken before commits 3f3275a and 4084644. Several entries were never committed in this form, so files is informational and is not checked against checkouts. Hashes cannot restore uncommitted source. The enforced fingerprint is committed_baseline.",
+  "committed_baseline": {
+    "commit": "408464476959887b32676d89d9e1ed633ee8b028",
+    "meaning": "SHA-256 of the Git blobs at commit for the compact89 prototype dependency closure and the preview entry. The commit, not these hashes, restores the source. An independent clean checkout of this commit passed fresh npm ci, the 7 focused compact89 tests and npm run verify, reproduced all four review PNGs byte for byte, and measured 11,998 vehicle triangles and 7 vehicle draw calls. A missing file fails validation; a changed file is reported as evidence needing revalidation.",
+    "files": [
+      {
+        "path": "src/app/models/car-setup.ts",
+        "sha256": "71f5c7ef92863f4c859f6d4fccc3c57ba64f324d1e1aabfa8c5fe0c42dc06b6c"
+      },
+      {
+        "path": "src/app/models/constants.ts",
+        "sha256": "65cd2a8b860c584aa883c21b1ab2c6794c9cfe2975f9e0cd98083134aa2e4f77"
+      },
+      {
+        "path": "src/app/models/part.ts",
+        "sha256": "098229b63a295cadce737e61b1a556e8ecab1a265dedf09efb6396d3446c5e0e"
+      },
+      {
+        "path": "src/app/models/types.ts",
+        "sha256": "3c989de40227de09c4a649d852a20bd17506b2c8d16609d72f6f83edc7a6c80d"
+      },
+      {
+        "path": "src/app/services/vehicles/shared/shared.ts",
+        "sha256": "58eb20f7fae45bf2a3804c5647afb38aef9814bd997dcefa24826336b37351b6"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized-compact89-prototype.spec.ts",
+        "sha256": "68c875ebba184caaed2361aeaf850cb6700c1208dc4a0fbc6e93344215ab0853"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/compact89/body.ts",
+        "sha256": "d1ebc3882530995cfdc5cc80719ee844502d28b211d5e6e1a99aa83084786e18"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/compact89/cabin.ts",
+        "sha256": "4b69b09b106ca14fa692215bdb2561d69f54d07f52c3c6795aef5863ddf4262f"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/compact89/dims.ts",
+        "sha256": "d24de215bfcb90bbcd23ce33a9615e0804a85db15241a9ecb493f8d3c2e46ecc"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/compact89/fenders.ts",
+        "sha256": "56bfa2c4e7d4a3146f3b04c05aaacaf0b4c689af7f46e99d3316de5dda8c5a76"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/compact89/prototype.ts",
+        "sha256": "9c52d5ad1dc5e44b5465d233d181492e37bd1471ed45d075b12c253510e672b9"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/compact89/surface.ts",
+        "sha256": "12a67bd782b56b3839958f1f2851d167521e63ea3def3e220f6b3288a7588dff"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/compact89/wheel.ts",
+        "sha256": "42e3786fcbe35c89eca3099b67381fd2298c20a89fe242e05a1c61e001d3a418"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/kit.ts",
+        "sha256": "5c2176ef72cfa5146c6c770a31399e23a0e95d40a11f28a658468158cf8d145e"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/draw.ts",
+        "sha256": "8faf1b2442b22e64ed7b2a4fef715db9f446af8b7b719ddf7c03a7228a59f724"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/glass.ts",
+        "sha256": "4d384d1129aaa8944cda7210985caffd484eecb398737887716aed6c514b159b"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/materials.ts",
+        "sha256": "60f7b15822b45ac7041bf17d1ac446d27c5a821fa302fce49a0fa5cbac090ba1"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/rig.ts",
+        "sha256": "47979d1c19aecacaeda5cff0ab4dca191c32896995fc638bd660e92ce885020c"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/surface.ts",
+        "sha256": "9e9f5c7f141b89548059275ec1e6ce87fd27048a796b815680304052d87de117"
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/types.ts",
+        "sha256": "994944321453bbaca87e16c4953566369a6255a27e41c196dde9565422651e4a"
+      },
+      {
+        "path": "tools/car-preview/preview.ts",
+        "sha256": "037b3583acd5e3a042de6d763e7a231a8907b30174e844cb45efe8adf4d211c8"
+      }
+    ]
+  },
+  "prototype_dependency_paths": [
+    "src/app/models/car-setup.ts",
+    "src/app/models/constants.ts",
+    "src/app/models/part.ts",
+    "src/app/models/types.ts",
+    "src/app/services/vehicles/shared/shared.ts",
+    "src/app/services/vehicles/stylized-compact89-prototype.spec.ts",
+    "src/app/services/vehicles/stylized/compact89/body.ts",
+    "src/app/services/vehicles/stylized/compact89/cabin.ts",
+    "src/app/services/vehicles/stylized/compact89/dims.ts",
+    "src/app/services/vehicles/stylized/compact89/fenders.ts",
+    "src/app/services/vehicles/stylized/compact89/prototype.ts",
+    "src/app/services/vehicles/stylized/compact89/surface.ts",
+    "src/app/services/vehicles/stylized/compact89/wheel.ts",
+    "src/app/services/vehicles/stylized/kit.ts",
+    "src/app/services/vehicles/stylized/passenger/draw.ts",
+    "src/app/services/vehicles/stylized/passenger/glass.ts",
+    "src/app/services/vehicles/stylized/passenger/materials.ts",
+    "src/app/services/vehicles/stylized/passenger/rig.ts",
+    "src/app/services/vehicles/stylized/passenger/surface.ts",
+    "src/app/services/vehicles/stylized/types.ts"
+  ],
+  "preview_dependency_paths": [
+    "src/app/models/art-style.ts",
+    "src/app/models/car-setup.ts",
+    "src/app/models/constants.ts",
+    "src/app/models/daytime.ts",
+    "src/app/models/look.ts",
+    "src/app/models/palette.ts",
+    "src/app/models/part.ts",
+    "src/app/models/perf-probe.ts",
+    "src/app/models/types.ts",
+    "src/app/models/utils.ts",
+    "src/app/models/vehicle-liveries.ts",
+    "src/app/models/vehicle.ts",
+    "src/app/services/assets.service.ts",
+    "src/app/services/city/batch-cull.ts",
+    "src/app/services/graphics.service.ts",
+    "src/app/services/graphics/base-resources.ts",
+    "src/app/services/graphics/canvas-texture.ts",
+    "src/app/services/graphics/corner-awning-geometry.ts",
+    "src/app/services/graphics/facade-atlas.ts",
+    "src/app/services/graphics/facade-lookup.ts",
+    "src/app/services/graphics/facade-surface.ts",
+    "src/app/services/graphics/facades.ts",
+    "src/app/services/graphics/facades/facade-houses.ts",
+    "src/app/services/graphics/facades/facade-ornaments.ts",
+    "src/app/services/graphics/facades/facade-surfaces.ts",
+    "src/app/services/graphics/facades/facade-types.ts",
+    "src/app/services/graphics/facades/facade-windows.ts",
+    "src/app/services/graphics/facades/lobby-dock-strips.ts",
+    "src/app/services/graphics/facades/normal-map-canvas.ts",
+    "src/app/services/graphics/facades/px.ts",
+    "src/app/services/graphics/facades/storefront-strip.ts",
+    "src/app/services/graphics/facades/storefront-themes.ts",
+    "src/app/services/graphics/facades/storefront-wrappers.ts",
+    "src/app/services/graphics/foliage.ts",
+    "src/app/services/graphics/graphics-telemetry.ts",
+    "src/app/services/graphics/lawn-surface.ts",
+    "src/app/services/graphics/legacy-facade-painters.ts",
+    "src/app/services/graphics/particle-fx.ts",
+    "src/app/services/graphics/popup-overlays.ts",
+    "src/app/services/graphics/road-textures.ts",
+    "src/app/services/graphics/roof-ground-painters.ts",
+    "src/app/services/graphics/scene-rig.ts",
+    "src/app/services/graphics/signal-lamp-geometry.ts",
+    "src/app/services/graphics/street-assets.ts",
+    "src/app/services/graphics/tile-utils.ts",
+    "src/app/services/graphics/tiles.ts",
+    "src/app/services/graphics/wall-surface.ts",
+    "src/app/services/post-processing.service.ts",
+    "src/app/services/vehicles/factory/decals.ts",
+    "src/app/services/vehicles/factory/wheels.ts",
+    "src/app/services/vehicles/liveries/bus.ts",
+    "src/app/services/vehicles/liveries/civil.ts",
+    "src/app/services/vehicles/liveries/emblems.ts",
+    "src/app/services/vehicles/liveries/police.ts",
+    "src/app/services/vehicles/liveries/shogun.ts",
+    "src/app/services/vehicles/liveries/types.ts",
+    "src/app/services/vehicles/liveries/van.ts",
+    "src/app/services/vehicles/shared/shared.ts",
+    "src/app/services/vehicles/stylized-ambulance-car.ts",
+    "src/app/services/vehicles/stylized-apex-car.ts",
+    "src/app/services/vehicles/stylized-arcade-brio-car.ts",
+    "src/app/services/vehicles/stylized-arcade-police-car.ts",
+    "src/app/services/vehicles/stylized-bavarian-car.ts",
+    "src/app/services/vehicles/stylized-bus-car.ts",
+    "src/app/services/vehicles/stylized-countach-car.ts",
+    "src/app/services/vehicles/stylized-dmc-car.ts",
+    "src/app/services/vehicles/stylized-esprit-car.ts",
+    "src/app/services/vehicles/stylized-facet-kaido-car.ts",
+    "src/app/services/vehicles/stylized-facet-police-car.ts",
+    "src/app/services/vehicles/stylized-fuoco-car.ts",
+    "src/app/services/vehicles/stylized-hatch-car.ts",
+    "src/app/services/vehicles/stylized-kaido-car.ts",
+    "src/app/services/vehicles/stylized-kanjo-car.ts",
+    "src/app/services/vehicles/stylized-kansainx-car.ts",
+    "src/app/services/vehicles/stylized-moto-car.ts",
+    "src/app/services/vehicles/stylized-muscle-car.ts",
+    "src/app/services/vehicles/stylized-pickup-car.ts",
+    "src/app/services/vehicles/stylized-police-car.ts",
+    "src/app/services/vehicles/stylized-ronin-mk4-car.ts",
+    "src/app/services/vehicles/stylized-sedan-car.ts",
+    "src/app/services/vehicles/stylized-shogun-car.ts",
+    "src/app/services/vehicles/stylized-sports-car.ts",
+    "src/app/services/vehicles/stylized-square-car.ts",
+    "src/app/services/vehicles/stylized-taxi-car.ts",
+    "src/app/services/vehicles/stylized-tofu-car.ts",
+    "src/app/services/vehicles/stylized-truck-car.ts",
+    "src/app/services/vehicles/stylized-van-car.ts",
+    "src/app/services/vehicles/stylized/apex/body.ts",
+    "src/app/services/vehicles/stylized/apex/cabin.ts",
+    "src/app/services/vehicles/stylized/apex/dims.ts",
+    "src/app/services/vehicles/stylized/apex/ends.ts",
+    "src/app/services/vehicles/stylized/apex/fascia.ts",
+    "src/app/services/vehicles/stylized/apex/materials.ts",
+    "src/app/services/vehicles/stylized/apex/wheel.ts",
+    "src/app/services/vehicles/stylized/arcade/atlas.ts",
+    "src/app/services/vehicles/stylized/arches.ts",
+    "src/app/services/vehicles/stylized/bavarian/arches.ts",
+    "src/app/services/vehicles/stylized/bavarian/body.ts",
+    "src/app/services/vehicles/stylized/bavarian/constants.ts",
+    "src/app/services/vehicles/stylized/bavarian/dims.ts",
+    "src/app/services/vehicles/stylized/bavarian/draw.ts",
+    "src/app/services/vehicles/stylized/bavarian/front.ts",
+    "src/app/services/vehicles/stylized/bavarian/greenhouse.ts",
+    "src/app/services/vehicles/stylized/bavarian/layout.ts",
+    "src/app/services/vehicles/stylized/bavarian/materials.ts",
+    "src/app/services/vehicles/stylized/bavarian/palette.ts",
+    "src/app/services/vehicles/stylized/bavarian/rear.ts",
+    "src/app/services/vehicles/stylized/bavarian/sides.ts",
+    "src/app/services/vehicles/stylized/brio/arcade-atlas.ts",
+    "src/app/services/vehicles/stylized/bus/arches.ts",
+    "src/app/services/vehicles/stylized/bus/constants.ts",
+    "src/app/services/vehicles/stylized/bus/dims.ts",
+    "src/app/services/vehicles/stylized/bus/draw.ts",
+    "src/app/services/vehicles/stylized/bus/ends.ts",
+    "src/app/services/vehicles/stylized/bus/layout.ts",
+    "src/app/services/vehicles/stylized/bus/livery.ts",
+    "src/app/services/vehicles/stylized/bus/materials.ts",
+    "src/app/services/vehicles/stylized/bus/shell.ts",
+    "src/app/services/vehicles/stylized/bus/surface.ts",
+    "src/app/services/vehicles/stylized/bus/windows.ts",
+    "src/app/services/vehicles/stylized/charger/materials.ts",
+    "src/app/services/vehicles/stylized/classic/cabin.ts",
+    "src/app/services/vehicles/stylized/classic/dims.ts",
+    "src/app/services/vehicles/stylized/classic/faces.ts",
+    "src/app/services/vehicles/stylized/classic/shell.ts",
+    "src/app/services/vehicles/stylized/classic/wheel.ts",
+    "src/app/services/vehicles/stylized/compact89/body.ts",
+    "src/app/services/vehicles/stylized/compact89/cabin.ts",
+    "src/app/services/vehicles/stylized/compact89/dims.ts",
+    "src/app/services/vehicles/stylized/compact89/fenders.ts",
+    "src/app/services/vehicles/stylized/compact89/prototype.ts",
+    "src/app/services/vehicles/stylized/compact89/surface.ts",
+    "src/app/services/vehicles/stylized/compact89/wheel.ts",
+    "src/app/services/vehicles/stylized/countach/body.ts",
+    "src/app/services/vehicles/stylized/countach/cabin.ts",
+    "src/app/services/vehicles/stylized/countach/dims.ts",
+    "src/app/services/vehicles/stylized/countach/ends.ts",
+    "src/app/services/vehicles/stylized/countach/wheel.ts",
+    "src/app/services/vehicles/stylized/dmc/body.ts",
+    "src/app/services/vehicles/stylized/dmc/cabin.ts",
+    "src/app/services/vehicles/stylized/dmc/dims.ts",
+    "src/app/services/vehicles/stylized/dmc/ends.ts",
+    "src/app/services/vehicles/stylized/dmc/wheel.ts",
+    "src/app/services/vehicles/stylized/esprit/details.ts",
+    "src/app/services/vehicles/stylized/esprit/materials.ts",
+    "src/app/services/vehicles/stylized/esprit/shape.ts",
+    "src/app/services/vehicles/stylized/facet/kit.ts",
+    "src/app/services/vehicles/stylized/fuoco/model-data.ts",
+    "src/app/services/vehicles/stylized/hatch/shell.ts",
+    "src/app/services/vehicles/stylized/hatch/trim.ts",
+    "src/app/services/vehicles/stylized/hatch/wheel.ts",
+    "src/app/services/vehicles/stylized/kaido/details.ts",
+    "src/app/services/vehicles/stylized/kaido/glb.ts",
+    "src/app/services/vehicles/stylized/kaido/materials.ts",
+    "src/app/services/vehicles/stylized/kaido/shape.ts",
+    "src/app/services/vehicles/stylized/kanjo/body.ts",
+    "src/app/services/vehicles/stylized/kanjo/cabin.ts",
+    "src/app/services/vehicles/stylized/kanjo/dims.ts",
+    "src/app/services/vehicles/stylized/kanjo/ends.ts",
+    "src/app/services/vehicles/stylized/kanjo/fascia.ts",
+    "src/app/services/vehicles/stylized/kanjo/wheel.ts",
+    "src/app/services/vehicles/stylized/kansainx/body.ts",
+    "src/app/services/vehicles/stylized/kansainx/cabin.ts",
+    "src/app/services/vehicles/stylized/kansainx/dims.ts",
+    "src/app/services/vehicles/stylized/kansainx/ends.ts",
+    "src/app/services/vehicles/stylized/kansainx/wheel.ts",
+    "src/app/services/vehicles/stylized/kit.ts",
+    "src/app/services/vehicles/stylized/loft/cabin.ts",
+    "src/app/services/vehicles/stylized/loft/carve.ts",
+    "src/app/services/vehicles/stylized/loft/glow.ts",
+    "src/app/services/vehicles/stylized/loft/hull.ts",
+    "src/app/services/vehicles/stylized/loft/materials.ts",
+    "src/app/services/vehicles/stylized/loft/mirror.ts",
+    "src/app/services/vehicles/stylized/loft/patches.ts",
+    "src/app/services/vehicles/stylized/loft/rig.ts",
+    "src/app/services/vehicles/stylized/loft/skin.ts",
+    "src/app/services/vehicles/stylized/loft/standard.ts",
+    "src/app/services/vehicles/stylized/loft/wheels.ts",
+    "src/app/services/vehicles/stylized/moto/details.ts",
+    "src/app/services/vehicles/stylized/moto/geometry.ts",
+    "src/app/services/vehicles/stylized/moto/layout.ts",
+    "src/app/services/vehicles/stylized/moto/materials.ts",
+    "src/app/services/vehicles/stylized/moto/shape.ts",
+    "src/app/services/vehicles/stylized/muscle/body.ts",
+    "src/app/services/vehicles/stylized/muscle/cabin.ts",
+    "src/app/services/vehicles/stylized/muscle/dims.ts",
+    "src/app/services/vehicles/stylized/muscle/ends.ts",
+    "src/app/services/vehicles/stylized/muscle/wheel.ts",
+    "src/app/services/vehicles/stylized/passenger/bumper.ts",
+    "src/app/services/vehicles/stylized/passenger/cap.ts",
+    "src/app/services/vehicles/stylized/passenger/carves.ts",
+    "src/app/services/vehicles/stylized/passenger/draw.ts",
+    "src/app/services/vehicles/stylized/passenger/fascia.ts",
+    "src/app/services/vehicles/stylized/passenger/glass.ts",
+    "src/app/services/vehicles/stylized/passenger/groove.ts",
+    "src/app/services/vehicles/stylized/passenger/materials.ts",
+    "src/app/services/vehicles/stylized/passenger/patch.ts",
+    "src/app/services/vehicles/stylized/passenger/rig.ts",
+    "src/app/services/vehicles/stylized/passenger/shell.ts",
+    "src/app/services/vehicles/stylized/passenger/surface.ts",
+    "src/app/services/vehicles/stylized/pickup/bed.ts",
+    "src/app/services/vehicles/stylized/pickup/cab.ts",
+    "src/app/services/vehicles/stylized/pickup/constants.ts",
+    "src/app/services/vehicles/stylized/pickup/details.ts",
+    "src/app/services/vehicles/stylized/pickup/dims.ts",
+    "src/app/services/vehicles/stylized/pickup/glass.ts",
+    "src/app/services/vehicles/stylized/pickup/materials.ts",
+    "src/app/services/vehicles/stylized/registry.ts",
+    "src/app/services/vehicles/stylized/ronin-mk4/constants.ts",
+    "src/app/services/vehicles/stylized/ronin-mk4/details.ts",
+    "src/app/services/vehicles/stylized/ronin-mk4/dims.ts",
+    "src/app/services/vehicles/stylized/ronin-mk4/materials.ts",
+    "src/app/services/vehicles/stylized/ronin-mk4/profile.ts",
+    "src/app/services/vehicles/stylized/ronin-mk4/shell.ts",
+    "src/app/services/vehicles/stylized/ronin-mk4/swept.ts",
+    "src/app/services/vehicles/stylized/section-loft.ts",
+    "src/app/services/vehicles/stylized/sedan/body.ts",
+    "src/app/services/vehicles/stylized/sedan/cabin.ts",
+    "src/app/services/vehicles/stylized/sedan/dims.ts",
+    "src/app/services/vehicles/stylized/sedan/ends.ts",
+    "src/app/services/vehicles/stylized/sedan/wheel.ts",
+    "src/app/services/vehicles/stylized/shogun/details.ts",
+    "src/app/services/vehicles/stylized/shogun/livery.ts",
+    "src/app/services/vehicles/stylized/shogun/materials.ts",
+    "src/app/services/vehicles/stylized/shogun/shape.ts",
+    "src/app/services/vehicles/stylized/sports/body.ts",
+    "src/app/services/vehicles/stylized/sports/cabin.ts",
+    "src/app/services/vehicles/stylized/sports/dims.ts",
+    "src/app/services/vehicles/stylized/sports/ends.ts",
+    "src/app/services/vehicles/stylized/sports/wheel.ts",
+    "src/app/services/vehicles/stylized/square/details.ts",
+    "src/app/services/vehicles/stylized/square/materials.ts",
+    "src/app/services/vehicles/stylized/square/shape.ts",
+    "src/app/services/vehicles/stylized/taxi/body.ts",
+    "src/app/services/vehicles/stylized/taxi/cabin.ts",
+    "src/app/services/vehicles/stylized/taxi/dims.ts",
+    "src/app/services/vehicles/stylized/taxi/ends.ts",
+    "src/app/services/vehicles/stylized/taxi/wheel.ts",
+    "src/app/services/vehicles/stylized/tofu/details.ts",
+    "src/app/services/vehicles/stylized/tofu/materials.ts",
+    "src/app/services/vehicles/stylized/tofu/shape.ts",
+    "src/app/services/vehicles/stylized/truck/arches.ts",
+    "src/app/services/vehicles/stylized/truck/box.ts",
+    "src/app/services/vehicles/stylized/truck/cab.ts",
+    "src/app/services/vehicles/stylized/truck/chassis.ts",
+    "src/app/services/vehicles/stylized/truck/constants.ts",
+    "src/app/services/vehicles/stylized/truck/dims.ts",
+    "src/app/services/vehicles/stylized/truck/draw.ts",
+    "src/app/services/vehicles/stylized/truck/livery.ts",
+    "src/app/services/vehicles/stylized/truck/materials.ts",
+    "src/app/services/vehicles/stylized/types.ts",
+    "src/app/services/vehicles/stylized/van/arches.ts",
+    "src/app/services/vehicles/stylized/van/constants.ts",
+    "src/app/services/vehicles/stylized/van/draw.ts",
+    "src/app/services/vehicles/stylized/van/ends.ts",
+    "src/app/services/vehicles/stylized/van/materials.ts",
+    "src/app/services/vehicles/stylized/van/shell.ts",
+    "src/app/services/vehicles/stylized/van/sides.ts",
+    "tools/car-preview/preview.ts"
+  ],
+  "files": [
+    {
+      "path": "angular.json",
+      "sha256": "441e6adc5ce30bc1cf4beda852b5fe3e0fe5179e93a486fb84f36eef048086f0"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "3f6fe704895d61a93ea19eba9b3d468a3f223e95674e1ac3a9587258975c5eec"
+    },
+    {
+      "path": "package.json",
+      "sha256": "79ca9f7723e46e712a6a6a2c5e5ea83ecc19841ecee1136ac7016160a0dffdc4"
+    },
+    {
+      "path": "src/app/models/art-style.ts",
+      "sha256": "6f687fab208d586229f7a5a96340d44c6d8037dce93dc95c8cfc8fc506d783e9"
+    },
+    {
+      "path": "src/app/models/car-setup.ts",
+      "sha256": "9c8a4a9ddfac10ca4242da79f13a9728d8afed7de6836c08b85feb3d31dff12e"
+    },
+    {
+      "path": "src/app/models/constants.ts",
+      "sha256": "65cd2a8b860c584aa883c21b1ab2c6794c9cfe2975f9e0cd98083134aa2e4f77"
+    },
+    {
+      "path": "src/app/models/daytime.ts",
+      "sha256": "0343c81fc9e9fdf6ab856c4d5cfa9e2f153d4756cac64f5c2dee89e5b082b04d"
+    },
+    {
+      "path": "src/app/models/look.ts",
+      "sha256": "667ad6e070eec07cdaed0098f926c39994caa2d0f20520e02a5d879585cc5601"
+    },
+    {
+      "path": "src/app/models/palette.ts",
+      "sha256": "c765c872edaccab66af2046a05cb30650c9a9f7783c091c88ea40e5a7447b9a5"
+    },
+    {
+      "path": "src/app/models/part.ts",
+      "sha256": "098229b63a295cadce737e61b1a556e8ecab1a265dedf09efb6396d3446c5e0e"
+    },
+    {
+      "path": "src/app/models/perf-probe.ts",
+      "sha256": "afc3334868afc3324a246b4ece7b3e4ab8f3954aa9db1efe5e62f00eea04d8e2"
+    },
+    {
+      "path": "src/app/models/types.ts",
+      "sha256": "3c989de40227de09c4a649d852a20bd17506b2c8d16609d72f6f83edc7a6c80d"
+    },
+    {
+      "path": "src/app/models/utils.ts",
+      "sha256": "9c9c8db2af31d3c707a294e99168b14e87c7c3d212e0de6a357a4d4af7b52c58"
+    },
+    {
+      "path": "src/app/models/vehicle-liveries.ts",
+      "sha256": "6aad24191c3f0809af19ec9e500684e38c1751b79e416d54252429b0047c3511"
+    },
+    {
+      "path": "src/app/models/vehicle.ts",
+      "sha256": "6b2d990393833640d798d14066f34d8f86bc46e5cc1813c66e97753c86c2150a"
+    },
+    {
+      "path": "src/app/services/assets.service.ts",
+      "sha256": "861b32b90fbc86dfd4bb23897903f6fff000d7c5d953f9022ea88bb3da0eb9a7"
+    },
+    {
+      "path": "src/app/services/city/batch-cull.ts",
+      "sha256": "592260de40cc5c4d3b94bc18fbf139c4b23765c8dc1baa5289b0658be798c267"
+    },
+    {
+      "path": "src/app/services/graphics.service.ts",
+      "sha256": "cf1fd2b36799b6a81a6850f8108c83398b285f39ac29b67314cf2e6e52bd8e38"
+    },
+    {
+      "path": "src/app/services/graphics/base-resources.ts",
+      "sha256": "761255231c20cfe2bccc96203351a1517ca5c2b976b5df0e886a9ec2bb158ae9"
+    },
+    {
+      "path": "src/app/services/graphics/canvas-texture.ts",
+      "sha256": "2e531db40978723fe408115078034997bbf3e0f482aaddd4795b1a6ff44bc659"
+    },
+    {
+      "path": "src/app/services/graphics/corner-awning-geometry.ts",
+      "sha256": "be0a45d4eaf69b3b554b80e47a2226821bcb644e15aa1bc460c8e6e2d2b8a082"
+    },
+    {
+      "path": "src/app/services/graphics/facade-atlas.ts",
+      "sha256": "2f1479b4da42c0db67923712ed2f30d97c02baa9cfa2caaa1ae37b844e2a45b5"
+    },
+    {
+      "path": "src/app/services/graphics/facade-lookup.ts",
+      "sha256": "eb113b950936927e08f0ef3e55a7234bd366e2e19be619a46dbfd10401cedc42"
+    },
+    {
+      "path": "src/app/services/graphics/facade-surface.ts",
+      "sha256": "21d0faa8c93e0aeb9f5a872ce82a18b0786b2f9c120af534f2ec61f222be2928"
+    },
+    {
+      "path": "src/app/services/graphics/facades.ts",
+      "sha256": "84950b52cd5af63e6cd76274d3e5f98731e74396c7da99002afe064c491b38b5"
+    },
+    {
+      "path": "src/app/services/graphics/facades/facade-houses.ts",
+      "sha256": "fc244bcca49685c538174c1e9abb491e34a3277b3ba9f8fad8b007862b1747f7"
+    },
+    {
+      "path": "src/app/services/graphics/facades/facade-ornaments.ts",
+      "sha256": "484dd3793d7600b55432b57485cb04792b1b40aa8ebf18e213b72c65a4140e67"
+    },
+    {
+      "path": "src/app/services/graphics/facades/facade-surfaces.ts",
+      "sha256": "0f28f2a30609ef658370d56d114c07c56a00c9e4b22b5ef0513821270735d94a"
+    },
+    {
+      "path": "src/app/services/graphics/facades/facade-types.ts",
+      "sha256": "3bc031b8bc510aa25145c07ac38bdcb7d216f0e853ce7d7ca3c7992aa1e35e94"
+    },
+    {
+      "path": "src/app/services/graphics/facades/facade-windows.ts",
+      "sha256": "6e901afc005f3a9f79af0856a1314835f1bdd6c7d3a05d5e69cc4c3b8fd9edf3"
+    },
+    {
+      "path": "src/app/services/graphics/facades/lobby-dock-strips.ts",
+      "sha256": "919ff3bb76db364894dce5582744365afaf7ca4e4d9b33a0c1034acfb4408c78"
+    },
+    {
+      "path": "src/app/services/graphics/facades/normal-map-canvas.ts",
+      "sha256": "18499b52c25b76a3ddf03c1b9fb07ae20ce35bd661134d4aaa8ed049fbf6fc5e"
+    },
+    {
+      "path": "src/app/services/graphics/facades/px.ts",
+      "sha256": "df3af9143b4f706457b58f76f81ed356f419d70775a433a263b52146104b6259"
+    },
+    {
+      "path": "src/app/services/graphics/facades/storefront-strip.ts",
+      "sha256": "a93a2817b230f5963835302bf145b2511c2fd3e6816e1d2fe7b231928519a33f"
+    },
+    {
+      "path": "src/app/services/graphics/facades/storefront-themes.ts",
+      "sha256": "50adad0cbbce562dc3e6d6944d9cddbcf76283af9b9b527929142420a3e5731e"
+    },
+    {
+      "path": "src/app/services/graphics/facades/storefront-wrappers.ts",
+      "sha256": "747e5efcc90ba913ad521ee308ab9d564925072badbcd7ad0d29d3ce44986d3f"
+    },
+    {
+      "path": "src/app/services/graphics/foliage.ts",
+      "sha256": "6316c22da05a4fd154811965086f0529626d379f92444d7ece31c48827aa690d"
+    },
+    {
+      "path": "src/app/services/graphics/graphics-telemetry.ts",
+      "sha256": "6ed736c238f0177b16d35e773928324c0fb25e3abd2b8674f954fb81b06f45b7"
+    },
+    {
+      "path": "src/app/services/graphics/lawn-surface.ts",
+      "sha256": "bac527df2bc5e1f6c2a5ab413cc5e863f0309d271d98390e20026ebd14b6fdaf"
+    },
+    {
+      "path": "src/app/services/graphics/legacy-facade-painters.ts",
+      "sha256": "29902ead56e755d7a248ec86acc77ea66db5e8d2a12de6b979cc696a8804f61f"
+    },
+    {
+      "path": "src/app/services/graphics/particle-fx.ts",
+      "sha256": "728edb45fd35942d5fccb6bc3124c84ec8fa738ad7412878138d16ede7f1d1a2"
+    },
+    {
+      "path": "src/app/services/graphics/popup-overlays.ts",
+      "sha256": "f6a9fd9b399491489a03d53ced58205abac473d9185a239a7e0f51a192a491e9"
+    },
+    {
+      "path": "src/app/services/graphics/road-textures.ts",
+      "sha256": "5028368859cbd1997ccd6cf39fac51b2f07597d640ac41e6c2d01548ddae7909"
+    },
+    {
+      "path": "src/app/services/graphics/roof-ground-painters.ts",
+      "sha256": "b11b6a87ba3fe59e2533b825e3244ac11746349acc33b87ad4636f6c2f89c445"
+    },
+    {
+      "path": "src/app/services/graphics/scene-rig.ts",
+      "sha256": "23cc585606cf77883599535950de236a59f2c4daea703b28126e7646d0a29b74"
+    },
+    {
+      "path": "src/app/services/graphics/signal-lamp-geometry.ts",
+      "sha256": "6e3a8055bd196f5b383a673df88aa3754133734a2f03f5eca97adad4dcf857eb"
+    },
+    {
+      "path": "src/app/services/graphics/street-assets.ts",
+      "sha256": "6efd9614ed030f6d9e768f9e24315dde7724ccd2d400bf384a6d7f399dd15cc2"
+    },
+    {
+      "path": "src/app/services/graphics/tile-utils.ts",
+      "sha256": "3bf0caaeb1454cd79c484fb202b1e9226bbd02a422ad0d5ac7756ed5b4114150"
+    },
+    {
+      "path": "src/app/services/graphics/tiles.ts",
+      "sha256": "3b867afc6c765f2c6275074602b3abf33f227e26db65893c363b5c410075d967"
+    },
+    {
+      "path": "src/app/services/graphics/wall-surface.ts",
+      "sha256": "43274297efed9f77c896825c85a195ad4db163f60c691f8a3ebfa0fb308c3a8c"
+    },
+    {
+      "path": "src/app/services/post-processing.service.ts",
+      "sha256": "f7f83a6cecda3c8cb52289e9c10b6168573952320d710abe7081650d3fd2b687"
+    },
+    {
+      "path": "src/app/services/vehicles/factory/decals.ts",
+      "sha256": "c3a3249b6e258637c564d052176ac7a9de8d0937c7db5e289ec4f21afc052476"
+    },
+    {
+      "path": "src/app/services/vehicles/factory/wheels.ts",
+      "sha256": "6fc42f2012a3dbcba8b6af3c4ebc26021e07b0d8182f3e66116cfbb39d194b59"
+    },
+    {
+      "path": "src/app/services/vehicles/liveries/bus.ts",
+      "sha256": "988ce954d7c2ed36a6d5281c7e6a49a1d0120ee14572503ee0666d527f8ed612"
+    },
+    {
+      "path": "src/app/services/vehicles/liveries/civil.ts",
+      "sha256": "2b3c35d387950e276f344b07779ea6612b42e71eca7d415bb1c1c623281cdd22"
+    },
+    {
+      "path": "src/app/services/vehicles/liveries/emblems.ts",
+      "sha256": "7056b9ff872855270e59b9598cc799469e1041687f98cfd9447405c53279a8ca"
+    },
+    {
+      "path": "src/app/services/vehicles/liveries/police.ts",
+      "sha256": "f391f9dc4ec565b6884f7020755a56bb7e3f0a1354a00b5ba888f1c814f8ef21"
+    },
+    {
+      "path": "src/app/services/vehicles/liveries/shogun.ts",
+      "sha256": "46227ad4da11448800176d24b577a5b933f21938d07a450b7bcbc3f84d89d52e"
+    },
+    {
+      "path": "src/app/services/vehicles/liveries/types.ts",
+      "sha256": "147350c54ac11b871c7231bc0cd96cc60674cdf38cf61ac60b77e11bddfb46a1"
+    },
+    {
+      "path": "src/app/services/vehicles/liveries/van.ts",
+      "sha256": "d0dd7a6783b572d07c658df8c9c86d61a6f6e65618723947050eff9f1148d441"
+    },
+    {
+      "path": "src/app/services/vehicles/shared/shared.ts",
+      "sha256": "58eb20f7fae45bf2a3804c5647afb38aef9814bd997dcefa24826336b37351b6"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-ambulance-car.ts",
+      "sha256": "ce931b54d098b662a441b56d00d8bc1db852f24373f71e3305e9ff49592ccc37"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-apex-car.ts",
+      "sha256": "67f06747b874e85b681b9a5e6d3c22cf0bec75a049502e068b2303f8c9e4b030"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-arcade-brio-car.ts",
+      "sha256": "6a8679d895c4099372d7b49746ccf8642148facd6e347a89221c39d181d9d022"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-arcade-police-car.ts",
+      "sha256": "a203c235a7bbd86a09414a593e42afd1e16e48452e199fe78b50d3908f47cc4d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-bavarian-car.ts",
+      "sha256": "c3adea5d9a1c15ea6ca7202b31c105f6ffadce1184243ff19f4cfe4018f60294"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-bus-car.ts",
+      "sha256": "5b09231f755680b0735e2bac2ae9a65b1894f3fc378d8c9751b109a6bf1e6ddf"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-compact89-prototype.spec.ts",
+      "sha256": "68c875ebba184caaed2361aeaf850cb6700c1208dc4a0fbc6e93344215ab0853"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-countach-car.ts",
+      "sha256": "454c7ec65011a4514c714eff74944f5613d4911222ce0640699d44fcccb5a27c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-dmc-car.ts",
+      "sha256": "dc8530a75ec0c00226e5275f5608516a30d9e230d0b23f4c849e008571c7dd3a"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-esprit-car.ts",
+      "sha256": "27caa151201b89b7f17ebf09db989479626a128c80fc261ce3062db6142345f6"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-facet-kaido-car.ts",
+      "sha256": "82c0b168a24b0210137de0b049ef2ce51ab6fa0624cd5422d2bdcad7651b89cb"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-facet-police-car.ts",
+      "sha256": "15cfd185405e29a41c9511e1107c23fefb461c91914498e373392040863aef50"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-fuoco-car.ts",
+      "sha256": "f9dea8423091ed6d9b68e651149f3bba043b836e754f5429f5f6e12de421a5d4"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-hatch-car.ts",
+      "sha256": "794d9bd373fac628c268a5aec54d0702b5572c1454bb6eec486dc2a522e26f4c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-kaido-car.ts",
+      "sha256": "5d4229f1c4c8e8d3808fd074ecb133a62596a0952de9bbffe54dd9e06c8d22ca"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-kanjo-car.ts",
+      "sha256": "600772bd8a1607eb50dd8d5e7a7c7789f306d7c9f0f35e16783ed50a8a927442"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-kansainx-car.ts",
+      "sha256": "a4e86499368fc2c51cab92156fd5e9d88456be800f0004472ec9397b3096bac3"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-moto-car.ts",
+      "sha256": "3aca1c35da75ae7dbe29a72124860d8d0efb899e9294fde6e2afada77d1eabd8"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-muscle-car.ts",
+      "sha256": "683c08cc2b3a36dfd6d9bacc6d189f5d0c8f30204b29fc7d3204683d8872a6f1"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-pickup-car.ts",
+      "sha256": "46bef15cde8a25d75f6f178ba2a0f0f7c634771779754d24cb856f6251ef81c7"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-police-car.ts",
+      "sha256": "5f324703d0879985759bfe391e1a6068c8ac6820336d51c49a526bddf0cd5574"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-ronin-mk4-car.ts",
+      "sha256": "44f3692455b7873ba8aa5baa708c3ba98e55a7ca4fb5a9ab4638bacc78a23456"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-sedan-car.ts",
+      "sha256": "18c9059ac513d7f3c1de5d26cc2385036d3b371cd217363cfefed53c029f7052"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-shogun-car.ts",
+      "sha256": "4c3e3ede26220aa9908e8f412bfd8b9f54844e51ef753a5a8329b99b7121e960"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-sports-car.ts",
+      "sha256": "3dcc230e9f0ffbd72552b5509e18ed02578a164f05544ef7ebb411488697d868"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-square-car.ts",
+      "sha256": "81c81de03b4796427343a3043ded1ebc4bed1179282b80d3966cca7b145d20c4"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-taxi-car.ts",
+      "sha256": "57eebbf7fe47b3f9610d122113f4bb7466c234be8acd171953b2e10ec90cfcdb"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-tofu-car.ts",
+      "sha256": "091328e60a586ccd93862662c5a16ea5f67cea829e12064b8fa34931ec6e6a90"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-truck-car.ts",
+      "sha256": "cfa39dcae2f3dbc0c11fe42cfa3fe34570df1b1327d1cf723989fd990ab2b869"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized-van-car.ts",
+      "sha256": "34359f8e16f7f6daaed62486c554d124e15e6ac5bc152d25ef3fe6351f9f7b19"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/apex/body.ts",
+      "sha256": "20cbc6308a25761a1dcf6e951665551b8baf28d601408d5c176680e534c7d658"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/apex/cabin.ts",
+      "sha256": "f57590e1ec1414d6f13571a2e2c9e823e9f727bb70dbef62f6fa93d96621cf3e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/apex/dims.ts",
+      "sha256": "88a9bf6da96c93047f5c5c5b94c5e90e35e918db177bafc4ab322677e29ed335"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/apex/ends.ts",
+      "sha256": "cd9c7b47ca82b63b4f8cc7e23514e47ff00bd83beff0cdc2206ddab3681f6f5f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/apex/fascia.ts",
+      "sha256": "076491f256b535e6c8ec20bdba91d07c9adea8bcd23857674aacb98e9121e27c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/apex/materials.ts",
+      "sha256": "5fb1739ba67ad2b64b06a35d41993f2be9e036f28a826bd8a398faa5190124f6"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/apex/wheel.ts",
+      "sha256": "45bbe9ed66776ea38ac0206c4e645368dcf7e24765fc1f7199f91b269435faf6"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/arcade/atlas.ts",
+      "sha256": "ec179fa1e19ef140e75475e40595f5a90ff0f37c0af5d3b19e2c696598967579"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/arches.ts",
+      "sha256": "b0f0bada2211d197aec66f0b9ae84c93aa4147ac65a3614d19b5b581faf32ace"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/arches.ts",
+      "sha256": "6e3cb197b46ac7a4ff4e1d56924a80c17f541b14849b5f0740180110b45c4233"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/body.ts",
+      "sha256": "964992da59a7fca211aa94bc3546a7a88a45ad5294aea8dc40e2278bbf5f9f3c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/constants.ts",
+      "sha256": "158138ab7fb8b5678b4a672989649105871e395af6bc84a335a8bf0e9d7553a9"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/dims.ts",
+      "sha256": "715c6525fecf80adff3abdd92e021b23afba7365932b8fd6913b919a9a9b0923"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/draw.ts",
+      "sha256": "b69e40b4c018e8ae439f153886fa38f4adc1d1f53c8dc3a6962c4aac7082a3a3"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/front.ts",
+      "sha256": "e2df507cec0bcdb9e782e7d4931a56999dfb801dee0efa0531ae2e451561fdfc"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/greenhouse.ts",
+      "sha256": "682cd8621ff12c84e47ecca39df84789c716d90da6e9ed2f2a3fffc36d99a903"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/layout.ts",
+      "sha256": "d2e0506802c9c47bb295c25815187304bf380ff42e1c470877a6a459a96fb81c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/materials.ts",
+      "sha256": "fee890ce3161d91b6b25658f2f039bc4861699707a6d62c3265174989f32e282"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/palette.ts",
+      "sha256": "ad2f40a197c5fae7870a54d611e262633019a8aee42d7cb6219efe1ae4baf088"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/rear.ts",
+      "sha256": "bc1e8d8d370d7f73d07a4d78c3a9b36082f68199729bef14022da26da1db9c3b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bavarian/sides.ts",
+      "sha256": "73c1f9acaff5d5dc07b1ea73dad7f2d786d21264f58d0a6666ff5afcd56d8727"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/brio/arcade-atlas.ts",
+      "sha256": "a52262710121b3c2ad331a1bdf50f9de94623b66fb1347d7e34de1040229353a"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/arches.ts",
+      "sha256": "b5cb59c7f907ceba578d5afe2df74e3213b05ec12c3050f0d8db06c10129e9c3"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/constants.ts",
+      "sha256": "364065e65e7c059c82ae3781dd32a03c6b067892ebe71e21fd8d7ba8583f6385"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/dims.ts",
+      "sha256": "fc556dd20e79e80d95d30be58688f868f5e7771dc77430fa99502b0f964c1b5b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/draw.ts",
+      "sha256": "ebac144f87557ae14a5c1920f07702495cacb7ccb3aac5fc0559c3820fd1c72b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/ends.ts",
+      "sha256": "f77f9417b868063cac4faf8d1ae21f138addd34877254200c0632b004b4825ac"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/layout.ts",
+      "sha256": "8aa45e5653652860705e2a8ea235fd4014c55f1a6f66254abab5dc573a27c8f9"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/livery.ts",
+      "sha256": "6273c0cbc6887d3b4f9fc0fdaa5de2ef09ef1c9d265635180ca5f88f522a090e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/materials.ts",
+      "sha256": "57a9f4a3cea4afbd978ec5e9c6eab88e60c8edecd3182b341a4b0d0463435dff"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/shell.ts",
+      "sha256": "4659bf5f34f85f6cf47b295d05c32a080445fc245e93e8b43b8f12babbcc566e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/surface.ts",
+      "sha256": "611097d186f404c65f160d6bf98a1254ff58a552e6d6f4fb3001fcd21ae538d8"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/bus/windows.ts",
+      "sha256": "21bd252d246035fab31b023a2972b58493475f97d23426630db34329bf61662b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/charger/materials.ts",
+      "sha256": "c0aa34a0649120e83313641733cb7d0e2657586d5137c05cbca739681567ba0d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/classic/cabin.ts",
+      "sha256": "e5865e54ac2f0e1409870fac6a7c78c312e487f586d8e8e838cbddb202a2a824"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/classic/dims.ts",
+      "sha256": "0519b7a5192fee2022358a085d5da55f24882633d60b5fabe7ddd9f739f912f0"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/classic/faces.ts",
+      "sha256": "689b24f41fc73f900135b729d0b04dadfa9a70abdfbd245db5eb4e2ca82c614e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/classic/shell.ts",
+      "sha256": "aae682573a647d97da7d1f9ae27ec4461e8407c5cb3844132bcc6897517a2ef6"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/classic/wheel.ts",
+      "sha256": "23c5d3f37409565156ae5abf2749445fbec79a32cd60a100da830d5c7d1f56d2"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/compact89/body.ts",
+      "sha256": "d1ebc3882530995cfdc5cc80719ee844502d28b211d5e6e1a99aa83084786e18"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/compact89/cabin.ts",
+      "sha256": "4b69b09b106ca14fa692215bdb2561d69f54d07f52c3c6795aef5863ddf4262f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/compact89/dims.ts",
+      "sha256": "d24de215bfcb90bbcd23ce33a9615e0804a85db15241a9ecb493f8d3c2e46ecc"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/compact89/fenders.ts",
+      "sha256": "56bfa2c4e7d4a3146f3b04c05aaacaf0b4c689af7f46e99d3316de5dda8c5a76"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/compact89/prototype.ts",
+      "sha256": "9c52d5ad1dc5e44b5465d233d181492e37bd1471ed45d075b12c253510e672b9"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/compact89/surface.ts",
+      "sha256": "12a67bd782b56b3839958f1f2851d167521e63ea3def3e220f6b3288a7588dff"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/compact89/wheel.ts",
+      "sha256": "42e3786fcbe35c89eca3099b67381fd2298c20a89fe242e05a1c61e001d3a418"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/countach/body.ts",
+      "sha256": "666fb04682e45f1df4f3622c28ef2e691308036d97f8e4a1fdfa98f1edb80583"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/countach/cabin.ts",
+      "sha256": "e433ac46b7a586de9221212d6b18d366d8441619be42be6da8301f0ade743440"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/countach/dims.ts",
+      "sha256": "6f509eef41bb62e266028899637ce02b20ab03e18c51dd8fcf2a136588523d48"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/countach/ends.ts",
+      "sha256": "ae98e0227a6c725e09a8adada7aa5e71e108b3e57f1d68bb1ae439aa3ec52db5"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/countach/wheel.ts",
+      "sha256": "98150f6a60f26d0c04de8981998747d166dbbb0aff1843082dc9b1dcbb808480"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/dmc/body.ts",
+      "sha256": "8dc837b0e20e0f61e01a53ea1db4b4d0645f5823f4da7d1653018c26e2d6e84f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/dmc/cabin.ts",
+      "sha256": "b2f71afa8ea7a6231cf88c4f10cf9137d18c8ea3e46e67a3590d15d04936441b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/dmc/dims.ts",
+      "sha256": "3473268b262aa799119615ec546a201df2d0008dd43ee9bee76b50c616b5cc8f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/dmc/ends.ts",
+      "sha256": "9c4b691cbfc100f088b05b31d6ce22817236dd39590771c37673e54b4c152caa"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/dmc/wheel.ts",
+      "sha256": "8678193b7fc93b0d250e603996f6e7470c40517eab4a3724d425d2976b39bb02"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/esprit/details.ts",
+      "sha256": "d08bd7c9e01bd8dd6956188813f44b22422b3572db436f4f293e4fbe088465e3"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/esprit/materials.ts",
+      "sha256": "c092e246e7d64c00f95b6a07dad32fd408460ca5be8e1fe0ca93e2ba19db99af"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/esprit/shape.ts",
+      "sha256": "bf7a807fe96e52f0acd72b78f8f3e68e418f0c0ce9e36a183cfabefb734cbb33"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/facet/kit.ts",
+      "sha256": "78bf16a5e8321c526deeb3bd2ba569909b8b76920aab082aa67453fd38bae1bc"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/fuoco/model-data.ts",
+      "sha256": "931c99ffce452132d238362e7119f9319d578c4238591905453c78f3cf34be16"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/hatch/shell.ts",
+      "sha256": "36b3bff333b7aa2df53c7153f5d252cad6cdbbce75907335b0a54fd2f44c5beb"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/hatch/trim.ts",
+      "sha256": "4292406fab3d8acceb660332d89cde8091cd3e6e4a30da1cf33fafc1f9ea53b2"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/hatch/wheel.ts",
+      "sha256": "746df01cbe4e9f1dae81ea523cc46d59b9b199caeae03102582b02df22122777"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kaido/details.ts",
+      "sha256": "2d4f4450a9b0d21d6ec433afa148348515c70ac43046050fb33f1f5ec1ccca2e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kaido/glb.ts",
+      "sha256": "9f95174a5cef9559f3a5f58b85cc98d19a6a4317e7a52e0a37b13c926da86e65"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kaido/materials.ts",
+      "sha256": "cbe7c627e16b4628d1afe3ace4bdaa9abdcd2f0585347af77b6ff9009d6f89e7"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kaido/shape.ts",
+      "sha256": "b66b947e3398b0a2f830c9298cc0bdd9d59fcc5332e1ab01c4ce66e8d8ff484c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kanjo/body.ts",
+      "sha256": "5ea9a83f0149131fe645554dc0163aed46a871b6c778bb36719665768d9b5fe4"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kanjo/cabin.ts",
+      "sha256": "4561ebfa7065f2deee3c181b366be3f07fb53ee17ee2a405e0c9299695328633"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kanjo/dims.ts",
+      "sha256": "fc78e46ed80d605b98a91d4358a66abafa0e012a929597cb29ef0c17d3a66787"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kanjo/ends.ts",
+      "sha256": "7a82c724f4f917d02fbdb6ea8f5f3921de1ba88815ca19ace72d6aea703043a8"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kanjo/fascia.ts",
+      "sha256": "93476cceda3c3f36614c85e2166dd1f48543c1dae0cf942c3504f25dc719fecc"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kanjo/wheel.ts",
+      "sha256": "5805244e8e8ac90b629680749fe486a9316012278ee87c37c88962f6a4ae6a8e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kansainx/body.ts",
+      "sha256": "a7a2bfbc83604ab577d820c59d1399f7cd1902f5042012c680d181480ff90024"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kansainx/cabin.ts",
+      "sha256": "197a989b14f4af0abe2bf48e6aaf3620d7e70a2a522c6a513ccbec5b0dcefc1d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kansainx/dims.ts",
+      "sha256": "d6f86233ee2030f8363b47d9c91c6db40e8a944df14b406c00782eccf2c8f2de"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kansainx/ends.ts",
+      "sha256": "43f4f3404007d4a62464df76093a9a21e46e8c8af80fdf2e724ed92c7dc7fd7b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kansainx/wheel.ts",
+      "sha256": "ad5c7985eb945b27ccb86ee000cad9b28d3fcbdb4da0eb244b75fecb5f1348ff"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/kit.ts",
+      "sha256": "0962983385f3d470253da07eeb52a1f36333a4e6d5ab2869ba00e0502040420c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/cabin.ts",
+      "sha256": "70d197eccf3cbed3581ae33aad43a47195bd5dab87a18a6dcedda74c90de982a"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/carve.ts",
+      "sha256": "956479cbdaedc0a016ef798c60c55a5b058b63513c250aa3e165e9668aad44b7"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/glow.ts",
+      "sha256": "2f65766ab2542e4642b1f108bb57f7244aebca72ec63b28323b3c047b781c1f6"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/hull.ts",
+      "sha256": "771184dac5d6277ea93a6e2142add8dc1c3d6f89b83e1db3da645f7da08e72a8"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/materials.ts",
+      "sha256": "a263504bac39390822779b656b8f51dcaea85b5198124e91120ace7f7128e85b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/mirror.ts",
+      "sha256": "adb1f935271ecede53eaad8018b3e7f7042db95a6ae061278e11f73c97acebb9"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/patches.ts",
+      "sha256": "e54e9de943ad0cc16a9099aadf772006e3328405ee5dc503b51b0e0ec43c0164"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/rig.ts",
+      "sha256": "0ad13e30d74ed8dfe481b99c9c97ec9e8b5ddfc7eb82d600c6ab42d38d20ae9b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/skin.ts",
+      "sha256": "fbc2a61388a703f5b83cfe98913bb8bb3119d56a707e41574a6d4ee46defb280"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/standard.ts",
+      "sha256": "9bb10f41dadfb4fe290223c31b6c9b5ce42632331865c3425e079ae3f5eb8f95"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/loft/wheels.ts",
+      "sha256": "168e1072310374d77dbb5fd102592da1fa8094d1255a4a1ab0a37a5cea35ffb3"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/moto/details.ts",
+      "sha256": "9e4c52e140e1e12db7b8b105d4dc020fdf17c2dff269aa2868012b53b4996942"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/moto/geometry.ts",
+      "sha256": "dc5ce20492922c267edf6b7324f5ff9cb0ff33bb92c9da9a40fdf3fb66ff788c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/moto/layout.ts",
+      "sha256": "9fbb8bb3c0bbef7ce7fab457066404fe8cb7b0b494eac2cd4cac3dc92a6d84dd"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/moto/materials.ts",
+      "sha256": "e2351b40e1008c450fa9ca37166c7f0957c38935e9a19bc247005376b696846b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/moto/shape.ts",
+      "sha256": "5bab4337b75d30ad0236d19cded1fdb8b429ee6bb0a070a4844421b25ab13c83"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/muscle/body.ts",
+      "sha256": "7371cc44fe136fbd93477f8682ab8959e7ad5a1a990b1a4f2e63aa6312b31cfe"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/muscle/cabin.ts",
+      "sha256": "943150446c51eb546d984de62dc51d7b62304bfc98b6b04cff6eb0fda75b72df"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/muscle/dims.ts",
+      "sha256": "561b68d600b6cccc7b8fd7e9e445103d67d8887567325e08987071b2e999cedb"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/muscle/ends.ts",
+      "sha256": "106b2d28bb4a87d0e71449e0df2a572cde7a7f1aa6572d98f58896e933236ac9"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/muscle/wheel.ts",
+      "sha256": "c76096ce0241709499e457d0aa21b37f64edca28867e179a8f3e46d2fcdf0759"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/bumper.ts",
+      "sha256": "a68bd7d6b6e6205ebc497209e7b338d3709faa11cbc87c1d372d9eaea9af3238"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/cap.ts",
+      "sha256": "d1aa6b91e8d6c749684ed559521780a7b2b6bbf2e46b9662b6c407974a06e54a"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/carves.ts",
+      "sha256": "f238d6deda31e42d60db51ddc830d0ea43d0623f005172ae79bf036538ef142f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/draw.ts",
+      "sha256": "8faf1b2442b22e64ed7b2a4fef715db9f446af8b7b719ddf7c03a7228a59f724"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/fascia.ts",
+      "sha256": "8458fbc483e382be42d96815c7c0bb5b8113e86aac04b339325fc71d03f6e28c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/glass.ts",
+      "sha256": "4d384d1129aaa8944cda7210985caffd484eecb398737887716aed6c514b159b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/groove.ts",
+      "sha256": "32b56bb8bd8cb823b0488754886d5961a2c3c9f2f8059e9730a7aa1d11503abc"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/materials.ts",
+      "sha256": "163af8aab8417661eeade2c8a178ccadbf0aa85c4b2323dfa54a2a4828ad639c"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/patch.ts",
+      "sha256": "5a28b11efaf99f5efb605423a2f7d7a8a91f9af7118fd8998db1c98da6b1b353"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/rig.ts",
+      "sha256": "59bd5c1565aa0044ca0dbed90738c16a1d0dae5d66326ed02abe5d5a84b15061"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/shell.ts",
+      "sha256": "ea8f6c1526608629dda8cc0e8a3e892ed36581c5cb597f1950ce7f2ee86ae0c4"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/passenger/surface.ts",
+      "sha256": "9e9f5c7f141b89548059275ec1e6ce87fd27048a796b815680304052d87de117"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/pickup/bed.ts",
+      "sha256": "7fe019019b86cc758a47eb18d16b0f76522b0cf7f968fa1e5b19f3326139d60f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/pickup/cab.ts",
+      "sha256": "15db1c2a8a812b31bc16e67b90448c114a41763bc84e78cd9690fb54429b30f5"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/pickup/constants.ts",
+      "sha256": "712d8a0105d5d7b7a0396d1a270395ce7ea25ff2794e70d87493bc75eac639d7"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/pickup/details.ts",
+      "sha256": "b82fde093eaf3512cddc8063411aac25cec7c1941970741f67e1f4e30fc4d344"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/pickup/dims.ts",
+      "sha256": "1ba444382b8f4854f7bcb539a581f0be57115d347e8e63d53881125c42461c7d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/pickup/glass.ts",
+      "sha256": "c3df5ef66613d26d2311415de8c64e86301aa934b6d260ada2cf5004e783afbb"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/pickup/materials.ts",
+      "sha256": "3172c2e3bfdd10e090ce5ce5bcf2c8bc2442f2cc2ff1a517f46184addcbdee5f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/registry.ts",
+      "sha256": "0ffb51bccbeecf0384c0ed94dc390bdce2988ee3100508d8266ed8183de41ff2"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/ronin-mk4/constants.ts",
+      "sha256": "563172715fc34755577d76c9bb96cc372812ea462dccca0716ac3b49a225b99f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/ronin-mk4/details.ts",
+      "sha256": "a0b4ac1b31fb7839bfd93c6e6e675f2b21c5ee544eb80985853e377222b6d186"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/ronin-mk4/dims.ts",
+      "sha256": "bb0da389c36d350b507fd65d1fa206f597c36eebc1afcf6115c5db5c38e734a4"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/ronin-mk4/materials.ts",
+      "sha256": "74eaa028ed9500a109478447c37ee8dd211bbbbfbf3a62dc8c020268d885e15d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/ronin-mk4/profile.ts",
+      "sha256": "cfa61b532f0e994965ecb392255fcb2fccd9b6f2a449f295d2bfd4689a16efb7"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/ronin-mk4/shell.ts",
+      "sha256": "984229f9e6650ed24d370b6e8e44756ea71786675a9ec3d90ff3a2345e4fe993"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/ronin-mk4/swept.ts",
+      "sha256": "27cfa8c5f6cbf01e6dc3da10a7961c78bd0013bc94d64efdd998c554258a2bbe"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/section-loft.ts",
+      "sha256": "77922f6c969edf99f36fbbb99cf413fa47b9d011d6af31ff6085c79efdc5907b"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sedan/body.ts",
+      "sha256": "df441ea9e8e94fe4f34888be88033457999144de3cfa6f5d23793f297abe3518"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sedan/cabin.ts",
+      "sha256": "c8988f8883a65e828b62056d0b126aae8b7cd93af03f85551dfc2ce6d98ac643"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sedan/dims.ts",
+      "sha256": "63141f321b49a22d886e28fe3579e427f5fb34cd78ff6828888b51bb9c552103"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sedan/ends.ts",
+      "sha256": "04984cdc45d1826a3e7040b218af96f14c7844377d6ce692ffb7d6b0d098d187"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sedan/wheel.ts",
+      "sha256": "b0af4921ad9810263bca3a1e287a10d8760f8e7108a99af8244ce76e5fe43794"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/shogun/details.ts",
+      "sha256": "793aa63327fb143f7e1823ad2cc16346fa5098bd28825a87df3ca261c9e286a5"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/shogun/livery.ts",
+      "sha256": "af78b2d2cb42fa706173787a6880b4d6eba42c5cdaefd145b40dd7b7769cb307"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/shogun/materials.ts",
+      "sha256": "c4ace52a92c83db42041710e49bbb433c620cbba2c7e6b02eeed7f0b0f73193e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/shogun/shape.ts",
+      "sha256": "e5e684eac1ba38769728efa63ff57c7701dccee352675cb8d3dfc2acd30b0f7d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sports/body.ts",
+      "sha256": "1b532af8ecf347578fe007d5283136447ee3cbc21208e15194f6c8ac7b050121"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sports/cabin.ts",
+      "sha256": "60fec6838a84b45f71b8403a90da8ed444c4ba125126739f0fa6b7ab233e5361"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sports/dims.ts",
+      "sha256": "ea48acec206648fd3d54261760d2912e08167f5c5cf19bf145580b7c0c2126ba"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sports/ends.ts",
+      "sha256": "b207c14a3e8016a10c658d9f8874ad93ec22c51fe73eb78c59fa1c4d8a3b078f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/sports/wheel.ts",
+      "sha256": "0efe10da0b7e63aadac1ded5944b7278ba363c3855966110cd69155870a6f341"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/square/details.ts",
+      "sha256": "b8f2e3d2c2f0088575e8564400570449952af1be383ef6dbd3ca4ea79304d907"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/square/materials.ts",
+      "sha256": "d7baf1898f0551dbef277e0c98d916b406a270001f8d461018f4c75a990adf0d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/square/shape.ts",
+      "sha256": "998d842016a99213f9aedaa6da5811bd4884dcfbe43ee71a903b9d2b568189f8"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/taxi/body.ts",
+      "sha256": "6d9bb06325e302f6e02675771033910c2c1e42825514dff76f1da3f2da11f533"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/taxi/cabin.ts",
+      "sha256": "47a95746fc0fa13b60e70d59b4ef61d5c36d0785847c59b9048c07837be29ce5"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/taxi/dims.ts",
+      "sha256": "4ee09b21de84d8a7bd71b552bba81ebe14fb8bf5aa838374410957abf691cf92"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/taxi/ends.ts",
+      "sha256": "5c5c1ba27387c6c1685a021dee9532934e41c6a82730304be60c14112a082709"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/taxi/wheel.ts",
+      "sha256": "6feaa2d5de2ec9334cbeac6c921b1a047d97c852604a93f55072b8fe3991e356"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/tofu/details.ts",
+      "sha256": "f5ef0c96d35c39b4d344b742a9e6e11028aaee61fcb4a0cfff05ba98894c547e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/tofu/materials.ts",
+      "sha256": "2135dc9b1ae5172550b0ae4c0903060babeb00fb79e663aa377746ca5427d522"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/tofu/shape.ts",
+      "sha256": "5a990dfb43e3930b07b5caddb96c88e90ee2926e716f5abbc23ad25c172d3492"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/arches.ts",
+      "sha256": "76e2ac2bcb07ad26daf54c00404395d2e8b239dca2363f5b0c5928fae2d9f412"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/box.ts",
+      "sha256": "345e8ee700bc94882519a451ab20454f4e06b50b5a87187eac3c2f26cd8c88c0"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/cab.ts",
+      "sha256": "5ccf0541468daeafe630238df1dea4389918ad720ab3b06e940da44bc5048ba0"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/chassis.ts",
+      "sha256": "c3167a5c72c15d7daeb95f6bb78e20974bffbcd87b9eeb63d2e32355013d9220"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/constants.ts",
+      "sha256": "e14b446df4340339dcb7fcb770a1ce18d32cf836cd45b5447416011760429e91"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/dims.ts",
+      "sha256": "352ca80f1f4eb7f55d9b867751d607ee1eae53050cc6f7ca4fd41953320dfa2d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/draw.ts",
+      "sha256": "5ed01d9becec4fbb52202904f668dce1215ba2153c20249ccc89b5baaf6b85a5"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/livery.ts",
+      "sha256": "dc1540dec8e0de64311840c93b57b4b819417e8f24a473552340b252aa1df526"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/truck/materials.ts",
+      "sha256": "97fe98520a0a14bb415f4421d3728a41c9110b941deacb2fa2d7e61a0dab5236"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/types.ts",
+      "sha256": "994944321453bbaca87e16c4953566369a6255a27e41c196dde9565422651e4a"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/van/arches.ts",
+      "sha256": "09d4758483fd239210a87dbf95485611ef6324ddc5c6a3554b8d4cc146db49ab"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/van/constants.ts",
+      "sha256": "eb9de6b3065d420719b9cadeaf02999fdce94e01b361f7262cd28f6f9010102f"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/van/draw.ts",
+      "sha256": "ed2e349f59ee7419fcabc28b371682a386c8250dd5009629cb65266f890af75d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/van/ends.ts",
+      "sha256": "a3673565e606a13f839df0c9ccfaa60d9be3dc3b32343a052238626bf1695273"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/van/materials.ts",
+      "sha256": "71c44454b87cfc1f8edc65e757480c984966d4036987833a8d210e0d54dd570d"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/van/shell.ts",
+      "sha256": "b4ee50d31a3fd03315f41b10d720a38af67f5167da62acb0663f0418b337465e"
+    },
+    {
+      "path": "src/app/services/vehicles/stylized/van/sides.ts",
+      "sha256": "99434267b0b48b2df197e0ac685e4f2d5839e540dea3675fa71f2774791f4429"
+    },
+    {
+      "path": "tools/car-preview/preview.ts",
+      "sha256": "82ac525c6ce996a513f49e54381bee8988daf7c589bb996d923f2362cc4279ac"
+    },
+    {
+      "path": "tools/car-preview/shot.cjs",
+      "sha256": "cc76a51809cc64b5677fa6a36d09ec9c84abd75d49c5227842a9f2f6165dbfc6"
+    },
+    {
+      "path": "tsconfig.app.json",
+      "sha256": "7c030d64833de2975bdbc63e5fe2e7aff3177ca781b976840baff34a70be9eef"
+    },
+    {
+      "path": "tsconfig.json",
+      "sha256": "41ba99dbbfb1325ef2f080495aa8ed78c03feeb52edf00d9103af1715cef1d9f"
+    },
+    {
+      "path": "tsconfig.spec.json",
+      "sha256": "c6ba2c144471c65b935adf89961dbc9b4e7ad235983556c3baf95b19de135a1c"
+    }
+  ],
+  "dependency_method": "TypeScript preProcessFile and resolveModuleName with Bundler resolution, including import type queries; external packages identified by package-lock.json.",
+  "minimal_compact89_preservation": {
+    "base_commit": "3f3275aea37da8074aed375cd55dc735e9385d96",
+    "authorization": "Preparation only; no staging, commit, push or branch operations authorized by this audit",
+    "source_and_spec_paths": [
+      "src/app/services/vehicles/stylized-compact89-prototype.spec.ts",
+      "src/app/services/vehicles/stylized/compact89/body.ts",
+      "src/app/services/vehicles/stylized/compact89/cabin.ts",
+      "src/app/services/vehicles/stylized/compact89/dims.ts",
+      "src/app/services/vehicles/stylized/compact89/fenders.ts",
+      "src/app/services/vehicles/stylized/compact89/prototype.ts",
+      "src/app/services/vehicles/stylized/compact89/surface.ts",
+      "src/app/services/vehicles/stylized/compact89/wheel.ts",
+      "src/app/services/vehicles/stylized/passenger/surface.ts"
+    ],
+    "shared_existing_files_require_no_hunks": [
+      {
+        "path": "src/app/services/vehicles/stylized/kit.ts",
+        "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/materials.ts",
+        "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/rig.ts",
+        "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+      },
+      {
+        "path": "src/app/models/car-setup.ts",
+        "reason": "Unrelated UI text changes; committed type definitions suffice"
+      }
+    ],
+    "strict_typecheck": "PASS: tsc --noEmit --project tsconfig.compact89.json in isolated archive; temporary config includes focused spec and repository strict options",
+    "working_tree_focused_tests": "PASS: 7 SUCCESS using standard compact89 include command",
+    "isolated_standard_focused_tests": "PASS: 7 SUCCESS using npm test -- --watch=false --browsers=ChromeHeadless --include=**/stylized-compact89-prototype.spec.ts, with committed default tsconfig",
+    "isolated_development_build": "PASS: npm run verify",
+    "geometry_and_material_equivalence": {
+      "working": {
+        "triangles": 11998,
+        "meshes": 7,
+        "geometry_material_state_sha256": "11e77e5940ad18120cb356fa6e8f464f00edcb8c4b938d17f606fdd76cacfc50"
+      },
+      "minimal": {
+        "triangles": 11998,
+        "meshes": 7,
+        "geometry_material_state_sha256": "11e77e5940ad18120cb356fa6e8f464f00edcb8c4b938d17f606fdd76cacfc50"
+      }
+    },
+    "isolated_webgl_render": {
+      "status": "PASS",
+      "vehicle_triangles": 11998,
+      "visible_nonempty_vehicle_meshes": 7,
+      "scene_draw_calls": 8,
+      "scene_triangles": 12000,
+      "camera_position": [
+        31.5,
+        0.77,
+        0.001
+      ],
+      "camera_target": [
+        0,
+        0.77,
+        0
+      ],
+      "vertical_fov": 8,
+      "viewport": [
+        1100,
+        600
+      ],
+      "conditions": "Temporary studio/RoomEnvironment bench, not historical --game on lighting. Existing review screenshots and calibration are unchanged.",
+      "geometry_material_state_sha256": "11e77e5940ad18120cb356fa6e8f464f00edcb8c4b938d17f606fdd76cacfc50",
+      "image_sha256": "3287303aa60e9f4d75ea60cadf8b8671f6daf04752cabeaeee3f039afcb4a0af",
+      "scope": "Harness lives only in temporary validation directory; it is not a proposed source file or a durable preview entry point"
+    },
+    "isolation_method": "git archive of committed HEAD plus exactly nine proposed source/spec files; no Git checkout or index operations",
+    "dependency_reuse": "Existing locked node_modules linked for validation; npm ci in a new environment not tested",
+    "stock_preview_after_nine_file_commit": "NOT SUPPORTED: committed tools/car-preview/preview.ts contains no compact89 integration. Existing npm run car:preview cannot select this prototype until compact89-specific preview support is separately preserved.",
+    "preview_conflict": "Whole-file staging of current tools/car-preview/preview.ts is forbidden for this proposal: it includes unrelated bus-livery/full-preview changes. Only the reviewed compact89-preview-only.patch belongs to C+D1. Existing production geometry and modified shared implementations remain excluded.",
+    "production_vehicle_conflict": "None for the nine-file prototype set. Current bus/other-rig edits are unnecessary and excluded.",
+    "hunk_safety": "Nine source/spec files are untracked additions. The tenth target, tools/car-preview/preview.ts, requires patch-only staging against HEAD; proposed index-blob hash and dry-run are recorded in complete_preview_preservation.",
+    "approval": "Stage 1 IN PROGRESS; HUMAN APPROVAL PENDING; preservation tests are not visual approval",
+    "prior_broad_failures": "Previously recorded 325 SUCCESS / 7 FAILED; broad suite not rerun or repaired by this audit",
+    "validation_log_fingerprints": [
+      {
+        "label": "working focused tests",
+        "sha256": "fe16883041d874b1110bc23f1f22eb940b038750812e0ce0decf94521a8332ae"
+      },
+      {
+        "label": "isolated default focused tests",
+        "sha256": "dd045c67bdba32ddd89e4a730496a69e424f4188ae3ccace1b01cd4558c82497"
+      },
+      {
+        "label": "isolated build",
+        "sha256": "eb21ae81b2e8a92cf2a3824bce62214e0cacf62780b3bfd1efc3cdb7ef2210f7"
+      },
+      {
+        "label": "strict typecheck",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "complete_preview_preservation": {
+      "base_commit": "3f3275aea37da8074aed375cd55dc735e9385d96",
+      "complete_commit_paths": [
+        "src/app/services/vehicles/stylized-compact89-prototype.spec.ts",
+        "src/app/services/vehicles/stylized/compact89/body.ts",
+        "src/app/services/vehicles/stylized/compact89/cabin.ts",
+        "src/app/services/vehicles/stylized/compact89/dims.ts",
+        "src/app/services/vehicles/stylized/compact89/fenders.ts",
+        "src/app/services/vehicles/stylized/compact89/prototype.ts",
+        "src/app/services/vehicles/stylized/compact89/surface.ts",
+        "src/app/services/vehicles/stylized/compact89/wheel.ts",
+        "src/app/services/vehicles/stylized/passenger/surface.ts",
+        "tools/car-preview/preview.ts"
+      ],
+      "preview_patch": {
+        "target_path": "tools/car-preview/preview.ts",
+        "patch_path": "docs/vehicle-production/patches/compact89-preview-only.patch",
+        "patch_sha256": "b9b8d1ba8c475f58eda2406b7446d173fb2575baafeea77c9f15687953ee8818",
+        "base_blob_sha256": "8248a05221d78e213f5193229b10809960abb27b7a1a32b08d4984e5534fe9ee",
+        "proposed_blob_sha256": "037b3583acd5e3a042de6d763e7a231a8907b30174e844cb45efe8adf4d211c8",
+        "working_blob_sha256": "82ac525c6ce996a513f49e54381bee8988daf7c589bb996d923f2362cc4279ac",
+        "rule": "Apply this patch to HEAD/index only after explicit authorization; never stage the whole dirty preview file",
+        "scope": "Compact89 selection, its metrics, and recorded game-lighting conditions for compact89 only. Existing production vehicle paths keep their committed behavior. No bus livery or shared runtime source edits."
+      },
+      "proposed_staging_command": "git add -- \\\n  src/app/services/vehicles/stylized-compact89-prototype.spec.ts \\\n  src/app/services/vehicles/stylized/compact89/body.ts \\\n  src/app/services/vehicles/stylized/compact89/cabin.ts \\\n  src/app/services/vehicles/stylized/compact89/dims.ts \\\n  src/app/services/vehicles/stylized/compact89/fenders.ts \\\n  src/app/services/vehicles/stylized/compact89/prototype.ts \\\n  src/app/services/vehicles/stylized/compact89/surface.ts \\\n  src/app/services/vehicles/stylized/compact89/wheel.ts \\\n  src/app/services/vehicles/stylized/passenger/surface.ts\ngit apply --cached --check docs/vehicle-production/patches/compact89-preview-only.patch\ngit apply --cached docs/vehicle-production/patches/compact89-preview-only.patch",
+      "pre_commit_checks": [
+        "git diff --cached --name-status",
+        "git diff --cached --check",
+        "Verify staged path set equals complete_commit_paths and preview blob SHA-256 equals proposed_blob_sha256; never git add tools/car-preview/preview.ts"
+      ],
+      "clean_source_validation": "Git archive of the preserved commit plus exactly nine source/spec additions and the reviewed preview patch. No worktree/index/branch operation; installed node_modules reused by symlink.",
+      "standard_preview_command": "npm run car:preview -- compact89 --color 0xa8adb4 --views lensSide,front34,iso,thirdNear --game on",
+      "standard_preview_result": "PASS: all four PNG files byte-identical to the versioned Stage 1 screenshots",
+      "screenshot_hash_comparison": [
+        {
+          "view": "lensSide",
+          "candidate_sha256": "1cd8e9a918774dc4c967a5e9478042feb0a35ee96e81bbbf6656e8eb2e1fe798",
+          "evidence_sha256": "1cd8e9a918774dc4c967a5e9478042feb0a35ee96e81bbbf6656e8eb2e1fe798",
+          "byte_identical": true
+        },
+        {
+          "view": "front34",
+          "candidate_sha256": "5155447488711f814c143aded86495cea34ff2b3d40142435b8cd96accc39cb5",
+          "evidence_sha256": "5155447488711f814c143aded86495cea34ff2b3d40142435b8cd96accc39cb5",
+          "byte_identical": true
+        },
+        {
+          "view": "iso",
+          "candidate_sha256": "bf3760f0e022dc535da6d6dc8577c87de066a5264ac715c82220b9958097a920",
+          "evidence_sha256": "bf3760f0e022dc535da6d6dc8577c87de066a5264ac715c82220b9958097a920",
+          "byte_identical": true
+        },
+        {
+          "view": "thirdNear",
+          "candidate_sha256": "1f8536ff7bff7eb3d0909e3664d3d0dc1ca96683a08effa2f8372a83875b4b85",
+          "evidence_sha256": "1f8536ff7bff7eb3d0909e3664d3d0dc1ca96683a08effa2f8372a83875b4b85",
+          "byte_identical": true
+        }
+      ],
+      "production_bus_preview_regression": {
+        "conditions": "Committed bus source and front34 camera, --game on, headlamps off, no livery; candidate preview versus unchanged committed preview",
+        "hashes": {
+          "baseline": "24beb41904749f2f61706447b35c69e021a10321fe52a6b28ad228ebdafd9187",
+          "candidate": "24beb41904749f2f61706447b35c69e021a10321fe52a6b28ad228ebdafd9187"
+        },
+        "byte_identical": true
+      },
+      "preview_strict_typecheck": "PASS: tsc --noEmit with committed strict compiler options and proposed preview entry",
+      "patch_dry_run": "PASS: git apply --cached --check against the real unchanged index; no patch was applied there",
+      "candidate_preview_bundle_sha256": "ad7163cea10517816b7ebc8498492ec920f925fb743bfa21c01cca66eb1b155f",
+      "historical_preview_bundle_sha256": "f4b41aa4804a651b4108e8cf73c3fdef01051681579bf1efcf1df53d2d44e756",
+      "bundle_note": "Bundle hashes differ because unrelated source is excluded; rendered review PNGs match exactly. Historical capture identity remains unchanged.",
+      "no_production_geometry_dependency": "No modified bus, other production vehicle, existing shared kit, materials, rig, wheel factory, registry, daytime or preview runner implementation is required. Their committed versions suffice.",
+      "remaining_limits": [
+        "Fresh npm ci and another machine/browser/GPU were not tested",
+        "Full application/runtime reproducibility is outside this isolated prototype proof",
+        "Previous broad-suite failures were not rerun or fixed",
+        "Stage 1 remains IN PROGRESS; HUMAN APPROVAL PENDING"
+      ],
+      "authorization": "PROPOSED ONLY. Wait for explicit authorization before staging any source or applying the patch to the index."
+    }
+  }
+}

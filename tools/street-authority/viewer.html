@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Felony Drift</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #101010; }
+  body { display: grid; place-items: center; }
+  img { width: min(100vw, calc(100vh * 1000 / 650)); aspect-ratio: 1000 / 650; outline: none; touch-action: none; }
+  [role="status"] { position: absolute; top: 0; color: white; font: 14px sans-serif; }
+</style>
+<img tabindex="0" draggable="false" alt="Felony Drift">
+<span role="status">Conectando à partida…</span>
+<script>
+  const display = document.querySelector('img');
+  const status = document.querySelector('[role="status"]');
+  let frame;
+  let queue = Promise.resolve();
+  const held = new Set();
+
+  function send(input) {
+    queue = queue.then(async () => {
+      const response = await fetch('/input', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+      });
+      if (!response.ok) throw new Error('Input refused');
+      display.dataset.input = String(Number(display.dataset.input ?? 0) + 1);
+    }).catch(() => { status.textContent = 'Controle desconectado'; });
+  }
+
+  async function updateFrame() {
+    try {
+      const response = await fetch('/frame');
+      if (response.status === 200) {
+        const previous = frame;
+        frame = URL.createObjectURL(await response.blob());
+        display.src = frame;
+        if (previous) URL.revokeObjectURL(previous);
+        status.textContent = '';
+      }
+    } catch {
+      status.textContent = 'Conexão interrompida';
+    } finally {
+      setTimeout(updateFrame, 83);
+    }
+  }
+
+  for (const type of ['keydown', 'keyup']) addEventListener(type, (event) => {
+    if (event.repeat || !/^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Space|Enter|Escape|Tab|Backspace)$/.test(event.code)) return;
+    event.preventDefault();
+    if (type === 'keydown') held.add(event.code);
+    else held.delete(event.code);
+    send({ type: type === 'keydown' ? 'keyDown' : 'keyUp', code: event.code });
+  });
+
+  addEventListener('blur', () => {
+    for (const code of held) send({ type: 'keyUp', code });
+    held.clear();
+  });
+
+  for (const type of ['pointerdown', 'pointerup', 'pointermove']) display.addEventListener(type, (event) => {
+    if (type === 'pointermove' ? event.buttons !== 1 : event.button !== 0) return;
+    if (type === 'pointerdown') display.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    const rect = display.getBoundingClientRect();
+    const x = Math.max(0, Math.min(0.999999, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(0.999999, (event.clientY - rect.top) / rect.height));
+    send({
+      type: { pointerdown: 'mousePressed', pointerup: 'mouseReleased', pointermove: 'mouseMoved' }[type], x, y,
+    });
+  });
+
+  updateFrame();
+</script>

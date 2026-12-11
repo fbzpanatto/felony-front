@@ -1,0 +1,34 @@
+<main class="menu-overlay" aria-label="Menu principal" [attr.inert]="garage.isGarageAppOpen() ? '' : null">
+  <div class="menu-decoration" aria-hidden="true"></div>
+  <div class="menu-container">
+    <header class="header">
+      <h1 class="brand" aria-label="Felony Grid"><span>FELONY</span><span>GRID<i aria-hidden="true"></i></span></h1>
+      <p class="eyebrow">A CIDADE ESTÁ ESPERANDO</p>
+    </header>
+    <nav class="main-navigation" aria-label="Jogar e explorar">
+      <button class="start-game-btn" (click)="startGame()"><span>{{ selectedCar() ? 'INICIAR JOGO' : 'INICIAR A PÉ' }}</span><span aria-hidden="true">↗</span></button>
+      <button class="menu-link" (click)="challenges.open(false)"><span>DESAFIOS</span><span aria-hidden="true">↗</span></button>
+      <button class="menu-link" (click)="challenges.open(true)"><span>DESAFIOS DRIFT</span><span aria-hidden="true">↗</span></button>
+      <button class="menu-link" (click)="openGarage()"><span>GARAGEM</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
+      <button class="menu-link" (click)="openCardex()"><span>ÁLBUM</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
+      <button class="menu-link" (click)="openSettings()"><span>CONFIGURAÇÕES</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
+    </nav>
+    @if (gameState.runAdmissionNotice(); as notice) {
+      <p class="empty-hint" role="alert">{{ notice }}</p>
+    }
+    <section class="vehicle-selection" aria-label="Veículo selecionado">
+      <div class="vehicle-caption"><span class="eyebrow">{{ selectedCar() ? 'PRONTO PARA AS RUAS' : 'UM NOVO COMEÇO' }}</span><span class="vehicle-count" *ngIf="ownedCars().length">{{ currentCarIndex() + 1 }} / {{ ownedCars().length }}</span></div>
+      <div class="vehicle-heading">
+        <button class="nav-btn" *ngIf="ownedCars().length > 1" (click)="prevCar()" aria-label="Veículo anterior">‹</button>
+        <h2>{{ selectedCar()?.name ?? 'Garagem vazia' }}</h2>
+        <button class="nav-btn" *ngIf="ownedCars().length > 1" (click)="nextCar()" aria-label="Próximo veículo">›</button>
+      </div>
+      <p class="empty-hint" *ngIf="!selectedCar()">Encontre um carro nas ruas e faça dele o seu próximo começo.</p>
+    </section>
+    <footer class="footer"><app-auth-panel /><div class="footer-tools"><span class="keyboard-hint"><kbd>ENTER</kbd> INICIAR</span><app-dev-menu /></div></footer>
+  </div>
+</main>
+<app-cardex *ngIf="garage.isCardexOpen()"></app-cardex>
+<app-garage-app *ngIf="garage.isGarageAppOpen()"></app-garage-app>
+<app-workshop *ngIf="gameState.isShopOpen()"></app-workshop>
+<app-settings *ngIf="gameState.isSettingsOpen()"></app-settings>

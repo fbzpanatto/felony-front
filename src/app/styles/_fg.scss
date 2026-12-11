@@ -1,0 +1,26 @@
+@mixin cut($c: 8px) {
+  clip-path: polygon($c 0, 100% 0, 100% calc(100% - #{$c}), calc(100% - #{$c}) 100%, 0 100%, 0 $c);
+}
+
+@mixin card($c: 8px) {
+  border-radius: 4px;
+  @include cut($c);
+}
+
+@mixin modal {
+  border-radius: 4px;
+  @include cut(18px);
+}
+
+@mixin btn($c: 8px) {
+  border-radius: 4px;
+  @include cut($c);
+  font-family: inherit;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+  }
+}

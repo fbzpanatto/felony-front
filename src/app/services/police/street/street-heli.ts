@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+import { CONFIG } from '../../../models/constants';
+import type { WaveEscalation } from '../../../models/escalation';
+import { TAU } from '../../../models/utils';
+import { underStreetFlyover } from '../../game/street-overpass-support';
+import type { GraphicsService } from '../../graphics.service';
+import type { PoliceContext } from '../model';
+import type { SenseCity, StreetSense } from './street-sense';
+
+interface Heli {
+  readonly group: THREE.Group;
+  mainRotor: THREE.Object3D;
+  tailRotor?: THREE.Object3D;
+  readonly spot: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  readonly pos: THREE.Vector2;
+  readonly vel: THREE.Vector2;
+  hiddenT: number;
+  airT: number;
+  lock: boolean;
+}
+
+const probe = new THREE.Vector2();
+const probeNormal = new THREE.Vector2();
+
+export class StreetHeli {
+  private heli: Heli | null = null;
+  private cd = 0;
+
+  constructor(
+    private readonly graphics: Pick<GraphicsService, 'geo' | 'mat' | 'tex'>,
+    private readonly city: SenseCity,
+    private readonly scene: THREE.Scene,
+    private readonly roll: () => number = Math.random,
+    private readonly model?: Promise<THREE.Group | null>,
+  ) {}
+
+  get pos(): THREE.Vector2 | null { return this.heli?.pos ?? null; }
+  hasLock(): boolean { return this.heli?.lock === true; }
+
+  reset(): void {
+    this.remove();
+    this.cd = 0;
+  }
+
+  tick(dt: number, ctx: PoliceContext, heat: number, sense: StreetSense, esc: WaveEscalation): void {
+    if (this.cd > 0) this.cd -= dt;
+    if (!this.heli && heat >= esc.heliHeat && this.cd <= 0 && sense.anchorAge <= CONFIG.HELI_RECALL_FRESH) {
+      this.heli = this.make(sense.anchor.x, sense.anchor.y);
+    }
+    const h = this.heli;
+    if (!h) return;
+    const p = ctx.player;
+    h.lock = heat >= 1 && ctx.hidden !== true && !underStreetFlyover(p) && this.sees(h, p.pos.x, p.pos.y);
+    if (h.lock) {
+      h.hiddenT = 0;
+      sense.report(p.pos.x, p.pos.y);
+      sense.contactTimer = CONFIG.COP_CONTACT_TIME;
+    } else h.hiddenT += dt;
+    h.airT += dt;
+    if (h.hiddenT > esc.heliLose || h.airT > CONFIG.HELI_AIR_TIME || heat < 1) {
+      this.remove();
+      this.cd = CONFIG.HELI_RETURN_CD;
+      return;
+    }
+    const tx = h.lock ? p.pos.x : sense.anchor.x, tz = h.lock ? p.pos.y : sense.anchor.y;
+    const ex = tx - h.pos.x, ez = tz - h.pos.y, ed = Math.hypot(ex, ez);
+    const want = Math.min(CONFIG.HELI_SPEED, ed * CONFIG.HELI_ARRIVE_GAIN);
+    let dvx = (ed > 1e-3 ? ex / ed * want : 0) - h.vel.x;
+    let dvz = (ed > 1e-3 ? ez / ed * want : 0) - h.vel.y;
+    const dv = Math.hypot(dvx, dvz), maxDv = CONFIG.HELI_ACCEL * dt;
+    if (dv > maxDv) { dvx *= maxDv / dv; dvz *= maxDv / dv; }
+    h.vel.x += dvx;
+    h.vel.y += dvz;
+    h.pos.x += h.vel.x * dt;
+    h.pos.y += h.vel.y * dt;
+    h.group.position.set(h.pos.x, CONFIG.HELI_HEIGHT, h.pos.y);
+    h.group.rotation.y += dt * 0.5;
+    h.mainRotor.rotation.y += dt * 34;
+    if (h.tailRotor) h.tailRotor.rotation.x += dt * 120;
+    h.spot.position.set(h.pos.x, 0.09, h.pos.y);
+    h.spot.material.opacity = 0.35 + Math.sin(ctx.time * 3) * 0.08;
+  }
+
+  private sees(h: Heli, x: number, z: number): boolean {
+    const dx = h.pos.x - x, dz = h.pos.y - z;
+    const d = Math.hypot(dx, dz);
+    if (d > CONFIG.HELI_VIEW_RANGE) return false;
+    const reach = d * CONFIG.HELI_OCCLUDE_H / CONFIG.HELI_HEIGHT;
+    for (let s = CONFIG.HELI_OCCLUDE_STEP; s < reach; s += CONFIG.HELI_OCCLUDE_STEP) {
+      const px = x + dx / d * s, pz = z + dz / d * s;
+      if (this.city.isOnRoad(px, pz, 0)) continue;
+      if (this.city.collideBuildings(probe.set(px, pz), 0.1, probeNormal) !== null) return false;
+    }
+    return true;
+  }
+
+  private make(x: number, z: number): Heli {
+    const { geo, mat, tex } = this.graphics;
+    const group = new THREE.Group();
+    const fallback = new THREE.Group();
+    const mainRotor = new THREE.Group();
+    group.add(fallback);
+    fallback.add(mainRotor);
+    mainRotor.position.y = 1.6;
+    const part = (material: THREE.Material, sx: number, sy: number, sz: number, px = 0, py = 0, pz = 0, parent = fallback): void => {
+      const mesh = new THREE.Mesh(geo['box'], material);
+      mesh.scale.set(sx, sy, sz);
+      mesh.position.set(px, py, pz);
+      parent.add(mesh);
+    };
+    part(mat['dark']!, 2.6, 2.0, 6.5);
+    part(mat['dark']!, 0.7, 0.7, 5, 0, 0, -5.2);
+    part(mat['neonRed']!, 0.5, 0.4, 0.5, 0, -1.2, 3);
+    part(mat['metal']!, 15, 0.14, 1, 0, 0, 0, mainRotor);
+    part(mat['metal']!, 1, 0.14, 15, 0, 0, 0, mainRotor);
+    const spot = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>(geo['plane'], new THREE.MeshBasicMaterial({
+      map: tex['glow'], color: 0xfff2b0, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    spot.scale.set(26, 1, 26);
+    this.scene.add(spot, group);
+    const a = this.roll() * TAU;
+    const pos = new THREE.Vector2(x + Math.cos(a) * CONFIG.HELI_SPAWN_DIST, z + Math.sin(a) * CONFIG.HELI_SPAWN_DIST);
+    group.position.set(pos.x, CONFIG.HELI_HEIGHT, pos.y);
+    const heli: Heli = { group, mainRotor, spot, pos, vel: new THREE.Vector2(), hiddenT: 0, airT: 0, lock: false };
+    void this.model?.then(template => {
+      if (!template || this.heli !== heli) return;
+      const model = template.clone();
+      const main = model.getObjectByName('MainRotor');
+      const tail = model.getObjectByName('TailRotor');
+      if (!main || !tail) return;
+      main.rotation.y = heli.mainRotor.rotation.y;
+      heli.mainRotor = main;
+      heli.tailRotor = tail;
+      fallback.removeFromParent();
+      group.add(model);
+    });
+    return heli;
+  }
+
+  private remove(): void {
+    const h = this.heli;
+    if (!h) return;
+    this.scene.remove(h.group, h.spot);
+    h.spot.material.dispose();
+    this.heli = null;
+  }
+}

@@ -1,0 +1,25 @@
+import type { GlbConfig } from './kaido/glb';
+import { WHEEL_MATERIALS } from './kaido/glb-wheel';
+
+const [rubber, rim, cap] = WHEEL_MATERIALS.map(material => material.clone());
+rubber.color.setHex(0x3c3a39);
+rim.color.setHex(0xc9c5c2);
+cap.color.setHex(0x9c9895);
+
+export const VAN_GLB: GlbConfig = {
+  url: 'assets/cars/van/model.glb',
+  lenses: false,
+  rim: 'hubcap',
+  rimRatio: 0.56,
+  rimMaterials: [rubber, rim, cap],
+  paint: true,
+  glass: true,
+  textureLamps: true,
+  lampMaps: {
+    head: 'assets/cars/van/head-lamp-mask.png',
+    tail: 'assets/cars/van/tail-lamp-mask.png',
+    blinkL: 'assets/cars/van/left-lamp-mask.png',
+    blinkR: 'assets/cars/van/right-lamp-mask.png',
+    reverse: 'assets/cars/van/reverse-lamp-mask.png',
+  },
+};

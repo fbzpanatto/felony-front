@@ -1,0 +1,342 @@
+<dialog #dialog class="overlay" aria-labelledby="album-title" (cancel)="$event.preventDefault(); close()"
+        (keydown)="$event.key === 'Escape' && $event.repeat ? $event.preventDefault() : undefined"
+        (pointerdown)="grabCorner($event)" (pointermove)="dragCorner($event)"
+        (pointerup)="releaseCorner($event)" (pointercancel)="cancelCorner($event)" (window:blur)="cancelCorner()"
+        (click)="closeFromBackdrop($event)">
+  <section class="album" [attr.data-collection]="pagedCollection()" [style.--folio-progress]="folioProgress()" (click)="$event.stopPropagation()">
+    <header class="album-head">
+      <h1 id="album-title">Álbum</h1>
+      <button type="button" class="album-close" (click)="close()" aria-label="Fechar álbum">Fechar</button>
+    </header>
+    <nav class="book-dividers" aria-label="Divisórias do álbum">
+      @let crossing = turningChapterTabs();
+      @for (chapter of chapterTabs; track chapter.key) {
+        <button type="button" [attr.data-chapter]="chapter.key" [style.--divider-depth]="$index"
+                [class.past-chapter]="$index < chapterIndex()" [class.crossing-chapter]="$index >= crossing.first && $index < crossing.end"
+                [attr.aria-pressed]="section() === chapter.key" (click)="setSection(chapter.key)">{{ chapter.label }}</button>
+      }
+    </nav>
+
+    <div #albumScroll class="album-scroll">
+      @let collection = visibleCollection();
+      @if (devPreview || !collectibles.signedIn()) {
+        <p class="collection-note" [class.note-spacer]="displayedSection() !== 'stickers' && !artworkKind()">
+          {{ devPreview ? 'Prévia de desenvolvimento · Catálogo completo' : 'Entre na sua conta para salvar colecionáveis.' }}
+        </p>
+      }
+      @switch (displayedSection()) {
+        @case ('stickers') {
+          @let slots = pageSlots();
+          @let split = slots.length > 3 ? 3 : 0;
+          <div class="book-spread" [attr.inert]="turning() ? '' : null">
+            @for (leaf of [0, 1]; track leaf) {
+              <div class="book-leaf" [class.right-leaf]="!$first">
+                @if ($first) {
+                  <div class="chapter road-chapter">
+                    <div class="chapter-copy">
+                      <h2>Marcas da<br>estrada</h2>
+                      <p>Nas ruas, aperte <kbd>F</kbd> e clique em um caminhão ou carreta para colar a marca no álbum.</p>
+                      <div class="collection-count"><strong>{{ collection.sticker.size }}</strong> / {{ stickerCount }} figurinhas</div>
+                    </div>
+                    <img [src]="vehiclePhoto('truck')" alt="" class="chapter-truck">
+                  </div>
+                }
+                <ul class="sticker-grid" aria-label="Figurinhas desta página">
+                  @for (slot of leaf ? slots.slice(split) : slots.slice(0, split); track slot.brand.id) {
+                    <li class="sticker" [class.collected]="collection.sticker.has(slot.brand.id)">
+                      @if (collection.sticker.has(slot.brand.id)) {
+                        <button #stickerTrigger type="button" class="sticker-open" aria-haspopup="dialog"
+                                [attr.aria-label]="'Ampliar ' + slot.brand.name"
+                                (click)="openPreview(stickerTrigger, slot.brand.id)">
+                          <img [src]="imageFor(slot.brand)" alt="" loading="lazy" decoding="async">
+                          <span class="zoom-glyph" aria-hidden="true"></span>
+                        </button>
+                      } @else {
+                        <span class="sticker-number" aria-hidden="true">{{ slot.number.toString().padStart(2, '0') }}</span>
+                        <span class="sr-only">Figurinha {{ slot.number }} por encontrar</span>
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
+        }
+        @case ('vehicles') {
+          @let slots = vehicleSlots();
+          @let split = slots.length > 3 ? 3 : 0;
+          @let fromGarage = vehicleView() === 'garage';
+          <div class="book-spread" [attr.inert]="turning() ? '' : null">
+            @for (leaf of [0, 1]; track leaf) {
+              <div class="book-leaf" [class.right-leaf]="!$first">
+                @if ($first) {
+                  <div class="chapter artwork-heading">
+                    <h2>Veículos</h2>
+                    <div class="vehicle-view" role="group" aria-label="Cartinhas de veículos">
+                      <button type="button" [attr.aria-pressed]="!fromGarage" (click)="setVehicleView('stock')">Carros padrão</button>
+                      <button type="button" [attr.aria-pressed]="fromGarage" (click)="setVehicleView('garage')">Minha garagem</button>
+                    </div>
+                    @if (fromGarage) {
+                      <p>{{ slots.length ? 'Diferenças em relação à ficha de fábrica, com peças instaladas e pontos de Fronteira aplicados.' : 'Sua garagem está vazia.' }}</p>
+                    } @else {
+                      <p>Guarde um novo modelo na garagem segura para registrar a cartinha.</p>
+                      <strong>{{ garage.cardexProgress().registered }} / {{ garage.cardexProgress().total }}</strong>
+                    }
+                  </div>
+                }
+                <ul class="vehicle-grid" aria-label="Cartinhas de veículos desta página">
+                  @for (slot of leaf ? slots.slice(split) : slots.slice(0, split); track slot.id) {
+                    <li class="vehicle-card" [class.locked]="slot.locked">
+                      <header>
+                        <span class="vehicle-number">{{ slot.number }}</span>
+                        <h3>{{ slot.locked ? 'Por descobrir' : slot.name }}</h3>
+                      </header>
+                      @if (slot.locked) {
+                        <div class="vehicle-photo" aria-hidden="true"><span>?</span></div>
+                        <p class="vehicle-reward">Recompensa {{ money(garage.conquestReward) }}</p>
+                      } @else {
+                        <div class="vehicle-photo">
+                          <img [src]="vehiclePhoto(slot.type, slot.livery)" alt="" loading="lazy" decoding="async">
+                        </div>
+                        @if (slot.stats; as stats) {
+                          <dl class="vehicle-stats">
+                            @for (row of stats; track row.label) {
+                              <div>
+                                <dt>{{ row.label }}</dt>
+                                <dd>
+                                  @for (value of row.values; track $index) {
+                                    @if (!$first) { <span aria-hidden="true"> · </span> }
+                                    {{ value.display }}
+                                  }
+                                </dd>
+                                @if (fromGarage) {
+                                  <dd class="vehicle-deltas">
+                                    @for (value of row.values; track $index) {
+                                      @if (value.delta; as delta) {
+                                        <span [class.improved]="delta.effect === 'Melhorou'" [class.worsened]="delta.effect === 'Piorou'">
+                                          @if (delta.label) { {{ delta.label }} }
+                                          @if (delta.effect !== 'Igual') {
+                                            <span aria-hidden="true">{{ delta.effect === 'Melhorou' ? '↑' : '↓' }}</span>
+                                            <span class="sr-only">{{ delta.effect }} </span>
+                                          }
+                                          {{ delta.text }}
+                                        </span>
+                                      }
+                                    }
+                                  </dd>
+                                }
+                              </div>
+                            }
+                          </dl>
+                        } @else {
+                          <p class="vehicle-reward">Estatísticas indisponíveis.</p>
+                        }
+                      }
+                    </li>
+                  }
+                </ul>
+                @if (!$first && !fromGarage) {
+                  <p class="collection-reward">Complete a coleção para ganhar {{ money(garage.completionReward) }} no cofre.</p>
+                }
+              </div>
+            }
+          </div>
+        }
+        @case ('frontier') {
+          @let record = frontierRecord();
+          <div class="book-spread frontier-spread" [attr.inert]="turning() ? '' : null">
+            <div class="book-leaf frontier-intro">
+              <div class="chapter frontier-chapter">
+                <h2>Fronteira</h2>
+                <label class="frontier-picker">
+                  <span>Ir para</span>
+                  <select #frontierPage (change)="selectFrontierPage(frontierPage.value)">
+                    <option [value]="0" [selected]="displayedPage() === 0">Progresso geral</option>
+                    <optgroup label="Histórico e PF por carro">
+                      @for (item of frontierRecords(); track item.entry.id) {
+                        <option [value]="$index + 1" [selected]="displayedPage() === $index + 1">{{ item.entry.name }}</option>
+                      }
+                    </optgroup>
+                  </select>
+                </label>
+                @if (record) {
+                  <div class="frontier-vehicle">
+                    <h3>{{ record.entry.name }}</h3>
+                    <img [src]="vehiclePhoto(record.entry.id, record.entry.livery)" alt="" loading="lazy" decoding="async">
+                  </div>
+                  <div class="frontier-guide">
+                    <h3>PF por carro na garagem</h3>
+                    @let balances = frontierVehicleBalances();
+                    @if (balances.length) {
+                      <ul class="frontier-balances">
+                        @for (balance of balances; track balance.id) {
+                          <li><strong>Vaga {{ balance.slot }}</strong><span>Livres <strong>{{ balance.free }}</strong> · Ganhos <strong>{{ balance.earned }}</strong></span></li>
+                        }
+                      </ul>
+                      <p>Use os PF livres para melhorar o carro daquela vaga na Garagem.</p>
+                    } @else {
+                      <p>Nenhum carro deste modelo na garagem.</p>
+                    }
+                  </div>
+                } @else {
+                  <div class="frontier-distance">
+                    <strong>{{ garage.fronteiraMaxKm() }} <small>km</small></strong>
+                    <span>Recorde geral de distância</span>
+                  </div>
+                  <div class="frontier-guide">
+                    <h3>Progresso geral</h3>
+                    <p>O recorde considera os carros da garagem. As missões da rota são conquistas da conta e pagam em dinheiro no cofre.</p>
+                    <h3>PF por carro</h3>
+                    <p>Pontos de Fronteira (PF) servem para melhorar um carro. Um km inédito para o modelo pode render 1 PF, creditado a um carro da garagem. O limite é de {{ garage.maxPfPerVehicle }} PF por carro.</p>
+                  </div>
+                  @if (frontierMission(); as mission) {
+                    <label class="frontier-picker">
+                      <span>Consultar recompensa</span>
+                      <select #missionKm (change)="selectFrontierMission(missionKm.value)">
+                        @for (item of missions(); track item.id) {
+                          <option [value]="item.targetKm" [selected]="item.targetKm === mission.targetKm">Km {{ item.targetKm }} · {{ item.rewardText }}</option>
+                        }
+                      </select>
+                    </label>
+                  }
+                }
+              </div>
+            </div>
+            <div class="book-leaf right-leaf frontier-map">
+              @if (record) {
+                <h3>Histórico do modelo</h3>
+                <p class="frontier-map-summary">Quilômetros que já renderam PF <strong>{{ record.paid.size }}</strong></p>
+                <ol class="frontier-markers" [attr.aria-label]="'Registros de quilometragem de ' + record.entry.name">
+                  @for (km of frontierKilometers(); track km) {
+                    @let paid = record.paid.has(km);
+                    @let open = !paid && km <= record.reached;
+                    <li [class.reached]="paid" [class.pending]="open">
+                      {{ km }}
+                      <span class="sr-only">{{ paid ? 'já rendeu PF' : open ? 'em aberto' : 'além da fronteira atual' }}</span>
+                    </li>
+                  }
+                </ol>
+                <ul class="frontier-legend" aria-label="Legenda">
+                  <li class="reached">Já rendeu PF</li>
+                  <li class="pending">Em aberto</li>
+                  <li>Além da fronteira atual</li>
+                </ul>
+              } @else {
+                <h3>Marcos da rota</h3>
+                <p class="frontier-map-summary">{{ completedMissions() }} / {{ missions().length }} missões concluídas</p>
+                <ol class="frontier-markers" aria-label="Missões por quilômetro">
+                  @for (mission of missions(); track mission.id) {
+                    <li [class.reached]="mission.state === 'completed'" [class.pending]="mission === nextMission()">
+                      {{ mission.targetKm }}
+                      <span class="sr-only">{{ mission.state === 'completed' ? 'concluída' : mission === nextMission() ? 'próxima' : 'pendente' }}</span>
+                    </li>
+                  }
+                </ol>
+                <ul class="frontier-legend" aria-label="Legenda">
+                  <li class="reached">Concluída</li>
+                  <li class="pending">Próxima</li>
+                  <li>Pendente</li>
+                </ul>
+              }
+            </div>
+          </div>
+        }
+        @default {
+          @if (artworkKind(); as kind) {
+            @let slots = artworkSlots();
+            @let split = slots.length > 3 ? 3 : 0;
+            <div class="book-spread" [attr.inert]="turning() ? '' : null">
+              @for (leaf of [0, 1]; track leaf) {
+                <div class="book-leaf" [class.right-leaf]="!$first">
+                  @if ($first) {
+                    <div class="chapter artwork-heading">
+                      <div>
+                        <h2>{{ kind === 'cinema' ? 'Cinema' : 'Murais' }}</h2>
+                        <p>{{ kind === 'cinema'
+                          ? 'Aperte F e clique no outdoor acima de um cinema.'
+                          : 'Aperte F e clique em um mural pintado na lateral de um prédio.' }}</p>
+                      </div>
+                      <strong>{{ collection[kind].size }} / {{ artworkCount() }}</strong>
+                    </div>
+                  }
+                  <ul class="sticker-grid" [class.mural-grid]="kind === 'mural'" [class.cinema-grid]="kind === 'cinema'" [attr.aria-label]="kind === 'cinema' ? 'Cartazes desta página' : 'Murais desta página'">
+                    @for (slot of leaf ? slots.slice(split) : slots.slice(0, split); track slot.id) {
+                      <li class="sticker" [class.collected]="collection[kind].has(slot.id)">
+                        @if (collection[kind].has(slot.id)) {
+                          <button #artTrigger type="button" class="sticker-open" aria-haspopup="dialog"
+                                  [attr.aria-label]="'Ampliar ' + slot.label"
+                                  (click)="openPreview(artTrigger, slot.id)">
+                            <img [src]="slot.src" alt="" loading="lazy" decoding="async">
+                            <span class="zoom-glyph" aria-hidden="true"></span>
+                          </button>
+                        } @else {
+                          <span class="sticker-number" aria-hidden="true">{{ +slot.id + 1 }}</span>
+                          <span class="sr-only">{{ slot.label }} por encontrar</span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+            </div>
+          }
+        }
+      }
+      <div #turnLayer class="book-turn" aria-hidden="true" inert hidden>
+        <div class="turn-held" [attr.data-collection]="outgoingCollection()"></div>
+        <div class="turn-fan">
+          @for (sheet of [0, 1, 2, 3]; track sheet) {
+            <span class="fan-sheet" hidden></span>
+          }
+        </div>
+        <div class="turn-sheet">
+          @for (strip of curlStrips; track strip) {
+            <div class="turn-strip">
+              <div class="turn-slice turn-front" [attr.data-collection]="outgoingCollection()"></div>
+              <div class="turn-slice turn-back"></div>
+            </div>
+          }
+        </div>
+        <div class="turn-markers">
+          @for (sheet of [0, 1, 2, 3]; track sheet) {
+            <span class="fan-sheet" hidden><span class="leaf-divider"></span></span>
+          }
+        </div>
+      </div>
+    </div>
+    @if (pagedCollection()) {
+      <footer class="page-controls" aria-label="Páginas da coleção">
+        <button type="button" [disabled]="page() === 0" class="page-corner previous" (click)="turnPage(-1, $event)"><span aria-hidden="true">‹</span> Anterior</button>
+        <span aria-live="polite">{{ page() + 1 }} / {{ pageCount() }}</span>
+        <button type="button" [disabled]="page() + 1 >= pageCount()" class="page-corner next" (click)="turnPage(1, $event)">Próxima <span aria-hidden="true">›</span></button>
+      </footer>
+    }
+  </section>
+</dialog>
+
+<dialog #previewDialog class="preview" aria-labelledby="collectible-preview-title"
+        [attr.data-collection]="preview()?.kind" [class.has-navigation]="previewItems().length > 1"
+        (click)="$event.target === previewDialog ? previewDialog.close() : undefined" (close)="previewId.set(null)"
+        (keydown.arrowleft)="$event.preventDefault(); stepPreview(-1)"
+        (keydown.arrowright)="$event.preventDefault(); stepPreview(1)">
+  <div class="preview-card">
+    <header class="preview-caption">
+      <h2 id="collectible-preview-title" aria-live="polite">{{ preview()?.label ?? 'Arte indisponível' }}</h2>
+      <button type="button" class="close" aria-label="Fechar ampliação" autofocus (click)="previewDialog.close()">×</button>
+    </header>
+    @if (preview(); as art) {
+      <div #previewMedia class="preview-media">
+        <img [src]="art.src" alt="">
+      </div>
+      @if (previewItems().length > 1) {
+        <nav class="preview-nav" [attr.aria-label]="devPreview ? 'Artes do catálogo' : 'Artes conquistadas'">
+          <button type="button" aria-label="Arte anterior" [attr.aria-disabled]="previewIndex() === 0"
+                  (click)="stepPreview(-1)">‹</button>
+          <span>{{ previewIndex() + 1 }} / {{ previewItems().length }}</span>
+          <button type="button" aria-label="Próxima arte" [attr.aria-disabled]="previewIndex() === previewItems().length - 1"
+                  (click)="stepPreview(1)">›</button>
+        </nav>
+      }
+    }
+  </div>
+</dialog>

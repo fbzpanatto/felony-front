@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+import { perfBegin, perfEnd } from '../../models/perf-probe';
+import { LAYER } from './geometry';
+
+const SLOTS = 8;
+const BASE_MARGIN = 4;
+const ARTWORK_PREFETCH_MARGIN = 12;
+const SHADOW_SNAP_MARGIN = 4;
+const MAX_DRIFT = 8;
+const LOW_CASTER_TOP = 0.6;
+const PLANE_FLOATS = 24;
+const TREE_SHADOW_RADIUS_SQ = 32 ** 2;
+
+const _m = new THREE.Matrix4();
+const _vp = new THREE.Matrix4();
+const _frustum = new THREE.Frustum();
+const _box = new THREE.Box3();
+
+interface InstanceInfo {
+  active: boolean;
+  visible: boolean;
+  geometryIndex: number;
+}
+
+/** Private fields of the pinned three.js BatchedMesh that the draw list is written through. */
+interface BatchInternals {
+  _instanceInfo: InstanceInfo[];
+  _geometryInfo: { start: number; count: number }[];
+  _multiDrawStarts: Int32Array;
+  _multiDrawCounts: Int32Array;
+  _multiDrawCount: number;
+  _indirectTexture: THREE.DataTexture | null;
+  _visibilityChanged: boolean;
+}
+
+function distanceSq(b: Float32Array, o: number, focus: THREE.Vector2): number {
+  const dx = b[o] - focus.x, dz = b[o + 2] - focus.y;
+  return dx * dx + dz * dz;
+}
+
+function readPlanes(camera: THREE.Camera, out: Float32Array): void {
+  _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _frustum.setFromProjectionMatrix(_vp, camera.coordinateSystem);
+  for (let i = 0; i < 6; i++) {
+    const p = _frustum.planes[i];
+    out[i * 4] = p.normal.x;
+    out[i * 4 + 1] = p.normal.y;
+    out[i * 4 + 2] = p.normal.z;
+    out[i * 4 + 3] = p.constant;
+  }
+}
+
+/** AABB (centre, half extents at `o`) against 6 planes, grown by `margin` metres. */
+function hits(planes: Float32Array, b: Float32Array, o: number, margin: number): boolean {
+  const cx = b[o], cy = b[o + 1], cz = b[o + 2], hx = b[o + 3], hy = b[o + 4], hz = b[o + 5];
+  for (let p = 0; p < PLANE_FLOATS; p += 4) {
+    const a = planes[p], c = planes[p + 1], d = planes[p + 2];
+    if (a * cx + c * cy + d * cz + planes[p + 3] + Math.abs(a) * hx + Math.abs(c) * hy + Math.abs(d) * hz < -margin) return false;
+  }
+  return true;
+}
+
+class CulledBatch {
+  stale = true;
+  private readonly batch: BatchInternals;
+  private readonly aabb: Float32Array;
+  private readonly caster: Uint8Array;
+  private readonly order: Int32Array;
+  private readonly indexBytes: number;
+  private mainCount = 0;
+  private shadowCount = 0;
+
+  constructor(readonly mesh: THREE.BatchedMesh, private whenVisible?: () => void, private readonly foliageLayers?: Uint8Array) {
+    this.batch = mesh as unknown as BatchInternals;
+    const infos = this.batch._instanceInfo;
+    const n = infos.length;
+    this.aabb = new Float32Array(n * 6);
+    this.caster = new Uint8Array(n);
+    this.order = new Int32Array(n);
+    this.indexBytes = mesh.geometry.getIndex()?.array.BYTES_PER_ELEMENT ?? 1;
+    for (let i = 0; i < n; i++) {
+      mesh.getBoundingBoxAt(infos[i].geometryIndex, _box);
+      mesh.getMatrixAt(i, _m);
+      _box.applyMatrix4(_m.premultiply(mesh.matrixWorld));
+      const o = i * 6;
+      this.aabb[o] = (_box.min.x + _box.max.x) / 2;
+      this.aabb[o + 1] = (_box.min.y + _box.max.y) / 2;
+      this.aabb[o + 2] = (_box.min.z + _box.max.z) / 2;
+      this.aabb[o + 3] = (_box.max.x - _box.min.x) / 2;
+      this.aabb[o + 4] = (_box.max.y - _box.min.y) / 2;
+      this.aabb[o + 5] = (_box.max.z - _box.min.z) / 2;
+      this.caster[i] = mesh.castShadow && _box.max.y >= LOW_CASTER_TOP ? 1 : 0;
+    }
+    mesh.onBeforeRender = (): void => { this.batch._multiDrawCount = this.mainCount; };
+    mesh.onBeforeShadow = (): void => { this.batch._multiDrawCount = this.shadowCount; };
+    mesh.onAfterShadow = (): void => { this.batch._multiDrawCount = this.mainCount; };
+  }
+
+  get disposed(): boolean {
+    return this.batch._indirectTexture === null;
+  }
+
+  get pendingVisibility(): boolean {
+    return this.batch._visibilityChanged;
+  }
+
+  get inScene(): boolean {
+    const group = this.mesh.parent;
+    return !!group && !!group.parent && group.visible;
+  }
+
+  /**
+   * One draw list serves both passes, so there is one indirect texture and no extra draw call.
+   * gl_DrawID always starts at 0, so one pass must draw a prefix of the other's list:
+   * Regular iso batches start with the visible instances. Third-person and foliage batches
+   * start with shadow casters, so the shadow pass can stop before the distant foliage.
+   */
+  rebuild(renderer: THREE.WebGLRenderer, view: Float32Array | null, shadow: Float32Array | null,
+    margin: number, artworkView: Float32Array, focus?: THREE.Vector2): void {
+    const infos = this.batch._instanceInfo, geos = this.batch._geometryInfo;
+    const texture = this.batch._indirectTexture as THREE.DataTexture;
+    const data = texture.image.data as unknown as Uint32Array;
+    const n = infos.length, order = this.order, aabb = this.aabb, caster = this.caster;
+    const shadowMargin = margin + SHADOW_SNAP_MARGIN;
+    const shadowFirst = view === null || (focus !== undefined && this.foliageLayers !== undefined);
+    let head = 0, tail = 0;
+    for (let i = 0; i < n; i++) {
+      if (!infos[i].active || !infos[i].visible) continue;
+      const layer = this.foliageLayers?.[i];
+      const tree = layer === LAYER.arvore || layer === LAYER.tronco;
+      const casts = shadow !== null && caster[i] === 1
+        && (!tree || !focus || distanceSq(aabb, i * 6, focus) <= TREE_SHADOW_RADIUS_SQ)
+        && hits(shadow, aabb, i * 6, shadowMargin);
+      const visible = view === null || hits(view, aabb, i * 6, margin);
+      if (shadowFirst ? casts : visible) order[head++] = i;
+      else if (shadowFirst ? visible : casts) order[n - 1 - tail++] = i;
+    }
+    order.copyWithin(head, n - tail, n);
+    const total = head + tail;
+    const bytes = this.indexBytes;
+    let changed = this.stale;
+    for (let k = 0; k < total; k++) {
+      const i = order[k];
+      if (data[k] !== i) {
+        data[k] = i;
+        changed = true;
+      }
+      const g = geos[infos[i].geometryIndex];
+      this.batch._multiDrawStarts[k] = g.start * bytes;
+      this.batch._multiDrawCounts[k] = g.count;
+    }
+    this.mainCount = shadowFirst ? total : head;
+    if (this.whenVisible) {
+      for (let i = 0; i < this.mainCount; i++) {
+        if (!hits(artworkView, aabb, order[i] * 6, ARTWORK_PREFETCH_MARGIN)) continue;
+        const request = this.whenVisible;
+        this.whenVisible = undefined;
+        request();
+        break;
+      }
+    }
+    this.shadowCount = shadowFirst ? head : total;
+    this.batch._multiDrawCount = this.mainCount;
+    this.batch._visibilityChanged = false;
+    this.stale = false;
+    if (changed) {
+      texture.needsUpdate = true;
+      // Uploading between draws would break the render pass, so it happens before the frame.
+      const start = perfBegin();
+      renderer.initTexture(texture);
+      perfEnd('gfx.batchUpload', start);
+    }
+  }
+}
+
+/** Lists are rebuilt in rolling slots, so the margin must cover the camera travel of one full round. */
+export class BatchCuller {
+  private readonly batches: CulledBatch[] = [];
+  private readonly view = new Float32Array(PLANE_FLOATS);
+  private readonly lastPosition = new THREE.Vector3();
+  private lastHalfWidth = 0;
+  private readonly shadow = new Float32Array(PLANE_FLOATS);
+  private frame = 0;
+  private lastPerspective = false;
+  private lastShadows = false;
+
+  attach(mesh: THREE.BatchedMesh, whenVisible?: () => void, foliageLayers?: Uint8Array): void {
+    this.batches.push(new CulledBatch(mesh, whenVisible, foliageLayers));
+  }
+
+  /** Traffic runs before the camera, so after a cut the planes are stale until the next tick. */
+  releaseView(): void {
+    this.view.fill(0);
+  }
+
+  tick(renderer: THREE.WebGLRenderer, camera: THREE.Camera, shadowCamera: THREE.Camera, shadowMoved = false, focus?: THREE.Vector2): void {
+    this.frame++;
+    camera.updateMatrixWorld();
+    readPlanes(camera, this.view);
+    const halfWidth = (camera as THREE.OrthographicCamera).right ?? 0;
+    const drift = camera.position.distanceTo(this.lastPosition) + Math.abs(halfWidth - this.lastHalfWidth);
+    this.lastPosition.copy(camera.position);
+    this.lastHalfWidth = halfWidth;
+
+    const perspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
+    const shadows = renderer.shadowMap.enabled;
+    if (shadows) readPlanes(shadowCamera, this.shadow);
+    const force = drift > MAX_DRIFT || perspective !== this.lastPerspective || shadows !== this.lastShadows;
+    this.lastPerspective = perspective;
+    this.lastShadows = shadows;
+
+    const margin = BASE_MARGIN + Math.min(drift, MAX_DRIFT) * SLOTS * 1.5;
+    const view = perspective ? null : this.view;
+    const shadow = shadows ? this.shadow : null;
+    const slot = this.frame % SLOTS;
+    let live = 0;
+    for (let i = 0; i < this.batches.length; i++) {
+      const b = this.batches[i];
+      if (b.disposed) continue;
+      this.batches[live++] = b;
+      if (!b.inScene) {
+        b.stale = true;
+        continue;
+      }
+      const shadowChanged = shadows && shadowMoved && b.mesh.castShadow;
+      if (force || shadowChanged || b.stale || b.pendingVisibility || i % SLOTS === slot) b.rebuild(renderer, view, shadow, margin, this.view, focus);
+    }
+    this.batches.length = live;
+  }
+
+  inView(x: number, y: number, z: number, margin: number): boolean {
+    const v = this.view;
+    for (let p = 0; p < PLANE_FLOATS; p += 4) {
+      if (v[p] * x + v[p + 1] * y + v[p + 2] * z + v[p + 3] < -margin) return false;
+    }
+    return true;
+  }
+}

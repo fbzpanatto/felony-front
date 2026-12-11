@@ -1,0 +1,43 @@
+<div class="instruments">
+  <div class="console">
+    <header class="console-heading"><span>CIDADE</span><section class="clock" aria-label="Horário do jogo"><b id="hud-clock">{{ state.clock() }}</b></section></header>
+
+    <section class="traffic" aria-label="Trânsito">
+      <div class="instrument-heading"><span>TRÂNSITO</span><b id="hud-rush" [class.rush-hour]="state.isRushHour()">{{ state.rushLabel() }}</b></div>
+      <div id="hud-rushBar" class="traffic-segments" role="meter" aria-label="Intensidade do trânsito" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="state.rushPercentage()">
+        @for (segment of trafficSegments; track segment) { <i><em [style.width.%]="trafficFills()[segment]"></em></i> }
+      </div>
+    </section>
+
+    <section class="wanted" aria-label="Polícia">
+      <div class="wanted-heading">
+        <span class="instrument-label">PROCURADO</span><span class="wanted-level">{{ wanted() }} / 5</span>
+      </div>
+      <div id="hud-heat" role="meter" aria-label="Nível de procurado" aria-valuemin="0" aria-valuemax="5" [attr.aria-valuenow]="wanted()">
+        @for (level of levels; track level) {
+          <i [class.active]="level < wanted()"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m20 3 5.2 10.5 11.6 1.7-8.4 8.2 2 11.6L20 29.5 9.6 35l2-11.6-8.4-8.2 11.6-1.7Z"/></svg></i>
+        }
+      </div>
+    </section>
+
+    <section class="detail" aria-label="Disputa entre fuga e captura">
+      <div class="pursuit-labels" aria-hidden="true">
+        <span class="free-label">LIVRE</span><span class="neutral-label">NEUTRO</span><span class="capture-label">CAPTURA</span>
+      </div>
+      <div id="hud-pursuit" class="pursuit-meter" role="meter" aria-label="Fuga e captura"
+           aria-valuemin="-100" aria-valuemax="100" [attr.aria-valuenow]="pursuitBalance()"
+           [attr.aria-valuetext]="pursuitDescription()" [class.escaping]="pursuitBalance() < 0" [class.capturing]="pursuitBalance() > 0">
+        <div class="pursuit-rail">
+          <i class="pursuit-fill" [style.left.%]="pursuitFillStart()" [style.width.%]="pursuitFillWidth()"></i>
+          <i class="pursuit-center"></i>
+          <i class="pursuit-marker" [style.left.%]="pursuitPosition()"></i>
+        </div>
+      </div>
+    </section>
+    <div class="wave"><span class="instrument-label">ONDA</span><b id="hud-wave">{{ state.wave() }}</b></div>
+  </div>
+
+  @if (state.searchLeft() >= 0) {
+    <div id="hud-unseen" class="searching" role="status">POLÍCIA VASCULHANDO · FUGA EM {{ state.searchLeft() | number:'1.0-0' }}s</div>
+  } @else if (state.heat() >= 1 && state.unseen() >= 1) { <div id="hud-unseen">FORA DE VISTA {{ state.unseen() | number:'1.0-0' }}s</div> }
+</div>

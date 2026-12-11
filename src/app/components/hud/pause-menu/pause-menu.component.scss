@@ -1,0 +1,9 @@
+@use '../../../styles/menu-ui' as ui;
+.pause-overlay { @include ui.backdrop; pointer-events: auto; }
+.pause-card { @include ui.surface; width: min(460px, 100%); padding: 36px 32px; text-align: center; }
+.pause-symbol { display: block; width: 38px; height: 38px; margin: 24px auto; fill: ui.$accent; transform: skew(-7deg); }
+.pause-title { @include ui.title; font-size: clamp(26px, 4vw, 34px); }
+.pause-kicker { margin: 0; color: ui.$muted; font-size: 10px; letter-spacing: .22em; }
+.pause-hint { margin-top: 24px; padding-top: 20px; border-top: 1px solid ui.$line; color: ui.$muted; font: 500 13px/1.5 'Chakra Petch', sans-serif;
+  kbd { display: inline-block; min-width: 28px; margin: 0 5px; padding: 3px 7px; border: 1px solid #596170; border-bottom-width: 2px; color: ui.$text; font: 700 13px 'Chakra Petch', sans-serif; }
+}

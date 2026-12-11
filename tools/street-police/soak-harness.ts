@@ -1,0 +1,109 @@
+import * as THREE from 'three';
+import { CONFIG } from '../../src/app/models/constants';
+import { escalationFor } from '../../src/app/models/escalation';
+import { Vehicle } from '../../src/app/models/vehicle';
+import type { PoliceContext } from '../../src/app/services/police/model';
+import { StreetPolice } from '../../src/app/services/police/street/street-police';
+import { StreetRouteField } from '../../src/app/services/police/street/street-route';
+import type { StreetTrafficContext } from '../../src/app/services/traffic/street/street-traffic';
+import { MAIN_SEEDS, soakRun, type SoakRow } from '../street-traffic/soak-harness';
+
+export { MAIN_SEEDS };
+
+export interface PoliceSoakRow {
+  seed: string;
+  spawned: number;
+  chaseSeconds: number;
+  sightings: number;
+  bustedSeconds: number;
+  despawned: number;
+  recycled: number;
+  reverses: number;
+  destroyed: number;
+  nan: number;
+  routeMaxMs: number;
+  routeBuilds: number;
+  maxCops: number;
+  traffic: SoakRow;
+}
+
+interface Writable { heat: number; forEachVehicle: StreetTrafficContext['forEachVehicle']; forEachVehicleInto: StreetTrafficContext['forEachVehicleInto'] }
+
+const HEAT = 3;
+const VIEW_M = 45;
+const PLAYER_TOP = 38;
+
+export type PoliceTrace = (police: StreetPolice, player: Vehicle, frame: number) => void;
+
+export function policeSoakRun(seed: string, seconds: number, trace?: PoliceTrace, region = false): PoliceSoakRow {
+  const row = {
+    seed, spawned: 0, chaseSeconds: 0, sightings: 0, bustedSeconds: 0, despawned: 0, recycled: 0, reverses: 0, destroyed: 0,
+    nan: 0, routeMaxMs: 0, routeBuilds: 0, maxCops: 0,
+  };
+  const build = StreetRouteField.prototype.build;
+  const pump = StreetRouteField.prototype.pump;
+  StreetRouteField.prototype.build = function (this: StreetRouteField, target: number, targetS: number, budget?: number): void {
+    row.routeBuilds++;
+    build.call(this, target, targetS, budget);
+  };
+  StreetRouteField.prototype.pump = function (this: StreetRouteField, budget: number): void {
+    const t0 = performance.now();
+    pump.call(this, budget);
+    row.routeMaxMs = Math.max(row.routeMaxMs, performance.now() - t0);
+  };
+  let police: StreetPolice | null = null;
+  let policeCtx: PoliceContext | null = null;
+  let saw = false;
+  const cops: Vehicle[] = [];
+  const pool: Vehicle[] = [];
+  try {
+    const traffic = soakRun(seed, 'ghost', seconds, (street, cars, frame, ctx) => {
+      if (!police || !policeCtx) {
+        const player = ctx.player;
+        const near = (v: Vehicle, x: number, z: number, r: number): boolean => (v.pos.x - x) ** 2 + (v.pos.y - z) ** 2 <= r * r;
+        const into = (x: number, z: number, out: Vehicle[], r = 24): void => {
+          for (const v of cars) if (near(v, x, z, r)) out.push(v);
+          for (const v of cops) if (near(v, x, z, r)) out.push(v);
+          if (near(player, x, z, r)) out.push(player);
+        };
+        const live = ctx as unknown as Writable;
+        live.heat = HEAT;
+        live.forEachVehicle = (x, z, cb, r = 24) => {
+          for (const v of cars) if (near(v, x, z, r)) cb(v);
+          for (const v of cops) if (near(v, x, z, r)) cb(v);
+        };
+        live.forEachVehicleInto = into;
+        policeCtx = {
+          player, heat: HEAT, time: 0, playerBaseTop: PLAYER_TOP, patrol: true, onFoot: false, forEachVehicleInto: into,
+        };
+        police = new StreetPolice({
+          graph: street.graph, signals: street.signals, cops, pool,
+          city: { isOnRoad: () => true, collideBuildings: () => null, collideSignals: () => null, smashProps: () => 0,
+            wheelSurface: () => ({ y: 0, grass: false, finish: 'asphalt' }) },
+          graphics: { fxY: 0, engineSmoke: () => undefined, sparks: () => undefined, explosion: () => undefined } as never,
+          audio: { explosion: () => undefined },
+          vehicleFactory: { createMesh: (t: Vehicle) => { t.mesh = new THREE.Group(); }, lampMatTail: null, lampMatBrake: null } as never,
+          hidden: (x, z) => !near(player, x, z, VIEW_M),
+          scene: new THREE.Scene(), esc: () => escalationFor(1),
+        });
+        return;
+      }
+      policeCtx.time = ctx.time;
+      police.update(CONFIG.FIXED_DT, policeCtx);
+      row.maxCops = Math.max(row.maxCops, cops.length);
+      if (police.leadState === 'chase') row.chaseSeconds += CONFIG.FIXED_DT;
+      const sees = police.seesPlayer();
+      if (sees && !saw) row.sightings++;
+      saw = sees;
+      const p = ctx.player;
+      if (police.bustPressure(p.pos.x, p.pos.y, CONFIG.BUSTED_DIST) > 0) row.bustedSeconds += CONFIG.FIXED_DT;
+      for (const c of cops) if (!Number.isFinite(c.pos.x + c.pos.y + c.speed + c.angle)) row.nan++;
+      trace?.(police, p, frame);
+    }, true, region);
+    const stats = police!.stats;
+    return { ...row, spawned: stats.spawned, despawned: stats.despawned, recycled: stats.recycled, reverses: stats.reverses, destroyed: stats.destroyed, traffic };
+  } finally {
+    StreetRouteField.prototype.build = build;
+    StreetRouteField.prototype.pump = pump;
+  }
+}

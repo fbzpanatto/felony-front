@@ -1,0 +1,99 @@
+import type { SightLines } from './graphics/sight-lines';
+import { Injectable } from '@angular/core';
+import * as THREE from 'three';
+import { AssetsService } from './assets.service';
+import { GraphicsService } from './graphics.service';
+import { VehicleFactoryService } from './vehicle-factory.service';
+import { CityService } from './city.service';
+import { AudioService } from './audio.service';
+import { Vehicle } from '../models/vehicle';
+import { CONFIG } from '../models/constants';
+import { WaveEscalation, escalationFor } from '../models/escalation';
+import { PoliceState } from '../models/types';
+import { PoliceContext } from './police/model';
+import { SpawnView } from './police/spawn-view';
+import { StreetPolice } from './police/street/street-police';
+import { StreetHeli } from './police/street/street-heli';
+import { StreetPit } from './police/street/street-pit';
+
+export type { PoliceContext } from './police/model';
+
+@Injectable({
+  providedIn: 'root'
+})
+export class PoliceService {
+  private readonly cops: Vehicle[] = [];
+  private readonly copPool: Vehicle[] = [];
+  private readonly spawnView: SpawnView;
+  private street: StreetPolice | null = null;
+  private streetPit: StreetPit | null = null;
+  private streetAir: StreetHeli | null = null;
+  private esc: WaveEscalation = escalationFor(1);
+  public enabled = true;
+
+  constructor(
+    private readonly graphics: GraphicsService,
+    private readonly vehicleFactory: VehicleFactoryService,
+    private readonly city: CityService,
+    private readonly audio: AudioService,
+    private readonly assets: AssetsService
+  ) {
+    this.spawnView = new SpawnView(() => graphics.spawnCamera, () => city.chunks.values());
+  }
+
+  init(sc: THREE.Scene) {
+    const lanes = this.city.streetWorld?.lanes;
+    this.streetPit = lanes ? new StreetPit(this.graphics) : null;
+    const heliModel = lanes
+      ? this.assets.loadModel('assets/helicopters/aguia/model.glb').then(({ scene }) => scene).catch((error: unknown) => {
+        console.warn('Failed to load the Águia helicopter model', error);
+        return null;
+      })
+      : undefined;
+    this.streetAir = lanes ? new StreetHeli(this.graphics, this.city, sc, Math.random, heliModel) : null;
+    this.street = lanes ? new StreetPolice({
+      graph: lanes, signals: this.city.streetWorld?.signals, cops: this.cops, pool: this.copPool, city: this.city, graphics: this.graphics, audio: this.audio,
+      vehicleFactory: this.vehicleFactory, hidden: this.spawnView.hidden, scene: sc, esc: () => this.esc,
+      pit: this.streetPit ?? undefined, air: this.streetAir ?? undefined,
+    }) : null;
+  }
+
+  reset() {
+    this.street?.clear();
+    this.setWave(1);
+  }
+
+  setWave(w: number) { this.esc = escalationFor(w); }
+
+  get escalation(): WaveEscalation { return this.esc; }
+
+  list() { return this.cops; }
+
+  addSightLines(lines: SightLines, px: number, pz: number, y: number): void {
+    this.street?.addSightLines(lines, px, pz, y);
+  }
+
+  heliPos(): THREE.Vector2 | null { return this.streetAir?.pos ?? null; }
+  hasContact(): boolean { return this.street?.hasContact() ?? false; }
+  trailCold(): boolean { return this.street?.trailCold() ?? true; }
+  trailProgress(): number { return this.street?.trailProgress() ?? 1; }
+  report(x: number, z: number): void { this.street?.report(x, z); }
+  bustPressure(x: number, z: number, radius: number): number { return this.street?.bustPressure(x, z, radius) ?? 0; }
+  playerPinned(): boolean { return (this.streetPit?.pinT ?? 0) > 0; }
+  seesPlayer(): boolean { return this.street?.seesPlayer() ?? false; }
+  get leadState(): PoliceState | null { return this.street?.leadState ?? null; }
+
+  witnessCrime(x: number, z: number, radius: number = CONFIG.COP_PATROL_DETECT): boolean {
+    return this.street?.witnessCrime(x, z, radius) ?? false;
+  }
+
+  update(dt: number, ctx: PoliceContext) {
+    if (!this.street) return;
+    if (this.enabled) this.street.update(dt, ctx);
+    else this.street.clear();
+  }
+
+  stun(cop: Vehicle, seconds: number) {
+    cop.stun = Math.max(cop.stun || 0, seconds);
+  }
+}

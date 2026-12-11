@@ -1,0 +1,2950 @@
+{
+  "authorization": "PROPOSED ONLY. Stop before git add, commit, push, branch operations or history changes. No authorization inferred from this inventory.",
+  "base_commit": "e2f8af00ba6d819e37c96b46644cc0f2b2a6138f",
+  "branch": "respawn-test",
+  "baseline_scope": "Captured before repair: tracked modifications/deletions and every untracked file; original hashes retained in each source record where relevant.",
+  "fingerprint_scope": "Groups A, B and C were committed in 3f3275a and 4084644; the validator enforces their hashes, including updates for maintained workflow documentation. Groups D and E describe the pre-commit dirty working tree on base_commit; their hashes and deletions are historical and are not checked against later checkouts.",
+  "groups": {
+    "A": {
+      "description": "Production workflow documentation, canonical skill, Claude symlinks, ignore rules and validation tool",
+      "files": [
+        {
+          "path": ".agents/skills/car-rig/SKILL.md",
+          "status": "??",
+          "sha256": "35c436408b78eac5a1f193d7dc6e17cf40b534564c1f4496e967030a4f7ef596",
+          "pre_existing": false
+        },
+        {
+          "path": ".agents/skills/car-rig/references/blueprint.md",
+          "status": "??",
+          "sha256": "af3d5cddbe5b71bc74b5fb111654e67be8cc5e362bc777f34e7fb9754354e8e6",
+          "pre_existing": false
+        },
+        {
+          "path": ".agents/skills/car-rig/references/migration.md",
+          "status": "??",
+          "sha256": "d05b3842b4d796ca8ff8dc1b684304ef681685b9620d9ff3400c08dc297545c0",
+          "pre_existing": false
+        },
+        {
+          "path": ".agents/skills/car-rig/references/new-car-measurements.md",
+          "status": "??",
+          "sha256": "cec3e1624f2d71e4b4f319de53190d9d6746c7b75902cfb4de942c42cbc41da7",
+          "pre_existing": false
+        },
+        {
+          "path": ".agents/skills/car-rig/references/passenger-kit.md",
+          "status": "??",
+          "sha256": "23a30cc534240cf8bb40c18d2a5c5e8d48483723902d8351a8d0458425b43fef",
+          "pre_existing": false
+        },
+        {
+          "path": ".claude/skills/car-rig/SKILL.md",
+          "status": " T",
+          "sha256": "ba97582242f95f332319eaddea380971b6593c673586829856678a4888f648e0",
+          "pre_existing": true,
+          "before_sha256": "d734b3a48fc45a7c44026e270a0f4c171e7311c70545cad7c8a1528418cd9515",
+          "symlink_target": "../../../.agents/skills/car-rig/SKILL.md"
+        },
+        {
+          "path": ".claude/skills/car-rig/references/blueprint.md",
+          "status": " T",
+          "sha256": "6c70ba110668359e975102e3784bf3d59fcd6f9b156fec1a3002ea2dba8e4b7c",
+          "pre_existing": false,
+          "symlink_target": "../../../../.agents/skills/car-rig/references/blueprint.md"
+        },
+        {
+          "path": ".claude/skills/car-rig/references/migration.md",
+          "status": " T",
+          "sha256": "f3c32857a369b121311d023cc80154f6aba23ea3002a8621a54ea720a2a7485d",
+          "pre_existing": false,
+          "symlink_target": "../../../../.agents/skills/car-rig/references/migration.md"
+        },
+        {
+          "path": ".claude/skills/car-rig/references/new-car-measurements.md",
+          "status": "??",
+          "sha256": "18507c13706ca3c12ca824569d8481a80b329210ba04348fc266d0c145edf6d7",
+          "pre_existing": false,
+          "symlink_target": "../../../../.agents/skills/car-rig/references/new-car-measurements.md"
+        },
+        {
+          "path": ".claude/skills/car-rig/references/passenger-kit.md",
+          "status": " T",
+          "sha256": "b0cf91bc4ef462a27cd329fac8ae5e7d117e1b7c231fd79c0f50ff4943704b98",
+          "pre_existing": false,
+          "symlink_target": "../../../../.agents/skills/car-rig/references/passenger-kit.md"
+        },
+        {
+          "path": ".gitignore",
+          "status": " M",
+          "sha256": "a802dddca3736645982bda6abe6c931eeeca81bddd55965842feccadd5081eb6",
+          "pre_existing": false,
+          "pre_tofu86_glb_sha256": "4afedfad7a25fd7adfe53c90fa16ede9da77ad32c84a8207a982aa04fa26fbb6"
+        },
+        {
+          "path": "AGENTS.md",
+          "status": "??",
+          "sha256": "62667a8ac43ca212d41799c95ce53d85a36b4782613cabf6dfe66398e60a4e79",
+          "pre_existing": true,
+          "before_sha256": "5b78048a21811b076565948d5315af95782a58ae107fc187556f2d768eb43ef2"
+        },
+        {
+          "path": "CLAUDE.md",
+          "status": " M",
+          "sha256": "fe1726875f6116e5e0ccfa9a5cde1e1332b8c4ffd3997ba99bfaaa0c2de988a7",
+          "pre_existing": true,
+          "before_sha256": "fac9176fd2ff1459432ae83066d0d0877022a76be1fafba54b915ec8cfc922d8"
+        },
+        {
+          "path": "docs/vehicle-production/README.md",
+          "status": "??",
+          "sha256": "44dad9d584499e0170f8d930ff801e8441b98cb576de12aab6a707b81799b879",
+          "pre_existing": true,
+          "before_sha256": "c63768b53b558d6d836327c0e2b79e0618a1de22ac7bfed00923f48182efea5b",
+          "pre_tofu86_glb_sha256": "ae3a655611538f3ff40aee15e92ae6436548fc206fc44d2c7508ea6e2b7283ec"
+        },
+        {
+          "path": "docs/vehicle-production/handoff.md",
+          "status": "??",
+          "sha256": "f4f7727f6560ab1491245c6970e71c67b5f07ec238f43170113953152a062694",
+          "pre_existing": true,
+          "before_sha256": "5c86b0967449552d94aa0fe073274fc60c7a2ccac07744359ec53b03790a3e37"
+        },
+        {
+          "path": "docs/vehicle-production/preservation-plan.json",
+          "status": "??",
+          "sha256": null,
+          "pre_existing": false,
+          "note": "Self-describing inventory; no recursive self-hash."
+        },
+        {
+          "path": "docs/vehicle-production/source-state.json",
+          "status": "??",
+          "sha256": "65636a29197dc24c0abebc51180a95d78c27eec96faf7543d0fcdfdcb36c43c6",
+          "pre_existing": false
+        },
+        {
+          "path": "docs/vehicle-production/vehicle-template.md",
+          "status": "??",
+          "sha256": "bb1a29846dcd54921ba56960a63e0d2cec4d41c62cbd5be9d40c31e53fa2821f",
+          "pre_existing": true,
+          "before_sha256": "f403914ce8f0702341ab2b59f46410aa59f63ed1fbcd836288a4beedd4c478d0"
+        },
+        {
+          "path": "docs/vehicle-production/vehicles/compact89.md",
+          "status": "??",
+          "sha256": "9b029b1efb79fdc4099f9044d4d55d828943c6320269d828cddbfb8d8040aa0f",
+          "pre_existing": true,
+          "before_sha256": "7d7244e4a653cd142538095208eb2a354bba87e320d338078dc1359c5c307cc6"
+        },
+        {
+          "path": "docs/vehicle-production/visual-standard.md",
+          "status": "??",
+          "sha256": "e61fbe97f2afb2b60d36a58b1bbbc6cda01a50e40aee1792e267dabb2be1fe49",
+          "pre_existing": true,
+          "before_sha256": "3d12d72b1720c0745147e9edefeb4c595b9fb9de053366bf303989dbe6a134bd"
+        },
+        {
+          "path": "tools/vehicle-production/validate.cjs",
+          "status": "??",
+          "sha256": "764dbdc793b43849341483ce6f317de38cf13a8b18d392a1d8988e5953afda12",
+          "pre_existing": false
+        },
+        {
+          "path": "docs/vehicle-production/patches/compact89-preview-only.patch",
+          "status": "??",
+          "sha256": "b9b8d1ba8c475f58eda2406b7446d173fb2575baafeea77c9f15687953ee8818",
+          "pre_existing": false,
+          "note": "Review artifact used to stage the compact89 preview subset after authorization; not itself part of the proposed C+D1 source commit"
+        }
+      ]
+    },
+    "B": {
+      "description": "Project-owned durable review evidence and external-reference provenance; no external photographs",
+      "files": [
+        {
+          "path": "docs/vehicle-production/evidence/bus/2026-11-11/capture.md",
+          "status": "??",
+          "sha256": "ba2ec07829cc81d2ae577621f1385fe5d46022bd2257d8e654e15df6242de172",
+          "pre_existing": true,
+          "before_sha256": "ba2ec07829cc81d2ae577621f1385fe5d46022bd2257d8e654e15df6242de172"
+        },
+        {
+          "path": "docs/vehicle-production/evidence/bus/2026-11-11/in-game-front34.png",
+          "status": "??",
+          "sha256": "b55848f3ea97c9b7fb7e170611470da7836a146915e29fc4cb65cc5fee7780cb",
+          "pre_existing": true,
+          "before_sha256": "b55848f3ea97c9b7fb7e170611470da7836a146915e29fc4cb65cc5fee7780cb"
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/calibration.json",
+          "status": "??",
+          "sha256": "fd4f3146f30134be4953ebd2ad3041945e8e9178adeed286d8ccdd5cab5288ea",
+          "pre_existing": true,
+          "before_sha256": "fd4f3146f30134be4953ebd2ad3041945e8e9178adeed286d8ccdd5cab5288ea"
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/capture.md",
+          "status": "??",
+          "sha256": "86f4e31a2193183fe63bcc0144da647b512b71da1b5bf9483ccf070d25288b76",
+          "pre_existing": true,
+          "before_sha256": "4b6dc4694194feea83bad76c70eb3ef22f96edb1eab3ef889919dfdbab9c0df7"
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/front34.png",
+          "status": "??",
+          "sha256": "5155447488711f814c143aded86495cea34ff2b3d40142435b8cd96accc39cb5",
+          "pre_existing": true,
+          "before_sha256": "5155447488711f814c143aded86495cea34ff2b3d40142435b8cd96accc39cb5"
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/historical-before-lensSide.png",
+          "status": "??",
+          "sha256": "9817b3d209d7007da92abfbf672d43c9cfbd838982b55671e6144639cb9c29d6",
+          "pre_existing": false
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/historical-metrics.json",
+          "status": "??",
+          "sha256": "3fdd01e8cf728a9e93cdcdda292f737d268cddf10edcf4612776de77565eaf2a",
+          "pre_existing": false
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/iso.png",
+          "status": "??",
+          "sha256": "bf3760f0e022dc535da6d6dc8577c87de066a5264ac715c82220b9958097a920",
+          "pre_existing": true,
+          "before_sha256": "bf3760f0e022dc535da6d6dc8577c87de066a5264ac715c82220b9958097a920"
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/lensSide.png",
+          "status": "??",
+          "sha256": "1cd8e9a918774dc4c967a5e9478042feb0a35ee96e81bbbf6656e8eb2e1fe798",
+          "pre_existing": true,
+          "before_sha256": "1cd8e9a918774dc4c967a5e9478042feb0a35ee96e81bbbf6656e8eb2e1fe798"
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/reference-sources.json",
+          "status": "??",
+          "sha256": "701e9279cddafc209e76a17599438525e8e7d2de8351d5adbea1faad3db73752",
+          "pre_existing": false
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/reference-urls.json",
+          "status": "??",
+          "sha256": "fc6a70f651dc868b1725f6e2ae5b7eecb1e3b0fb4515634950df0e920505b5e9",
+          "pre_existing": false
+        },
+        {
+          "path": "docs/vehicle-production/evidence/compact89/2026-11-11/thirdNear.png",
+          "status": "??",
+          "sha256": "1f8536ff7bff7eb3d0909e3664d3d0dc1ca96683a08effa2f8372a83875b4b85",
+          "pre_existing": true,
+          "before_sha256": "1f8536ff7bff7eb3d0909e3664d3d0dc1ca96683a08effa2f8372a83875b4b85"
+        },
+        {
+          "path": "docs/vehicle-production/evidence/manifest.json",
+          "status": "??",
+          "sha256": "2f10f1037f1bd5906a8e72aacf683b008b37bda536de0b9642a323a3f45506ae",
+          "pre_existing": false
+        }
+      ]
+    },
+    "C": {
+      "description": "compact89 bench-only prototype source and focused spec; Stage 1 pending human approval",
+      "files": [
+        {
+          "path": "src/app/services/vehicles/stylized-compact89-prototype.spec.ts",
+          "status": "??",
+          "sha256": "7ce2e70804d92d8a0482b0d08620e582b1c121bce7d5cb5643dd3fd1f86cc0a3",
+          "pre_existing": true,
+          "before_sha256": "68c875ebba184caaed2361aeaf850cb6700c1208dc4a0fbc6e93344215ab0853"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/compact89/body.ts",
+          "status": "??",
+          "sha256": "434a05781cecbdf6ad0bdaa879d9495d1775fcbf8aabed213ad0cc0f24cd9364",
+          "pre_existing": true,
+          "before_sha256": "d1ebc3882530995cfdc5cc80719ee844502d28b211d5e6e1a99aa83084786e18"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/compact89/cabin.ts",
+          "status": "??",
+          "sha256": "3f346be57131c21ff62c613d88da36c4b82c334539a075818636c8fad8db42fb",
+          "pre_existing": true,
+          "before_sha256": "4b69b09b106ca14fa692215bdb2561d69f54d07f52c3c6795aef5863ddf4262f"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/compact89/dims.ts",
+          "status": "??",
+          "sha256": "f6a3dc944c0d0c3aba05e57bdd8fbac49f728f2e052c8e8e237e2ab7aab270b3",
+          "pre_existing": true,
+          "before_sha256": "d24de215bfcb90bbcd23ce33a9615e0804a85db15241a9ecb493f8d3c2e46ecc"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/compact89/fenders.ts",
+          "status": "??",
+          "sha256": "897e3ad65994eefbff04a17c10b775d0b1fdf0e39d4888337b39340aa86953e4",
+          "pre_existing": true,
+          "before_sha256": "56bfa2c4e7d4a3146f3b04c05aaacaf0b4c689af7f46e99d3316de5dda8c5a76"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/compact89/prototype.ts",
+          "status": "??",
+          "sha256": "ca0d7423cd9eabf8e1360b7afb0cdd2992192a8375defcc05277f465f41b083c",
+          "pre_existing": true,
+          "before_sha256": "9c52d5ad1dc5e44b5465d233d181492e37bd1471ed45d075b12c253510e672b9"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/compact89/surface.ts",
+          "status": "??",
+          "sha256": "b6d2fab30cd9463f107eb6c1cb10f7282f929444d9bf8600420ead97cd010ae4",
+          "pre_existing": true,
+          "before_sha256": "12a67bd782b56b3839958f1f2851d167521e63ea3def3e220f6b3288a7588dff"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/compact89/wheel.ts",
+          "status": "??",
+          "sha256": "5bd0e1b66f5a7864a4e5ceaa7d72f5a24f16879dac2a6dcfbcedb459aeba71a8",
+          "pre_existing": true,
+          "before_sha256": "42e3786fcbe35c89eca3099b67381fd2298c20a89fe242e05a1c61e001d3a418"
+        }
+      ]
+    },
+    "D": {
+      "description": "Required shared surface helper and compact89-only preview patch (D1), deferred full-preview changes (D2), and migration/test companions (D3). Import reachability alone does not justify an implementation diff.",
+      "files": [
+        {
+          "path": "src/app/models/daytime.ts",
+          "status": " M",
+          "sha256": "0343c81fc9e9fdf6ab856c4d5cfa9e2f153d4756cac64f5c2dee89e5b082b04d",
+          "pre_existing": true,
+          "before_sha256": "0343c81fc9e9fdf6ab856c4d5cfa9e2f153d4756cac64f5c2dee89e5b082b04d",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/graphics.service.ts",
+          "status": " M",
+          "sha256": "cf1fd2b36799b6a81a6850f8108c83398b285f39ac29b67314cf2e6e52bd8e38",
+          "pre_existing": true,
+          "before_sha256": "cf1fd2b36799b6a81a6850f8108c83398b285f39ac29b67314cf2e6e52bd8e38",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/graphics/facade-lookup.ts",
+          "status": " M",
+          "sha256": "eb113b950936927e08f0ef3e55a7234bd366e2e19be619a46dbfd10401cedc42",
+          "pre_existing": true,
+          "before_sha256": "eb113b950936927e08f0ef3e55a7234bd366e2e19be619a46dbfd10401cedc42",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/factory/decals.ts",
+          "status": " M",
+          "sha256": "c3a3249b6e258637c564d052176ac7a9de8d0937c7db5e289ec4f21afc052476",
+          "pre_existing": true,
+          "before_sha256": "c3a3249b6e258637c564d052176ac7a9de8d0937c7db5e289ec4f21afc052476",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/factory/wheels.ts",
+          "status": " M",
+          "sha256": "6fc42f2012a3dbcba8b6af3c4ebc26021e07b0d8182f3e66116cfbb39d194b59",
+          "pre_existing": true,
+          "before_sha256": "6fc42f2012a3dbcba8b6af3c4ebc26021e07b0d8182f3e66116cfbb39d194b59",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-apex-car.spec.ts",
+          "status": " M",
+          "sha256": "1907bb57bd37149691131ce0a968ba925cd0ff60df1d3a8b546b06cccb6fc30b",
+          "pre_existing": true,
+          "before_sha256": "1907bb57bd37149691131ce0a968ba925cd0ff60df1d3a8b546b06cccb6fc30b",
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-apex-car.ts",
+          "status": " M",
+          "sha256": "67f06747b874e85b681b9a5e6d3c22cf0bec75a049502e068b2303f8c9e4b030",
+          "pre_existing": true,
+          "before_sha256": "67f06747b874e85b681b9a5e6d3c22cf0bec75a049502e068b2303f8c9e4b030",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-bavarian-car.ts",
+          "status": " M",
+          "sha256": "c3adea5d9a1c15ea6ca7202b31c105f6ffadce1184243ff19f4cfe4018f60294",
+          "pre_existing": true,
+          "before_sha256": "c3adea5d9a1c15ea6ca7202b31c105f6ffadce1184243ff19f4cfe4018f60294",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-bus-car.spec.ts",
+          "status": " M",
+          "sha256": "39673f015de1651e0077d0199a515abfddd07324b6c7d334861866cfdf447e66",
+          "pre_existing": true,
+          "before_sha256": "39673f015de1651e0077d0199a515abfddd07324b6c7d334861866cfdf447e66",
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-bus-car.ts",
+          "status": " M",
+          "sha256": "5b09231f755680b0735e2bac2ae9a65b1894f3fc378d8c9751b109a6bf1e6ddf",
+          "pre_existing": true,
+          "before_sha256": "5b09231f755680b0735e2bac2ae9a65b1894f3fc378d8c9751b109a6bf1e6ddf",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-classic-cars.spec.ts",
+          "status": "??",
+          "sha256": "10f0d913204d864be5882684cadf3e26f829e8ca79eb0f706e4549341a474a65",
+          "pre_existing": true,
+          "before_sha256": "10f0d913204d864be5882684cadf3e26f829e8ca79eb0f706e4549341a474a65",
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-countach-car.ts",
+          "status": "??",
+          "sha256": "454c7ec65011a4514c714eff74944f5613d4911222ce0640699d44fcccb5a27c",
+          "pre_existing": true,
+          "before_sha256": "454c7ec65011a4514c714eff74944f5613d4911222ce0640699d44fcccb5a27c",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-dmc-car.ts",
+          "status": "??",
+          "sha256": "dc8530a75ec0c00226e5275f5608516a30d9e230d0b23f4c849e008571c7dd3a",
+          "pre_existing": true,
+          "before_sha256": "dc8530a75ec0c00226e5275f5608516a30d9e230d0b23f4c849e008571c7dd3a",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-hatch-car.spec.ts",
+          "status": " M",
+          "sha256": "10cbe0b649e1124f43a8480a503b86bc811922d6fc5d9c604171363483b5a4d7",
+          "pre_existing": true,
+          "before_sha256": "10cbe0b649e1124f43a8480a503b86bc811922d6fc5d9c604171363483b5a4d7",
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-hatch-car.ts",
+          "status": " M",
+          "sha256": "794d9bd373fac628c268a5aec54d0702b5572c1454bb6eec486dc2a522e26f4c",
+          "pre_existing": true,
+          "before_sha256": "794d9bd373fac628c268a5aec54d0702b5572c1454bb6eec486dc2a522e26f4c",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-kanjo-car.spec.ts",
+          "status": "??",
+          "sha256": "ef0d6640ce14b259ce28c28e5662b79895d919c8aef32f6657963d6621d1fd4f",
+          "pre_existing": true,
+          "before_sha256": "ef0d6640ce14b259ce28c28e5662b79895d919c8aef32f6657963d6621d1fd4f",
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-kanjo-car.ts",
+          "status": "??",
+          "sha256": "600772bd8a1607eb50dd8d5e7a7c7789f306d7c9f0f35e16783ed50a8a927442",
+          "pre_existing": true,
+          "before_sha256": "600772bd8a1607eb50dd8d5e7a7c7789f306d7c9f0f35e16783ed50a8a927442",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-kansainx-car.ts",
+          "status": "??",
+          "sha256": "a4e86499368fc2c51cab92156fd5e9d88456be800f0004472ec9397b3096bac3",
+          "pre_existing": true,
+          "before_sha256": "a4e86499368fc2c51cab92156fd5e9d88456be800f0004472ec9397b3096bac3",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-muscle-car.ts",
+          "status": "??",
+          "sha256": "683c08cc2b3a36dfd6d9bacc6d189f5d0c8f30204b29fc7d3204683d8872a6f1",
+          "pre_existing": true,
+          "before_sha256": "683c08cc2b3a36dfd6d9bacc6d189f5d0c8f30204b29fc7d3204683d8872a6f1",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-passenger-kit.spec.ts",
+          "status": " M",
+          "sha256": "e73c55930c8a127c9a8bd9f515ff5e53a04275e8e07dc0066d0415897800f592",
+          "pre_existing": true,
+          "before_sha256": "e73c55930c8a127c9a8bd9f515ff5e53a04275e8e07dc0066d0415897800f592",
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-platform.spec.ts",
+          "status": " M",
+          "sha256": "f3126ab5891498e00a1dbbf3dfb5f2b4afe56de8bcd8d72c1d35c28e9410245e",
+          "pre_existing": true,
+          "before_sha256": "f3126ab5891498e00a1dbbf3dfb5f2b4afe56de8bcd8d72c1d35c28e9410245e",
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-ronin-mk4-car.spec.ts",
+          "status": "??",
+          "sha256": "244b68cbf39567d2cc991116651c949af05dfe7c6306e5dc0de2d0aae654ba2a",
+          "pre_existing": true,
+          "before_sha256": "244b68cbf39567d2cc991116651c949af05dfe7c6306e5dc0de2d0aae654ba2a",
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-ronin-mk4-car.ts",
+          "status": "??",
+          "sha256": "44f3692455b7873ba8aa5baa708c3ba98e55a7ca4fb5a9ab4638bacc78a23456",
+          "pre_existing": true,
+          "before_sha256": "44f3692455b7873ba8aa5baa708c3ba98e55a7ca4fb5a9ab4638bacc78a23456",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized-sports-car.ts",
+          "status": "??",
+          "sha256": "3dcc230e9f0ffbd72552b5509e18ed02578a164f05544ef7ebb411488697d868",
+          "pre_existing": true,
+          "before_sha256": "3dcc230e9f0ffbd72552b5509e18ed02578a164f05544ef7ebb411488697d868",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/body.ts",
+          "status": "??",
+          "sha256": "20cbc6308a25761a1dcf6e951665551b8baf28d601408d5c176680e534c7d658",
+          "pre_existing": true,
+          "before_sha256": "20cbc6308a25761a1dcf6e951665551b8baf28d601408d5c176680e534c7d658",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/cabin.ts",
+          "status": "??",
+          "sha256": "f57590e1ec1414d6f13571a2e2c9e823e9f727bb70dbef62f6fa93d96621cf3e",
+          "pre_existing": true,
+          "before_sha256": "f57590e1ec1414d6f13571a2e2c9e823e9f727bb70dbef62f6fa93d96621cf3e",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/details.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/dims.ts",
+          "status": "??",
+          "sha256": "88a9bf6da96c93047f5c5c5b94c5e90e35e918db177bafc4ab322677e29ed335",
+          "pre_existing": true,
+          "before_sha256": "88a9bf6da96c93047f5c5c5b94c5e90e35e918db177bafc4ab322677e29ed335",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/ends.ts",
+          "status": "??",
+          "sha256": "cd9c7b47ca82b63b4f8cc7e23514e47ff00bd83beff0cdc2206ddab3681f6f5f",
+          "pre_existing": true,
+          "before_sha256": "cd9c7b47ca82b63b4f8cc7e23514e47ff00bd83beff0cdc2206ddab3681f6f5f",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/fascia.ts",
+          "status": "??",
+          "sha256": "076491f256b535e6c8ec20bdba91d07c9adea8bcd23857674aacb98e9121e27c",
+          "pre_existing": true,
+          "before_sha256": "076491f256b535e6c8ec20bdba91d07c9adea8bcd23857674aacb98e9121e27c",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/materials.ts",
+          "status": " M",
+          "sha256": "5fb1739ba67ad2b64b06a35d41993f2be9e036f28a826bd8a398faa5190124f6",
+          "pre_existing": true,
+          "before_sha256": "5fb1739ba67ad2b64b06a35d41993f2be9e036f28a826bd8a398faa5190124f6",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/shape.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/apex/wheel.ts",
+          "status": "??",
+          "sha256": "45bbe9ed66776ea38ac0206c4e645368dcf7e24765fc1f7199f91b269435faf6",
+          "pre_existing": true,
+          "before_sha256": "45bbe9ed66776ea38ac0206c4e645368dcf7e24765fc1f7199f91b269435faf6",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/arches.ts",
+          "status": "??",
+          "sha256": "6e3cb197b46ac7a4ff4e1d56924a80c17f541b14849b5f0740180110b45c4233",
+          "pre_existing": true,
+          "before_sha256": "6e3cb197b46ac7a4ff4e1d56924a80c17f541b14849b5f0740180110b45c4233",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/body.ts",
+          "status": "??",
+          "sha256": "964992da59a7fca211aa94bc3546a7a88a45ad5294aea8dc40e2278bbf5f9f3c",
+          "pre_existing": true,
+          "before_sha256": "964992da59a7fca211aa94bc3546a7a88a45ad5294aea8dc40e2278bbf5f9f3c",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/constants.ts",
+          "status": "??",
+          "sha256": "158138ab7fb8b5678b4a672989649105871e395af6bc84a335a8bf0e9d7553a9",
+          "pre_existing": true,
+          "before_sha256": "158138ab7fb8b5678b4a672989649105871e395af6bc84a335a8bf0e9d7553a9",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/details.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/dims.ts",
+          "status": "??",
+          "sha256": "715c6525fecf80adff3abdd92e021b23afba7365932b8fd6913b919a9a9b0923",
+          "pre_existing": true,
+          "before_sha256": "715c6525fecf80adff3abdd92e021b23afba7365932b8fd6913b919a9a9b0923",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/draw.ts",
+          "status": "??",
+          "sha256": "b69e40b4c018e8ae439f153886fa38f4adc1d1f53c8dc3a6962c4aac7082a3a3",
+          "pre_existing": true,
+          "before_sha256": "b69e40b4c018e8ae439f153886fa38f4adc1d1f53c8dc3a6962c4aac7082a3a3",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/front.ts",
+          "status": "??",
+          "sha256": "e2df507cec0bcdb9e782e7d4931a56999dfb801dee0efa0531ae2e451561fdfc",
+          "pre_existing": true,
+          "before_sha256": "e2df507cec0bcdb9e782e7d4931a56999dfb801dee0efa0531ae2e451561fdfc",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/greenhouse.ts",
+          "status": "??",
+          "sha256": "682cd8621ff12c84e47ecca39df84789c716d90da6e9ed2f2a3fffc36d99a903",
+          "pre_existing": true,
+          "before_sha256": "682cd8621ff12c84e47ecca39df84789c716d90da6e9ed2f2a3fffc36d99a903",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/layout.ts",
+          "status": "??",
+          "sha256": "d2e0506802c9c47bb295c25815187304bf380ff42e1c470877a6a459a96fb81c",
+          "pre_existing": true,
+          "before_sha256": "d2e0506802c9c47bb295c25815187304bf380ff42e1c470877a6a459a96fb81c",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/materials.ts",
+          "status": " M",
+          "sha256": "fee890ce3161d91b6b25658f2f039bc4861699707a6d62c3265174989f32e282",
+          "pre_existing": true,
+          "before_sha256": "fee890ce3161d91b6b25658f2f039bc4861699707a6d62c3265174989f32e282",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/palette.ts",
+          "status": "??",
+          "sha256": "ad2f40a197c5fae7870a54d611e262633019a8aee42d7cb6219efe1ae4baf088",
+          "pre_existing": true,
+          "before_sha256": "ad2f40a197c5fae7870a54d611e262633019a8aee42d7cb6219efe1ae4baf088",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/rear.ts",
+          "status": "??",
+          "sha256": "bc1e8d8d370d7f73d07a4d78c3a9b36082f68199729bef14022da26da1db9c3b",
+          "pre_existing": true,
+          "before_sha256": "bc1e8d8d370d7f73d07a4d78c3a9b36082f68199729bef14022da26da1db9c3b",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/shape.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bavarian/sides.ts",
+          "status": "??",
+          "sha256": "73c1f9acaff5d5dc07b1ea73dad7f2d786d21264f58d0a6666ff5afcd56d8727",
+          "pre_existing": true,
+          "before_sha256": "73c1f9acaff5d5dc07b1ea73dad7f2d786d21264f58d0a6666ff5afcd56d8727",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bus/constants.ts",
+          "status": " M",
+          "sha256": "364065e65e7c059c82ae3781dd32a03c6b067892ebe71e21fd8d7ba8583f6385",
+          "pre_existing": true,
+          "before_sha256": "364065e65e7c059c82ae3781dd32a03c6b067892ebe71e21fd8d7ba8583f6385",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bus/draw.ts",
+          "status": " M",
+          "sha256": "ebac144f87557ae14a5c1920f07702495cacb7ccb3aac5fc0559c3820fd1c72b",
+          "pre_existing": true,
+          "before_sha256": "ebac144f87557ae14a5c1920f07702495cacb7ccb3aac5fc0559c3820fd1c72b",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bus/ends.ts",
+          "status": " M",
+          "sha256": "f77f9417b868063cac4faf8d1ae21f138addd34877254200c0632b004b4825ac",
+          "pre_existing": true,
+          "before_sha256": "f77f9417b868063cac4faf8d1ae21f138addd34877254200c0632b004b4825ac",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bus/layout.ts",
+          "status": " M",
+          "sha256": "8aa45e5653652860705e2a8ea235fd4014c55f1a6f66254abab5dc573a27c8f9",
+          "pre_existing": true,
+          "before_sha256": "8aa45e5653652860705e2a8ea235fd4014c55f1a6f66254abab5dc573a27c8f9",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bus/materials.ts",
+          "status": " M",
+          "sha256": "57a9f4a3cea4afbd978ec5e9c6eab88e60c8edecd3182b341a4b0d0463435dff",
+          "pre_existing": true,
+          "before_sha256": "57a9f4a3cea4afbd978ec5e9c6eab88e60c8edecd3182b341a4b0d0463435dff",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bus/shell.ts",
+          "status": " M",
+          "sha256": "4659bf5f34f85f6cf47b295d05c32a080445fc245e93e8b43b8f12babbcc566e",
+          "pre_existing": true,
+          "before_sha256": "4659bf5f34f85f6cf47b295d05c32a080445fc245e93e8b43b8f12babbcc566e",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bus/surface.ts",
+          "status": "??",
+          "sha256": "611097d186f404c65f160d6bf98a1254ff58a552e6d6f4fb3001fcd21ae538d8",
+          "pre_existing": true,
+          "before_sha256": "611097d186f404c65f160d6bf98a1254ff58a552e6d6f4fb3001fcd21ae538d8",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/bus/windows.ts",
+          "status": " M",
+          "sha256": "21bd252d246035fab31b023a2972b58493475f97d23426630db34329bf61662b",
+          "pre_existing": true,
+          "before_sha256": "21bd252d246035fab31b023a2972b58493475f97d23426630db34329bf61662b",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/charger/materials.ts",
+          "status": "??",
+          "sha256": "c0aa34a0649120e83313641733cb7d0e2657586d5137c05cbca739681567ba0d",
+          "pre_existing": true,
+          "before_sha256": "c0aa34a0649120e83313641733cb7d0e2657586d5137c05cbca739681567ba0d",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/classic/cabin.ts",
+          "status": "??",
+          "sha256": "e5865e54ac2f0e1409870fac6a7c78c312e487f586d8e8e838cbddb202a2a824",
+          "pre_existing": true,
+          "before_sha256": "e5865e54ac2f0e1409870fac6a7c78c312e487f586d8e8e838cbddb202a2a824",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/classic/dims.ts",
+          "status": "??",
+          "sha256": "0519b7a5192fee2022358a085d5da55f24882633d60b5fabe7ddd9f739f912f0",
+          "pre_existing": true,
+          "before_sha256": "0519b7a5192fee2022358a085d5da55f24882633d60b5fabe7ddd9f739f912f0",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/classic/faces.ts",
+          "status": "??",
+          "sha256": "689b24f41fc73f900135b729d0b04dadfa9a70abdfbd245db5eb4e2ca82c614e",
+          "pre_existing": true,
+          "before_sha256": "689b24f41fc73f900135b729d0b04dadfa9a70abdfbd245db5eb4e2ca82c614e",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/classic/shell.ts",
+          "status": "??",
+          "sha256": "aae682573a647d97da7d1f9ae27ec4461e8407c5cb3844132bcc6897517a2ef6",
+          "pre_existing": true,
+          "before_sha256": "aae682573a647d97da7d1f9ae27ec4461e8407c5cb3844132bcc6897517a2ef6",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/classic/wheel.ts",
+          "status": "??",
+          "sha256": "23c5d3f37409565156ae5abf2749445fbec79a32cd60a100da830d5c7d1f56d2",
+          "pre_existing": true,
+          "before_sha256": "23c5d3f37409565156ae5abf2749445fbec79a32cd60a100da830d5c7d1f56d2",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/countach/body.ts",
+          "status": "??",
+          "sha256": "666fb04682e45f1df4f3622c28ef2e691308036d97f8e4a1fdfa98f1edb80583",
+          "pre_existing": true,
+          "before_sha256": "666fb04682e45f1df4f3622c28ef2e691308036d97f8e4a1fdfa98f1edb80583",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/countach/cabin.ts",
+          "status": "??",
+          "sha256": "e433ac46b7a586de9221212d6b18d366d8441619be42be6da8301f0ade743440",
+          "pre_existing": true,
+          "before_sha256": "e433ac46b7a586de9221212d6b18d366d8441619be42be6da8301f0ade743440",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/countach/dims.ts",
+          "status": "??",
+          "sha256": "6f509eef41bb62e266028899637ce02b20ab03e18c51dd8fcf2a136588523d48",
+          "pre_existing": true,
+          "before_sha256": "6f509eef41bb62e266028899637ce02b20ab03e18c51dd8fcf2a136588523d48",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/countach/ends.ts",
+          "status": "??",
+          "sha256": "ae98e0227a6c725e09a8adada7aa5e71e108b3e57f1d68bb1ae439aa3ec52db5",
+          "pre_existing": true,
+          "before_sha256": "ae98e0227a6c725e09a8adada7aa5e71e108b3e57f1d68bb1ae439aa3ec52db5",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/countach/wheel.ts",
+          "status": "??",
+          "sha256": "98150f6a60f26d0c04de8981998747d166dbbb0aff1843082dc9b1dcbb808480",
+          "pre_existing": true,
+          "before_sha256": "98150f6a60f26d0c04de8981998747d166dbbb0aff1843082dc9b1dcbb808480",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/dmc/body.ts",
+          "status": "??",
+          "sha256": "8dc837b0e20e0f61e01a53ea1db4b4d0645f5823f4da7d1653018c26e2d6e84f",
+          "pre_existing": true,
+          "before_sha256": "8dc837b0e20e0f61e01a53ea1db4b4d0645f5823f4da7d1653018c26e2d6e84f",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/dmc/cabin.ts",
+          "status": "??",
+          "sha256": "b2f71afa8ea7a6231cf88c4f10cf9137d18c8ea3e46e67a3590d15d04936441b",
+          "pre_existing": true,
+          "before_sha256": "b2f71afa8ea7a6231cf88c4f10cf9137d18c8ea3e46e67a3590d15d04936441b",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/dmc/dims.ts",
+          "status": "??",
+          "sha256": "3473268b262aa799119615ec546a201df2d0008dd43ee9bee76b50c616b5cc8f",
+          "pre_existing": true,
+          "before_sha256": "3473268b262aa799119615ec546a201df2d0008dd43ee9bee76b50c616b5cc8f",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/dmc/ends.ts",
+          "status": "??",
+          "sha256": "9c4b691cbfc100f088b05b31d6ce22817236dd39590771c37673e54b4c152caa",
+          "pre_existing": true,
+          "before_sha256": "9c4b691cbfc100f088b05b31d6ce22817236dd39590771c37673e54b4c152caa",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/dmc/wheel.ts",
+          "status": "??",
+          "sha256": "8678193b7fc93b0d250e603996f6e7470c40517eab4a3724d425d2976b39bb02",
+          "pre_existing": true,
+          "before_sha256": "8678193b7fc93b0d250e603996f6e7470c40517eab4a3724d425d2976b39bb02",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/hatch/cabin.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/hatch/details.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/hatch/ends.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/hatch/materials.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/hatch/shape.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "dependency_group": "D3",
+          "reason": "Pre-existing migration deletion or regression spec accompanying full-registry dependency changes; not required by focused prototype alone"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/hatch/shell.ts",
+          "status": "??",
+          "sha256": "36b3bff333b7aa2df53c7153f5d252cad6cdbbce75907335b0a54fd2f44c5beb",
+          "pre_existing": true,
+          "before_sha256": "36b3bff333b7aa2df53c7153f5d252cad6cdbbce75907335b0a54fd2f44c5beb",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/hatch/trim.ts",
+          "status": "??",
+          "sha256": "4292406fab3d8acceb660332d89cde8091cd3e6e4a30da1cf33fafc1f9ea53b2",
+          "pre_existing": true,
+          "before_sha256": "4292406fab3d8acceb660332d89cde8091cd3e6e4a30da1cf33fafc1f9ea53b2",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kaido/glb.ts",
+          "status": " M",
+          "sha256": "9f95174a5cef9559f3a5f58b85cc98d19a6a4317e7a52e0a37b13c926da86e65",
+          "pre_existing": true,
+          "before_sha256": "9f95174a5cef9559f3a5f58b85cc98d19a6a4317e7a52e0a37b13c926da86e65",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kanjo/body.ts",
+          "status": "??",
+          "sha256": "5ea9a83f0149131fe645554dc0163aed46a871b6c778bb36719665768d9b5fe4",
+          "pre_existing": true,
+          "before_sha256": "5ea9a83f0149131fe645554dc0163aed46a871b6c778bb36719665768d9b5fe4",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kanjo/cabin.ts",
+          "status": "??",
+          "sha256": "4561ebfa7065f2deee3c181b366be3f07fb53ee17ee2a405e0c9299695328633",
+          "pre_existing": true,
+          "before_sha256": "4561ebfa7065f2deee3c181b366be3f07fb53ee17ee2a405e0c9299695328633",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kanjo/dims.ts",
+          "status": "??",
+          "sha256": "fc78e46ed80d605b98a91d4358a66abafa0e012a929597cb29ef0c17d3a66787",
+          "pre_existing": true,
+          "before_sha256": "fc78e46ed80d605b98a91d4358a66abafa0e012a929597cb29ef0c17d3a66787",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kanjo/ends.ts",
+          "status": "??",
+          "sha256": "7a82c724f4f917d02fbdb6ea8f5f3921de1ba88815ca19ace72d6aea703043a8",
+          "pre_existing": true,
+          "before_sha256": "7a82c724f4f917d02fbdb6ea8f5f3921de1ba88815ca19ace72d6aea703043a8",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kanjo/fascia.ts",
+          "status": "??",
+          "sha256": "93476cceda3c3f36614c85e2166dd1f48543c1dae0cf942c3504f25dc719fecc",
+          "pre_existing": true,
+          "before_sha256": "93476cceda3c3f36614c85e2166dd1f48543c1dae0cf942c3504f25dc719fecc",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kanjo/wheel.ts",
+          "status": "??",
+          "sha256": "5805244e8e8ac90b629680749fe486a9316012278ee87c37c88962f6a4ae6a8e",
+          "pre_existing": true,
+          "before_sha256": "5805244e8e8ac90b629680749fe486a9316012278ee87c37c88962f6a4ae6a8e",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kansainx/body.ts",
+          "status": "??",
+          "sha256": "a7a2bfbc83604ab577d820c59d1399f7cd1902f5042012c680d181480ff90024",
+          "pre_existing": true,
+          "before_sha256": "a7a2bfbc83604ab577d820c59d1399f7cd1902f5042012c680d181480ff90024",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kansainx/cabin.ts",
+          "status": "??",
+          "sha256": "197a989b14f4af0abe2bf48e6aaf3620d7e70a2a522c6a513ccbec5b0dcefc1d",
+          "pre_existing": true,
+          "before_sha256": "197a989b14f4af0abe2bf48e6aaf3620d7e70a2a522c6a513ccbec5b0dcefc1d",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kansainx/dims.ts",
+          "status": "??",
+          "sha256": "d6f86233ee2030f8363b47d9c91c6db40e8a944df14b406c00782eccf2c8f2de",
+          "pre_existing": true,
+          "before_sha256": "d6f86233ee2030f8363b47d9c91c6db40e8a944df14b406c00782eccf2c8f2de",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kansainx/ends.ts",
+          "status": "??",
+          "sha256": "43f4f3404007d4a62464df76093a9a21e46e8c8af80fdf2e724ed92c7dc7fd7b",
+          "pre_existing": true,
+          "before_sha256": "43f4f3404007d4a62464df76093a9a21e46e8c8af80fdf2e724ed92c7dc7fd7b",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kansainx/wheel.ts",
+          "status": "??",
+          "sha256": "ad5c7985eb945b27ccb86ee000cad9b28d3fcbdb4da0eb244b75fecb5f1348ff",
+          "pre_existing": true,
+          "before_sha256": "ad5c7985eb945b27ccb86ee000cad9b28d3fcbdb4da0eb244b75fecb5f1348ff",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/kit.ts",
+          "status": " M",
+          "sha256": "0962983385f3d470253da07eeb52a1f36333a4e6d5ab2869ba00e0502040420c",
+          "pre_existing": true,
+          "before_sha256": "0962983385f3d470253da07eeb52a1f36333a4e6d5ab2869ba00e0502040420c",
+          "dependency_group": "D2",
+          "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/muscle/body.ts",
+          "status": "??",
+          "sha256": "7371cc44fe136fbd93477f8682ab8959e7ad5a1a990b1a4f2e63aa6312b31cfe",
+          "pre_existing": true,
+          "before_sha256": "7371cc44fe136fbd93477f8682ab8959e7ad5a1a990b1a4f2e63aa6312b31cfe",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/muscle/cabin.ts",
+          "status": "??",
+          "sha256": "943150446c51eb546d984de62dc51d7b62304bfc98b6b04cff6eb0fda75b72df",
+          "pre_existing": true,
+          "before_sha256": "943150446c51eb546d984de62dc51d7b62304bfc98b6b04cff6eb0fda75b72df",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/muscle/dims.ts",
+          "status": "??",
+          "sha256": "561b68d600b6cccc7b8fd7e9e445103d67d8887567325e08987071b2e999cedb",
+          "pre_existing": true,
+          "before_sha256": "561b68d600b6cccc7b8fd7e9e445103d67d8887567325e08987071b2e999cedb",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/muscle/ends.ts",
+          "status": "??",
+          "sha256": "106b2d28bb4a87d0e71449e0df2a572cde7a7f1aa6572d98f58896e933236ac9",
+          "pre_existing": true,
+          "before_sha256": "106b2d28bb4a87d0e71449e0df2a572cde7a7f1aa6572d98f58896e933236ac9",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/muscle/wheel.ts",
+          "status": "??",
+          "sha256": "c76096ce0241709499e457d0aa21b37f64edca28867e179a8f3e46d2fcdf0759",
+          "pre_existing": true,
+          "before_sha256": "c76096ce0241709499e457d0aa21b37f64edca28867e179a8f3e46d2fcdf0759",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/passenger/fascia.ts",
+          "status": "??",
+          "sha256": "8458fbc483e382be42d96815c7c0bb5b8113e86aac04b339325fc71d03f6e28c",
+          "pre_existing": true,
+          "before_sha256": "8458fbc483e382be42d96815c7c0bb5b8113e86aac04b339325fc71d03f6e28c",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/passenger/materials.ts",
+          "status": " M",
+          "sha256": "163af8aab8417661eeade2c8a178ccadbf0aa85c4b2323dfa54a2a4828ad639c",
+          "pre_existing": true,
+          "before_sha256": "163af8aab8417661eeade2c8a178ccadbf0aa85c4b2323dfa54a2a4828ad639c",
+          "dependency_group": "D2",
+          "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/passenger/rig.ts",
+          "status": " M",
+          "sha256": "59bd5c1565aa0044ca0dbed90738c16a1d0dae5d66326ed02abe5d5a84b15061",
+          "pre_existing": true,
+          "before_sha256": "59bd5c1565aa0044ca0dbed90738c16a1d0dae5d66326ed02abe5d5a84b15061",
+          "dependency_group": "D2",
+          "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/passenger/surface.ts",
+          "status": "??",
+          "sha256": "9e9f5c7f141b89548059275ec1e6ce87fd27048a796b815680304052d87de117",
+          "pre_existing": true,
+          "before_sha256": "9e9f5c7f141b89548059275ec1e6ce87fd27048a796b815680304052d87de117",
+          "dependency_group": "D1",
+          "reason": "Imported by compact89 prototype or focused spec"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/registry.ts",
+          "status": " M",
+          "sha256": "0ffb51bccbeecf0384c0ed94dc390bdce2988ee3100508d8266ed8183de41ff2",
+          "pre_existing": true,
+          "before_sha256": "0ffb51bccbeecf0384c0ed94dc390bdce2988ee3100508d8266ed8183de41ff2",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/ronin-mk4/constants.ts",
+          "status": "??",
+          "sha256": "563172715fc34755577d76c9bb96cc372812ea462dccca0716ac3b49a225b99f",
+          "pre_existing": true,
+          "before_sha256": "563172715fc34755577d76c9bb96cc372812ea462dccca0716ac3b49a225b99f",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/ronin-mk4/details.ts",
+          "status": "??",
+          "sha256": "a0b4ac1b31fb7839bfd93c6e6e675f2b21c5ee544eb80985853e377222b6d186",
+          "pre_existing": true,
+          "before_sha256": "a0b4ac1b31fb7839bfd93c6e6e675f2b21c5ee544eb80985853e377222b6d186",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/ronin-mk4/dims.ts",
+          "status": "??",
+          "sha256": "bb0da389c36d350b507fd65d1fa206f597c36eebc1afcf6115c5db5c38e734a4",
+          "pre_existing": true,
+          "before_sha256": "bb0da389c36d350b507fd65d1fa206f597c36eebc1afcf6115c5db5c38e734a4",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/ronin-mk4/materials.ts",
+          "status": "??",
+          "sha256": "74eaa028ed9500a109478447c37ee8dd211bbbbfbf3a62dc8c020268d885e15d",
+          "pre_existing": true,
+          "before_sha256": "74eaa028ed9500a109478447c37ee8dd211bbbbfbf3a62dc8c020268d885e15d",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/ronin-mk4/profile.ts",
+          "status": "??",
+          "sha256": "cfa61b532f0e994965ecb392255fcb2fccd9b6f2a449f295d2bfd4689a16efb7",
+          "pre_existing": true,
+          "before_sha256": "cfa61b532f0e994965ecb392255fcb2fccd9b6f2a449f295d2bfd4689a16efb7",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/ronin-mk4/shell.ts",
+          "status": "??",
+          "sha256": "984229f9e6650ed24d370b6e8e44756ea71786675a9ec3d90ff3a2345e4fe993",
+          "pre_existing": true,
+          "before_sha256": "984229f9e6650ed24d370b6e8e44756ea71786675a9ec3d90ff3a2345e4fe993",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/ronin-mk4/swept.ts",
+          "status": "??",
+          "sha256": "27cfa8c5f6cbf01e6dc3da10a7961c78bd0013bc94d64efdd998c554258a2bbe",
+          "pre_existing": true,
+          "before_sha256": "27cfa8c5f6cbf01e6dc3da10a7961c78bd0013bc94d64efdd998c554258a2bbe",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/section-loft.ts",
+          "status": "??",
+          "sha256": "77922f6c969edf99f36fbbb99cf413fa47b9d011d6af31ff6085c79efdc5907b",
+          "pre_existing": true,
+          "before_sha256": "77922f6c969edf99f36fbbb99cf413fa47b9d011d6af31ff6085c79efdc5907b",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/sports/body.ts",
+          "status": "??",
+          "sha256": "1b532af8ecf347578fe007d5283136447ee3cbc21208e15194f6c8ac7b050121",
+          "pre_existing": true,
+          "before_sha256": "1b532af8ecf347578fe007d5283136447ee3cbc21208e15194f6c8ac7b050121",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/sports/cabin.ts",
+          "status": "??",
+          "sha256": "60fec6838a84b45f71b8403a90da8ed444c4ba125126739f0fa6b7ab233e5361",
+          "pre_existing": true,
+          "before_sha256": "60fec6838a84b45f71b8403a90da8ed444c4ba125126739f0fa6b7ab233e5361",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/sports/dims.ts",
+          "status": "??",
+          "sha256": "ea48acec206648fd3d54261760d2912e08167f5c5cf19bf145580b7c0c2126ba",
+          "pre_existing": true,
+          "before_sha256": "ea48acec206648fd3d54261760d2912e08167f5c5cf19bf145580b7c0c2126ba",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/sports/ends.ts",
+          "status": "??",
+          "sha256": "b207c14a3e8016a10c658d9f8874ad93ec22c51fe73eb78c59fa1c4d8a3b078f",
+          "pre_existing": true,
+          "before_sha256": "b207c14a3e8016a10c658d9f8874ad93ec22c51fe73eb78c59fa1c4d8a3b078f",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "src/app/services/vehicles/stylized/sports/wheel.ts",
+          "status": "??",
+          "sha256": "0efe10da0b7e63aadac1ded5944b7278ba363c3855966110cd69155870a6f341",
+          "pre_existing": true,
+          "before_sha256": "0efe10da0b7e63aadac1ded5944b7278ba363c3855966110cd69155870a6f341",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        },
+        {
+          "path": "tools/car-preview/preview.ts",
+          "status": " M",
+          "sha256": "82ac525c6ce996a513f49e54381bee8988daf7c589bb996d923f2362cc4279ac",
+          "pre_existing": true,
+          "before_sha256": "82ac525c6ce996a513f49e54381bee8988daf7c589bb996d923f2362cc4279ac",
+          "dependency_group": "D1",
+          "reason": "Compact89-only preview integration and original capture lighting are required for standard CLI reproduction. Preserve only the reviewed patch against HEAD, not the whole dirty working file.",
+          "staging_method": "reviewed_patch_only",
+          "reviewed_patch": "docs/vehicle-production/patches/compact89-preview-only.patch",
+          "proposed_index_sha256": "037b3583acd5e3a042de6d763e7a231a8907b30174e844cb45efe8adf4d211c8",
+          "base_blob_sha256": "8248a05221d78e213f5193229b10809960abb27b7a1a32b08d4984e5534fe9ee",
+          "excluded_hunks": "Bus livery imports/rendering and unrelated full-preview changes remain uncommitted. Candidate preserves committed behavior for production vehicles."
+        },
+        {
+          "path": "tools/car-preview/shot.cjs",
+          "status": " M",
+          "sha256": "cc76a51809cc64b5677fa6a36d09ec9c84abd75d49c5227842a9f2f6165dbfc6",
+          "pre_existing": true,
+          "before_sha256": "cc76a51809cc64b5677fa6a36d09ec9c84abd75d49c5227842a9f2f6165dbfc6",
+          "dependency_group": "D2",
+          "reason": "Imported transitively by current full-registry preview, or its capture runner; not necessarily a compact89 design dependency"
+        }
+      ]
+    },
+    "E": {
+      "description": "Unrelated pre-existing changes; excluded from every proposed preservation commit",
+      "files": [
+        {
+          "path": ".playwright-mcp/b1.png",
+          "status": "??",
+          "sha256": "58b1cc9e8b248cb8abd1978ec271dc754440553aed6854679f8c8a27a923dcd6",
+          "pre_existing": true,
+          "before_sha256": "58b1cc9e8b248cb8abd1978ec271dc754440553aed6854679f8c8a27a923dcd6",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/close.png",
+          "status": "??",
+          "sha256": "60bd03d3f72d0411171f3d8e3639e1ae9ce21d92b7b93e24561adb8e20308b69",
+          "pre_existing": true,
+          "before_sha256": "60bd03d3f72d0411171f3d8e3639e1ae9ce21d92b7b93e24561adb8e20308b69",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T00-53-42-444Z.log",
+          "status": "??",
+          "sha256": "1cf33b56b6db5bd61ea1940f8520ea49bbf7800f868f6ffacb374f6e29d942a8",
+          "pre_existing": true,
+          "before_sha256": "1cf33b56b6db5bd61ea1940f8520ea49bbf7800f868f6ffacb374f6e29d942a8",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T01-29-46-827Z.log",
+          "status": "??",
+          "sha256": "4456353cccf060b10292c0461c16e7cc4097b7466bd4793bfbc972052aa8a5e2",
+          "pre_existing": true,
+          "before_sha256": "4456353cccf060b10292c0461c16e7cc4097b7466bd4793bfbc972052aa8a5e2",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T01-34-43-881Z.log",
+          "status": "??",
+          "sha256": "5d20f4b0ceca60e39ba0c085f2e199c8e204c2db325e2b4be197bd0e0cb23577",
+          "pre_existing": true,
+          "before_sha256": "5d20f4b0ceca60e39ba0c085f2e199c8e204c2db325e2b4be197bd0e0cb23577",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T02-02-35-022Z.log",
+          "status": "??",
+          "sha256": "e06d1e519e68f80f5e4389839d5333eba46016d4d3a352c819f0c6347e858027",
+          "pre_existing": true,
+          "before_sha256": "e06d1e519e68f80f5e4389839d5333eba46016d4d3a352c819f0c6347e858027",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T02-40-22-490Z.log",
+          "status": "??",
+          "sha256": "a7277c536e54cf505e1beefb865ea876f177870de6d0129ffc2f1a768b209045",
+          "pre_existing": true,
+          "before_sha256": "a7277c536e54cf505e1beefb865ea876f177870de6d0129ffc2f1a768b209045",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T02-47-09-159Z.log",
+          "status": "??",
+          "sha256": "9a3bfbd0fefa2b0ca777c05f10282c53369467427fdf960f813ca1bca961bae9",
+          "pre_existing": true,
+          "before_sha256": "9a3bfbd0fefa2b0ca777c05f10282c53369467427fdf960f813ca1bca961bae9",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T02-48-55-763Z.log",
+          "status": "??",
+          "sha256": "be100cc0b730e602cce6ac0cc91bf14c00a8e0a32a981d0d965fef7b432b8af8",
+          "pre_existing": true,
+          "before_sha256": "be100cc0b730e602cce6ac0cc91bf14c00a8e0a32a981d0d965fef7b432b8af8",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T18-53-40-706Z.log",
+          "status": "??",
+          "sha256": "c5bf48fcb36c305851913c95dbdafe2aa3f3ae60811a82a588d2d86662a771a5",
+          "pre_existing": true,
+          "before_sha256": "c5bf48fcb36c305851913c95dbdafe2aa3f3ae60811a82a588d2d86662a771a5",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T19-15-29-710Z.log",
+          "status": "??",
+          "sha256": "38dff194c047e65b5f138c319ec69d519186d24159bbf9a409f0a6b4f5391141",
+          "pre_existing": true,
+          "before_sha256": "38dff194c047e65b5f138c319ec69d519186d24159bbf9a409f0a6b4f5391141",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-07T20-32-59-481Z.log",
+          "status": "??",
+          "sha256": "c1b181dc193c50f2987054a08da8561d43a3ad82e1f16d164cb7978fb72d552b",
+          "pre_existing": true,
+          "before_sha256": "c1b181dc193c50f2987054a08da8561d43a3ad82e1f16d164cb7978fb72d552b",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/console-2026-11-08T16-49-19-641Z.log",
+          "status": "??",
+          "sha256": "a05ab841927d0ca7677652a11a20867eaa5bf57a8358892e8b226e0aa858eee0",
+          "pre_existing": true,
+          "before_sha256": "a05ab841927d0ca7677652a11a20867eaa5bf57a8358892e8b226e0aa858eee0",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/corner10.png",
+          "status": "??",
+          "sha256": "b82b638df5b5db8bd64421fd58783292a2e324e913c4a263eeeb3ce802ed2f03",
+          "pre_existing": true,
+          "before_sha256": "b82b638df5b5db8bd64421fd58783292a2e324e913c4a263eeeb3ce802ed2f03",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/corner22.png",
+          "status": "??",
+          "sha256": "eb0bfd95b62e4f7435bf6db7283552fad0ad02e77425e40f76337905688d4c79",
+          "pre_existing": true,
+          "before_sha256": "eb0bfd95b62e4f7435bf6db7283552fad0ad02e77425e40f76337905688d4c79",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/cur.png",
+          "status": "??",
+          "sha256": "e579b6a578aa0a07dc3c96fa1b0db09b713dcf91c5702a12c1b25ded506a56ea",
+          "pre_existing": true,
+          "before_sha256": "e579b6a578aa0a07dc3c96fa1b0db09b713dcf91c5702a12c1b25ded506a56ea",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/dbg.png",
+          "status": "??",
+          "sha256": "0a3892c30d05a2e02aa41cab730d709d0425e742db99ccc466d58fb62fd7e03b",
+          "pre_existing": true,
+          "before_sha256": "0a3892c30d05a2e02aa41cab730d709d0425e742db99ccc466d58fb62fd7e03b",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/flag0.png",
+          "status": "??",
+          "sha256": "fa24f5af4ca8d14db48f9535f113e1549bb4664cbfda9b57a697f6b87063ab87",
+          "pre_existing": true,
+          "before_sha256": "fa24f5af4ca8d14db48f9535f113e1549bb4664cbfda9b57a697f6b87063ab87",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/flag1.png",
+          "status": "??",
+          "sha256": "0643fe1d4f2a04c414e6bdfe6d8812d018d8631dcdb0d47b65c5fea2c8849248",
+          "pre_existing": true,
+          "before_sha256": "0643fe1d4f2a04c414e6bdfe6d8812d018d8631dcdb0d47b65c5fea2c8849248",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/g10.png",
+          "status": "??",
+          "sha256": "3707c4997a8a49452458092522d8b34469a878829938972e17cb1698979e762d",
+          "pre_existing": true,
+          "before_sha256": "3707c4997a8a49452458092522d8b34469a878829938972e17cb1698979e762d",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/g10crop.png",
+          "status": "??",
+          "sha256": "17b44303c48e9a82d9f77878dad2cf4db42b745acc60362a418e66977c3cfe1e",
+          "pre_existing": true,
+          "before_sha256": "17b44303c48e9a82d9f77878dad2cf4db42b745acc60362a418e66977c3cfe1e",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/g15.png",
+          "status": "??",
+          "sha256": "4f7f4f5913e3929da7056066f6f69c2ee04a3c470d27035548bacdda88711fa0",
+          "pre_existing": true,
+          "before_sha256": "4f7f4f5913e3929da7056066f6f69c2ee04a3c470d27035548bacdda88711fa0",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/g21.png",
+          "status": "??",
+          "sha256": "2e2ff522e4a770bf8d0005cc804280594a6014d64d9f2f2d5c48cfd323a1abbd",
+          "pre_existing": true,
+          "before_sha256": "2e2ff522e4a770bf8d0005cc804280594a6014d64d9f2f2d5c48cfd323a1abbd",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/h12.png",
+          "status": "??",
+          "sha256": "810ee679e9ee2bacdf128591ef054ce53fbe910dc9759cb41a9d152b3f941aa3",
+          "pre_existing": true,
+          "before_sha256": "810ee679e9ee2bacdf128591ef054ce53fbe910dc9759cb41a9d152b3f941aa3",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/h15.png",
+          "status": "??",
+          "sha256": "a595d58db084755c910561440a80e59c05a6fe40bc4619bf909e739c8c5ab0c4",
+          "pre_existing": true,
+          "before_sha256": "a595d58db084755c910561440a80e59c05a6fe40bc4619bf909e739c8c5ab0c4",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/h18.2.png",
+          "status": "??",
+          "sha256": "3dd3792f3c0b744ed2f0590f2bd8ca185b4ccd2b649a80528adae538d71b0b9b",
+          "pre_existing": true,
+          "before_sha256": "3dd3792f3c0b744ed2f0590f2bd8ca185b4ccd2b649a80528adae538d71b0b9b",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/h22.png",
+          "status": "??",
+          "sha256": "40d3c25b1fe0a361df065154ed4ed5fc702dd776170cdc635684c0c404a08b06",
+          "pre_existing": true,
+          "before_sha256": "40d3c25b1fe0a361df065154ed4ed5fc702dd776170cdc635684c0c404a08b06",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/h9.5.png",
+          "status": "??",
+          "sha256": "60f20039d224d4c3fe17f4e91f41ead346a75877ff534e2611661aacda8dab96",
+          "pre_existing": true,
+          "before_sha256": "60f20039d224d4c3fe17f4e91f41ead346a75877ff534e2611661aacda8dab96",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/kit.png",
+          "status": "??",
+          "sha256": "b461cc3168e7f4a6765b46ec8ff38acf28eeded490acfbd577379e1ae7555cd6",
+          "pre_existing": true,
+          "before_sha256": "b461cc3168e7f4a6765b46ec8ff38acf28eeded490acfbd577379e1ae7555cd6",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/kit2.png",
+          "status": "??",
+          "sha256": "cd2913fdff41849a45308ae4327e1ccf7451247f5c6412be7b13eae503a0af55",
+          "pre_existing": true,
+          "before_sha256": "cd2913fdff41849a45308ae4327e1ccf7451247f5c6412be7b13eae503a0af55",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/lawn10.png",
+          "status": "??",
+          "sha256": "165d41e52d62f150c512845ac028522d0d06664d84906fb66c08dd14ed1a1856",
+          "pre_existing": true,
+          "before_sha256": "165d41e52d62f150c512845ac028522d0d06664d84906fb66c08dd14ed1a1856",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/lawn15.png",
+          "status": "??",
+          "sha256": "2b8cdfaac85799431a6007ac3a58d7dadb9b2cb72cf3b6e7a892791b97419e82",
+          "pre_existing": true,
+          "before_sha256": "2b8cdfaac85799431a6007ac3a58d7dadb9b2cb72cf3b6e7a892791b97419e82",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/lawnPark10.png",
+          "status": "??",
+          "sha256": "279bad66e5fa7af25ce6bad7d1ebce2ede65d1b43e145a73f69157745d80ccbc",
+          "pre_existing": true,
+          "before_sha256": "279bad66e5fa7af25ce6bad7d1ebce2ede65d1b43e145a73f69157745d80ccbc",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/lawnPark15.png",
+          "status": "??",
+          "sha256": "4eafde54a7dd1b7928475a8af748a62a4fce1b581ac5f34c8d3c72703d91c65c",
+          "pre_existing": true,
+          "before_sha256": "4eafde54a7dd1b7928475a8af748a62a4fce1b581ac5f34c8d3c72703d91c65c",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/lawnYard10.png",
+          "status": "??",
+          "sha256": "d614e0272ecf63a0ee8ee9c7db26d3c1e7e71465869cffeb76f132f1208fb6c0",
+          "pre_existing": true,
+          "before_sha256": "d614e0272ecf63a0ee8ee9c7db26d3c1e7e71465869cffeb76f132f1208fb6c0",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/lawnYard15.png",
+          "status": "??",
+          "sha256": "2445b53c5a12d558a224ce80ff93270d3af64dd3f8bc09b0f886188a54afec74",
+          "pre_existing": true,
+          "before_sha256": "2445b53c5a12d558a224ce80ff93270d3af64dd3f8bc09b0f886188a54afec74",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/nat.png",
+          "status": "??",
+          "sha256": "6180c5bc0ee83b3754398395cf5d35bd3392050455c6980b9288bd6251c74b26",
+          "pre_existing": true,
+          "before_sha256": "6180c5bc0ee83b3754398395cf5d35bd3392050455c6980b9288bd6251c74b26",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/natIso.png",
+          "status": "??",
+          "sha256": "635fd30653b1eee86f901722cb95b0bcdd7f4490c307f2b0e7e6e3c814a44e38",
+          "pre_existing": true,
+          "before_sha256": "635fd30653b1eee86f901722cb95b0bcdd7f4490c307f2b0e7e6e3c814a44e38",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/natPersp.png",
+          "status": "??",
+          "sha256": "23c67f38d58200add6d2cebb676bd0d813399a1946d7adaeb74b64bb26566924",
+          "pre_existing": true,
+          "before_sha256": "23c67f38d58200add6d2cebb676bd0d813399a1946d7adaeb74b64bb26566924",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/night.png",
+          "status": "??",
+          "sha256": "0a7cb70a0b013398442fcafa53eb9736841a812ff7089933bfa198958226f442",
+          "pre_existing": true,
+          "before_sha256": "0a7cb70a0b013398442fcafa53eb9736841a812ff7089933bfa198958226f442",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/page-2026-11-07T00-53-46-550Z.yml",
+          "status": "??",
+          "sha256": "88804dd416a3a0e51743c805b6ced55ccb817ba27115bf0f068939172d3d4b83",
+          "pre_existing": true,
+          "before_sha256": "88804dd416a3a0e51743c805b6ced55ccb817ba27115bf0f068939172d3d4b83",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/page-2026-11-07T01-34-44-042Z.yml",
+          "status": "??",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "pre_existing": true,
+          "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/park10.png",
+          "status": "??",
+          "sha256": "c42e15109b34b7cdf3479571066d4b29c536989a5da877ed840d55446e247de8",
+          "pre_existing": true,
+          "before_sha256": "c42e15109b34b7cdf3479571066d4b29c536989a5da877ed840d55446e247de8",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/park210.png",
+          "status": "??",
+          "sha256": "bc251ce71136b27f9af4e02abf9c57901ec17eddcb9eb7f445edca9bc9ce9900",
+          "pre_existing": true,
+          "before_sha256": "bc251ce71136b27f9af4e02abf9c57901ec17eddcb9eb7f445edca9bc9ce9900",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/parkz.png",
+          "status": "??",
+          "sha256": "ca052bf3d5f4620da79c1f8c6d95d64a196b0b2724b65628e339b895fec060a9",
+          "pre_existing": true,
+          "before_sha256": "ca052bf3d5f4620da79c1f8c6d95d64a196b0b2724b65628e339b895fec060a9",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/parkz10.png",
+          "status": "??",
+          "sha256": "696355675f03e07a847040802d845e71ce3ca43e0e9dc16afdcac8e619c69252",
+          "pre_existing": true,
+          "before_sha256": "696355675f03e07a847040802d845e71ce3ca43e0e9dc16afdcac8e619c69252",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/parkz15.png",
+          "status": "??",
+          "sha256": "5937678851aa6548672bd5cdc3b1e21f098221e3ebfac4c0036f4d656598f72e",
+          "pre_existing": true,
+          "before_sha256": "5937678851aa6548672bd5cdc3b1e21f098221e3ebfac4c0036f4d656598f72e",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/pm.png",
+          "status": "??",
+          "sha256": "800c097c8b191c20737dbef411961b5683cabb396a5f5477e8ccab7bf998d085",
+          "pre_existing": true,
+          "before_sha256": "800c097c8b191c20737dbef411961b5683cabb396a5f5477e8ccab7bf998d085",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/roofcrop.png",
+          "status": "??",
+          "sha256": "513cd31848f98ebed93bae232f0f5ff1335c02d45181881e19724045e216557f",
+          "pre_existing": true,
+          "before_sha256": "513cd31848f98ebed93bae232f0f5ff1335c02d45181881e19724045e216557f",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/roofz.png",
+          "status": "??",
+          "sha256": "f2ed764c15de99022b689dc4607595b97e0ba92d09d135798e046066d03cf10d",
+          "pre_existing": true,
+          "before_sha256": "f2ed764c15de99022b689dc4607595b97e0ba92d09d135798e046066d03cf10d",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/s0.png",
+          "status": "??",
+          "sha256": "26a21fc0f8f35bf0f6d4eaeb61accc4433019b899f10f142b787d9a42645665e",
+          "pre_existing": true,
+          "before_sha256": "26a21fc0f8f35bf0f6d4eaeb61accc4433019b899f10f142b787d9a42645665e",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/s1.png",
+          "status": "??",
+          "sha256": "5c763a3085ab7698358d70d6b9d02039a5034b5e7785f797e79745c8935acf8c",
+          "pre_existing": true,
+          "before_sha256": "5c763a3085ab7698358d70d6b9d02039a5034b5e7785f797e79745c8935acf8c",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/sq10.png",
+          "status": "??",
+          "sha256": "50fbba72b604f3c7676db434f3d2e00db5da23db3de6e42c403ae6d832207b1e",
+          "pre_existing": true,
+          "before_sha256": "50fbba72b604f3c7676db434f3d2e00db5da23db3de6e42c403ae6d832207b1e",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/sq22.png",
+          "status": "??",
+          "sha256": "8c9f455a4bd0ac1cb41243f80cdba9eff305d5ff74736e1a8d277fe9834a6fa2",
+          "pre_existing": true,
+          "before_sha256": "8c9f455a4bd0ac1cb41243f80cdba9eff305d5ff74736e1a8d277fe9834a6fa2",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/treeOpt.png",
+          "status": "??",
+          "sha256": "f602feb32b97d1f82ab1ac9ff63b6d2016c57bd89c1c2914769c76a6d11cab9e",
+          "pre_existing": true,
+          "before_sha256": "f602feb32b97d1f82ab1ac9ff63b6d2016c57bd89c1c2914769c76a6d11cab9e",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuft10.png",
+          "status": "??",
+          "sha256": "1ded3a8197fab3d8e0d060a90124280869d25bcbad9d8855bc20a3602f03fcb5",
+          "pre_existing": true,
+          "before_sha256": "1ded3a8197fab3d8e0d060a90124280869d25bcbad9d8855bc20a3602f03fcb5",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuft15.png",
+          "status": "??",
+          "sha256": "ea132bf1e4eabd1542af9750d79d4fdb53d0c1d652007bf87f847b1c68fcf86d",
+          "pre_existing": true,
+          "before_sha256": "ea132bf1e4eabd1542af9750d79d4fdb53d0c1d652007bf87f847b1c68fcf86d",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuft21.png",
+          "status": "??",
+          "sha256": "24527de96f9439e80351906ae2e0da12006e01628d3b5ebed920e7be5dbccd38",
+          "pre_existing": true,
+          "before_sha256": "24527de96f9439e80351906ae2e0da12006e01628d3b5ebed920e7be5dbccd38",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuftIso.png",
+          "status": "??",
+          "sha256": "c8d8efbf2751491282aa1dddeeb841779d29c77ef7756e0148fdb0b63495c866",
+          "pre_existing": true,
+          "before_sha256": "c8d8efbf2751491282aa1dddeeb841779d29c77ef7756e0148fdb0b63495c866",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuftIsoZ.png",
+          "status": "??",
+          "sha256": "125274b0cb46c8a1a4a4137bb1d22d06c5402eab2e41b84ece2bda89f33658cd",
+          "pre_existing": true,
+          "before_sha256": "125274b0cb46c8a1a4a4137bb1d22d06c5402eab2e41b84ece2bda89f33658cd",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuftPark10.png",
+          "status": "??",
+          "sha256": "58f2f624eee229d8f1251344da9d4d35de4d09a4b88d7855ae75fe8c3e2cc3e0",
+          "pre_existing": true,
+          "before_sha256": "58f2f624eee229d8f1251344da9d4d35de4d09a4b88d7855ae75fe8c3e2cc3e0",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuftYard10.png",
+          "status": "??",
+          "sha256": "b75f2ab32940f629800487ce5bbe43c6aedc10143ae5f847d4f9c41c74cfce66",
+          "pre_existing": true,
+          "before_sha256": "b75f2ab32940f629800487ce5bbe43c6aedc10143ae5f847d4f9c41c74cfce66",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuftyz.png",
+          "status": "??",
+          "sha256": "8ec3b93d6e185e3bfe06ed296d0d9e4a14534a1c8ac60eb990f996eea1c5e8a3",
+          "pre_existing": true,
+          "before_sha256": "8ec3b93d6e185e3bfe06ed296d0d9e4a14534a1c8ac60eb990f996eea1c5e8a3",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/tuftz.png",
+          "status": "??",
+          "sha256": "54bb7c8a97e435970781a9fc1dc354a68369da981f0f5ea286cc83c74d41c057",
+          "pre_existing": true,
+          "before_sha256": "54bb7c8a97e435970781a9fc1dc354a68369da981f0f5ea286cc83c74d41c057",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/veg.png",
+          "status": "??",
+          "sha256": "7cd9aa5eca4dda7a5d8dd31c7ac132d251a311fdb441031db4616c53bec637f0",
+          "pre_existing": true,
+          "before_sha256": "7cd9aa5eca4dda7a5d8dd31c7ac132d251a311fdb441031db4616c53bec637f0",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/vegA.png",
+          "status": "??",
+          "sha256": "8a82ed16260d2b2ac951a5e24c23ed6271fe08b4316e1e1d53b872a4f5401edb",
+          "pre_existing": true,
+          "before_sha256": "8a82ed16260d2b2ac951a5e24c23ed6271fe08b4316e1e1d53b872a4f5401edb",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/vegB.png",
+          "status": "??",
+          "sha256": "1fc099a30574a492da96b56a0dfca06f91d9fefaf13387e1cf05dc8f2fbf9d73",
+          "pre_existing": true,
+          "before_sha256": "1fc099a30574a492da96b56a0dfca06f91d9fefaf13387e1cf05dc8f2fbf9d73",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/vegC.png",
+          "status": "??",
+          "sha256": "b4d9e4aadafeaa0a2c7ea6ad09ad52afe652bf64a667f1032c80d5e56bc1a74e",
+          "pre_existing": true,
+          "before_sha256": "b4d9e4aadafeaa0a2c7ea6ad09ad52afe652bf64a667f1032c80d5e56bc1a74e",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/vegZoom.png",
+          "status": "??",
+          "sha256": "9a836c44e3e5065ef3de6bedfd9cad2933b61e57baed15554d66cb737b710e34",
+          "pre_existing": true,
+          "before_sha256": "9a836c44e3e5065ef3de6bedfd9cad2933b61e57baed15554d66cb737b710e34",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/yard10.png",
+          "status": "??",
+          "sha256": "30e07d66b474274ba563677dcd4c6e127213564c7ef38cd68323cd3f69116c02",
+          "pre_existing": true,
+          "before_sha256": "30e07d66b474274ba563677dcd4c6e127213564c7ef38cd68323cd3f69116c02",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/yard22.png",
+          "status": "??",
+          "sha256": "7d058286603f7231de73cf9c618e7e3b4b36cbaf7726544c1a4b5148c7977598",
+          "pre_existing": true,
+          "before_sha256": "7d058286603f7231de73cf9c618e7e3b4b36cbaf7726544c1a4b5148c7977598",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": ".playwright-mcp/zoom.png",
+          "status": "??",
+          "sha256": "8c3ae645f1305a81cf5d636808179a6352bf2a328f7db1a29e0adad6f4faf1e9",
+          "pre_existing": true,
+          "before_sha256": "8c3ae645f1305a81cf5d636808179a6352bf2a328f7db1a29e0adad6f4faf1e9",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/components/cardex/cardex.component.html",
+          "status": " M",
+          "sha256": "fd9713a929b6a5de899d24a62590fc869d2b6f73a157035da06c1ceff0d19d54",
+          "pre_existing": true,
+          "before_sha256": "fd9713a929b6a5de899d24a62590fc869d2b6f73a157035da06c1ceff0d19d54",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/components/cardex/cardex.component.ts",
+          "status": " M",
+          "sha256": "a92fc4ce29f010cdfcdcece61eebd7270c51036d609c67742a56a23c98cc5ce6",
+          "pre_existing": true,
+          "before_sha256": "a92fc4ce29f010cdfcdcece61eebd7270c51036d609c67742a56a23c98cc5ce6",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/components/dev-menu/dev-menu.component.html",
+          "status": " M",
+          "sha256": "112f288320d7bb95a5df659564424a5adc51cbb89c6ea88be54a4bda8b27d0a8",
+          "pre_existing": true,
+          "before_sha256": "112f288320d7bb95a5df659564424a5adc51cbb89c6ea88be54a4bda8b27d0a8",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/components/dev-menu/dev-menu.component.ts",
+          "status": " M",
+          "sha256": "d7386af92afcc1cd20f4fe58693bd3c3d1e70a710e6a6ad74e863dab6aa10709",
+          "pre_existing": true,
+          "before_sha256": "d7386af92afcc1cd20f4fe58693bd3c3d1e70a710e6a6ad74e863dab6aa10709",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/components/hud/hud.component.html",
+          "status": " M",
+          "sha256": "1feee164beacd852dd49f67b6bde48acc6439044515233388f624bc6f98a0113",
+          "pre_existing": true,
+          "before_sha256": "1feee164beacd852dd49f67b6bde48acc6439044515233388f624bc6f98a0113",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/components/hud/hud.component.scss",
+          "status": " M",
+          "sha256": "4d694116511ff51ea700aeca13e5110a0ff54a9878ec53efaf7317d6b92d0b5d",
+          "pre_existing": true,
+          "before_sha256": "4d694116511ff51ea700aeca13e5110a0ff54a9878ec53efaf7317d6b92d0b5d",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/components/hud/hud.component.ts",
+          "status": " M",
+          "sha256": "e3050e517ae1fce53c9f0760a6ca288af64459aa06bca12b290702e8f9aa5661",
+          "pre_existing": true,
+          "before_sha256": "e3050e517ae1fce53c9f0760a6ca288af64459aa06bca12b290702e8f9aa5661",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/components/settings/settings.component.ts",
+          "status": " M",
+          "sha256": "a69cbee1cf1d67dea45bd6da3f758dd4e0c8d6eb8a2d45eb0391fb6fbe03ec49",
+          "pre_existing": true,
+          "before_sha256": "a69cbee1cf1d67dea45bd6da3f758dd4e0c8d6eb8a2d45eb0391fb6fbe03ec49",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/models/car-setup.ts",
+          "status": " M",
+          "sha256": "9c8a4a9ddfac10ca4242da79f13a9728d8afed7de6836c08b85feb3d31dff12e",
+          "pre_existing": true,
+          "before_sha256": "9c8a4a9ddfac10ca4242da79f13a9728d8afed7de6836c08b85feb3d31dff12e",
+          "reason": "Only pre-existing setup UI labels changed. Its type import is already satisfied by HEAD; compact89 needs no implementation diff.",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/auth.service.spec.ts",
+          "status": "??",
+          "sha256": "b59d97aebb8b754da36b3a1482a55d555fabbc29e694b61f0a1e9a83bce27303",
+          "pre_existing": true,
+          "before_sha256": "b59d97aebb8b754da36b3a1482a55d555fabbc29e694b61f0a1e9a83bce27303",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/auth.service.ts",
+          "status": " M",
+          "sha256": "07eaf70b2cd326d82a42ecbdba977a48f09fee32d442d6d21107e64cdec47b5e",
+          "pre_existing": true,
+          "before_sha256": "07eaf70b2cd326d82a42ecbdba977a48f09fee32d442d6d21107e64cdec47b5e",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/city.service.ts",
+          "status": " M",
+          "sha256": "d04f299d39bb050dfbd449d57d7178dbcbb91d3e75d00794213d1a362ade3f55",
+          "pre_existing": true,
+          "before_sha256": "d04f299d39bb050dfbd449d57d7178dbcbb91d3e75d00794213d1a362ade3f55",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/city/buckets.ts",
+          "status": " M",
+          "sha256": "07c7e21facbc227e7c1421e6fd8156304d1b421f70acb89bdec41fdb4dc74ee1",
+          "pre_existing": true,
+          "before_sha256": "07c7e21facbc227e7c1421e6fd8156304d1b421f70acb89bdec41fdb4dc74ee1",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/city/lawn-tufts.ts",
+          "status": " M",
+          "sha256": "3244fc46d746bdf57efe9eca120e5ff011be19af4ffa7fd1847d065a80bc6a07",
+          "pre_existing": true,
+          "before_sha256": "3244fc46d746bdf57efe9eca120e5ff011be19af4ffa7fd1847d065a80bc6a07",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/city/lot.ts",
+          "status": " M",
+          "sha256": "167f91cb276386ec89ea99ac74657c00a37fd74c4b261b3c6390a5623790f5c1",
+          "pre_existing": true,
+          "before_sha256": "167f91cb276386ec89ea99ac74657c00a37fd74c4b261b3c6390a5623790f5c1",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/city/nature-kit.ts",
+          "status": " D",
+          "sha256": null,
+          "pre_existing": true,
+          "before_sha256": null,
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/city/streaming.ts",
+          "status": " M",
+          "sha256": "67dded9101d84cbba6f06e9cb3da8d9505bb3d8a7cb1fd1e047ab4636661f436",
+          "pre_existing": true,
+          "before_sha256": "67dded9101d84cbba6f06e9cb3da8d9505bb3d8a7cb1fd1e047ab4636661f436",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/game-loop.service.ts",
+          "status": " M",
+          "sha256": "05e6af06e2e70fdc44e2d329214520dd3eaba1d5aee57588306de10de2a99201",
+          "pre_existing": true,
+          "before_sha256": "05e6af06e2e70fdc44e2d329214520dd3eaba1d5aee57588306de10de2a99201",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/game-state.service.ts",
+          "status": " M",
+          "sha256": "e69c6a5dfda16ac4f69dcb6079cb852696397fa9db6b3c18d8cfa955b87de4d9",
+          "pre_existing": true,
+          "before_sha256": "e69c6a5dfda16ac4f69dcb6079cb852696397fa9db6b3c18d8cfa955b87de4d9",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/game/hud.ts",
+          "status": " M",
+          "sha256": "0162f33a3b7b6f8f5573895957ba972cd7f1a1a871cf73b1c74fe4fb16f9c9f2",
+          "pre_existing": true,
+          "before_sha256": "0162f33a3b7b6f8f5573895957ba972cd7f1a1a871cf73b1c74fe4fb16f9c9f2",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/garage/parts-presentation.ts",
+          "status": " M",
+          "sha256": "9c090512a1375ea4b87bd295de31361cad247647e8ebc76f13106a2292c88983",
+          "pre_existing": true,
+          "before_sha256": "9c090512a1375ea4b87bd295de31361cad247647e8ebc76f13106a2292c88983",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/graphics/wall-atlas.ts",
+          "status": " M",
+          "sha256": "3ca46a9035314eec18ee98bab9bd5cd2f428db7fab4fab55599ca7e94cded4d1",
+          "pre_existing": true,
+          "before_sha256": "3ca46a9035314eec18ee98bab9bd5cd2f428db7fab4fab55599ca7e94cded4d1",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "src/app/services/graphics/wall-surface-node.ts",
+          "status": " M",
+          "sha256": "06d50804c4f636fabea73ee70d024d1ed64a9b0112e8b6e28d8b02b3168cb3e6",
+          "pre_existing": true,
+          "before_sha256": "06d50804c4f636fabea73ee70d024d1ed64a9b0112e8b6e28d8b02b3168cb3e6",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "tools/ronin-preview/harness-old.ts",
+          "status": "??",
+          "sha256": "22ad9c4b551de78e0a9f77a2f8544411a2c33a0531158d8b68dbb2fe198965e4",
+          "pre_existing": true,
+          "before_sha256": "22ad9c4b551de78e0a9f77a2f8544411a2c33a0531158d8b68dbb2fe198965e4",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "tools/ronin-preview/harness.ts",
+          "status": "??",
+          "sha256": "62c5975a53c6bc24f355945a3c8272204f514a448383b9656cec4c0d2ca5a80f",
+          "pre_existing": true,
+          "before_sha256": "62c5975a53c6bc24f355945a3c8272204f514a448383b9656cec4c0d2ca5a80f",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "tools/ronin-preview/probe.ts",
+          "status": "??",
+          "sha256": "c286da1e89893d1bb1e619fe43f5c35b266965c892cb46cf7e04099b0fc9e0df",
+          "pre_existing": true,
+          "before_sha256": "c286da1e89893d1bb1e619fe43f5c35b266965c892cb46cf7e04099b0fc9e0df",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "tools/ronin-preview/probe2.ts",
+          "status": "??",
+          "sha256": "64e528c38052a3cc264f5c4eaae58d180947b3ad4fa0466f4b117eba24075aba",
+          "pre_existing": true,
+          "before_sha256": "64e528c38052a3cc264f5c4eaae58d180947b3ad4fa0466f4b117eba24075aba",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "tools/ronin-preview/probe3.ts",
+          "status": "??",
+          "sha256": "fbdaf77f0eefbeb1a16bcde296516f2c9d6959fcd389bf47556eab74717e3449",
+          "pre_existing": true,
+          "before_sha256": "fbdaf77f0eefbeb1a16bcde296516f2c9d6959fcd389bf47556eab74717e3449",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "tools/ronin-preview/probe4.ts",
+          "status": "??",
+          "sha256": "3d084dc1fd364f036743ad9c6adb28abbaf14079c0df4012c033b320b80efbd1",
+          "pre_existing": true,
+          "before_sha256": "3d084dc1fd364f036743ad9c6adb28abbaf14079c0df4012c033b320b80efbd1",
+          "action": "Leave untouched and unstaged; review independently"
+        },
+        {
+          "path": "tools/ronin-preview/probe5.ts",
+          "status": "??",
+          "sha256": "e08436fe7153c4e1012dac92a9dce3c0e3e2a9ac8fbadc9bcc2bc2dc370720ea",
+          "pre_existing": true,
+          "before_sha256": "e08436fe7153c4e1012dac92a9dce3c0e3e2a9ac8fbadc9bcc2bc2dc370720ea",
+          "action": "Leave untouched and unstaged; review independently"
+        }
+      ]
+    },
+    "F": {
+      "description": "Missing or unverified artifacts and decisions; no invented replacements",
+      "files": [],
+      "artifacts": [
+        {
+          "item": "Explicit compact89 Stage 1 human decision",
+          "state": "Missing; HUMAN APPROVAL PENDING; no stage advancement authorized"
+        },
+        {
+          "item": "Approved bus capture identity and approval source",
+          "state": "Not recovered; archived in-game image is provisional, despite bus being the approved art benchmark"
+        },
+        {
+          "item": "Exact bus screenshot source/build revision, vertical camera target and renderer settings",
+          "state": "Unrecorded; cannot reconstruct exact bus capture from its hash"
+        },
+        {
+          "item": "Historical compact89 source revisions and historical renderer versions",
+          "state": "Unverified; /tmp/compact89-v1 is a partial local source copy, not a complete revision"
+        },
+        {
+          "item": "Full current blueprint, calibrated top view and verified GTi overhangs",
+          "state": "Missing; retain proxy measurement warning"
+        },
+        {
+          "item": "33-vehicle user plan mapped to production identifiers",
+          "state": "Unresolved; current type/spec rosters contain 31; bench-only compact89 does not resolve it"
+        },
+        {
+          "item": "External photo redistribution permission",
+          "state": "Not recorded; photographs and photo-containing composites remain local-only"
+        },
+        {
+          "item": "Full application reproducibility",
+          "state": "Not established; source and assets remain uncommitted, prior broad tests contain failures; no clean-checkout application test"
+        }
+      ]
+    }
+  },
+  "ignored_artifact_inventory": [
+    {
+      "path": "tools/car-preview/out/bus-around0.png",
+      "bytes": 72483,
+      "sha256": "8d3928413874ed603d4f3b861a244bb83331367fa5c9ce63b90088081a1a9f7c",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around1-game-livery0.png",
+      "bytes": 88317,
+      "sha256": "1bc2f16f579939f9b76867001a63a47171c07282b52c38d38e4ab4a113f2e867",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around1-lit-steer0.46-game-livery0.png",
+      "bytes": 85413,
+      "sha256": "9cd4bbd1920639f13c05aceeaaef4bcc986431e5083ec046440b0c656b963cb4",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around1.png",
+      "bytes": 98893,
+      "sha256": "118c42bf23c3239388953f8d390ae1cf8175a9be623d180e712c901b4da84057",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around2.png",
+      "bytes": 77042,
+      "sha256": "14f1ed947cddd89a08e6e14d81fe3baf6737e64d45e98af357ab310d85e610f9",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around3.png",
+      "bytes": 105358,
+      "sha256": "38673cfa903a0bec2356e16732383e1c36799fba2118b91fdf3a4219b2bf7a06",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around4.png",
+      "bytes": 44422,
+      "sha256": "55a84ec0b39271888ae29192b7d53f297b0d56eac7a1ff9e80e4c20e1d009522",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around5.png",
+      "bytes": 110280,
+      "sha256": "98c3dd23be7b620994b727aa686369253aa82e8861ef3d633cfd9d35acbb6f56",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around6.png",
+      "bytes": 74190,
+      "sha256": "0320e3f03b895a287468491a682db10b414780bb1b9d71427ed9f96253d54a7d",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-around7.png",
+      "bytes": 92624,
+      "sha256": "68aeb9e9560b586fc50e29be9201c8a1cf138c9199fb1b04bc52a583bbbd626b",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-cabin.png",
+      "bytes": 65738,
+      "sha256": "6377231e062b7ff0e5a24e102f0fc2fad574edf5def111c909024fab6dd10694",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-doorClose.png",
+      "bytes": 68316,
+      "sha256": "f9726498923789a22b9de19b4c1a009d4001b23fe91595018abad4e926dd668b",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-flank.png",
+      "bytes": 100279,
+      "sha256": "d4ebd93ce34cf6ca270f25259618614ba90c8711257d931237f6e093dac31c7c",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-flat.png",
+      "bytes": 24896,
+      "sha256": "d865c0ee23d8f79df1bf87e9f1beed7ed83f71b616b89a3ab642143d309ef65f",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-front-game-livery0.png",
+      "bytes": 27102,
+      "sha256": "e26dd9f18b421814595e63ebb7c2fa75b2bedc8c9d0999ae15d940c7effefc51",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-front.png",
+      "bytes": 25942,
+      "sha256": "ef97092b743511754de57586e269a04ff339a55d14205bdfdfc0c3b40240c2ba",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-front34-game-livery0.png",
+      "bytes": 68409,
+      "sha256": "2971bc548418f0b98b8114b4cf44989045ab0002d6c3655ced3e42facc9d9993",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-front34-game.png",
+      "bytes": 67606,
+      "sha256": "aa3a832b68b16a697f00fce274dfb21e9917d966d9782def7e7731f94d7730c5",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-front34.png",
+      "bytes": 71616,
+      "sha256": "5d0a07dc08c73ba7bd74cc6fd60f3df0d7f2cc8c6b7e8979e7f1ccf5e4a60e54",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-iso-game-livery0.png",
+      "bytes": 46821,
+      "sha256": "d93bef8f534dcaa89b6bf2dfd209d3817ff6bee6d37dcf6eca00c63c3aae8a70",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-nose34-game-livery0.png",
+      "bytes": 119542,
+      "sha256": "4edd66c8fd6fc8d315e22e56d5da4925f3672caf60b3e13ea3d4d8ebaf875cf2",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-nose34-game.png",
+      "bytes": 115522,
+      "sha256": "51fcd45c8e46b2b83f0123a4416778e82258f08ccc77767a8be0d849ce392d6c",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-nose34-lit-steer0.46-game-livery0.png",
+      "bytes": 112165,
+      "sha256": "fbf5744ba0571464d4adfa5514e2c805509ed3b5fc1214964767d3bea28b2d29",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-nose34.png",
+      "bytes": 128447,
+      "sha256": "a43893f3591d8966467c79fb2542469bca7eaefc97e4c1a636cd03db1f1f6099",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-photo.png",
+      "bytes": 49665,
+      "sha256": "2f867a8383e4167d75e27c9d8ddfdd6a652d7e6cfeb558106d6c8951319a3f8e",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-photo34.png",
+      "bytes": 92174,
+      "sha256": "ef6a2fa4ebd690800ecca5518c60749021cbfb92e5d1839ff8c20cdfc43ebf2f",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-rear.png",
+      "bytes": 21595,
+      "sha256": "45b2dfba95a8cb873439bc3d1532b4598e764d0f341532378405fabe40218f87",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-rear34-game-livery0.png",
+      "bytes": 67688,
+      "sha256": "2f60df341bcb9ca96ccec42d8672a3336f651e92523672b10309d1e9e1a15cf3",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-rear34-game.png",
+      "bytes": 66769,
+      "sha256": "698b7cffda9842d3649de4dec812ece33dc21d82a5451f5299ad88d0afce7d05",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-rear34-lit-steer0.46-game-livery0.png",
+      "bytes": 68657,
+      "sha256": "632eb77edb5af93ac9f530e518d50cc62667be75d574c401bea4efd4100614c9",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-rear34.png",
+      "bytes": 82780,
+      "sha256": "6cdb026bc2bcff31832d480544ccd2fdc39efcc029ad2875538053e127bc14b0",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-side-game-livery0.png",
+      "bytes": 30488,
+      "sha256": "c3f91f1605d2ba11b5f40da0cd211ad77defa59d709a7c80f1725283c83c3c84",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-side-game.png",
+      "bytes": 29992,
+      "sha256": "76362da99a5cea382fcab7f586a89f0150944d275a56438506cb332974dea489",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-side.png",
+      "bytes": 33704,
+      "sha256": "17ae6bee94660d9483cd40c9dc8e55a66ed83f068e221433a43992a0a700ee76",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-tail.png",
+      "bytes": 65946,
+      "sha256": "adee05f231b6ebb39a0e7d467c500b564041674ae5e26de40775bafa2d1dfaad",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-third.png",
+      "bytes": 39643,
+      "sha256": "46bf17dfc4b7dc11d5e1b834dc3513585d82de174ae252cfcf98020b06f12d84",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-thirdNear.png",
+      "bytes": 46703,
+      "sha256": "7c4e086f56e9b69fc8c296c7f770f80726ebdbf1ec85e2000b3935660f50e0ff",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/bus-wheel.png",
+      "bytes": 123146,
+      "sha256": "d5ce574fe2934f00a6ca40419711460519748df19cc7e22a1c02d146e2109134",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-around1-game.png",
+      "bytes": 58322,
+      "sha256": "7892cc91b77bc8e14855f32fcb235dddc239cbe86193a1fa9a11d31b31a43d38",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-around1.png",
+      "bytes": 55020,
+      "sha256": "33357ed4b44db4ba2a21a5e6d710a060b1b14f15e45ec3f993ec369398a7e8cf",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-doorClose-game.png",
+      "bytes": 47705,
+      "sha256": "3a8a7d2f585fe29519cf058b77dfe7875c3c5021b10efe3a791f77f5b06659ed",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-front-game.png",
+      "bytes": 23475,
+      "sha256": "bbd36efc41bd65e2ad05d5f4984aa2f63d12189b94d2d0d886cc18a0d1748d5e",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-front.png",
+      "bytes": 38808,
+      "sha256": "83866bd4cb39b0532e1ac37dffa4596f90f328c49910764acf6279f2272796f1",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-front34-game.png",
+      "bytes": 65512,
+      "sha256": "5155447488711f814c143aded86495cea34ff2b3d40142435b8cd96accc39cb5",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-front34-steer0.54.png",
+      "bytes": 63702,
+      "sha256": "a32cf0fb70ccb4ea4beb8fe45632390387321ee074563c21b6bb342763f0fd58",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-front34.png",
+      "bytes": 52927,
+      "sha256": "6fee4bdd13818fccaba59e3d7b94c1dde5ddfd29d9a2d27075044b0bde4dc81d",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-iso-game.png",
+      "bytes": 46491,
+      "sha256": "bf3760f0e022dc535da6d6dc8577c87de066a5264ac715c82220b9958097a920",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-iso.png",
+      "bytes": 47885,
+      "sha256": "3a11da2cf23b969e371cf8c1919f38f81ebdfd12bf028824961424daf7844a8c",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-lensSide-game.png",
+      "bytes": 44732,
+      "sha256": "1cd8e9a918774dc4c967a5e9478042feb0a35ee96e81bbbf6656e8eb2e1fe798",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-lensSide.png",
+      "bytes": 42853,
+      "sha256": "89c1973000b2f3587b464534d744538242d2dc2d3d25743a3217498d24f35d39",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-rear-game.png",
+      "bytes": 32777,
+      "sha256": "0d6bad863b563dcee8ac21737b9e33a16ea2f77cf584319488492b21ac23f658",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-rear.png",
+      "bytes": 29721,
+      "sha256": "0307d05419ed656080ac78f3897261df0f8f5799d1d6d134c28694f4e7050d74",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-rear34-game.png",
+      "bytes": 66467,
+      "sha256": "8a29d2e9ac299d35291ccd2d8d22da41c737301b94e0cbc1b8eef3d5db31328f",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-rear34-steer0.54.png",
+      "bytes": 71811,
+      "sha256": "ec5ec08769b535b1b55112fc4fb499f78ad65a6010df0c1842c799912425dc5d",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-rear34.png",
+      "bytes": 68619,
+      "sha256": "eb01c9962148f93405f9494cfd148c438fe59bb4f82586cd3f49cf34df1804b8",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-reference-comparison.png",
+      "bytes": 331549,
+      "sha256": "d2903e8f7b090c054ed4524c70fa84dcf58eca41c5b2860c095805b752218e5d",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/compact89-thirdNear-game.png",
+      "bytes": 35560,
+      "sha256": "1f8536ff7bff7eb3d0909e3664d3d0dc1ca96683a08effa2f8372a83875b4b85",
+      "action": "Generated study output; retain locally; matching current review views already preserved by checksum, other capture revisions/settings unverified"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/contact.jpg",
+      "bytes": 240801,
+      "sha256": "a64d2304c34815a6acfe3a9051ea8dde514e9f4b5b01c19aa002f6993ccaa930",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/rear.jpg",
+      "bytes": 82581,
+      "sha256": "fee07b1f824d29568d49b7de5c8a475ca37e95a54b3003d2ac6cf0f741df2785",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-0.jpg",
+      "bytes": 1893177,
+      "sha256": "e9b4a2efa03fe6818055c0335148455f9b383ca09703a1d6e32e7b7bf60ea3d4",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-1.jpg",
+      "bytes": 536033,
+      "sha256": "107928b977247a18d1f88c73baf3502ecef066d94f2d5179aaab7124cd6a7751",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-10.jpg",
+      "bytes": 672648,
+      "sha256": "8ace88112f2e4b096043abcd616c0092dfffc7a8fb684714a8d190480b788d16",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-11.jpg",
+      "bytes": 452693,
+      "sha256": "a8d9cfd6230f6c2f7f475eefca7f18db8d85488406f507b4bfb23296b5357431",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-12.jpg",
+      "bytes": 500783,
+      "sha256": "fa3e46d206027c23ce55db3e4ef779298d43780005460746c4f6b4e911e62204",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-13.jpg",
+      "bytes": 514579,
+      "sha256": "c93226984ebd72fed82d60e50656192414f870b7436d5697804ef5449f7a0f26",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-14.jpg",
+      "bytes": 494882,
+      "sha256": "e0b97ca43abdd786eeede09aadf3fd679acbefbf01182f8200b2d047e8f4d84a",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-15.jpg",
+      "bytes": 489546,
+      "sha256": "1a0dca3f97f44386e0ea37c51025fc39ed19ba72d79bffe2467ffa9a79a576aa",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-16.jpg",
+      "bytes": 583571,
+      "sha256": "641a4d166ce761b293d4287d0cd1e9c2a29e4cc6349f8b02cce1839fb5c16baa",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-17.jpg",
+      "bytes": 520386,
+      "sha256": "7c70ae41aa6900cadc87fb55de6b304b6609c1aced32d16426368968dd03ed7c",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-2.jpg",
+      "bytes": 417195,
+      "sha256": "39e0881ebcb23a4df9e76aeb61d19097945d894eba28101d4f5e98308c357012",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-3.jpg",
+      "bytes": 1929390,
+      "sha256": "07ffcc5f601d30788b9969dd51331515ba2cb6408fc8d0516d1a73d1229e977c",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-4.jpg",
+      "bytes": 467351,
+      "sha256": "6eb58249445262784ed0c6c9f94cae3cbe55bf450a70ac98fbee488cef32f0ad",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-5.jpg",
+      "bytes": 477540,
+      "sha256": "315b2df09d01f8723c8cc591aa93d7905e1497deedc52683319d7d4f65395efd",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-6.jpg",
+      "bytes": 734785,
+      "sha256": "aa7023974f76479fd3e0e76232b8019c13c21e70cb216054fde60a026214f672",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-7.jpg",
+      "bytes": 608627,
+      "sha256": "abe36b6ae375411a1202edb3944767a6e756b016f67d78090c36c81a09e0f6e6",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-8.jpg",
+      "bytes": 602301,
+      "sha256": "fcb654f3558b08f032439aa6908fb410c65507e1f7a127072dbc2ef6d7e86bb9",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/ref-9.jpg",
+      "bytes": 872149,
+      "sha256": "74c2c1fc949d3141200344330e9530ab18a673c3af59d1e4cbf32232c360fc79",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/sources.json",
+      "bytes": 1626,
+      "sha256": "701e9279cddafc209e76a17599438525e8e7d2de8351d5adbea1faad3db73752",
+      "action": "Project-owned provenance copied to durable evidence when relevant; original stays ignored"
+    },
+    {
+      "path": "tools/car-preview/out/refs/compact89/urls.json",
+      "bytes": 2364,
+      "sha256": "fc6a70f651dc868b1725f6e2ae5b7eecb1e3b0fb4515634950df0e920505b5e9",
+      "action": "Project-owned provenance copied to durable evidence when relevant; original stays ignored"
+    },
+    {
+      "path": "docs/vehicle-production/evidence/compact89/2026-11-11/reference-before-after.png",
+      "bytes": 363470,
+      "sha256": "3da7beff836a01c32438e2875cce7a04526496e07f00bfdff0bedabcdca81a8f",
+      "action": "Local-only external photograph or derived comparison; provenance retained in evidence manifest; no redistribution rights recorded"
+    }
+  ],
+  "proposed_sequence": [
+    {
+      "step": 1,
+      "kind": "Commit",
+      "message": "fix: preserve vehicle production workflow and review evidence",
+      "groups": [
+        "A",
+        "B"
+      ],
+      "method": "After explicit authorization, stage only each exact A/B file path with git add -- <paths>; include canonical files and Claude symlinks together. Review staged names and diff, then commit. No wildcard or whole-directory staging. Exclude ignored composite and external photographs.",
+      "result": "Workflow and project-owned review evidence survive a Git checkout. Prototype/source links and source validation still require subsequent source preservation."
+    },
+    {
+      "step": 2,
+      "kind": "Commit",
+      "message": "chore: preserve compact89 stage one prototype",
+      "groups": [
+        "C",
+        "D1"
+      ],
+      "method": "After explicit authorization, git add only the nine new source/spec paths, then git apply --cached --check and git apply --cached the reviewed compact89-preview-only.patch. This stages only the compact89 subset of tools/car-preview/preview.ts. Verify exact ten-path set and proposed preview blob hash; never stage the entire dirty preview. Continuity documents and the patch artifact remain a separate A update unless explicitly authorized.",
+      "result": "The complete ten-path proposal compiles, passes focused tests, and reproduces all four versioned compact89 review screenshots through standard car:preview. The committed bus preview remains byte-identical in the checked angle/lighting. No production geometry modifications are required."
+    },
+    {
+      "step": 3,
+      "kind": "Scoped snapshot or reviewed commits",
+      "groups": [
+        "D2",
+        "D3"
+      ],
+      "method": "After separate explicit authorization, preserve exact D2/D3 existing source paths, companion specs and listed deletions. A binary tracked patch plus an archive of explicitly listed untracked paths and a deletion manifest is an alternative to committing mixed prior work. Store snapshot in an agreed durable location, not /tmp. Include base commit and SHA-256. No blanket stash, wildcard staging, reset or clean.",
+      "result": "Current full-registry preview source closure can be restored alongside C/D1. Bus and other vehicle edits are pre-existing; preservation does not modify or approve their geometry."
+    },
+    {
+      "step": 4,
+      "kind": "Verification",
+      "groups": [],
+      "method": "After preservation, use a separate explicitly authorized checkout/worktree; verify all hashes and symlinks, install locked dependencies, run the documentation validator, focused compact89 tests and preview. Record failures honestly. Full application proof requires its additional source/assets and remains outside this repair."
+    }
+  ],
+  "validation": {
+    "command": "node tools/vehicle-production/validate.cjs",
+    "level": "Documentation/source-fingerprint validation in existing dirty tree; no actual clean-checkout application test",
+    "index": "No staged changes; repair does not run any Git mutation",
+    "runtime_preservation": "Every pre-existing src/ and tools/ file/deletion matches pre-repair hashes",
+    "fresh_checkout_now": "No: A/B/C and required D source are uncommitted; ignored external photos intentionally not included",
+    "fresh_checkout_after_authorized_preservation": "A+B are committed. Proposed C+D1 includes nine source/spec additions and a reviewed compact89-only patch to the existing preview. A clean Git archive with precisely that overlay passed focused tests and build/typechecking and reproduced all four review PNGs via standard CLI. Dependencies were reused locally; fresh npm ci and cross-machine rendering remain untested.",
+    "remaining_test_failures": "Previous broad vehicle run: 325 SUCCESS, 7 FAILED. Not fixed or rerun by this repair"
+  },
+  "minimal_compact89_preservation": {
+    "base_commit": "3f3275aea37da8074aed375cd55dc735e9385d96",
+    "authorization": "Preparation only; no staging, commit, push or branch operations authorized by this audit",
+    "source_and_spec_paths": [
+      "src/app/services/vehicles/stylized-compact89-prototype.spec.ts",
+      "src/app/services/vehicles/stylized/compact89/body.ts",
+      "src/app/services/vehicles/stylized/compact89/cabin.ts",
+      "src/app/services/vehicles/stylized/compact89/dims.ts",
+      "src/app/services/vehicles/stylized/compact89/fenders.ts",
+      "src/app/services/vehicles/stylized/compact89/prototype.ts",
+      "src/app/services/vehicles/stylized/compact89/surface.ts",
+      "src/app/services/vehicles/stylized/compact89/wheel.ts",
+      "src/app/services/vehicles/stylized/passenger/surface.ts"
+    ],
+    "shared_existing_files_require_no_hunks": [
+      {
+        "path": "src/app/services/vehicles/stylized/kit.ts",
+        "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/materials.ts",
+        "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+      },
+      {
+        "path": "src/app/services/vehicles/stylized/passenger/rig.ts",
+        "reason": "Existing committed API suffices for compact89. Current diff adds freeSpans/weathering or popup-headlamp support used by other vehicles; excluded from minimal prototype preservation."
+      },
+      {
+        "path": "src/app/models/car-setup.ts",
+        "reason": "Unrelated UI text changes; committed type definitions suffice"
+      }
+    ],
+    "strict_typecheck": "PASS: tsc --noEmit --project tsconfig.compact89.json in isolated archive; temporary config includes focused spec and repository strict options",
+    "working_tree_focused_tests": "PASS: 7 SUCCESS using standard compact89 include command",
+    "isolated_standard_focused_tests": "PASS: 7 SUCCESS using npm test -- --watch=false --browsers=ChromeHeadless --include=**/stylized-compact89-prototype.spec.ts, with committed default tsconfig",
+    "isolated_development_build": "PASS: npm run verify",
+    "geometry_and_material_equivalence": {
+      "working": {
+        "triangles": 11998,
+        "meshes": 7,
+        "geometry_material_state_sha256": "11e77e5940ad18120cb356fa6e8f464f00edcb8c4b938d17f606fdd76cacfc50"
+      },
+      "minimal": {
+        "triangles": 11998,
+        "meshes": 7,
+        "geometry_material_state_sha256": "11e77e5940ad18120cb356fa6e8f464f00edcb8c4b938d17f606fdd76cacfc50"
+      }
+    },
+    "isolated_webgl_render": {
+      "status": "PASS",
+      "vehicle_triangles": 11998,
+      "visible_nonempty_vehicle_meshes": 7,
+      "scene_draw_calls": 8,
+      "scene_triangles": 12000,
+      "camera_position": [
+        31.5,
+        0.77,
+        0.001
+      ],
+      "camera_target": [
+        0,
+        0.77,
+        0
+      ],
+      "vertical_fov": 8,
+      "viewport": [
+        1100,
+        600
+      ],
+      "conditions": "Temporary studio/RoomEnvironment bench, not historical --game on lighting. Existing review screenshots and calibration are unchanged.",
+      "geometry_material_state_sha256": "11e77e5940ad18120cb356fa6e8f464f00edcb8c4b938d17f606fdd76cacfc50",
+      "image_sha256": "3287303aa60e9f4d75ea60cadf8b8671f6daf04752cabeaeee3f039afcb4a0af",
+      "scope": "Harness lives only in temporary validation directory; it is not a proposed source file or a durable preview entry point"
+    },
+    "isolation_method": "git archive of committed HEAD plus exactly nine proposed source/spec files; no Git checkout or index operations",
+    "dependency_reuse": "Existing locked node_modules linked for validation; npm ci in a new environment not tested",
+    "stock_preview_after_nine_file_commit": "NOT SUPPORTED: committed tools/car-preview/preview.ts contains no compact89 integration. Existing npm run car:preview cannot select this prototype until compact89-specific preview support is separately preserved.",
+    "preview_conflict": "Whole-file staging of current tools/car-preview/preview.ts is forbidden for this proposal: it includes unrelated bus-livery/full-preview changes. Only the reviewed compact89-preview-only.patch belongs to C+D1. Existing production geometry and modified shared implementations remain excluded.",
+    "production_vehicle_conflict": "None for the nine-file prototype set. Current bus/other-rig edits are unnecessary and excluded.",
+    "hunk_safety": "Nine source/spec files are untracked additions. The tenth target, tools/car-preview/preview.ts, requires patch-only staging against HEAD; proposed index-blob hash and dry-run are recorded in complete_preview_preservation.",
+    "approval": "Stage 1 IN PROGRESS; HUMAN APPROVAL PENDING; preservation tests are not visual approval",
+    "prior_broad_failures": "Previously recorded 325 SUCCESS / 7 FAILED; broad suite not rerun or repaired by this audit",
+    "validation_log_fingerprints": [
+      {
+        "label": "working focused tests",
+        "sha256": "fe16883041d874b1110bc23f1f22eb940b038750812e0ce0decf94521a8332ae"
+      },
+      {
+        "label": "isolated default focused tests",
+        "sha256": "dd045c67bdba32ddd89e4a730496a69e424f4188ae3ccace1b01cd4558c82497"
+      },
+      {
+        "label": "isolated build",
+        "sha256": "eb21ae81b2e8a92cf2a3824bce62214e0cacf62780b3bfd1efc3cdb7ef2210f7"
+      },
+      {
+        "label": "strict typecheck",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "proposed_commit_message": "chore: preserve compact89 stage one prototype",
+    "proposed_staging_command": "git add -- \\\n  src/app/services/vehicles/stylized-compact89-prototype.spec.ts \\\n  src/app/services/vehicles/stylized/compact89/body.ts \\\n  src/app/services/vehicles/stylized/compact89/cabin.ts \\\n  src/app/services/vehicles/stylized/compact89/dims.ts \\\n  src/app/services/vehicles/stylized/compact89/fenders.ts \\\n  src/app/services/vehicles/stylized/compact89/prototype.ts \\\n  src/app/services/vehicles/stylized/compact89/surface.ts \\\n  src/app/services/vehicles/stylized/compact89/wheel.ts \\\n  src/app/services/vehicles/stylized/passenger/surface.ts\ngit apply --cached --check docs/vehicle-production/patches/compact89-preview-only.patch\ngit apply --cached docs/vehicle-production/patches/compact89-preview-only.patch",
+    "pending_continuity_updates_not_in_C_D1": [
+      "docs/vehicle-production/preservation-plan.json",
+      "docs/vehicle-production/source-state.json",
+      "docs/vehicle-production/vehicles/compact89.md",
+      "docs/vehicle-production/patches/compact89-preview-only.patch"
+    ],
+    "complete_preview_preservation": {
+      "base_commit": "3f3275aea37da8074aed375cd55dc735e9385d96",
+      "complete_commit_paths": [
+        "src/app/services/vehicles/stylized-compact89-prototype.spec.ts",
+        "src/app/services/vehicles/stylized/compact89/body.ts",
+        "src/app/services/vehicles/stylized/compact89/cabin.ts",
+        "src/app/services/vehicles/stylized/compact89/dims.ts",
+        "src/app/services/vehicles/stylized/compact89/fenders.ts",
+        "src/app/services/vehicles/stylized/compact89/prototype.ts",
+        "src/app/services/vehicles/stylized/compact89/surface.ts",
+        "src/app/services/vehicles/stylized/compact89/wheel.ts",
+        "src/app/services/vehicles/stylized/passenger/surface.ts",
+        "tools/car-preview/preview.ts"
+      ],
+      "preview_patch": {
+        "target_path": "tools/car-preview/preview.ts",
+        "patch_path": "docs/vehicle-production/patches/compact89-preview-only.patch",
+        "patch_sha256": "b9b8d1ba8c475f58eda2406b7446d173fb2575baafeea77c9f15687953ee8818",
+        "base_blob_sha256": "8248a05221d78e213f5193229b10809960abb27b7a1a32b08d4984e5534fe9ee",
+        "proposed_blob_sha256": "037b3583acd5e3a042de6d763e7a231a8907b30174e844cb45efe8adf4d211c8",
+        "working_blob_sha256": "82ac525c6ce996a513f49e54381bee8988daf7c589bb996d923f2362cc4279ac",
+        "rule": "Apply this patch to HEAD/index only after explicit authorization; never stage the whole dirty preview file",
+        "scope": "Compact89 selection, its metrics, and recorded game-lighting conditions for compact89 only. Existing production vehicle paths keep their committed behavior. No bus livery or shared runtime source edits."
+      },
+      "proposed_staging_command": "git add -- \\\n  src/app/services/vehicles/stylized-compact89-prototype.spec.ts \\\n  src/app/services/vehicles/stylized/compact89/body.ts \\\n  src/app/services/vehicles/stylized/compact89/cabin.ts \\\n  src/app/services/vehicles/stylized/compact89/dims.ts \\\n  src/app/services/vehicles/stylized/compact89/fenders.ts \\\n  src/app/services/vehicles/stylized/compact89/prototype.ts \\\n  src/app/services/vehicles/stylized/compact89/surface.ts \\\n  src/app/services/vehicles/stylized/compact89/wheel.ts \\\n  src/app/services/vehicles/stylized/passenger/surface.ts\ngit apply --cached --check docs/vehicle-production/patches/compact89-preview-only.patch\ngit apply --cached docs/vehicle-production/patches/compact89-preview-only.patch",
+      "pre_commit_checks": [
+        "git diff --cached --name-status",
+        "git diff --cached --check",
+        "Verify staged path set equals complete_commit_paths and preview blob SHA-256 equals proposed_blob_sha256; never git add tools/car-preview/preview.ts"
+      ],
+      "clean_source_validation": "Git archive of the preserved commit plus exactly nine source/spec additions and the reviewed preview patch. No worktree/index/branch operation; installed node_modules reused by symlink.",
+      "standard_preview_command": "npm run car:preview -- compact89 --color 0xa8adb4 --views lensSide,front34,iso,thirdNear --game on",
+      "standard_preview_result": "PASS: all four PNG files byte-identical to the versioned Stage 1 screenshots",
+      "screenshot_hash_comparison": [
+        {
+          "view": "lensSide",
+          "candidate_sha256": "1cd8e9a918774dc4c967a5e9478042feb0a35ee96e81bbbf6656e8eb2e1fe798",
+          "evidence_sha256": "1cd8e9a918774dc4c967a5e9478042feb0a35ee96e81bbbf6656e8eb2e1fe798",
+          "byte_identical": true
+        },
+        {
+          "view": "front34",
+          "candidate_sha256": "5155447488711f814c143aded86495cea34ff2b3d40142435b8cd96accc39cb5",
+          "evidence_sha256": "5155447488711f814c143aded86495cea34ff2b3d40142435b8cd96accc39cb5",
+          "byte_identical": true
+        },
+        {
+          "view": "iso",
+          "candidate_sha256": "bf3760f0e022dc535da6d6dc8577c87de066a5264ac715c82220b9958097a920",
+          "evidence_sha256": "bf3760f0e022dc535da6d6dc8577c87de066a5264ac715c82220b9958097a920",
+          "byte_identical": true
+        },
+        {
+          "view": "thirdNear",
+          "candidate_sha256": "1f8536ff7bff7eb3d0909e3664d3d0dc1ca96683a08effa2f8372a83875b4b85",
+          "evidence_sha256": "1f8536ff7bff7eb3d0909e3664d3d0dc1ca96683a08effa2f8372a83875b4b85",
+          "byte_identical": true
+        }
+      ],
+      "production_bus_preview_regression": {
+        "conditions": "Committed bus source and front34 camera, --game on, headlamps off, no livery; candidate preview versus unchanged committed preview",
+        "hashes": {
+          "baseline": "24beb41904749f2f61706447b35c69e021a10321fe52a6b28ad228ebdafd9187",
+          "candidate": "24beb41904749f2f61706447b35c69e021a10321fe52a6b28ad228ebdafd9187"
+        },
+        "byte_identical": true
+      },
+      "preview_strict_typecheck": "PASS: tsc --noEmit with committed strict compiler options and proposed preview entry",
+      "patch_dry_run": "PASS: git apply --cached --check against the real unchanged index; no patch was applied there",
+      "candidate_preview_bundle_sha256": "ad7163cea10517816b7ebc8498492ec920f925fb743bfa21c01cca66eb1b155f",
+      "historical_preview_bundle_sha256": "f4b41aa4804a651b4108e8cf73c3fdef01051681579bf1efcf1df53d2d44e756",
+      "bundle_note": "Bundle hashes differ because unrelated source is excluded; rendered review PNGs match exactly. Historical capture identity remains unchanged.",
+      "no_production_geometry_dependency": "No modified bus, other production vehicle, existing shared kit, materials, rig, wheel factory, registry, daytime or preview runner implementation is required. Their committed versions suffice.",
+      "remaining_limits": [
+        "Fresh npm ci and another machine/browser/GPU were not tested",
+        "Full application/runtime reproducibility is outside this isolated prototype proof",
+        "Previous broad-suite failures were not rerun or fixed",
+        "Stage 1 remains IN PROGRESS; HUMAN APPROVAL PENDING"
+      ],
+      "authorization": "PROPOSED ONLY. Wait for explicit authorization before staging any source or applying the patch to the index."
+    }
+  }
+}

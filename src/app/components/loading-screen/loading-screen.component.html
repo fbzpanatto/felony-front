@@ -1,0 +1,22 @@
+<section class="loading-screen" [class.is-done]="state.loadingDone()" [attr.aria-hidden]="state.loadingDone()" [attr.inert]="state.loadingDone() ? '' : null" aria-label="Carregamento do Felony Grid" [attr.aria-busy]="!state.loadingDone() && !state.loadingError()">
+  <div class="backdrop" aria-hidden="true">
+    <div class="corner corner-top"></div>
+    <div class="corner corner-bottom"></div>
+  </div>
+  <div class="composition">
+    <h1 class="brand" aria-label="Felony Grid"><span>FELONY</span><span>GRID<i aria-hidden="true"></i></span></h1>
+    <p class="subtitle">{{ state.loadingError() ? 'CARREGAMENTO INTERROMPIDO' : 'A CIDADE ESTÁ ESPERANDO' }}</p>
+    <div class="progress-area">
+      @if (state.loadingError(); as error) {
+        <div class="failure" role="alert"><p>{{ error }}</p><button type="button" (click)="reload()">TENTAR NOVAMENTE</button></div>
+      } @else {
+        <div class="progress-caption"><span role="status" aria-live="polite">{{ state.loadingStage() }}</span><strong aria-hidden="true">{{ percent() === null ? '···' : percent() + '%' }}</strong></div>
+        <div class="progress-track" role="progressbar" [attr.aria-label]="state.loadingStage()" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="percent()" [attr.aria-valuetext]="percent() === null ? 'Em andamento' : percent() + '% desta etapa'">
+          <div class="progress-fill" [class.indeterminate]="percent() === null" [style.width.%]="percent() === null ? 30 : percent()"></div>
+        </div>
+        <p class="progress-detail">{{ percent() === null ? 'PREPARANDO SUA PRÓXIMA VOLTA' : 'PROGRESSO DA ETAPA · VEÍCULOS' }}</p>
+      }
+    </div>
+    <footer class="tip"><kbd>Shift</kbd><p>Dica: pressione Shift enquanto acelera para usar o nitro.</p></footer>
+  </div>
+</section>

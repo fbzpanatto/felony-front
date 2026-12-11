@@ -1,0 +1,53 @@
+@use '../../styles/menu-ui' as ui;
+:host { position: relative; z-index: 2000; }
+.settings-backdrop { position: fixed; inset: 0; height: 100dvh; padding: 20px; background: #05080ed9; backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; color: #f4f5f7; font-family: 'Chakra Petch', Arial, sans-serif; }
+.settings-modal { width: 680px; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; @include ui.surface; }
+.settings-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 24px 28px; }
+.settings-title { margin: 0; font-size: clamp(19px, 4vw, 27px); font-style: italic; font-weight: 700; letter-spacing: .06em; }
+button { color: inherit; font-family: inherit; cursor: pointer; transition: border-color 160ms, background 160ms; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+.close-btn { width: 40px; height: 40px; background: transparent; border: 1px solid #596170; font-size: 20px; &:hover { background: #ed1534; border-color: #ed1534; } }
+.settings-tabs { display: flex; padding: 0 28px; gap: 24px; border-bottom: 1px solid #343d4c;
+  button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 12px 0; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #a3adbd; }
+  button[aria-selected='true'] { color: #fff; border-bottom-color: #ed1534; }
+  button:hover { color: #fff; }
+}
+.settings-body { padding: 24px 28px; overflow-y: auto; scrollbar-color: #596170 #10151e; }
+.preferences-panel { display: flex; flex-direction: column; gap: 28px; }
+.settings-section { display: flex; flex-direction: column; gap: 10px; }
+.section-title { margin: 0 0 4px; color: #a3adbd; font-size: 11px; letter-spacing: .18em; font-weight: 600; }
+.setting-row { display: flex; align-items: center; gap: 20px; width: 100%; padding: 16px; background: #191f29; border: 1px solid #343d4c; text-align: left; &:hover:not(:disabled) { border-color: #8b94a4; } }
+.row-text { display: flex; flex: 1; flex-direction: column; gap: 5px; }
+.row-name { font-size: 14px; font-weight: 700; letter-spacing: .05em; }
+.row-desc { font-size: 12px; line-height: 1.4; color: #a3adbd; }
+.toggle { position: relative; flex: 0 0 38px; height: 22px; background: #3b4453; border-radius: 2px;
+  .knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: #d0d5df; transition: transform 160ms; }
+  &.on { background: #ed1534; .knob { transform: translateX(16px); background: white; } }
+}
+.quality-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.quality-option { padding: 16px 10px; display: flex; flex-direction: column; gap: 8px; align-items: center; border: 1px solid #343d4c; background: #191f29; &:hover { border-color: #8b94a4; } &.active { border-color: #ed1534; background: #ed153415; box-shadow: inset 0 -2px #ed1534; } }
+.q-name { font-size: 14px; font-weight: 700; letter-spacing: .08em; }
+.q-desc { font-size: 11px; color: #a3adbd; line-height: 1.4; }
+.settings-footer { padding: 16px 28px; border-top: 1px solid #343d4c; }
+.footer-hint { font-size: 9px; letter-spacing: .07em; color: #a3adbd; line-height: 1.5; }
+.throttle-settings { margin-bottom: 20px; }
+.throttle-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+
+  strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .row-desc { grid-column: 1 / -1; margin: 0; }
+  input {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    accent-color: #ed1534;
+    &:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  }
+}
+.controls-list { margin: 0; > div { display: grid; grid-template-columns: minmax(120px, 1fr) 1.4fr; gap: 20px; align-items: center; padding: 10px 0; border-bottom: 1px solid #343d4c; } dt { display: flex; gap: 4px; flex-wrap: wrap; } dd { margin: 0; color: #d0d5df; font-size: 13px; } kbd { display: inline-block; min-width: 26px; padding: 4px 7px; text-align: center; border: 1px solid #596170; border-bottom-width: 2px; color: #f4f5f7; font: 600 12px 'Chakra Petch', sans-serif; } }
+@media (max-width: 500px) { .settings-backdrop { padding: 12px; } .settings-header { padding: 18px; } .settings-body { padding: 20px 18px; } .settings-tabs { padding: 0 18px; gap: 18px; } .quality-options { gap: 6px; } .q-desc { font-size: 10px; } .controls-list > div { gap: 12px; } }
+@media (prefers-reduced-motion: reduce) { button, .knob { transition: none; } }

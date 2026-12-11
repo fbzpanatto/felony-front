@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organic City drive test</title>
+<style>
+  body { margin: 0; background: #15232c; color: #fff; font: 15px system-ui, sans-serif }
+  canvas { display: block; width: 100vw; height: 100vh }
+  aside { position: fixed; top: 1rem; left: 1rem; padding: .7rem 1rem; background: #142631e8; border-radius: .25rem }
+  output:not([hidden]) { display: block; margin-top: .3rem }
+  a { color: #a7e4ff }
+</style>
+<canvas aria-label="Organic City development drive"></canvas>
+<aside>
+  <a id="start" href="?world=organic">Start Organic development drive</a>
+  <span id="controls" hidden>WASD / arrows · Space handbrake · Shift boost · E recover · R restart</span>
+  <output id="status" aria-live="polite"></output>
+</aside>
+<script type="module" src="/drive.js"></script>

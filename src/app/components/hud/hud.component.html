@@ -1,0 +1,163 @@
+<div id="hud" [attr.inert]="garage.isGarageAppOpen() ? '' : null" [style.display]="gameState.isGameOver() ? 'none' : 'block'">
+  <div id="left-col">
+    <section id="panel-tl" aria-label="Saldo">
+      <div class="cash-row strip"><span class="money-symbol">$</span><div><span class="label">Dinheiro quente</span><b id="hud-cash">{{ gameState.formattedCash() }}</b></div></div>
+      <div class="bank-row strip"><span class="label">▣ No cofre</span><b id="hud-banked">{{ gameState.formattedBanked() }}</b></div>
+    </section>
+    <div class="album-tools">
+      <button type="button" (click)="gameLoop.openAlbum()">Álbum <kbd>B</kbd></button>
+      <button type="button" [attr.aria-pressed]="gameLoop.collectibles.picking()" (click)="gameLoop.toggleCollectiblePicking()">Colecionáveis <kbd>F</kbd></button>
+      @if (gameLoop.collectibles.picking()) {
+        <span role="status">Clique em uma marca, um outdoor de cinema ou um mural.</span>
+      }
+    </div>
+    @if (mission.activeFrontierMission() && !mission.isPhoneOpen()) {
+      <section id="panel-mission" class="strip">
+        <div class="mission-label">◎ MISSÃO ATIVA <span>PRÓXIMA FRONTEIRA</span></div>
+        <div>{{ mission.activeFrontierMission()?.title }}</div>
+      </section>
+    }
+  </div>
+  <app-dev-menu />
+  @if (gameState.debugPos(); as pos) { <div id="hud-debug-pos">{{ pos }}</div> }
+  <div id="hud-toast" [style.color]="gameState.toastColor()" [style.opacity]="gameState.toastOpacity()">{{ gameState.toastText() }}</div>
+
+  <app-police-instruments />
+  <div id="map-cluster" [class.navigation-ready]="navigationMotionReady()" [style.--navigation-turn]="navigationRotation() + 'deg'">
+    <header class="map-heading"><span>NAVEGAÇÃO</span><b class="map-bearing" [attr.aria-label]="'Rumo ' + compassDirection() + ', ' + compassBearing() + ' graus'">{{ compassDirection() }} · {{ compassBearing() | number:'3.0-0' }}°</b></header>
+    <svg class="map-rim" viewBox="0 0 300 300" role="img" aria-label="Bússola: norte, nordeste, leste, sudeste, sul, sudoeste, oeste e noroeste">
+      <circle class="compass-track" cx="150" cy="150" r="124" />
+      <g class="compass-rose">
+        @for (tick of compassTicks; track $index) {
+          <line x1="150" y1="24" x2="150" [attr.y2]="tick.major ? 32 : 28" [attr.transform]="'rotate(' + tick.angle + ' 150 150)'" [class.major]="tick.major" />
+        }
+        @for (point of compassPoints; track point.label) {
+          <text [attr.x]="point.x" [attr.y]="point.y" [style.transform-origin]="point.x + 'px ' + point.y + 'px'" [class.cardinal]="point.cardinal" [class.north]="point.label === 'N'">{{ point.label }}</text>
+        }
+        @for (alvo of compassTargets(); track alvo.id) {
+          <g class="compass-target" [class.dev]="alvo.id === 'viaduto'" [style.transform-origin]="alvo.x + 'px ' + alvo.y + 'px'">
+            <circle [attr.cx]="alvo.x" [attr.cy]="alvo.y" r="9" />
+            <g [attr.transform]="'translate(' + (alvo.x - 6) + ' ' + (alvo.y - 6) + ') scale(0.5)'">
+              @switch (alvo.id) {
+                @case ('casa') { <path d="m2 10 10-9 10 9-2 2-8-7-8 7Zm3 1 7-6 7 6v11h-5v-8h-4v8H5Z" /> }
+                @case ('oficina') { <path d="M14 4a6 6 0 0 0-7 8L3 17a2.8 2.8 0 0 0 4 4l5-5a6 6 0 0 0 8-7l-4 3-4-4 2-4Z" /> }
+                @case ('viaduto') { <path d="M1 9h22v4h-3v9h-3v-9H7v9H4v-9H1Z" /> }
+                @case ('cofre') { <path d="m8 2 2-1 2 1 2-1 2 1-2 5h-4ZM9 8h6c2 3 6 7 6 11 0 5-18 5-18 0 0-4 4-8 6-11Z" /><path class="coin-mark" d="M15 12h-4a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4H9m3-10v12" /> }
+              }
+            </g>
+          </g>
+        }
+      </g>
+      <path class="compass-reference" d="m146 3 4 5 4-5Z" />
+    </svg>
+    @if (!streetWorld) { <div id="map-services" aria-label="Serviços próximos">
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4a6 6 0 0 0-7 8L3 17a2.8 2.8 0 0 0 4 4l5-5a6 6 0 0 0 8-7l-4 3-4-4 2-4Z" /></svg>
+        <span class="nav-category">Oficina</span>
+        <span class="nav-dist">{{ gameState.formatDistance(gameState.nearestWorkshopDist()) }}</span>
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 2 2-1 2 1 2-1 2 1-2 5h-4ZM9 8h6c2 3 6 7 6 11 0 5-18 5-18 0 0-4 4-8 6-11Z" /></svg>
+        <span class="nav-category">Cofre</span>
+        <span class="nav-dist">{{ gameState.formatDistance(gameState.nearestVaultDist()) }}</span>
+      </div>
+    </div> }
+    <div id="panel-map" aria-label="Minimapa">
+      <div class="map-lens">
+        <canvas id="hud-map" width="188" height="188" #minimapCanvas></canvas>
+        <svg class="map-player" viewBox="0 0 188 188" aria-hidden="true" [style.transform]="'rotate(' + playerTurn() + 'deg)'"><path d="M94 86 100 100 94 97 88 100Z" /></svg>
+      </div>
+    </div>
+  </div>
+  @if (gameState.isMapOpen() && streetWorld; as city) {
+    <app-street-map [world]="city" />
+  } @else if (gameState.isMapOpen()) {
+    <section id="world-map" role="dialog" aria-label="Mapa e GPS">
+      <header><span>MAPA · GPS</span><small>Clique num destino · <kbd>M</kbd> fecha</small>@if (gameState.gpsTarget()) { <button type="button" class="off" (click)="setGps(null)">Desligar GPS</button> }</header>
+      <svg viewBox="0 0 600 600">
+        @for (ring of mapView().rings; track $index) {
+          <circle class="ring" cx="300" cy="300" [attr.r]="ring.r" />
+          <text class="ring-label" x="304" [attr.y]="300 - ring.r - 4">{{ ring.label }}</text>
+        }
+        <text class="north" x="300" y="22">N</text>
+        <path class="me" d="M300 290 308 308 300 304 292 308Z" [attr.transform]="'rotate(' + compassBearing() + ' 300 300)'" />
+        @for (t of mapView().targets; track t.point.key) {
+          <g class="dest" [class.on]="gameState.gpsTarget()?.key === t.point.key" tabindex="0" role="button"
+            [attr.aria-label]="'GPS para ' + t.label + ', ' + t.text" (click)="setGps(t.point)" (keydown.enter)="setGps(t.point)">
+            <circle [attr.cx]="t.x" [attr.cy]="t.y" r="22" />
+            <path [attr.d]="gpsIcons[t.point.kind]" [attr.transform]="'translate(' + (t.x - 12) + ' ' + (t.y - 12) + ')'" />
+            <text [attr.x]="t.x" [attr.y]="t.y + 38">{{ t.text }}</text>
+          </g>
+        }
+      </svg>
+    </section>
+  }
+  <div id="driving-cluster">
+    <app-speedometer [speed]="gameState.displaySpeed()" [unit]="gameState.displayUnit()"
+      [gear]="gameState.gear()" [odometer]="gameState.formatDistance(gameState.distance())"
+      [boost]="gameState.boost()" [exhausted]="gameState.boostExhausted()"
+      [integrity]="gameState.hpPercentage()" [integrityColor]="gameState.hpColor()" [critical]="gameState.isHpCritical()"
+      [limiter]="gameState.limiter()" [wrongWay]="gameState.wrongWay()" [overLimit]="gameState.overLimit()" />
+    <div class="gain-feed" aria-live="polite">
+      @if (gameState.driftCash() > 0) {
+        <div class="gain live"><span>DRIFT</span><b>+${{ gameState.driftCash().toFixed(2) }}</b></div>
+      }
+      @for (gain of gameState.gains(); track gain.id) {
+        <div class="gain" [style.--kind]="gain.color">@if (gain.label) {<span>{{ gain.label }}</span>}<b>{{ gain.text }}</b></div>
+      }
+    </div>
+  </div>
+  <app-drift-meter [state]="gameState.driftState()" [ratio]="gameState.driftRatio()" [degrees]="gameState.driftDeg()" />
+  @for (k of [gameState.provokeSeq()]; track k) {
+    @if (k > 0) {
+      <div class="provoke-strobe" aria-hidden="true"></div>
+      <div class="provoke-banner" role="status">
+        <span>PERSEGUIÇÃO ATIVADA</span>
+        @if (gameState.provokeAmount() > 0) { <b>BÔNUS +${{ gameState.provokeAmount() }}</b> }
+      </div>
+    }
+  }
+  <div id="hud-flash" [style.boxShadow]="'inset 0 0 120px 30px ' + gameState.flashColor()" [style.opacity]="gameState.flashOpacity()"></div>
+  <div id="hud-hint" [style.opacity]="gameState.hintOpacity()">{{ gameState.hintText() }}</div>
+</div>
+
+@if (!gameState.isGameOver()) {
+  <app-sticker-reward />
+}
+
+@if (gameState.isGameOver()) {
+  <div id="gameover">
+    <div class="go-card">
+      <div class="go-title">FIM DE JOGO</div>
+      <div class="go-reason">{{ gameState.gameOverReason() }}</div>
+
+      <div class="go-stats">
+        <div><span>No cofre</span><b class="green">{{ gameState.formattedBanked() }}</b></div>
+        <div><span>Onda</span><b class="yellow">{{ gameState.wave() }}</b></div>
+        <div><span>Distância</span><b>{{ gameState.formatDistance(gameState.distance()) }}</b></div>
+      </div>
+
+      <div class="go-actions">
+        <button type="button" class="go-btn primary" (click)="restart()">Jogar novamente</button>
+        <button type="button" class="go-btn" (click)="backToMenu()">Menu principal</button>
+      </div>
+      <div class="go-hint"><b>R</b> reinicia • <b>Esc</b> volta ao menu</div>
+    </div>
+  </div>
+}
+
+@if (gameState.isPaused() && !gameState.isShopOpen() && !mission.isPhoneOpen()) {
+  <app-pause-menu />
+}
+
+<app-mission-phone></app-mission-phone>
+
+<!-- Garage Manager Modal (aberta via tecla E na zona de casa, de carro) -->
+<app-garage-manager *ngIf="garage.isGarageManagerModalOpen()"></app-garage-manager>
+<!-- Garage App: vagas + upgrades de PF por carro (aberta via tecla E a pé, em casa, sem carro por perto) -->
+<app-garage-app *ngIf="garage.isGarageAppOpen()"></app-garage-app>
+
+<app-cardex *ngIf="garage.isCardexOpen()"></app-cardex>
+
+<!-- Oficina (aberta via tecla E na zona da oficina) -->
+<app-workshop *ngIf="gameState.isShopOpen()"></app-workshop>

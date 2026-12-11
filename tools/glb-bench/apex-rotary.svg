@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="332" viewBox="0 272 860 166">
+  <defs>
+    <linearGradient id="wake" x2="1" y2=".55" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ecf3f4"/><stop offset=".32" stop-color="#cddcde"/>
+      <stop offset=".68" stop-color="#b6ccd0"/><stop offset="1" stop-color="#63c653"/>
+    </linearGradient>
+    <linearGradient id="alloy" x1="0" x2=".12" y1="0" y2="1">
+      <stop stop-color="#64767b"/><stop offset=".16" stop-color="#f0f3e9"/>
+      <stop offset=".39" stop-color="#becfce"/><stop offset=".48" stop-color="#809997"/>
+      <stop offset=".55" stop-color="#e4eae1"/><stop offset=".81" stop-color="#a7bab6"/>
+      <stop offset="1" stop-color="#536867"/>
+    </linearGradient>
+    <linearGradient id="ring" x2="1" y2="0">
+      <stop stop-color="#536569"/><stop offset=".24" stop-color="#d9e4de"/>
+      <stop offset=".57" stop-color="#f2f4eb"/><stop offset=".81" stop-color="#92a7a2"/><stop offset="1" stop-color="#445854"/>
+    </linearGradient>
+  </defs>
+  <path fill="#c91923" d="M0 272h860v166H0z"/>
+  <g transform="rotate(3 411 364)">
+    <path fill="url(#wake)" d="M410 348 L374 346 386 349 325 344 351 349 284 344 304 348 232 340 268 347 190 340 218 345 156 339 173 343 96 337 128 342 78 340 111 345 68 344 114 350 86 350 132 354 95 355 113 357 65 358 102 362 82 365 122 366 89 370 121 370 72 376 117 375 100 379 145 374 128 378 175 373 158 378 212 372 195 377 242 372 228 377 272 372 256 377 305 372 289 376 341 373 329 377 378 373 358 378 410 376Z"/>
+    <path fill="#dae5e4" d="M76 330l62 5-20-4 50 6-13-4 70 8-30-2 63 8-99-8 18 4-67-8 14 3zM183 330l61 8-16-4 76 12-63-7 17 4zM76 385l80-11-20 5 45-4-60 12 17-5zM213 382l82-12-30 7 15-1-49 9 12-5z"/>
+    <path fill="#c91923" d="M98 344 Q242 350 399 355 Q334 351 296 352Z M127 353 Q278 358 400 361 Q343 356 300 357Z M98 369 Q264 362 401 366 Q329 362 280 362Z M160 378 Q301 370 395 371 L342 371Z"/>
+    <path fill="#54d94d" d="M255 350l101 5 52 1v3zM235 363l173-2v4zM264 374l144-8v6z"/>
+    <g stroke="#586a6b" stroke-width="1.05" stroke-linejoin="round">
+      <path fill="url(#alloy)" d="M382 343q7-4 25-4h31l10 4-3 5-45 1-15-2zM377 381l25-4 44 1 4 5-11 4-42 1-16-3z"/>
+      <path fill="url(#alloy)" d="M404 345q19-4 42-3l16 2 9 7 6 12-6 12-11 7-42-1-18-6z"/>
+      <path fill="url(#ring)" d="M402 345l5-1-1 31-6-1zM455 344l4 1 5 8-1 18-5 10-4 1 5-12v-17z"/>
+      <path fill="url(#alloy)" d="M414 351l31-1 10 4-2 4-40-1zM413 369l37 1 4 4-9 3-34-3z"/>
+      <path fill="url(#alloy)" d="M465 350l10 1 7 8 9 1 6 4-6 4-11 1-8 9-8 1 6-12z"/>
+      <path fill="url(#ring)" d="M447 358l27-2 14 4 2 4-5 4-36 1-6-4z"/>
+    </g>
+    <path fill="none" stroke="#f0f5e9" stroke-width="1.2" d="M384 343l46-2m-17 7l37-2m-37 14l27 .5m14-.5l26-1m-81 23l34 2"/>
+    <path fill="#a3b6af" d="M475 347l7 4 4 6-5-2zM474 379l10-8 2 1-6 7z"/>
+    <path fill="#faf3c2" d="M500 363l38-.7 1 1-39 .9z"/>
+    <path fill="#ffdb60" d="M511 363.8l195-2.6 19 .8-214 2.9z"/>
+    <path fill="url(#alloy)" d="M509 362l8-1.5 3 2-5 2-7-.9z"/>
+  </g>
+  <g fill="#f4ede0" font-family="DejaVu Sans" font-style="italic" font-weight="bold">
+    <text x="238" y="310" font-size="13">03</text>
+    <text x="334" y="418" font-size="6.5" letter-spacing=".35">ENDLESS</text>
+    <text x="384" y="418" font-size="7.5">sparco</text>
+    <text x="425" y="418" font-size="7.3">VeilSide</text>
+  </g>
+</svg>

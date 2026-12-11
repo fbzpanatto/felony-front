@@ -1,0 +1,4 @@
+<div class="drift-meter" [class.visible]="state() !== 'off'" [attr.data-zone]="driftZone()">
+    <div class="drift-track" role="meter" aria-label="Ângulo do drift" aria-valuemin="-100" aria-valuemax="100" [attr.aria-valuenow]="ratio() * 100"><i [style.left.%]="50 - ratio() * 50"></i></div>
+    <div class="drift-caption"><span>{{ driftLabel() }}</span><b>{{ degrees() }}°</b></div>
+  </div>

@@ -1,0 +1,31 @@
+@mixin palette {
+  &[data-collection='sticker'] {
+    --collection-accent: #ffd065;
+    --collection-ink: #2e210b;
+    --collection-night: #2e2416;
+    --collection-light: #fff2c5;
+    --collection-shadow: #855117;
+    --collection-backdrop: linear-gradient(135deg, #382916, #18171b 72%);
+    --collection-foil: linear-gradient(128deg, #fff2bd, #ffd05a 58%, #e89a36);
+  }
+
+  &[data-collection='cinema'] {
+    --collection-accent: #d49bff;
+    --collection-ink: #251134;
+    --collection-night: #281837;
+    --collection-light: #f6e3ff;
+    --collection-shadow: #64338a;
+    --collection-backdrop: linear-gradient(135deg, #39214c, #191725 72%);
+    --collection-foil: linear-gradient(128deg, #f9e9ff, #cf9af3 55%, #a874dc);
+  }
+
+  &[data-collection='mural'] {
+    --collection-accent: #98dfff;
+    --collection-ink: #172344;
+    --collection-night: #202346;
+    --collection-light: #d9f5ff;
+    --collection-shadow: #55479a;
+    --collection-backdrop: linear-gradient(125deg, #153c58, #282344 55%, #271b3b);
+    --collection-foil: linear-gradient(125deg, #d5f8ff, #8dd5fa 47%, #bb97fa);
+  }
+}

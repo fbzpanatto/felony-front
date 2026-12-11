@@ -1,0 +1,107 @@
+<div class="settings-backdrop" (click)="close()">
+  <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" (click)="$event.stopPropagation()">
+
+    <!-- CABEÇALHO -->
+    <div class="settings-header">
+      <div class="title-group">
+        <h1 class="settings-title" id="settings-title">CONFIGURAÇÕES</h1>
+      </div>
+      <button class="close-btn" (click)="close()" aria-label="Fechar">✕</button>
+    </div>
+
+    <div class="settings-tabs" role="tablist" aria-label="Configurações">
+      <button id="preferences-tab" role="tab" [attr.aria-selected]="tab() === 'preferences'" aria-controls="preferences-panel" (click)="tab.set('preferences')">ÁUDIO E GRÁFICOS</button>
+      <button id="controls-tab" role="tab" [attr.aria-selected]="tab() === 'controls'" aria-controls="controls-panel" (click)="tab.set('controls')">CONTROLES</button>
+    </div>
+    <div class="settings-body">
+      @if (tab() === 'preferences') {
+      <div id="preferences-panel" role="tabpanel" aria-labelledby="preferences-tab" class="preferences-panel">
+
+      <!-- ÁUDIO -->
+      <section class="settings-section">
+        <h2 class="section-title">ÁUDIO</h2>
+
+        <button class="setting-row"
+                [class.on]="audio.soundEnabled()"
+                [attr.aria-pressed]="audio.soundEnabled()"
+                (click)="toggleSound()">
+          <span class="row-text">
+            <span class="row-name">SOM DO JOGO</span>
+            <span class="row-desc">Motor, sirene, batidas, buzina e trilha sonora</span>
+          </span>
+          <span class="toggle" [class.on]="audio.soundEnabled()"><span class="knob"></span></span>
+        </button>
+
+        <button class="setting-row"
+                [class.on]="audio.musicEnabled()"
+                [disabled]="!audio.soundEnabled()"
+                [attr.aria-pressed]="audio.musicEnabled()"
+                (click)="toggleMusic()">
+          <span class="row-text">
+            <span class="row-name">MÚSICA</span>
+            <span class="row-desc">
+              {{ audio.soundEnabled()
+                  ? 'Trilha sonora da partida'
+                  : 'Ligue o som do jogo para ouvir a trilha' }}
+            </span>
+          </span>
+          <span class="toggle" [class.on]="audio.musicEnabled()"><span class="knob"></span></span>
+        </button>
+      </section>
+
+      <!-- GRÁFICOS -->
+      <section class="settings-section">
+        <h2 class="section-title">GRÁFICOS</h2>
+
+        <div class="quality-options">
+          @for (opt of qualityOptions; track opt.level) {
+            <button class="quality-option"
+                    [class.active]="currentQuality() === opt.level"
+                    [attr.aria-pressed]="currentQuality() === opt.level"
+                    (click)="setQuality(opt.level)">
+              <span class="q-name">{{ opt.name }}</span>
+              <span class="q-desc">{{ opt.desc }}</span>
+            </button>
+          }
+        </div>
+      </section>
+
+      </div>
+      } @else {
+        <section id="controls-panel" role="tabpanel" aria-labelledby="controls-tab">
+          <section class="settings-section throttle-settings">
+            <h2 class="section-title">ACELERADOR DO TECLADO (W / ↑)</h2>
+            <div class="setting-row throttle-row">
+              <label class="row-name" for="throttle-linearity">Linearidade</label>
+              <strong aria-hidden="true">{{ gameState.keyboardThrottle().linearity }}%</strong>
+              <p class="row-desc" id="linearity-help">0% responde na hora. 100% leva 1 segundo para atingir o limite.</p>
+              <input #linearity id="throttle-linearity" type="range" min="0" max="100" step="1"
+                     aria-describedby="linearity-help" [attr.aria-valuetext]="gameState.keyboardThrottle().linearity + '%'"
+                     [value]="gameState.keyboardThrottle().linearity"
+                     (input)="gameState.setKeyboardThrottle('linearity', linearity.valueAsNumber)">
+            </div>
+            <div class="setting-row throttle-row">
+              <label class="row-name" for="throttle-saturation">Saturação</label>
+              <strong aria-hidden="true">{{ gameState.keyboardThrottle().saturation }}%</strong>
+              <p class="row-desc" id="saturation-help">Limita quanto do acelerador você usa com a tecla pressionada.</p>
+              <input #saturation id="throttle-saturation" type="range" min="10" max="100" step="1"
+                     aria-describedby="saturation-help" [attr.aria-valuetext]="gameState.keyboardThrottle().saturation + '%'"
+                     [value]="gameState.keyboardThrottle().saturation"
+                     (input)="gameState.setKeyboardThrottle('saturation', saturation.valueAsNumber)">
+            </div>
+          </section>
+          <dl class="controls-list">
+            @for (control of controls; track control.action) {
+              <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
+            }
+          </dl>
+        </section>
+      }
+    </div>
+
+    <div class="settings-footer">
+      <span class="footer-hint">AS PREFERÊNCIAS FICAM SALVAS NO NAVEGADOR. DURANTE A PARTIDA, A QUALIDADE TAMBÉM TROCA COM 1 / 2 / 3.</span>
+    </div>
+
+  </div>
+</div>

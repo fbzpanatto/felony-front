@@ -1,0 +1,51 @@
+import { Vehicle } from '../../models/vehicle';
+import type { VehicleType } from '../../models/types';
+import { rideStreetDeck, setStreetDeck, streetDeckY } from './vehicle-support';
+
+const CREST_M = 0.8;
+const RUN_M = 17;
+const SPAN_M = 2 * RUN_M;
+const STEP_M = 0.05;
+const CONTACT_TOLERANCE_M = 0.015;
+const TYPES: readonly VehicleType[] = ['sedan', 'bus'];
+
+const rise = (x: number): number => (x < 0 || x > SPAN_M ? 0 : CREST_M * (1 - Math.cos(Math.PI * x / RUN_M)) / 2);
+
+describe('rideStreetDeck on a cosine ramp', () => {
+  beforeEach(() => setStreetDeck((x, _z, out) => {
+    if (x < 0 || x > SPAN_M) return false;
+    out.y = rise(x);
+    out.dy = CREST_M * Math.PI * Math.sin(Math.PI * x / RUN_M) / (2 * RUN_M);
+    out.tx = 1;
+    out.tz = 0;
+    return true;
+  }));
+  afterEach(() => setStreetDeck(null));
+
+  for (const type of TYPES) {
+    for (const dir of [1, -1]) {
+      it(`keeps every axle of a ${type} on the deck over the ramp feet and the crest, heading ${dir > 0 ? 'forward' : 'back'}`, () => {
+        const car = new Vehicle('player', type, 0);
+        const half = car.wheelbase / 2;
+        car.angle = dir * Math.PI / 2;
+        let worst = 0;
+        for (let x = -half - 1; x <= SPAN_M + half + 1; x += STEP_M) {
+          car.pos.set(x, 0);
+          rideStreetDeck(car);
+          const pitch = Math.sin(Math.atan(car.roadGrade));
+          for (const end of [-1, 1]) {
+            const wheel = car.roadY + pitch * end * half;
+            worst = Math.max(worst, Math.abs(wheel - rise(x + dir * end * half)));
+          }
+          if (x + dir * half > 0.5 && x + dir * half < SPAN_M - 0.5) expect(car.roadY).withContext(`${type} at ${x.toFixed(2)}`).toBeGreaterThan(0);
+        }
+        expect(worst).toBeLessThan(CONTACT_TOLERANCE_M);
+      });
+    }
+  }
+
+  it('reports the deck height for a walker and 0 off the deck', () => {
+    expect(streetDeckY(RUN_M / 2, 0)).toBeCloseTo(CREST_M / 2, 9);
+    expect(streetDeckY(-1, 0)).toBe(0);
+  });
+});

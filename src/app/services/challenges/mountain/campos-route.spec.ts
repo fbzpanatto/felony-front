@@ -1,0 +1,153 @@
+import { Vehicle } from '../../../models/vehicle';
+import { Attempt } from '../attempt';
+import { mountainOrigin, roadMeters } from './campos-data';
+import { streetHalfWidthsCm } from '../../../models/organic-street-network';
+import { EDGE_INSET } from '../../places/real-road/real-road';
+import { camposRoute } from './campos-route';
+
+describe('Campos do Jordão downhill', () => {
+  it('restores the original two bends and elevation profile in either direction', () => {
+    for (const dir of ['down', 'up'] as const) {
+      const r = camposRoute(dir, true);
+      expect(r.points.length).toBe(38);
+      expect(r.course.length).toBeCloseTo(698.47, 1);
+      const start = r.telemetry(...r.course.start)!, end = r.telemetry(...r.points.at(-1)!)!;
+      expect(start.km!).toBeCloseTo(dir === 'down' ? 35.32 : 34.53, 2);
+      expect((start.altitude - end.altitude) * (dir === 'down' ? 1 : -1)).toBeCloseTo(55.7, 1);
+    }
+  });
+  it('uses the Organic City single-lane width on both routes in both directions', () => {
+    const width = streetHalfWidthsCm('P1').c / 50;
+    for (const direction of ['up', 'down'] as const) for (const short of [true, false]) {
+      const route = camposRoute(direction, short);
+      const layouts = new Set(route.sections.map(section => section.layout));
+      expect([...layouts].every(layout => Math.abs((layout.radius - EDGE_INSET) * 2 / layout.lanes - width) < 0.001)).toBeTrue();
+    }
+  });
+  it('holds the Bavarian against a rail on both sides of roads, bridges and tunnels', () => {
+    const route = camposRoute(), car = new Vehicle('player', 'bavarian', 0xffffff);
+    for (const side of [-1, 1]) for (const structure of ['road', 'bridge', 'tunnel']) {
+      const sections = route.sections;
+      const index = sections.findIndex((a, i) => i > 20 && i + 10 < sections.length && a.layout.structure === structure
+        && sections.slice(i - 6, i + 7).every(s => s.layout.structure === structure));
+      expect(index).toBeGreaterThan(0);
+      const { p, tx, tz, radius } = sections[index];
+      const nx = tz * side, nz = -tx * side;
+      for (const glide of [0, 3]) {
+        car.angle = Math.atan2(nx, nz);
+        car.pos.set(p.x + nx * (radius + 5) + tx * glide, p.z + nz * (radius + 5) + tz * glide);
+        car.vel.set(nx * 50 + tx * glide, nz * 50 + tz * glide);
+        route.collide(car, p.x, p.z, car.angle);
+        const offset = route.sample(car.pos.x, car.pos.y).offset;
+        expect(offset).toBeLessThan(radius);
+        expect(Math.abs(car.vel.x * nx + car.vel.y * nz)).toBeLessThan(2);
+        expect(car.vel.x * tx + car.vel.y * tz).toBeCloseTo(glide, -1);
+      }
+    }
+  });
+  it('follows the visible pavement at the IGC orthophoto control points', () => {
+    const controls = [[436839, 7480068.93], [435362.33, 7477637.13], [436160.4, 7475986.5]];
+    for (const direction of ['down', 'up'] as const) {
+      const long = camposRoute(direction), short = camposRoute(direction, true);
+      for (const [east, north] of controls) {
+        const x = mountainOrigin.x + east - roadMeters[0][0], z = mountainOrigin.z + roadMeters[0][1] - north;
+        expect(long.sample(x, z).offset).toBeLessThan(4);
+      }
+      const [east, north] = controls[2];
+      expect(short.sample(mountainOrigin.x + east - roadMeters[0][0], mountainOrigin.z + roadMeters[0][1] - north).offset).toBeLessThan(4);
+    }
+  });
+  it('shows calibrated km, altitude and signed grade in both directions at real scale', () => {
+    for (const direction of ['down', 'up'] as const) {
+      const route = camposRoute(direction);
+      const start = route.telemetry(...route.course.start)!;
+      const finish = route.telemetry(...route.course.gates.at(-1)!)!;
+      expect(start.km!).toBeCloseTo(direction === 'down' ? 46 : 25.6, 4);
+      expect(finish.km!).toBeCloseTo(direction === 'down' ? 25.6 : 46, 4);
+      expect(Math.abs(start.altitude - finish.altitude)).toBeGreaterThan(975);
+      expect(start.grade).toBeGreaterThan(0);
+      expect(finish.grade).toBeLessThan(0);
+      const spine = route.sections.slice(1, -1);
+      let length = 0;
+      for (let i = 1; i < spine.length; i++) {
+        length += Math.hypot(spine[i].p.x - spine[i-1].p.x, spine[i].p.z - spine[i-1].p.z);
+      }
+      expect(Math.abs(length - route.course.length)).toBeLessThan(0.02);
+    }
+  });
+  it('keeps the pavement heading continuous throughout both courses', () => {
+    for (const direction of ['down', 'up'] as const) for (const short of [false, true]) {
+      const sections = camposRoute(direction, short).sections;
+      let worst = 0;
+      for (let i = 2; i < sections.length - 2; i++) {
+        const a = sections[i - 1].p, b = sections[i].p, c = sections[i + 1].p;
+        const incoming = Math.atan2(b.x - a.x, b.z - a.z), outgoing = Math.atan2(c.x - b.x, c.z - b.z);
+        const delta = outgoing - incoming;
+        worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
+      }
+      expect(worst * 180 / Math.PI).toBeLessThan(5);
+    }
+  });
+
+  it('can leave the road, rejoin farther down and finish practice without a medal', () => {
+    const route = camposRoute();
+    const car = new Vehicle('player', 'bavarian', 0xffffff);
+    const practice = new Attempt(route.course), strict = new Attempt(route.course);
+    car.pos.set(route.points[0][0] + 300, route.points[0][1]);
+    route.support(car, true);
+    expect(car.roadY).toBeGreaterThan(0);
+    practice.tickPractice(1, car, null);
+    strict.tick(1, car, false);
+    expect(strict.result?.reason).toBe('Você saiu da rua.');
+    expect(practice.result).toBeNull();
+    car.pos.set(...route.points[100]);
+    practice.tickPractice(1, car, route.sample(car.pos.x, car.pos.y).gate);
+    expect(practice.gate).toBeGreaterThan(98);
+    expect(practice.result).toBeNull();
+    car.pos.set(...route.points[route.points.length - 1]);
+    practice.tickPractice(1, car, route.sample(car.pos.x, car.pos.y).gate);
+    expect(practice.result).toEqual({ value: 0, stars: 0, reason: '' });
+  });
+
+  it('keeps the bends, grade and gate order at real scale', () => {
+    const real = camposRoute();
+    expect(real.course.length).toBeGreaterThan(20000);
+    expect(real.course.length).toBeLessThan(22000);
+    expect(real.heights[0] - real.heights.at(-1)!).toBeGreaterThan(900);
+    const driver = new Vehicle('player', real.course.build!.type, 0xffffff);
+    for (const stage of [real, camposRoute('up')]) {
+      const attempt = new Attempt(stage.course);
+      stage.course.gates.forEach(([x, z], i) => {
+        expect(stage.sample(x, z).height).toBeCloseTo(stage.heights[i + 1], 3);
+        driver.pos.set(x, z);
+        driver.drifting = true;
+        driver.lateral = i % 2 ? 4 : -4;
+        attempt.tick(0.2, driver);
+      });
+      expect(attempt.time).toBeGreaterThan(60);
+      expect(attempt.result?.reason).toBe('');
+    }
+  });
+  it('keeps axle height and pitch continuous across survey joins in both lanes', () => {
+    const car = new Vehicle('player', 'bavarian', 0xffffff);
+    for (const direction of ['up', 'down'] as const) {
+      const route = camposRoute(direction);
+      let maxPitchChange = 0, maxHeightChange = 0;
+      for (const { p, tx, tz, radius } of route.sections.slice(2, -2)) {
+        car.angle = Math.atan2(tx, tz);
+        for (const lateral of [-0.8 * radius, 0, 0.8 * radius]) {
+          const x = p.x + tz * lateral, z = p.z - tx * lateral;
+          car.pos.set(x - tx * 0.05, z - tz * 0.05);
+          route.support(car);
+          const pitch = Math.atan(car.roadGrade), y = car.roadY;
+          car.pos.set(x + tx * 0.05, z + tz * 0.05);
+          route.support(car);
+          maxPitchChange = Math.max(maxPitchChange, Math.abs(Math.atan(car.roadGrade) - pitch));
+          maxHeightChange = Math.max(maxHeightChange, Math.abs(car.roadY - y));
+        }
+      }
+      expect(maxPitchChange * 180 / Math.PI).toBeLessThan(0.04);
+      expect(maxHeightChange).toBeLessThan(0.03);
+    }
+  });
+});

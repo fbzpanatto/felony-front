@@ -1,0 +1,65 @@
+@if (gameLoop.devTools) {
+  <button class="dev-open-btn"
+          [class.on]="open()"
+          [attr.aria-expanded]="open()"
+          (click)="open.set(!open())"
+          title="Controles de desenvolvimento">
+    ⚒ DEV
+  </button>
+
+  @if (open()) {
+    <div class="dev-panel">
+      <h2 class="dev-title">DESENVOLVIMENTO</h2>
+
+      <button class="dev-row" (click)="teleport(49920)">TELEPORTE 50 KM</button>
+      <button class="dev-row" (click)="teleport(96960)">TELEPORTE 100 KM</button>
+
+      <button class="dev-row" [title]="seed" (click)="newSeed()">
+        <span>NOVO SEED</span>
+        <span>{{ seed.slice(0, 8) }}</span>
+      </button>
+
+      <label class="dev-slider">
+        <span>TESTAR PINTURA</span>
+        <select #model [value]="preview()?.type ?? ''" (change)="showPaintCar(model.value)"
+                (keydown)="$event.stopPropagation()">
+          <option value="">{{ preview() ? 'Remover veículo de teste' : 'Escolha um veículo' }}</option>
+          @for (car of paintCars; track car.id) {
+            <option [value]="car.id">{{ car.name }}</option>
+          }
+        </select>
+      </label>
+      @if (preview()) {
+        <div class="paint-colors" role="group" aria-label="Pinturas disponíveis">
+          @for (color of colors(); track color) {
+            @let hex = '#' + color.toString(16).padStart(6, '0').toUpperCase();
+            <button type="button" [style.background-color]="hex" [title]="hex"
+                    [attr.aria-label]="'Pintura ' + hex" [attr.aria-pressed]="paint() === color"
+                    (keydown)="$event.stopPropagation()" (click)="applyPaint(color)"></button>
+          }
+        </div>
+        <button type="button" class="dev-row" (keydown)="$event.stopPropagation()" (click)="rotatePreview()">GIRAR 45°</button>
+      }
+
+      <label class="dev-slider">
+        <span class="dev-row-text">
+          <span>RAIVA DO TRÂNSITO</span>
+          <b>{{ gameLoop.roadRage.level().toFixed(2) }}×</b>
+        </span>
+        <input #rage type="range" min="0.1" max="5" step="0.05"
+               [value]="gameLoop.roadRage.level()"
+               (input)="gameLoop.roadRage.setRoadRage(rage.valueAsNumber, false)">
+      </label>
+
+      <label class="dev-slider">
+        <span class="dev-row-text">
+          <span>HORA DO DIA</span>
+          <b>{{ gameState.clock() }}</b>
+        </span>
+        <input #hourInput type="range" min="0" max="23.75" step="0.25"
+               [value]="hour()"
+               (input)="gameLoop.setHour(hourInput.valueAsNumber)">
+      </label>
+    </div>
+  }
+}

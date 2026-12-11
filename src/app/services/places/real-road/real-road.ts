@@ -1,0 +1,283 @@
+import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
+import { arcLengthCm, pointAt, STREET_CLASS_PROFILES, travelAt, type Piece } from '../../../models/organic-street-network';
+import { ROAD_PROFILES } from '../../../models/road-profile';
+import type { Vehicle } from '../../../models/vehicle';
+import { resolveRailContact } from './road-rails';
+
+export const RAIL_OFFSET = 0.7;
+export const LANE_WIDTH = ROAD_PROFILES[STREET_CLASS_PROFILES.P1].laneWidth;
+export const EDGE_INSET = 0.3;
+const SAMPLE_CELL = 32;
+
+export type RoadPoint = readonly [x: number, z: number];
+
+export interface RoadSectionInput {
+  fromIndex: number;
+  lanes: number;
+  travelLanes: number;
+  structure: string;
+}
+
+export interface RealRoadInput {
+  points: RoadPoint[];
+  heights: readonly number[];
+  stations: readonly number[];
+  sections: readonly RoadSectionInput[];
+  bendAxis: readonly (readonly number[])[];
+  origin: { x: number; z: number };
+  heightAt: (x: number, z: number) => number;
+  kilometerMarks: readonly (readonly number[])[];
+  altitude: (y: number) => number;
+}
+
+export function bankSoilWeight(x: number, z: number, clearance: number, fill: number): number {
+  const verge = 3 + 1.3 * Math.sin(x / 9 - z / 7);
+  const t = Math.max(0, Math.min(1, clearance / (verge + Math.min(11, Math.max(0, fill)))));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+export function roadBends(axis: readonly (readonly number[])[], origin: { x: number; z: number }) {
+  const surveyed = axis.map(([east, north]) => ({ x: east * 100, z: north * 100 }));
+  let station = 0;
+  const measured = surveyed.map((p, i) => {
+    if (i) station += Math.hypot(p.x - surveyed[i - 1].x, p.z - surveyed[i - 1].z);
+    return { ...p, station };
+  });
+  const nodes = [measured[0]];
+  // Keep each run within 1.5 metres of the survey before fitting tangent arcs.
+  function simplify(first: number, last: number) {
+    const a = measured[first], b = measured[last], dx = b.x - a.x, dz = b.z - a.z;
+    const squared = dx * dx + dz * dz;
+    let worst = 150, split = first;
+    for (let i = first + 1; i < last; i++) {
+      const p = measured[i], t = squared ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / squared)) : 0;
+      const error = Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
+      if (error > worst) { worst = error; split = i; }
+    }
+    if (split === first) nodes.push(b);
+    else { simplify(first, split); simplify(split, last); }
+  }
+  simplify(0, measured.length - 1);
+  const pieces: { curve: Piece; start: number; end: number }[] = [];
+  let previous: Piece['a'] = nodes[0];
+  function append(b: Piece['b'], end: number, s = 0) {
+    const start = pieces.at(-1)?.end ?? 0;
+    if (end - start > 0.00001) pieces.push({ curve: { a: previous, b, s }, start, end });
+    previous = b;
+  }
+  for (let i = 1; i < nodes.length - 1; i++) {
+    const a = nodes[i - 1], b = nodes[i], c = nodes[i + 1];
+    const incoming = Math.hypot(b.x - a.x, b.z - a.z), outgoing = Math.hypot(c.x - b.x, c.z - b.z);
+    const ux = (b.x - a.x) / incoming, uz = (b.z - a.z) / incoming;
+    const vx = (c.x - b.x) / outgoing, vz = (c.z - b.z) / outgoing;
+    const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz);
+    if (Math.abs(turn) < 0.00001) continue;
+    // Keep each tangent arc within 1.5 m of its surveyed corner and clear of adjacent bends.
+    const trim = Math.min(incoming / 2, outgoing / 2, 150 / Math.tan(Math.abs(turn) / 4));
+    const enter = { x: b.x - ux * trim, z: b.z - uz * trim };
+    const exit = { x: b.x + vx * trim, z: b.z + vz * trim };
+    const sagitta = -Math.hypot(exit.x - enter.x, exit.z - enter.z) / 2 * Math.tan(turn / 4);
+    append(enter, b.station - trim / incoming * (b.station - a.station));
+    append(exit, b.station + trim / outgoing * (c.station - b.station), sagitta);
+  }
+  const last = nodes[nodes.length - 1];
+  append(last, last.station);
+  let index = 0;
+  // The route builder visits stations in increasing survey distance.
+  function at(meters: number) {
+    const cm = meters * 100;
+    while (index + 1 < pieces.length && cm > pieces[index].end) index++;
+    const { curve, start, end } = pieces[index];
+    const t = Math.max(0, Math.min(1, (cm - start) / (end - start)));
+    const p = pointAt(curve, t), tangent = travelAt(curve, t);
+    return { x: origin.x + p.x / 100, z: origin.z + p.z / 100, tangent };
+  }
+  return { at, length: pieces.reduce((total, { curve }) => total + arcLengthCm(curve), 0) / 100 };
+}
+
+export function realRoad(input: RealRoadInput) {
+  const { points, heights, heightAt, altitude, kilometerMarks } = input;
+  let run = 0;
+  const layout = points.map((_, i) => {
+    const runs = input.sections;
+    if (run + 1 < runs.length && i >= runs[run + 1].fromIndex) run++;
+    const { lanes, travelLanes, structure } = runs[run];
+    const radius = lanes * LANE_WIDTH / 2 + EDGE_INSET;
+    return { radius, divider: (travelLanes - lanes / 2) * LANE_WIDTH, lanes, travelLanes, structure };
+  });
+  const curve = new CatmullRomCurve3(points.map(([x, z], i) => new Vector3(x, heights[i], z)));
+  const spine: Vector3[] = [];
+  const stations: number[] = [];
+  function metersAt(position: number) {
+    const i = Math.min(Math.floor(position), points.length - 2);
+    return MathUtils.lerp(input.stations[i], input.stations[i + 1], position - i);
+  }
+  const bends = roadBends(input.bendAxis, input.origin);
+  const tangents: { x: number; z: number }[] = [];
+  function addSection(station: number) {
+    const { x, z, tangent } = bends.at(metersAt(station));
+    const p = curve.getPoint(station / (points.length - 1));
+    p.x = x;
+    p.z = z;
+    if (Number.isInteger(station)) points[station] = [x, z];
+    spine.push(p);
+    stations.push(station);
+    tangents.push(tangent);
+  }
+  for (let i = 0; i < points.length - 1; i++) {
+    const count = Math.ceil((metersAt(i + 1) - metersAt(i)) / 1.25);
+    for (let j = 0; j < count; j++) addSection(i + j / count);
+  }
+  addSection(points.length - 1);
+  const first = spine[0], last = spine[spine.length - 1];
+  spine.unshift(first.clone().addScaledVector(first.clone().sub(spine[1]).normalize(), 7));
+  spine.push(last.clone().addScaledVector(last.clone().sub(spine[spine.length - 2]).normalize(), 7));
+  stations.unshift(0);
+  stations.push(points.length - 1);
+  tangents.unshift(tangents[0]);
+  tangents.push(tangents[tangents.length - 1]);
+  const sections = spine.map((p, i) => {
+    const station = stations[i], start = Math.floor(station);
+    const tangent = tangents[i];
+    const a = layout[start], b = layout[Math.min(start + 1, layout.length - 1)];
+    const t = station - start;
+    const radius = MathUtils.lerp(a.radius, b.radius, t);
+    const relief = (side: number, reach: number) => heightAt(p.x + tangent.z * side * reach, p.z - tangent.x * side * reach) - p.y;
+    const crossfall = (side: number) => a.structure === 'road'
+      ? MathUtils.smoothstep(relief(side, 34), 3, 13) * MathUtils.smoothstep(-relief(-side, 48), 3, 14) : 0;
+    const leftCut = crossfall(-1), rightCut = crossfall(1);
+    return { p, leftCut, rightCut, tx: tangent.x, tz: tangent.z, layout: a, radius,
+      divider: a.divider + (b.divider - a.divider) * t, meters: metersAt(station) };
+  });
+  const spans = sections.slice(1).map(({ p }, i) => {
+    const a = spine[i], dx = p.x - a.x, dz = p.z - a.z;
+    return { dx, dz, invLengthSq: 1 / (dx * dx + dz * dz) };
+  });
+  const cells = new Map<string, number[]>();
+  spans.forEach((_, i) => {
+    const a = spine[i], b = spine[i + 1];
+    for (let x = Math.floor(Math.min(a.x, b.x) / SAMPLE_CELL) - 1; x <= Math.floor(Math.max(a.x, b.x) / SAMPLE_CELL) + 1; x++) {
+      for (let z = Math.floor(Math.min(a.z, b.z) / SAMPLE_CELL) - 1; z <= Math.floor(Math.max(a.z, b.z) / SAMPLE_CELL) + 1; z++) {
+        const key = x + ',' + z;
+        const list = cells.get(key);
+        if (list) list.push(i);
+        else cells.set(key, [i]);
+      }
+    }
+  });
+  const rails = sections.slice(0, -1).map((a, i) => {
+    const b = sections[i + 1];
+    return [-1, 1].map(side => {
+      const x = a.p.x + side * a.tz * (a.radius + RAIL_OFFSET), z = a.p.z - side * a.tx * (a.radius + RAIL_OFFSET);
+      const dx = b.p.x + side * b.tz * (b.radius + RAIL_OFFSET) - x, dz = b.p.z - side * b.tx * (b.radius + RAIL_OFFSET) - z;
+      return { x, z, dx, dz, lengthSq: dx * dx + dz * dz };
+    });
+  });
+  function collide(car: Vehicle, oldX: number, oldZ: number, oldAngle: number) {
+    resolveRailContact(car, oldX, oldZ, oldAngle, rails, cells, SAMPLE_CELL);
+  }
+  function sample(x: number, z: number) {
+    let nearest = Infinity, index = 0;
+    const candidates = cells.get(Math.floor(x / SAMPLE_CELL) + ',' + Math.floor(z / SAMPLE_CELL));
+    if (!candidates) return { cut: 0, along: 0, grade: 0, gate: 0, height: 0, offset: Infinity, radius: 0, structure: 'road' };
+    for (const i of candidates) {
+      const dx = x - spine[i].x, dz = z - spine[i].z, span = spans[i];
+      const t = Math.max(0, Math.min(1, (dx * span.dx + dz * span.dz) * span.invLengthSq));
+      const dist = (dx - t * span.dx) ** 2 + (dz - t * span.dz) ** 2;
+      if (dist >= nearest) continue;
+      nearest = dist;
+      index = i;
+    }
+    const station = (i: number) => (x - spine[i].x) * sections[i].tx + (z - spine[i].z) * sections[i].tz;
+    // Use the pavement cross sections so both lanes meet at exactly the same elevation at a seam.
+    while (index > 0 && station(index) < 0) index--;
+    while (index + 1 < spans.length && station(index + 1) > 0) index++;
+    const start = station(index), end = station(index + 1);
+    const t = start <= 0 ? 0 : end >= 0 ? 1 : start / (start - end);
+    const position = MathUtils.lerp(stations[index], stations[index + 1], t);
+    const along = metersAt(position);
+    const grade = (spine[index + 1].y - spine[index].y) * Math.sqrt(spans[index].invLengthSq);
+    const a = sections[index], b = sections[index + 1];
+    const side = (x - a.p.x) * a.tz - (z - a.p.z) * a.tx;
+    const cut = Math.sign(side) * MathUtils.lerp(a.rightCut - a.leftCut, b.rightCut - b.leftCut, t);
+    return { cut, along, grade, gate: Math.floor(position), height: spine[index].y + t * (spine[index + 1].y - spine[index].y), offset: Math.sqrt(nearest),
+      radius: sections[index].radius + t * (sections[index + 1].radius - sections[index].radius), structure: sections[index].layout.structure };
+  }
+  function terrainHeight(x: number, z: number, road = sample(x, z)) {
+    const natural = heightAt(x, z);
+    if (!Number.isFinite(road.offset)) return natural;
+    const bed = road.structure === 'road' ? road.height - 0.32
+      : road.structure === 'bridge' ? Math.min(natural, road.height - 1.8) : road.height - 1.8;
+    const clearance = road.offset - road.radius;
+    const sightline = road.height + Math.max(0, clearance - 3) * 0.65;
+    const fill = Math.max(0, bed - natural);
+    const run = 8 + Math.min(17, fill * 1.6) + 1.6 * Math.sin(x / 12 + z / 17);
+    const blend = road.structure === 'road' ? MathUtils.smoothstep(clearance, RAIL_OFFSET, run) : MathUtils.smoothstep(clearance, 5, 20);
+    const base = MathUtils.lerp(bed, Math.min(natural, sightline), blend);
+    if (!road.cut || clearance <= 5 || clearance >= 34) return base;
+    const crest = 7.5 + 1.2 * Math.sin(x / 8 + z / 11);
+    const rock = bed + crest * MathUtils.smoothstep(clearance, 6, 12);
+    const profile = road.cut > 0 ? Math.max(base, rock) : Math.min(base, MathUtils.lerp(bed, natural, MathUtils.smoothstep(clearance, 5, 13)));
+    return MathUtils.lerp(base, profile, Math.abs(road.cut) * (1 - MathUtils.smoothstep(clearance, 16, 34)));
+  }
+  function supportHeight(x: number, z: number, practice: boolean) {
+    const road = sample(x, z);
+    if (!practice || road.offset <= road.radius + 0.7) return road.height;
+    return MathUtils.lerp(road.height, terrainHeight(x, z, road),
+      MathUtils.smoothstep(road.offset, road.radius + 0.7, road.radius + 3));
+  }
+  function support(car: Vehicle, practice = false) {
+    const dx = Math.sin(car.angle) * car.halfLen, dz = Math.cos(car.angle) * car.halfLen;
+    const front = supportHeight(car.pos.x + dx, car.pos.y + dz, practice);
+    const rear = supportHeight(car.pos.x - dx, car.pos.y - dz, practice);
+    car.roadY = (front + rear) / 2;
+    car.roadGrade = (front - rear) / (2 * car.halfLen);
+  }
+  function telemetry(x: number, z: number, car?: Vehicle) {
+    const road = sample(x, z);
+    if (road.offset > road.radius + 1) {
+      return car ? { km: null, altitude: altitude(car.roadY), grade: car.roadGrade * 100 } : null;
+    }
+    const marks = kilometerMarks;
+    let i = 1;
+    while (i < marks.length - 1 && road.along > marks[i][0]) i++;
+    const [a, kmA] = marks[i - 1], [b, kmB] = marks[i];
+    return {
+      km: MathUtils.lerp(kmA, kmB, (road.along - a) / (b - a)),
+      altitude: altitude(road.height),
+      grade: road.grade * 100,
+    };
+  }
+  return { points, heights, layout, sections, rails, sample, collide, support, terrainHeight, telemetry, heightAt, kilometerMarks };
+}
+
+export type RealRoad = ReturnType<typeof realRoad>;
+export type RoadSection = RealRoad['sections'][number];
+
+export function roadChunks(road: RealRoad, keyOf: (x: number, z: number) => string) {
+  const spans = new Map<string, number[]>();
+  road.sections.slice(0, -1).forEach(({ p }, i) => {
+    const key = keyOf(p.x, p.z);
+    const list = spans.get(key);
+    if (list) list.push(i);
+    else spans.set(key, [i]);
+  });
+  const signs = new Map<string, { section: RoadSection; km: number }[]>();
+  const marks = road.kilometerMarks;
+  let sectionIndex = 0;
+  for (let i = 1; i < marks.length; i++) {
+    const [start, a] = marks[i - 1], [end, b] = marks[i], sign = Math.sign(b - a);
+    if (!sign) continue;
+    for (let km = sign > 0 ? Math.floor(a) + 1 : Math.ceil(a) - 1; (b - km) * sign >= 0; km += sign) {
+      const meters = start + (end - start) * (km - a) / (b - a);
+      while (sectionIndex + 1 < road.sections.length && road.sections[sectionIndex].meters < meters) sectionIndex++;
+      const section = road.sections[sectionIndex];
+      if (section.layout.structure !== 'road') continue;
+      const key = keyOf(section.p.x, section.p.z);
+      const list = signs.get(key) ?? [];
+      list.push({ section, km });
+      signs.set(key, list);
+    }
+  }
+  return { spans, signs };
+}

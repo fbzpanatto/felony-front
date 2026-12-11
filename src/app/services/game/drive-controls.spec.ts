@@ -1,0 +1,83 @@
+import { signal } from '@angular/core';
+import { Group, Mesh } from 'three';
+import { CONFIG } from '../../models/constants';
+import { Vehicle } from '../../models/vehicle';
+import { DriveControls } from './drive-controls';
+
+const dt = CONFIG.FIXED_DT;
+const stockThrottle = { keyboardThrottle: signal({ linearity: 0, saturation: 100 }).asReadonly() };
+const driver = () => new Vehicle('player', 'sedan', 0, { variant: 0 });
+
+describe('Shared driving and guarded motion', () => {
+  it('shares brake, steer, drift and nitro input with the stock vehicle', () => {
+    const controls = new DriveControls();
+    const player = driver();
+    controls.read(dt, { KeyD: true, ArrowUp: true, KeyS: true, Space: true, ShiftLeft: true }, false, stockThrottle, player);
+    expect(controls.input).toEqual({ throttle: 1, brake: 1, steer: -1, handbrake: true });
+    expect(controls.boosting).toBe(player.usesDriftBrake);
+    controls.read(dt, { KeyW: true, ShiftRight: true }, false, stockThrottle, player);
+    expect(controls.speedMultiplier(player)).toBe(CONFIG.BOOST_MULT);
+    controls.advanceBoost(dt, player);
+    expect(controls.boost).toEqual(CONFIG.BOOST_MAX - CONFIG.BOOST_DRAIN * dt);
+  });
+
+  it('checks the proposed position and yaw before publishing the pose', () => {
+    const actor = driver();
+    actor.pos.set(2, 4);
+    actor.speed = 24;
+    actor.vel.set(0, actor.speed);
+    const motion = jasmine.createSpy('motion').and.callFake((x: number, z: number, angle: number) => {
+      expect(actor.pos.toArray()).toEqual([2, 4]);
+      expect(actor.angle).toBe(0);
+      expect(x).toBeGreaterThan(2);
+      expect(z).toBeGreaterThan(4);
+      expect(angle).toBeGreaterThan(0);
+      return false;
+    });
+    const distance = actor.step(dt, { throttle: 1, brake: 0, steer: 1, handbrake: false }, true, 0, { canMove: motion });
+    expect(motion).toHaveBeenCalledTimes(1);
+    expect(distance).toBe(0);
+    expect(actor.pos.toArray()).toEqual([2, 4]);
+    expect(actor.angle).toBe(0);
+  });
+
+  it('matches unguarded motion exactly when the candidate is accepted', () => {
+    const legacy = driver(), accepted = driver();
+    const controls = { throttle: 1, brake: 0, steer: 0.22, handbrake: false };
+    for (let frame = 0; frame < 120; frame++) {
+      expect(accepted.step(dt, controls, true, 0, { canMove: () => true })).toBe(legacy.step(dt, controls, true));
+    }
+    expect(accepted.pos.toArray()).toEqual(legacy.pos.toArray());
+    expect(accepted.vel.toArray()).toEqual(legacy.vel.toArray());
+    expect(accepted.angle).toBe(legacy.angle);
+  });
+
+  it('applies lighter terrain resistance to paving than to flat grass', () => {
+    const rig = () => {
+      const actor = driver();
+      actor.mesh = new Group();
+      actor.body = new Group();
+      actor.mesh.add(actor.body);
+      const wheel = new Mesh();
+      wheel.position.set(1, 0.38, 1.4);
+      actor.body.add(wheel);
+      actor.wheels = [wheel];
+      actor.rigSuspension();
+      actor.groundAt = () => 0;
+      return actor;
+    };
+    const legacy = rig(), asphalt = rig(), paving = rig(), grass = rig();
+    const grassAt = jasmine.createSpy('flat grass').and.returnValue('grass' as const);
+    const controls = { throttle: 1, brake: 0, steer: 0, handbrake: false };
+    for (let frame = 0; frame < 120; frame++) {
+      legacy.step(dt, controls, false);
+      asphalt.step(dt, controls, true, 0, { surfaceAt: () => 'asphalt' });
+      paving.step(dt, controls, false, 0, { surfaceAt: () => 'paving' });
+      grass.step(dt, controls, false, 0, { surfaceAt: grassAt });
+    }
+    expect(grassAt).toHaveBeenCalledTimes(120);
+    expect(asphalt.speed).toBe(legacy.speed);
+    expect(paving.speed).toBeLessThan(asphalt.speed);
+    expect(grass.speed).toBeLessThan(paving.speed);
+  });
+});

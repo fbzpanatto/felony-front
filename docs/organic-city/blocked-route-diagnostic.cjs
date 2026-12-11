@@ -1,0 +1,12 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const Module = require('node:module');
+const path = require('node:path');
+const filename = path.resolve('tools/police-sim/sim.cjs');
+const source = fs.readFileSync(filename, 'utf8');
+const fixture = 'policeShim, traffic, noop);';
+assert.equal(source.split(fixture).length, 2);
+const diagnostic = new Module(filename, module);
+diagnostic.filename = filename;
+diagnostic.paths = Module._nodeModulePaths(path.dirname(filename));
+diagnostic._compile(source.replace('const policeShim = {', 'const policeShim = { witnessCrime: perception.witnessCrime.bind(perception),').replace(fixture, 'policeShim, traffic, noop, () => ({ throttle: false }));'), filename);

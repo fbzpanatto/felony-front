@@ -1,0 +1,141 @@
+@use '../../styles/menu-ui' as ui;
+
+@include ui.catalog;
+
+.slot-filter {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.slot-filter-btn {
+  @include ui.button;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 4px 6px;
+  background: ui.$raised;
+  border-color: ui.$line;
+  color: ui.$muted;
+  font-size: 10px;
+  letter-spacing: .04em;
+
+  img { width: 27px; height: 27px; object-fit: contain; }
+  &[aria-pressed='true'] { background: #ed153419; border-color: ui.$accent; color: ui.$text; }
+}
+
+.stock-note {
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  border-left: 2px solid ui.$line;
+  color: ui.$muted;
+  font-size: 12px;
+  line-height: 1.5;
+  grid-column: 1 / -1;
+}
+
+.catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.part-card, .part-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(42%, 110px);
+  align-items: center;
+  gap: 6px 8px;
+  text-align: left;
+  background-image: linear-gradient(118deg, transparent 64%, #ffffff04 64%, #ffffff04 75%, transparent 75%);
+  border-left: 3px solid var(--tier);
+}
+
+.part-card {
+  min-height: 132px;
+  padding: 10px 12px;
+
+  &.selected { border-left-color: var(--tier); }
+  .card-name { font-size: 14px; font-weight: 700; }
+}
+
+.part-copy, .hero-copy { display: grid; gap: 6px; }
+.part-tier { color: var(--tier); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.part-price { color: ui.$text; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.part-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 5px #0009);
+}
+.gated .part-art { opacity: .48; filter: grayscale(1); }
+.gated .part-price { color: ui.$muted; }
+
+.part-status {
+  justify-self: start;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 3px 6px;
+  border: 1px solid #3d5047;
+  color: #b0d6bc;
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 700;
+
+  &.gate { border-color: #633740; color: #ff9eaa; }
+}
+
+.detail-box {
+  gap: 12px;
+
+  > .part-status { align-self: flex-start; }
+}
+
+.part-hero {
+  grid-template-columns: minmax(0, 1fr) min(44%, 178px);
+  padding: 12px 16px;
+  background-color: ui.$raised;
+  border-block: 1px solid ui.$line;
+  border-right: 1px solid ui.$line;
+
+  .detail-name { margin: 0; overflow-wrap: anywhere; }
+  .part-price { font-size: 18px; }
+}
+
+.part-mods { display: grid; gap: 4px; margin: 0; }
+.part-mod {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid ui.$line;
+  background: ui.$surface;
+  color: ui.$muted;
+  font-size: 12px;
+
+  dd { margin: 0; color: ui.$text; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .positive { color: #a8e3b4; }
+  .negative { color: #ff9bab; }
+}
+
+.actions-area { padding-top: 4px; }
+.equip-btn, .ghost-btn { min-height: 44px; }
+
+@media (max-width: 1000px) {
+  .slot-filter-btn { flex-direction: column; gap: 2px; }
+}
+
+@media (max-width: 700px) {
+  .grid-section { max-height: none; overflow: visible; }
+  .detail-box { min-height: 0; }
+}
+
+@media (max-width: 460px) {
+  .grid-section, .detail-section { padding: 12px; }
+  .part-card { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .part-card .part-art { grid-row: 1; width: min(76px, 80%); justify-self: center; }
+}
+
+@media (max-width: 360px) {
+  .slot-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .slot-filter-btn { flex-direction: row; }
+}

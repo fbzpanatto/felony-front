@@ -1,0 +1,50 @@
+/**
+ * Paleta do Bavarian. A carroceria usa `paint` (branco) e recebe a cor da
+ * pintura pelo material; todo o resto é cor fixa na cor de vértice.
+ */
+export const GLASS_TINT = {
+  screen: 0x1a2230,
+  side: 0x212a37,
+  quarter: 0x1a2230,
+  rear: 0x141a23,
+};
+
+export const C = {
+  paint: 0xffffff,
+  frame: 0x0a0c10,
+  seam: 0x0b0d11,
+  arch: 0x040506,
+  skirt: 0x111318,
+  shellShadow: 0x1e222a,
+  bumper: 0x1b1e24,
+  splitter: 0x08090b,
+  diffuser: 0x121519,
+  grilleBack: 0x07080a,
+  slat: 0x33373e,
+  chrome: 0xc6ccd5,
+  lens: 0xf2f6ff,
+  lampGlass: 0x74869c,
+  lensBack: 0x1a1f27,
+  lampHousing: 0x2b313a,
+  amber: 0xff9a18,
+  tailRed: 0xd01c1c,
+  tailDeep: 0x520909,
+  smokedRed: 0x8f1414,
+  plate: 0xd9dee6,
+  plateFrame: 0x393f47,
+  platePocket: 0x12151a,
+  handle: 0x101216,
+  exhaust: 0x7c838d,
+  pipeMouth: 0x050506,
+  wing: 0x101318,
+  mirror: 0x14161a,
+  mirrorFace: 0x6b7c92,
+  wiper: 0x0a0b0d,
+  badge: 0x1b55cc,
+  stripeRed: 0xc4261c,
+  stripeBlue: 0x1b55cc,
+  fog: 0xffd24a,
+  interior: 0x0b0d11,
+  gunmetal: 0x3a3f47,
+  rim: 0x9aa2ad,
+};
