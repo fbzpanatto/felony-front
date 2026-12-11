@@ -65,7 +65,9 @@ function traceRoute(lanes: StreetTileLanes, first: StreetPath, random: () => num
   return route;
 }
 
-export function makeTrafficSlots(seed: string, i: number, j: number, lanes: StreetTileLanes, spawn?: Flat): TrafficSlot[] {
+export function makeTrafficSlots(
+  seed: string, i: number, j: number, lanes: StreetTileLanes, spawn?: Flat & { angle: number },
+): TrafficSlot[] {
   const random = rng(seed + '/' + i + ',' + j);
   const paths = lanes.graph.paths.filter(p => p.kind === 'lane' && !(lanes.flags[p.id]! & GHOST) && p.length >= 18);
   const cars: TrafficSlot[] = [];
@@ -96,23 +98,25 @@ export function makeTrafficSlots(seed: string, i: number, j: number, lanes: Stre
       return;
     }
   };
-  if (!i && !j && spawn) {
+  const parkStarter = (type: VehicleType, direction: number, distance: number): void => {
+    if (i || j || !spawn) return;
     const hit = { path: -1, seg: 0, s: 0, dist: 0 };
-    if (nearestOnPaths(lanes.graph, spawn.x, spawn.z, true, 18, 0, 0, hit, 0)) {
-      const inner = lanes.graph.paths[hit.path]!;
-      const fx = inner.fx[hit.seg]!, fz = inner.fz[hit.seg]!;
-      const outer = { ...hit };
-      const offset = lateralRoadOffset({ x: fx, z: fz }, DRIVE_SIDE * CONFIG.LANE);
-      nearestOnPaths(lanes.graph, inner.xs[hit.seg]! + offset.x,
-        inner.zs[hit.seg]! + offset.z, true, CONFIG.LANE / 2, fx, fz, outer, 0);
-      const curb = lanes.graph.paths[outer.path]!;
-      if (curb.edgeId === inner.edgeId && curb.id !== inner.id && curb.length > 20) {
-        const place = (offset: number) => Math.max(6, Math.min(curb.length - 6, outer.s + offset));
-        admit(candidate([curb], 'pickup', place(9), 0, DRIVE_SIDE * 3.3));
-        admit(candidate([curb], 'truck', place(-13), 0, DRIVE_SIDE * 3.3));
-      }
-    }
-  }
+    const hx = direction * Math.sin(spawn.angle), hz = direction * Math.cos(spawn.angle);
+    if (!nearestOnPaths(lanes.graph, spawn.x, spawn.z, true, 18, hx, hz, hit, 0)) return;
+    const inner = lanes.graph.paths[hit.path]!;
+    const fx = inner.fx[hit.seg]!, fz = inner.fz[hit.seg]!;
+    const offset = lateralRoadOffset({ x: fx, z: fz }, DRIVE_SIDE * CONFIG.LANE);
+    const along = hit.s - inner.cum[hit.seg]!;
+    const outer = { ...hit };
+    if (!nearestOnPaths(lanes.graph, inner.xs[hit.seg]! + fx * along + offset.x,
+      inner.zs[hit.seg]! + fz * along + offset.z, true, CONFIG.LANE / 2, fx, fz, outer, 0)) return;
+    const curb = lanes.graph.paths[outer.path]!;
+    if (curb.edgeId !== inner.edgeId || curb.id === inner.id || curb.length <= 20) return;
+    const place = Math.max(6, Math.min(curb.length - 6, outer.s + distance));
+    admit(candidate([curb], type, place, 0, DRIVE_SIDE * 3.3));
+  };
+  parkStarter('pickup', -1, 9);
+  parkStarter('truck', 1, 13);
   for (const path of paths) {
     const count = Math.max(2, Math.ceil(path.length / 75));
     for (let n = 0; n < count; n++) {

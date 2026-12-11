@@ -1,5 +1,5 @@
 import { TRAFFIC_CYCLE_TICKS, TRAFFIC_TICK, TrafficReservations, trafficFootprint } from './traffic-reservations';
-import type { StreetPath, StreetTileLanes } from './lane-graph';
+import { cellKey, type StreetPath, type StreetTileLanes } from './lane-graph';
 import { makeTrafficSlots, sampleTrafficSlot } from './traffic-timeline';
 
 function lane(id: number, fx: number, fz: number): StreetPath {
@@ -7,9 +7,10 @@ function lane(id: number, fx: number, fz: number): StreetPath {
   const empty = new Int32Array();
   return {
     id, kind: 'lane', edgeId: String(id), junction: -1, rank: 0,
-    xs: Float64Array.of(-30 * fx, 30 * fx), zs: Float64Array.of(-30 * fz, 30 * fz), ys: Float64Array.of(0, 0),
-    cum: Float64Array.of(0, 60), fx: Float64Array.of(fx, fx), fz: Float64Array.of(fz, fz),
-    angle: Float64Array.of(angle, angle), level: 0, speedLimit: 8, length: 60, ring: null,
+    xs: Float64Array.of(-30 * fx, -fx, 30 * fx), zs: Float64Array.of(-30 * fz, -fz, 30 * fz),
+    ys: new Float64Array(3), cum: Float64Array.of(0, 29, 60),
+    fx: Float64Array.of(fx, fx, fx), fz: Float64Array.of(fz, fz, fz),
+    angle: Float64Array.of(angle, angle, angle), level: 0, speedLimit: 8, length: 60, ring: null,
     terminal: false, portalBound: false, deadBound: false, succ: empty, prefer: empty, conflicts: empty, rightOf: empty,
     zoneFrom: new Float64Array(), zoneTo: new Float64Array(), merge: -1, ringPrev: -1,
   };
@@ -42,5 +43,21 @@ describe('online street traffic', () => {
       expect(pose?.speed).toBeGreaterThan(0);
       expect(pose).toEqual(sampleTrafficSlot(second[index]!, id, seconds + TRAFFIC_CYCLE_TICKS * TRAFFIC_TICK));
     }
+  });
+
+  it('parks the starter vehicles by the outer lanes on their respective sides', () => {
+    const paths = [3.45, 10.35, -3.45, -10.35].map((z, id): StreetPath => ({
+      ...lane(id, Math.sign(z), 0), edgeId: 'arterial', zs: Float64Array.of(z, z, z),
+    }));
+    const lanes: StreetTileLanes = {
+      graph: { paths, buckets: new Map([[cellKey(0, 0), Int32Array.of(0, 1, 2, 3)]]), junctions: [] },
+      flags: new Uint8Array(4),
+      keys: ['0', '1', '2', '3'],
+    };
+    const parked = makeTrafficSlots('arterial', 0, 0, lanes, { x: 0, z: 0, angle: -Math.PI / 2 })
+      .filter(slot => slot.speed === 0);
+    expect(parked.map(slot => slot.type)).toEqual(['pickup', 'truck']);
+    expect(sampleTrafficSlot(parked[0]!, 'pickup', 0)?.z).toBeGreaterThan(10.35);
+    expect(sampleTrafficSlot(parked[1]!, 'truck', 0)?.z).toBeLessThan(-10.35);
   });
 });
