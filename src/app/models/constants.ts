@@ -139,6 +139,9 @@ export const CONFIG = {
   DRIFT_LOOSE_ANGLE: 0.2,
   DRIFT_LOOSE_KICK: 0.6,
   DRIFT_MIN_SPEED: 9,
+  DRIFT_FULL_SPEED: 22,
+  DRIFT_YAW_FLOOR: 0.35,
+  DRIFT_GRIP_RECOVER: 0.45,
   // Poste de luz e semáforo caem acima disto (m/s); abaixo o carro bate como num muro.
   PROP_BREAK_SPEED: 9,
   PROP_BREAK_SLOWDOWN: 0.88,
