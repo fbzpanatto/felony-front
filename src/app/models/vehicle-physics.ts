@@ -103,6 +103,9 @@ export class VehiclePhysics {
   private driftYawRate: number = 0;
   private driftSpinDir: number = 0;
   private prevHandbrake: boolean = false;
+  private driftRecoverT = 0;
+  private recoverGrip = 0;
+  private exitYaw = 0;
 
   public driftSpinSlip(vehicle: Vehicle): number {
     return this.driftChar(vehicle).spinSlip;
@@ -113,6 +116,9 @@ export class VehiclePhysics {
   }
   public resetDrift(): void {
     this.driftYawRate = 0;
+    this.driftRecoverT = 0;
+    this.recoverGrip = 0;
+    this.exitYaw = 0;
     this.prevHandbrake = false;
   }
 
@@ -142,6 +148,8 @@ export class VehiclePhysics {
           vehicle.driftCarry = 0;
           vehicle.driftSide = 0;
           this.driftYawRate = 0;
+          this.driftRecoverT = 0;
+          this.exitYaw = 0;
         }
       }
       vehicle.speed = sliding && vehicle.traumaTimer <= 0
@@ -332,10 +340,11 @@ export class VehiclePhysics {
       }
     }
     // Contra-esterço no drift não gira o carro de volta: só fecha o ângulo-alvo abaixo.
-    if (vehicle.drifting && Math.abs(vehicle.lateral) > 1.5 && yaw * vehicle.lateral > 0) yaw = 0;
+    if ((vehicle.drifting || this.driftRecoverT > 0) && Math.abs(vehicle.lateral) > 1.5 && yaw * vehicle.lateral > 0) yaw = 0;
     const startAngle = vehicle.angle;
     vehicle.angle += yaw * dt;
 
+    const yawScale = Math.max(CONFIG.DRIFT_YAW_FLOOR, Math.min(1, vAbs / CONFIG.DRIFT_FULL_SPEED));
     const hbEdge = driftHb && !this.prevHandbrake;
     this.prevHandbrake = driftHb;
     // Freio de mão escolhe o lado do drift; a troca segue a traseira quando ela cruza para o outro lado.
@@ -349,7 +358,7 @@ export class VehiclePhysics {
     }
     if (vehicle.driftKickT > 0) {
       vehicle.driftKickT -= dt;
-      vehicle.angle += vehicle.driftSide * CONFIG.DRIFT_KICK * this.driftChar(vehicle).kick * (1 - vehicle.driftKickT / CONFIG.DRIFT_KICK_TIME) * dt;
+      vehicle.angle += vehicle.driftSide * CONFIG.DRIFT_KICK * this.driftChar(vehicle).kick * (1 - vehicle.driftKickT / CONFIG.DRIFT_KICK_TIME) * yawScale * dt;
     }
     const fx = Math.sin(vehicle.angle), fz = Math.cos(vehicle.angle);
     const rx = fz, rz = -fx;
@@ -375,8 +384,17 @@ export class VehiclePhysics {
     const sliding = driftHb || vehicle.driftKickT > 0
       || (vehicle.driftCarry > 0 && vehicle.drifting
         && (Math.abs(vl) > Math.max(2, CONFIG.DRIFT_EXIT_SLIP * vAbs) || Math.abs(this.driftYawRate) > CONFIG.DRIFT_SWING_HOLD));
+    const wasDrifting = vehicle.drifting;
     vehicle.drifting = sliding && vAbs > CONFIG.DRIFT_MIN_SPEED && vehicle.traumaTimer <= 0 && vehicle.driftSpinT <= 0;
-    if (!vehicle.drifting) { vehicle.driftCarry = 0; vehicle.driftSide = 0; this.driftYawRate = 0; }
+    if (!vehicle.drifting) {
+      if (wasDrifting && vehicle.traumaTimer <= 0) {
+        this.driftRecoverT = CONFIG.DRIFT_GRIP_RECOVER;
+        this.exitYaw = this.driftYawRate * vehicle.driftCarry * yawScale;
+      }
+      vehicle.driftCarry = 0;
+      vehicle.driftSide = 0;
+      this.driftYawRate = 0;
+    } else this.exitYaw = 0;
     let normalGrip = (S.grip || CONFIG.GRIP_NORMAL) * surfaceGrip;
     let driftGrip = (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip;
 
@@ -385,7 +403,10 @@ export class VehiclePhysics {
       driftGrip *= (0.6 + hpRatio);
     }
 
-    const grip = vehicle.driftSpinT > 0 ? driftGrip : vehicle.drifting ? driftGrip * (1 - CONFIG.DRIFT_SPIN_GRIP * driftThrottle) + (normalGrip - driftGrip) * (1 - vehicle.driftCarry) ** 2 : (vehicle.traumaTimer > 0 ? normalGrip * 2.5 : normalGrip);
+    const recoverR = 1 - this.driftRecoverT / CONFIG.DRIFT_GRIP_RECOVER;
+    const ease = recoverR * recoverR * (3 - 2 * recoverR);
+    const grip = vehicle.driftSpinT > 0 ? driftGrip : vehicle.drifting ? driftGrip * (1 - CONFIG.DRIFT_SPIN_GRIP * driftThrottle) + (normalGrip - driftGrip) * (1 - vehicle.driftCarry) ** 2 : (vehicle.traumaTimer > 0 ? normalGrip * 2.5 : this.driftRecoverT > 0 ? this.recoverGrip + (normalGrip - this.recoverGrip) * ease : normalGrip);
+    if (vehicle.drifting) { this.recoverGrip = grip; this.driftRecoverT = 0; } else this.driftRecoverT = Math.max(0, this.driftRecoverT - dt);
     const lateralTarget = powerSlipAngle > 0 ? -Math.sign(yaw) * vehicle.speed * Math.sin(powerSlipAngle) : 0;
     const lateralRetention = Math.exp(-grip * dt);
     vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
@@ -409,7 +430,12 @@ export class VehiclePhysics {
       // Mola + amortecedor no giro da carroceria: o embalo do contra-esterço passa a traseira para o outro lado.
       const pull = CONFIG.DRIFT_STIFFNESS * clamp(target - slipSigned, -CONFIG.DRIFT_ANGLE, CONFIG.DRIFT_ANGLE);
       this.driftYawRate += (pull - CONFIG.DRIFT_DAMPING * this.driftYawRate) * dt;
-      vehicle.angle += this.driftYawRate * vehicle.driftCarry * dt;
+      vehicle.angle += this.driftYawRate * vehicle.driftCarry * yawScale * dt;
+    }
+    if (this.exitYaw !== 0) {
+      vehicle.angle += this.exitYaw * dt;
+      this.exitYaw *= Math.exp(-CONFIG.DRIFT_DAMPING * dt);
+      if (Math.abs(this.exitYaw) < 1e-3) this.exitYaw = 0;
     }
     if (vehicle.drifting && Math.abs(slipSigned) > vehicle.driftSpinSlip) {
       vehicle.driftSpinT = CONFIG.DRIFT_SPIN_TIME;
@@ -447,6 +473,7 @@ export class VehiclePhysics {
     vehicle.contact = 0.12;
 
     if (vn >= 0) return 0;
+    this.exitYaw = 0;
 
     const impact = -vn;
     if (impact > 12) {
