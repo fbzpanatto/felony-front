@@ -48,3 +48,17 @@ Checks:
 - Specs: `world-rivers`, `organic-street-river`, `world-overpasses` (no roundabout or junction at the crossing, continuous spine, 4.5 m clearance over the spine band, level-1 continuity), `street-overpass-support`, `street-tile-stream`, `street-stream-world`.
 - `STREAM_SEED=deadbeef00000000000000000000000c node tools/street-traffic/soak.cjs 120 --stream`: this seed has a flyover inside the soak window, and the soak reports cars on the deck.
 - `node tools/street-river/deck-probe.cjs` checks wheel and walker heights on a bridge.
+
+## Real places: SP-070
+
+The first real place is a stretch of the SP-070 (Ayrton Senna / Carvalho Pinto) near Guararema, built from real data the way the [lugar-real](../../.agents/skills/lugar-real/SKILL.md) skill describes. The skill is the standard for every new real place.
+
+- **Data:** a per-tile pack in `public/assets/places/sp070/v<N>/`, built offline by `tools/places/sp070/build.py`. The game fetches it only near the place. Geometry comes from the shared [real-road](../../src/app/services/places/real-road/) module, which the DESAFIO DRIFT serra also uses.
+- **City join:** the avenue at the exit X continues north across the perimeter road as a signalled 4-way junction in city tile (0,-4). The perimeter's `exits` option (`cutBoundaryStubs` in [organic-street-perimeter.ts](../../src/app/models/organic-street-perimeter.ts)) keeps the stub, so only that tile changes.
+- **Lanes:** [sp070-lanes.ts](../../src/app/services/places/sp070/sp070-lanes.ts) puts both carriageways into the lane atlas, with heights, real speed limits, taper connectors and a U-turn at the far end. All lane tiles of the place stay resident while it is active. Traffic, police, GPS and the minimap see the highway like any city street.
+- **Minimap:** an "SP-070" marker shows the exit; when the exit is out of view, the marker sticks to the minimap edge in its direction.
+
+Checks:
+
+- Specs: `places/**` (including `serra-identity`, which pins the serra byte for byte), `sp070-lanes`, `sp070-pack`, `lane-graph`, `world-hit`, `street-stream-world`.
+- `node tools/places/sp070-drive-probe.cjs` drives city → exit → highway → back against a dev server on port 4300, then watches the junction parked for 120 s. Its driver does not avoid cars or police, so trust the parked watch for traffic and use the driving legs only with police off.

@@ -11,6 +11,8 @@ const SPEED = Number(process.env.SPEED || 30);
 const PASSES = Number(process.env.PASSES || 2);
 const PROFILE_ON = process.env.PROFILE === '1';
 const PASS_TIMEOUT_MS = Number(process.env.PASS_TIMEOUT_MS || 420000);
+const WATCH_S = Number(process.env.WATCH_S || 120);
+const STUCK_S = 45;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const getJSON = path => new Promise((res, rej) => http.get({ host: '127.0.0.1', port: PORT, path }, r => { let d = ''; r.on('data', c => (d += c)); r.on('end', () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }).on('error', rej));
 
@@ -18,6 +20,34 @@ const PAGE_HOOK = `(() => {
   const nh = window.__nh, gfx = nh.graphics, city = nh.city, p = nh.player, pl = city.place;
   const S = window.__sp = { rec: [], cur: null, pass: 0, mode: 'idle', path: null, idx: 0, sign: 1, maxLat: 0, done: false, hp0: p.hp,
     rails: 0, firstRails: [], firstWalls: [], walls: 0, dmg: 0, dmgEvents: 0, holds: 0, builds: [], sinceTp: 9999, cbStart: 0, last: 0, maxDy: 0, minMesh: Infinity, maxMesh: -Infinity, speedMax: 0 };
+  const W = S.watch = { on: false, n: 0, ids: new Map(), e: new Set(), w: new Set(), near: new Set(), crossed: new Set(), prev: new Map(), still: new Map(), stuck: new Set(), worstStill: 0, last: 0, samples: 0, peak: 0 };
+  const watchTick = now => {
+    if (!W.on || now - W.last < 500) return;
+    W.last = now;
+    W.samples++;
+    const road = pl.place;
+    if (!road) return;
+    const jx = pl.exitX, jz = -1605, cars = nh.traffic.list();
+    W.peak = Math.max(W.peak, cars.length);
+    for (const t of cars) {
+      if (!W.ids.has(t)) W.ids.set(t, ++W.n);
+      const id = W.ids.get(t), x = t.pos.x, z = t.pos.y;
+      const e = road.frames.e.road.sample(x, z), w = road.frames.w.road.sample(x, z);
+      if (e.offset <= e.radius) W.e.add(id);
+      else if (w.offset <= w.radius) W.w.add(id);
+      const prev = W.prev.get(id);
+      W.prev.set(id, [x, z]);
+      if (Math.hypot(x - jx, z - jz) > 40) { W.still.delete(id); continue; }
+      W.near.add(id);
+      if (prev && ((Math.abs(x - jx) < 25 && (prev[1] - jz) * (z - jz) < 0) || (Math.abs(z - jz) < 25 && (prev[0] - jx) * (x - jx) < 0))) W.crossed.add(id);
+      if (Math.abs(t.speed) >= 0.3) { W.still.delete(id); continue; }
+      const since = W.still.get(id) ?? now;
+      W.still.set(id, since);
+      const held = (now - since) / 1000;
+      W.worstStill = Math.max(W.worstStill, held);
+      if (held >= ${STUCK_S}) W.stuck.add(id);
+    }
+  };
   const fresh = () => ({ city: 0, place: 0, phase: '', built: 0, evicted: 0, buildMs: 0, dmg: 0, rail: 0, wall: 0 });
   S.cur = fresh();
   const raf = window.requestAnimationFrame.bind(window);
@@ -40,7 +70,7 @@ const PAGE_HOOK = `(() => {
   const wall = city.stream.pushOut.bind(city.stream);
   city.stream.pushOut = (pos, r) => {
     const bx = pos.x, bz = pos.y, hit = wall(pos, r);
-    if (hit && Math.hypot(bx - p.pos.x, bz - p.pos.y) < 8) { S.walls++; S.cur.wall++; if (S.firstWalls.length < 4) S.firstWalls.push({ from: [bx, bz], to: [pos.x, pos.y], r, hit, gap: pl.exitGap(bx, bz), mode: S.mode, pass: S.pass }); }
+    if (hit && Math.hypot(bx - p.pos.x, bz - p.pos.y) < 8) { S.walls++; S.cur.wall++; if (S.firstWalls.length < 4) S.firstWalls.push({ from: [bx, bz], to: [pos.x, pos.y], r, hit, mode: S.mode, pass: S.pass }); }
     return hit;
   };
   const hookRoad = () => {
@@ -87,6 +117,7 @@ const PAGE_HOOK = `(() => {
     render(dt);
     const t1 = performance.now();
     hookRoad();
+    watchTick(t0);
     S.dmg += Math.max(0, S.hp0 - p.hp);
     if (p.hp < S.hp0) {
       S.dmgEvents++; S.cur.dmg = S.hp0 - p.hp;
@@ -335,7 +366,6 @@ async function boot(angle) {
     const keys = obj => ev(`(() => { const k = window.__nh.bindings.keys; for (const [n, v] of Object.entries(${JSON.stringify(obj)})) k[n] = v; return 1; })()`);
     const release = () => keys({ KeyW: false, KeyS: false, KeyA: false, KeyD: false, Space: false });
     const stopCar = async () => { await release(); await keys({ KeyS: true }); for (let k = 0; k < 60; k++) { if (Math.abs(await ev(`window.__nh.player.speed`)) < 0.3) break; await sleep(250); } await release(); };
-    const clearTraffic = () => ev(`(() => { const n = window.__nh; let moved = 0; for (const t of n.traffic.list()) { if (Math.hypot(t.pos.x - n.player.pos.x, t.pos.y - n.player.pos.y) < 400) { t.pos.set(t.pos.x + 30000, t.pos.y); moved++; } } return moved; })()`);
     const place = (x, z, angle, speed) => ev(`(() => { const n = window.__nh, p = n.player; p.pos.set(${x}, ${z}); p.angle = ${angle}; p.speed = ${speed}; p.vel.set(Math.sin(${angle}) * ${speed}, Math.cos(${angle}) * ${speed}); n.driving.reset(); n.graphics.updateCamera(60, ${x}, ${z}, 0, 0, false, ${angle}, 0); window.__sp.sinceTp = 0; return 1; })()`);
 
     await place(0, 0, 0, 0);
@@ -370,7 +400,6 @@ async function boot(angle) {
       out.push(`${label}: start spot ${JSON.stringify(spot)}`);
       const sx = spot ? spot.x : startX, sz = spot ? spot.z : -1500;
       await place(sx, sz, Math.PI, 0);
-      await clearTraffic();
       for (let k = 0; k < 240; k++) {
         const ph = await ev(`window.__nh.city.place.phase`);
         if (ph === 'ready') break;
@@ -378,6 +407,13 @@ async function boot(angle) {
       }
       await sleep(2500);
       if (profiling) { const r = await send('Profiler.stop'); prof.cold = r.result.profile; profiling = null; }
+      if (pass === 1 && WATCH_S > 0) {
+        await ev(`window.__sp.watch.on = true; 1`);
+        await sleep(WATCH_S * 1000);
+        await ev(`window.__sp.watch.on = false; 1`);
+        const W = await ev(`(({ n, e, w, near, crossed, stuck, worstStill, samples, peak }) => ({ seen: n, e: e.size, w: w.size, near: near.size, crossed: crossed.size, stuck: stuck.size, worstStill, samples, peak }))(window.__sp.watch)`);
+        out.push(`watch ${WATCH_S}s parked at the exit: traffic cars seen ${W.seen} (peak ${W.peak} alive), on e carriageway ${W.e}, on w carriageway ${W.w}; within 40 m of the exit junction ${W.near}, crossing it ${W.crossed}; stationary there >= ${STUCK_S}s: ${W.stuck} (worst ${f(W.worstStill)}s) over ${W.samples} samples`);
+      }
       const info = await ev(PAGE_PATHS);
       if (pass === 1) out.push(`overlap guard: ${info.overlapPoints} sampled e sections overlap w rails; blocked (dilated) e=${info.blockedE} w=${info.blockedW} sections`);
       let tileProfile = false;
@@ -385,7 +421,6 @@ async function boot(angle) {
         let state = null;
         for (let k = 0; k < legs.length; k++) {
           if (!(mode === 'out' && k === 0)) await place(legs[k][0], legs[k][1], legs[k][2], 20);
-          await clearTraffic();
           await ev(`(() => { const S = window.__sp; S.path = window.__spLegs[${k}].path; S.idx = 0; S.done = false; S.mode = '${mode}'; S.sinceTp = 0; return 1; })()`);
           const startedAt = Date.now();
           while (Date.now() - startedAt < PASS_TIMEOUT_MS) {

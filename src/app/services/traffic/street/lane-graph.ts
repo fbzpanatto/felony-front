@@ -94,7 +94,7 @@ const ZONE_MARGIN_M = 1.5;
 const CONFLICT_CLEAR_M = 2.8;
 const TWO_PI = Math.PI * 2;
 
-interface Draft {
+export interface Draft {
   kind: StreetPathKind;
   edgeId: string;
   junction: number;
@@ -220,7 +220,7 @@ function classRank(edge: StreetEdge): number { return Number(edge.class.slice(1)
 const DECK_PROBE: DeckSample = { y: 0, dy: 0, tx: 0, tz: 0 };
 const FLYOVER_PROBE: FlyoverSample = { s: 0, lateral: 0, y: 0, dy: 0 };
 
-function finish(draft: Draft, id: number, spans: readonly RiverSpan[], flyover?: StreetFlyover): StreetPath | null {
+export function finish(draft: Draft, id: number, spans: readonly RiverSpan[], flyover?: StreetFlyover): StreetPath | null {
   const xs: number[] = [], zs: number[] = [], tx: number[] = [], tz: number[] = [];
   for (let k = 0; k < draft.xs.length; k++) {
     const n = xs.length;
@@ -274,7 +274,7 @@ function curveLimit(cum: Float64Array, angle: Float64Array): number {
   return curvature > 0 ? Math.max(MIN_TURN_SPEED, Math.sqrt(A_LATERAL / curvature)) : Infinity;
 }
 
-function hermite(
+export function hermite(
   kind: StreetPathKind, edgeId: string, junction: number, rank: number, speedCap: number,
   p0x: number, p0z: number, t0x: number, t0z: number, p1x: number, p1z: number, t1x: number, t1z: number,
 ): Draft {
@@ -322,7 +322,7 @@ function near(a: StreetPath, b: StreetPath): boolean {
   return false;
 }
 
-function conflictZone(a: StreetPath, b: StreetPath, joins: boolean): [number, number] | null {
+export function conflictZone(a: StreetPath, b: StreetPath, joins: boolean): [number, number] | null {
   if (!joins && !crosses(a, b) && !near(a, b)) return null;
   let from = Infinity, to = -Infinity;
   for (let k = 0; k < a.xs.length; k++) {

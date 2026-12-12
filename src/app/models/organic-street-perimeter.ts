@@ -106,35 +106,49 @@ export interface StreamPerimeterFrame {
   readonly window: Rect;
   readonly xBorders: readonly number[];
   readonly zBorders: readonly number[];
+  readonly exits?: readonly StreetPointCm[];
 }
 
 const onRect = (p: Pt, rect: Rect): boolean => p.x >= rect.minX && p.x <= rect.maxX && p.z >= rect.minZ && p.z <= rect.maxZ;
 const onFrame = (p: Pt, rect: Rect): boolean => p.x === rect.minX || p.x === rect.maxX || p.z === rect.minZ || p.z === rect.maxZ;
 
-function cutBoundaryStubs(work: Work, box: Rect): { readonly work: Work; readonly crossings: StreetNode[] } {
+function cutBoundaryStubs(work: Work, box: Rect, exits: readonly Pt[]): { readonly work: Work; readonly crossings: StreetNode[]; readonly open: StreetNode[] } {
   const portals = [...work.nodes.values()].filter(node => node.kind === 'portal' && (node.x === box.minX || node.x === box.maxX || node.z === box.minZ || node.z === box.maxZ))
     .sort((p, q) => (p.id < q.id ? -1 : 1));
   let current = work;
   const crossings: StreetNode[] = [];
+  const open: StreetNode[] = [];
   for (const portal of portals) {
     const edge = [...current.edges.values()].find(candidate => candidate.from === portal.id || candidate.to === portal.id);
     if (!edge) continue;
     const sign = portal.x === box.minX || portal.x === box.maxX ? { x: Math.sign(portal.x - (box.minX + box.maxX) / 2), z: 0 } : { x: 0, z: Math.sign(portal.z - (box.minZ + box.maxZ) / 2) };
     const point = { x: portal.x - sign.x * STREAM_PERIMETER_INSET_CM, z: portal.z - sign.z * STREAM_PERIMETER_INSET_CM };
     const cut = splitAt(current, { edge, point, along: 0, total: 0, tangent: sign });
+    crossings.push(cut.node);
+    if (exits.some(exit => exit.x === portal.x && exit.z === portal.z)) {
+      current = cut.work;
+      open.push(portal);
+      continue;
+    }
     const edges = new Map(cut.work.edges);
     for (const [id, piece] of edges) if (piece.from === portal.id || piece.to === portal.id) edges.delete(id);
     const nodes = new Map(cut.work.nodes);
     nodes.delete(portal.id);
     current = workOf(cut.work.network, nodes, edges, cut.work.roots);
-    crossings.push(cut.node);
   }
-  return { work: current, crossings };
+  return { work: current, crossings, open };
+}
+
+function exitEdge(cut: Work, portal: StreetNode, frameZ: number): { readonly node: StreetNode; readonly edge: StreetEdge } | null {
+  const stub = [...cut.edges.values()].find(edge => edge.from === portal.id || edge.to === portal.id);
+  if (!stub || frameZ >= portal.z) return null;
+  const node: StreetNode = { id: `n:${portal.x}:${frameZ}`, x: portal.x, z: frameZ, kind: 'portal', degree: 1 };
+  return { node, edge: { ...stub, id: `pm/exit/${portal.id}`, from: portal.id, to: node.id, sagittaCm: 0, lengthCm: arcLengthCm({ a: portal, b: node, s: 0 }) } };
 }
 
 export function streamPerimeter(work: Work, frame: StreamPerimeterFrame): Work {
   const { box, window } = frame;
-  const { work: cut, crossings } = cutBoundaryStubs(work, box);
+  const { work: cut, crossings, open } = cutBoundaryStubs(work, box, frame.exits ?? []);
   if (!crossings.length) return work;
   const inset = STREAM_PERIMETER_INSET_CM, r = CORNER_RADIUS_CM;
   const x0 = box.minX + inset, x1 = box.maxX - inset, z0 = box.minZ + inset, z1 = box.maxZ - inset;
@@ -158,6 +172,12 @@ export function streamPerimeter(work: Work, frame: StreamPerimeterFrame): Work {
   });
   const nodes = new Map(cut.nodes);
   const edges = new Map(cut.edges);
+  for (const portal of open) {
+    const outer = exitEdge(cut, portal, window.minZ);
+    if (!outer) continue;
+    nodes.set(outer.node.id, outer.node);
+    edges.set(outer.edge.id, outer.edge);
+  }
   chain.forEach((from, k) => {
     const to = chain[(k + 1) % chain.length]!;
     if (!onRect(from, window) || !onRect(to, window)) return;

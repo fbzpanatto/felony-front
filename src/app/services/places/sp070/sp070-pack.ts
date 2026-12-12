@@ -12,6 +12,7 @@ export interface Sp070Section {
   readonly lanes: number;
   readonly travelLanes: number;
   readonly structure: string;
+  readonly maxspeed: number;
 }
 
 export type Sp070KmMark = readonly [meters: number, km: number, quality: string];

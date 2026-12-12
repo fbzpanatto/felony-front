@@ -18,6 +18,7 @@ import type { OrganicChunkFeed, OrganicChunkInspection } from './city/organic-di
 import { buildStreetWorld, streetSeed, type StreetWorld } from './city/street-world';
 import { StreetStreamWorld } from './city/street-stream-world';
 import { OpenGround } from './city/open-ground';
+import { sp070Ports, type Sp070Port } from './places/sp070/sp070-lanes';
 import { Sp070Stream } from './places/sp070/sp070-stream';
 import { sp070ExitX } from './places/sp070/sp070-road';
 import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../models/world-descriptor';
@@ -60,6 +61,8 @@ export class CityService {
 
   get streetWorld(): StreetWorld | null { return this.street; }
 
+  get placeExit(): { readonly x: number; readonly z: number } | null { return this.place?.exitMarker ?? null; }
+
   init(sc: THREE.Scene) {
     this.mountStreet(sc, buildStreetWorld(this.graphics, streetSeed(), true));
   }
@@ -89,8 +92,13 @@ export class CityService {
     const { world, ms } = await host.boot();
     console.info(`Street stream: 3x3 drivable in ${Math.round(ms)} ms`);
     this.stream = host;
-    this.place = new Sp070Stream(sc, this.graphics.mat, sp070ExitX(streetSeed()));
-    host.opening = this.place.exitGap;
+    let ports: readonly Sp070Port[] | null = null;
+    this.place = new Sp070Stream(sc, this.graphics.mat, sp070ExitX(streetSeed()), {
+      ports: () => ports ??= host.exitLanes ? sp070Ports(host.exitLanes) : null,
+      add: (key, lanes) => host.addPlaceLanes(key, lanes),
+      drop: key => host.dropPlaceLanes(key),
+    });
+    host.opening = (x, z) => this.place?.place?.onRoad(x, z) ?? false;
     this.openGround = new OpenGround(sc, this.place.covered);
     this.graphics.floatingOrigin = true;
     host.source.onChange = () => this.streaming.invalidate();

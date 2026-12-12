@@ -1,9 +1,9 @@
 import { MathUtils, type Vector2 } from 'three';
 import { streetTileContract } from '../../../models/organic-street-region';
-import { cityBoundsM, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
+import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import type { Vehicle } from '../../../models/vehicle';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoadSteps, roadChunks, type RealRoad, type RoadPoint } from '../real-road/real-road';
-import type { Sp070Carriageway, Sp070Pack } from './sp070-pack';
+import type { Sp070Carriageway, Sp070Pack, Sp070Section } from './sp070-pack';
 
 export const SP070_LABEL = 'SP-070';
 export const HALF_TILE_W = TILE_WIDTH_M / 2;
@@ -14,8 +14,6 @@ const LEAD_START_Z = -1627;
 const LEAD_STEP_M = 10;
 const LEAD_HALF_GAP = 0.35;
 const LEAD_OFFSET = LANE_WIDTH + EDGE_INSET + RAIL_OFFSET + LEAD_HALF_GAP;
-const MOUTH_HALF_M = LEAD_OFFSET + LANE_WIDTH + EDGE_INSET + RAIL_OFFSET;
-const MOUTH_DEPTH_M = 6;
 const RAIL_CELL = 32;
 const RAIL_REACH_M = 8;
 const RAIL_BEHIND_M = 2.5;
@@ -27,8 +25,15 @@ interface RailSegment { x: number; z: number; dx: number; dz: number; lengthSq: 
 
 export interface Sp070EndCap { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly width: number }
 
+export interface Sp070Frame {
+  readonly road: RealRoad;
+  readonly stations: readonly number[];
+  readonly sections: readonly Sp070Section[];
+}
+
 export interface Sp070Road {
   readonly pair: RealRoad;
+  readonly frames: Readonly<Record<Sp070Carriageway, Sp070Frame>>;
   readonly chunks: ReturnType<typeof roadChunks>;
   readonly endCaps: readonly Sp070EndCap[];
   sample(x: number, z: number): ReturnType<RealRoad['sample']>;
@@ -37,7 +42,6 @@ export interface Sp070Road {
   groundY(x: number, z: number): number | null;
   support(v: Vehicle): void;
   collide(pos: Plan, radius: number, out: Vector2): boolean;
-  exitGap(x: number, z: number): boolean;
 }
 
 export function sp070ExitX(seed: string): number {
@@ -68,8 +72,15 @@ export function runToEnd<T>(steps: Generator<void, T, void>): T {
   return step.value;
 }
 
-/** Builds one carriageway with its lead-in to the city exit; the eastbound one must receive the westbound terrain as `heightAt`. */
-export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: number, heightAt: (x: number, z: number) => number): Generator<void, RealRoad, void> {
+interface CarriagewayPlan {
+  readonly points: RoadPoint[];
+  readonly heights: number[];
+  readonly stations: number[];
+  readonly sections: Sp070Section[];
+  readonly marks: (readonly number[])[];
+}
+
+function planCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: number): CarriagewayPlan {
   const axis = pack.axes[c], east = c === 'e';
   const axisPoints: RoadPoint[] = [], axisHeights: number[] = [], axisStations: number[] = [];
   for (let i = 0; i < axis.count; i++) {
@@ -95,6 +106,12 @@ export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: n
   }
   const sections = axis.sections.map((s, i) => ({ ...s, fromIndex: east && i ? s.fromIndex + n : s.fromIndex }));
   const marks = axis.kmMarks.map(([m, km]): readonly number[] => [m + shift, km]).sort((p, q) => p[0]! - q[0]!);
+  return { points, heights, stations, sections, marks };
+}
+
+/** Builds one carriageway with its lead-in to the city exit; the eastbound one must receive the westbound terrain as `heightAt`. */
+export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: number, heightAt: (x: number, z: number) => number): Generator<void, RealRoad, void> {
+  const { points, heights, stations, sections, marks } = planCarriageway(pack, c, exitX);
   yield;
   return yield* realRoadSteps({
     points: points.map(p => [p[0], p[1]]), heights, stations, sections, bendAxis: points.map(p => [p[0], p[1]]), origin: { x: 0, z: 0 },
@@ -118,9 +135,11 @@ function* railSegments(e: RealRoad, w: RealRoad): Generator<void, RailSegment[],
     const rail = road.rails[last ? road.rails.length - 1 : 0]![side]!;
     return last ? [rail.x + rail.dx, rail.z + rail.dz] : [rail.x, rail.z];
   };
-  const cap = (a: readonly [number, number], b: readonly [number, number], nx: number, nz: number): void => {
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    segments.push({ x: a[0], z: a[1], dx, dz, lengthSq: dx * dx + dz * dz, nx, nz });
+  const cap = (a: readonly [number, number], b: readonly [number, number], hx: number, hz: number): void => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], lengthSq = dx * dx + dz * dz;
+    if (lengthSq < 1e-9) return;
+    const length = Math.sqrt(lengthSq), flip = -dz * hx + dx * hz < 0 ? -1 : 1;
+    segments.push({ x: a[0], z: a[1], dx, dz, lengthSq, nx: flip * -dz / length, nz: flip * dx / length });
   };
   const eFirst = e.sections[0]!, eLast = e.sections[e.sections.length - 1]!, wFirst = w.sections[0]!;
   cap(end(e, 1, false), end(w, 1, true), -eFirst.tx, -eFirst.tz);
@@ -187,9 +206,12 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
   yield;
   const chunks = yield* mergeChunks(e, w);
   const covers = (x: number, z: number): boolean => pack.hasTile(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M));
-  const mouthZ = cityBoundsM().minZ;
+  const frame = (road: RealRoad, c: Sp070Carriageway): Sp070Frame => {
+    const { stations, sections } = planCarriageway(pack, c, exitX);
+    return { road, stations, sections };
+  };
   return {
-    pair, chunks, endCaps: [endCap(e, true), endCap(w, false)],
+    pair, frames: { e: frame(e, 'e'), w: frame(w, 'w') }, chunks, endCaps: [endCap(e, true), endCap(w, false)],
     sample: pair.sample,
     onRoad: (x, z) => {
       const { offset, radius } = nearer(x, z).near;
@@ -225,6 +247,5 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
       out.set(nx, nz).normalize();
       return true;
     },
-    exitGap: (x, z) => z >= mouthZ - MOUTH_DEPTH_M && z <= mouthZ && Math.abs(x - exitX) <= MOUTH_HALF_M,
   };
 }

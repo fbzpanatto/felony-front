@@ -5,7 +5,6 @@ import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { roadTile } from '../real-road/road-mesh';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, runToEnd, HALF_TILE_D, HALF_TILE_W, SP070_LABEL, sp070ExitX, type Sp070Road } from './sp070-road';
-import { Sp070Stream } from './sp070-stream';
 
 const AXIS_BUDGET_FAIL_MS = 250;
 const AXIS_BUDGET_MS = 60;
@@ -115,12 +114,30 @@ describe('SP-070 pack and road', () => {
     expect(road.collide(free, 1.5, out)).toBeFalse();
   });
 
-  it('opens the exit gap only after the road is ready', () => {
-    const stream = new Sp070Stream(new THREE.Scene(), {}, exitX);
-    expect(stream.exitGap(exitX, -1623)).toBeFalse();
-    expect(road.exitGap(exitX, -1623)).toBeTrue();
-    expect(road.exitGap(exitX + 30, -1623)).toBeFalse();
-    expect(road.exitGap(exitX, -1600)).toBeFalse();
+  it('leaves the asphalt at the city join free of rail pushes', () => {
+    const out = new THREE.Vector2();
+    for (const carriageway of [east, west]) carriageway.sections.forEach((a, i) => {
+      const b = carriageway.sections[i + 1];
+      if (!b || Math.max(a.p.z, b.p.z) < -1650) return;
+      const span = Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z);
+      for (let d = 0; d < span; d += 0.25) {
+        const f = d / span, x = a.p.x + (b.p.x - a.p.x) * f, z = a.p.z + (b.p.z - a.p.z) * f;
+        const half = Math.min(a.radius, b.radius) - 1.6;
+        for (let lateral = -half; lateral <= half; lateral += 0.5) {
+          const pos = new THREE.Vector2(x + a.tz * lateral, z - a.tx * lateral);
+          expect(road.collide(pos, 1.5, out)).withContext(`${pos.x.toFixed(1)},${pos.y.toFixed(1)}`).toBeFalse();
+        }
+      }
+    });
+  });
+
+  it('starts both carriageways on the city border and exposes their frames', () => {
+    expect(road.onRoad(exitX + 7.3, -1621)).toBeTrue();
+    expect(road.onRoad(exitX - 7.3, -1621)).toBeTrue();
+    expect(road.onRoad(exitX + 40, -1621)).toBeFalse();
+    expect(road.frames.e.road).toBe(east);
+    expect(road.frames.w.road).toBe(west);
+    expect(road.frames.e.sections.every(section => section.maxspeed > 0)).toBeTrue();
   });
 
   it('keeps the terrain below the pavement across both carriageways', () => {

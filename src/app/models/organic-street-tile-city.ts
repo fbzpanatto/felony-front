@@ -10,7 +10,7 @@ import { buildStreetParcels, STREET_PARCELS_VERSION, validateStreetParcels, type
 import { streamPerimeter } from './organic-street-perimeter';
 import { planStreetPockets, reserveLocalStreets, type ReservedLocalStreet, type StreetPocket } from './organic-street-pockets';
 import { streamTileRows } from './organic-street-rows';
-import { arterialKeys, mergeTileGraph, moved, nodeKey, pruneLocalStubs, streetTileOrigin, type StreetTile } from './organic-street-region';
+import { arterialKeys, mergeTileGraph, moved, nodeKey, pruneLocalStubs, streetTileContract, streetTileOrigin, type StreetTile } from './organic-street-region';
 import { CITY_TILE_RADIUS, tileKind } from './world-descriptor';
 import { flyoverFootprintCm, type StreetFlyover } from './world-overpasses';
 import { riverOnCornerRow, ringInRiverBed } from './world-rivers';
@@ -348,10 +348,13 @@ function clipToRect(work: Work, rect: Rect): { readonly nodes: StreetNode[]; rea
 
 function blockers(work: Work, axis: 'x' | 'z'): number[] {
   const other = axis === 'x' ? 'z' : 'x';
-  const found = [...work.nodes.values()].map(node => node[axis]);
+  const box = boxRect();
+  const within = (p: StreetPointCm): boolean => p.x > box.minX && p.x < box.maxX && p.z > box.minZ && p.z < box.maxZ;
+  const found = [...work.nodes.values()].filter(within).map(node => node[axis]);
   for (const edge of work.edges.values()) {
     const poly = samplesOf(work, edge);
     for (let k = 0; k + 1 < poly.length; k++) {
+      if (!within(poly[k]!) || !within(poly[k + 1]!)) continue;
       const across = Math.abs(poly[k + 1]![axis] - poly[k]![axis]), along = Math.abs(poly[k + 1]![other] - poly[k]![other]);
       if (across <= along) found.push(poly[k]![axis], poly[k + 1]![axis]);
     }
@@ -412,9 +415,10 @@ function assembleWindow(worldSeed: string, t: StreetTile, nets: StreetNets, land
   }
   for (const tile of window) patches.push(rowsPatch(worldSeed, tile, nets, landUse, skip, memo));
   const frame = windowRect(t), box = boxRect(), borders = borderLines();
+  const exits = [{ x: streetTileContract(worldSeed, 0, -CITY_TILE_RADIUS).north, z: box.minZ }];
   const united = unionWork(baseWork(worldSeed, window, t), patches, frame);
   const exempt = new Set([...arterialKeys(window), ...aliveFramePortals(window, nets), ...united.frame]);
-  const walled = capFlyoverEnds(streamPerimeter(pruned(united.work, exempt), { box, window: frame, xBorders: borders.x, zBorders: borders.z }));
+  const walled = capFlyoverEnds(streamPerimeter(pruned(united.work, exempt), { box, window: frame, xBorders: borders.x, zBorders: borders.z, exits }));
   return { walled, owners: new Map(patches.flatMap(patch => [...patch.owners])) };
 }
 

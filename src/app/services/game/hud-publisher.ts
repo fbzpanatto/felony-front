@@ -261,7 +261,7 @@ export class HudPublisher {
       this.streetGps.update(this.mapAccum, target, x, z, angle);
       const showPolice = this.waves.heat <= 0;
       drawStreetMinimap(g, street, this.streetGps, target, x, z,
-        showPolice ? this.police.list() : [], showPolice ? this.police.heliPos() : null);
+        showPolice ? this.police.list() : [], showPolice ? this.police.heliPos() : null, this.city.placeExit);
     }
   }
 

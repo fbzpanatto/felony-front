@@ -56,7 +56,9 @@ export class StreetStreamWorld {
   private readonly removals: string[] = [];
   private readonly active = new Set<string>();
   private readonly pendingHits = new Set<string>();
-  private running: { readonly key: string; readonly removing: boolean; readonly steps: Generator<void, void, void> } | null = null;
+  private running: { readonly key: string; readonly removing: boolean; readonly place?: true; readonly steps: Generator<void, void, void> } | null = null;
+  private readonly placeJobs: { readonly key: string; readonly lanes: StreetTileLanes | null }[] = [];
+  private exit: StreetTileLanes | null = null;
   private home: StreetTileCity | null = null;
   private last: { x: number; z: number } | null = null;
   private heading = { x: 0, z: 0 };
@@ -64,6 +66,16 @@ export class StreetStreamWorld {
   constructor(graphics: GraphicsService, readonly seed: string, spawn?: () => WorkerLike) {
     this.source = new StreetCityChunkSource(graphics, null, [], null, [], seed);
     this.stream = new StreetTileStream(seed, { onTile: (city, lanes) => this.queue.push({ city, lanes }), onNatives: adoptNativeReservations, onEvict: key => this.drop(key) }, spawn);
+  }
+
+  get exitLanes(): StreetTileLanes | null { return this.exit; }
+
+  addPlaceLanes(key: string, lanes: StreetTileLanes): void {
+    this.placeJobs.push({ key, lanes });
+  }
+
+  dropPlaceLanes(key: string): void {
+    this.placeJobs.push({ key, lanes: null });
   }
 
   counters(): StreamCounters {
@@ -164,6 +176,10 @@ export class StreetStreamWorld {
     const until = performance.now() + budgetMs;
     do {
       if (!this.running) {
+        const place = this.placeJobs.shift();
+        if (place) this.running = { key: place.key, removing: false, place: true, steps: place.lanes ? this.atlas.add(place.key, place.lanes) : this.atlas.remove(place.key) };
+      }
+      if (!this.running) {
         const removal = this.removals.shift();
         const built = removal === undefined ? this.nearestBuilt(x, z) : undefined;
         if (removal === undefined && !built) {
@@ -176,7 +192,7 @@ export class StreetStreamWorld {
       }
       const step = this.running.steps.next();
       if (!step.done) continue;
-      if (!this.running.removing) this.finish(this.running.key);
+      if (!this.running.removing && !this.running.place) this.finish(this.running.key);
       this.running = null;
     } while (performance.now() < until);
   }
@@ -197,6 +213,7 @@ export class StreetStreamWorld {
   }
 
   private *build({ city, lanes }: Built, key: string): Generator<void, void, void> {
+    if (lanes && city.i === 0 && city.j === -CITY_TILE_RADIUS) this.exit = lanes;
     if (lanes) this.refineServices(city.network, lanes, city.i, city.j, city.flyover);
     yield* this.source.addTile(city);
     const physical = this.source.physicalOf(key);
@@ -247,7 +264,7 @@ export class StreetStreamWorld {
   private drop(key: string): void {
     const at = this.queue.findIndex(({ city }) => tileKeyOf(city.i, city.j) === key);
     if (at >= 0) this.queue.splice(at, 1);
-    if (this.running?.key === key && !this.running.removing) {
+    if (this.running?.key === key && !this.running.removing && !this.running.place) {
       this.running.steps.return(undefined);
       this.running = null;
     }

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
+import { cityBoundsM, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
+import type { StreetTileLanes } from '../../traffic/street/lane-graph';
 import type { RealRoad } from '../real-road/real-road';
 import { disposeRoadTile, roadTileSteps } from '../real-road/road-mesh';
+import { sp070LanesSteps, type Sp070Lanes, type Sp070Port } from './sp070-lanes';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, HALF_TILE_D, HALF_TILE_W, SP070_LABEL, type Sp070Road } from './sp070-road';
 
@@ -22,6 +24,21 @@ const barrierMaterial = new THREE.MeshStandardMaterial({ color: 0x868783, roughn
 
 const halfKey = (ix: number, iz: number): string => ix + ',' + iz;
 
+export interface Sp070LaneHost {
+  ports(): readonly Sp070Port[] | null;
+  add(key: string, lanes: StreetTileLanes): void;
+  drop(key: string): void;
+}
+
+function runFor<T>(steps: Generator<void, T, void>): { readonly value: T } | null {
+  const until = performance.now() + BUILD_BUDGET_MS;
+  do {
+    const step = steps.next();
+    if (step.done) return { value: step.value };
+  } while (performance.now() < until);
+  return null;
+}
+
 /** Streams the SP-070 highway into the open world: the pack loads once near the north exit, meshes stream per half tile. */
 export class Sp070Stream {
   private readonly root = new THREE.Group();
@@ -35,15 +52,23 @@ export class Sp070Stream {
   private last: { x: number; z: number } | null = null;
   private heading = { x: 0, z: 0 };
   private started = 0;
+  private lanes: Sp070Lanes | null = null;
+  private layoutJob: Generator<void, Sp070Lanes, void> | null = null;
+  private laneJob: { readonly key: string; readonly steps: Generator<void, StreetTileLanes | null, void> } | null = null;
+  private readonly laneTiles = new Set<string>();
+  private lanesFailed = false;
+  private readonly exitPoint: { readonly x: number; readonly z: number };
+  private laneQueue: (readonly [number, number])[] = [];
 
-  constructor(scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>, private readonly exitX: number) {
+  constructor(scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>, private readonly exitX: number, private readonly host?: Sp070LaneHost) {
+    this.exitPoint = Object.freeze({ x: exitX, z: cityBoundsM().minZ });
     this.root.userData[STATIC_SHADOW] = true;
     scene.add(this.root);
   }
 
   get place(): Sp070Road | null { return this.road; }
 
-  readonly exitGap = (x: number, z: number): boolean => this.road?.exitGap(x, z) ?? false;
+  get exitMarker(): { readonly x: number; readonly z: number } | null { return this.phase === 'failed' ? null : this.exitPoint; }
 
   covered = (i: number, j: number): boolean =>
     [2 * i - 1, 2 * i].every(ix => [2 * j - 1, 2 * j].every(iz => this.tiles.has(halfKey(ix, iz))));
@@ -154,6 +179,7 @@ export class Sp070Stream {
     const here = { i: Math.round(px / TILE_WIDTH_M), j: Math.round(pz / TILE_DEPTH_M) };
     const evicted = this.evict(here.i, here.j);
     const built = this.buildNearest(px, pz, here);
+    if (!built && !this.tileJob) this.streamLanes(px, pz);
     if (evicted || built) markStaticShadowDirty();
     return evicted || built;
   }
@@ -170,12 +196,73 @@ export class Sp070Stream {
     return removed;
   }
 
-  private buildNearest(px: number, pz: number, here: { i: number; j: number }): boolean {
-    if (this.tileJob) return this.pumpTile(here);
-    const road = this.road!, pack = this.pack!;
+  private wanted(px: number, pz: number, here: { i: number; j: number }): { i: number; j: number }[] {
     const ahead = { i: Math.round((px + this.heading.x * LOOK_AHEAD_M) / TILE_WIDTH_M), j: Math.round((pz + this.heading.z * LOOK_AHEAD_M) / TILE_DEPTH_M) };
     const wanted = [ahead];
     for (let dj = -KEEP_TILES; dj <= KEEP_TILES; dj++) for (let di = -KEEP_TILES; di <= KEEP_TILES; di++) wanted.push({ i: here.i + di, j: here.j + dj });
+    return wanted;
+  }
+
+  private streamLanes(px: number, pz: number): boolean {
+    const host = this.host;
+    if (!host || this.lanesFailed) return false;
+    try {
+      return this.lanes ? this.buildNearestLanes(host, px, pz) : this.buildLayout(host);
+    } catch (error: unknown) {
+      console.warn('SP-070 lanes failed', error);
+      this.lanesFailed = true;
+      this.laneJob = null;
+      return false;
+    }
+  }
+
+  dispose(): void {
+    for (const key of this.laneTiles) this.host?.drop(key);
+    this.laneTiles.clear();
+    this.laneJob = null;
+    for (const tile of this.tiles.values()) disposeRoadTile(tile);
+    this.tiles.clear();
+    this.root.removeFromParent();
+  }
+
+  private buildLayout(host: Sp070LaneHost): boolean {
+    if (!this.layoutJob) {
+      const ports = host.ports();
+      if (!ports) return false;
+      this.layoutJob = sp070LanesSteps(this.road!, ports);
+    }
+    const done = runFor(this.layoutJob);
+    if (done) {
+      this.lanes = done.value;
+      this.laneQueue = [...done.value.tiles()];
+    }
+    return true;
+  }
+
+  private buildNearestLanes(host: Sp070LaneHost, px: number, pz: number): boolean {
+    if (!this.laneJob) {
+      let best = -1, nearest = Infinity;
+      this.laneQueue.forEach(([i, j], at) => {
+        const distance = Math.hypot(i * TILE_WIDTH_M - px, j * TILE_DEPTH_M - pz);
+        if (distance < nearest) { best = at; nearest = distance; }
+      });
+      if (best < 0) return false;
+      const [i, j] = this.laneQueue.splice(best, 1)[0]!;
+      this.laneJob = { key: halfKey(i, j), steps: this.lanes!.tile(i, j) };
+    }
+    const done = runFor(this.laneJob.steps);
+    if (!done) return true;
+    const { key } = this.laneJob;
+    this.laneJob = null;
+    this.laneTiles.add(key);
+    if (done.value) host.add(key, done.value);
+    return true;
+  }
+
+  private buildNearest(px: number, pz: number, here: { i: number; j: number }): boolean {
+    if (this.tileJob) return this.pumpTile(here);
+    const road = this.road!, pack = this.pack!;
+    const wanted = this.wanted(px, pz, here);
     let best: { ix: number; iz: number; distance: number } | null = null;
     for (const { i, j } of wanted) {
       if (!pack.hasTile(i, j)) continue;

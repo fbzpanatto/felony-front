@@ -133,6 +133,28 @@ function drawFlyover(g: CanvasRenderingContext2D, f: StreetFlyover, ox: number, 
   g.fillRect(HALF + x + 1.9, HALF + z - 0.5, 1.6, 3.5);
 }
 
+const EXIT_COLOR = '#4fc3f7';
+const EXIT_LABEL = 'SP-070';
+const EXIT_HALF_W = 19;
+const EXIT_HALF_H = 7;
+
+function drawExit(g: CanvasRenderingContext2D, exit: WorldPointLike, ox: number, oz: number): void {
+  let x = ox + exit.x * ZOOM - HALF, z = oz + exit.z * ZOOM - HALF;
+  const k = Math.min(1, (HALF - EXIT_HALF_W - 2) / Math.abs(x), (HALF - EXIT_HALF_H - 2) / Math.abs(z));
+  x *= k;
+  z *= k;
+  g.fillStyle = '#10151e';
+  g.strokeStyle = EXIT_COLOR;
+  g.lineWidth = 1.5;
+  g.fillRect(HALF + x - EXIT_HALF_W, HALF + z - EXIT_HALF_H, EXIT_HALF_W * 2, EXIT_HALF_H * 2);
+  g.strokeRect(HALF + x - EXIT_HALF_W, HALF + z - EXIT_HALF_H, EXIT_HALF_W * 2, EXIT_HALF_H * 2);
+  g.fillStyle = EXIT_COLOR;
+  g.font = 'bold 9px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(EXIT_LABEL, HALF + x, HALF + z + 0.5);
+}
+
 function drawAtlasRoads(g: CanvasRenderingContext2D, atlas: LaneAtlas, ox: number, oz: number, seed: string): void {
   let built = 0;
   for (const slab of atlas.slabs) {
@@ -149,7 +171,7 @@ function drawAtlasRoads(g: CanvasRenderingContext2D, atlas: LaneAtlas, ox: numbe
 }
 
 export function drawStreetMinimap(g: CanvasRenderingContext2D, world: StreetWorld, gps: StreetGps,
-  target: WorldPointLike | null, x: number, z: number, cops: MinimapSnapshot['cops'], heli: MinimapSnapshot['heli']): void {
+  target: WorldPointLike | null, x: number, z: number, cops: MinimapSnapshot['cops'], heli: MinimapSnapshot['heli'], exit: WorldPointLike | null = null): void {
   const ox = HALF - x * ZOOM, oz = HALF - z * ZOOM;
   g.fillStyle = '#10151e';
   g.fillRect(0, 0, MINIMAP_PX, MINIMAP_PX);
@@ -178,5 +200,6 @@ export function drawStreetMinimap(g: CanvasRenderingContext2D, world: StreetWorl
     g.fill();
     g.restore();
   }
+  if (exit) drawExit(g, exit, ox, oz);
   drawMinimapMarkers(g, x, z, cops, heli);
 }
