@@ -66,7 +66,8 @@
                   "glob": "**/*",
                   "input": "public",
                   "ignore": [
-                    "assets/places/sp070/**/*.json",
+                    "assets/places/sp070/v1/**",
+                    "assets/places/sp070/v2/**",
                     "assets/city-kit/Door_2.{gltf,bin}",
                     "assets/city-kit/DoorFrame_Wooden.{gltf,bin}",
                     "assets/city-kit/DoorFrame_Metal_Single.{gltf,bin}",
