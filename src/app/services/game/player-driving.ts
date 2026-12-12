@@ -2,13 +2,9 @@ import { fireNitroExhaust } from './nitro-exhaust';
 import { CONFIG } from '../../models/constants';
 import type { VehicleDriveAdapter } from '../../models/vehicle-physics';
 import { AudioService } from '../audio.service';
-import { AuthService } from '../auth.service';
 import { CityService } from '../city.service';
 import { GameStateService } from '../game-state.service';
-import { GarageService } from '../garage.service';
 import { GraphicsService } from '../graphics.service';
-import { RunService } from '../run.service';
-import { homeKm } from './economy';
 import { LoopHost } from './loop-host';
 import { TOP_LIFT } from '../city/street-overpass';
 import { streetOverpassY } from './street-overpass-support';
@@ -32,9 +28,6 @@ export class PlayerDriving extends DriveControls {
     private readonly graphics: GraphicsService,
     private readonly audio: AudioService,
     private readonly city: CityService,
-    private readonly garage: GarageService,
-    private readonly auth: AuthService,
-    private readonly runs: RunService,
   ) {
     super();
     this.hit = new WorldHit(city);
@@ -72,8 +65,6 @@ export class PlayerDriving extends DriveControls {
     updateVehicleSupport(player);
     if (!player.temporaryPolice) this.host.distance += distance;
 
-    if (!player.temporaryPolice && player.alive && (!this.auth.autenticado() || !this.runs.idAtual)) this.trackFrontierPf();
-
     this.resolveWorldHit(dt);
     if (!this.city.streetWorld) this.curbImpact();
     this.driftAndBoost(dt);
@@ -100,18 +91,6 @@ export class PlayerDriving extends DriveControls {
     }
     this.gameState.toast('MORREU NA EXPLOSÃO', '#ff2b2b');
     this.host.gameOver('EXPLODIU');
-  }
-
-  private trackFrontierPf(): void {
-    const player = this.host.player;
-    const distInKm = homeKm(this.gameState, player.pos.x, player.pos.y);
-
-    const playerInstId = typeof player.instanceId === 'string' ? player.instanceId : '';
-    if (!playerInstId || !this.garage.updateDistanceIndex(playerInstId, distInKm)) return;
-    this.gameState.toast(`FRONTEIRA ALCANÇADA! +1 PF PARA O VEÍCULO!`, '#ebd723');
-    this.graphics.addPopupOverlay(player.pos.x, 4.2, player.pos.y, '+1 PF (FRONTEIRA)', '#ebd723');
-    this.audio.blip('powerup');
-    console.warn('[PF] Modo degradado: PFs computados localmente sem persistência no servidor');
   }
 
   private smashEffects(): void {

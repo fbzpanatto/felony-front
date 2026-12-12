@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom, timeout } from 'rxjs';
+import { finalize, firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from './auth.service';
 import { PlayerApiService } from './api/player-api.service';
 import { ApiRunEvent, ApiRunEndRequest, ApiRunEndResponse, ApiRunTickResponse } from './api/api.types';
@@ -19,6 +19,7 @@ interface RunIntent extends RunOwner {
   readonly versioned: boolean;
   readonly street?: boolean;
   streetClockStart?: number;
+  tickPending?: boolean;
   closing?: Promise<ApiRunEndResponse | null>;
   settlement?: PendingSettlement;
 }
@@ -59,6 +60,9 @@ export class RunService {
   /** Intervalo entre ticks de telemetria (segundos). */
   private static readonly TICK_SEG = 5;
   private static readonly PILOT_REQUEST_TIMEOUT_MS = 12000;
+
+  finalStreetTrail?: (runId: string) => ApiRunEndRequest['streetTrail'];
+  onFinalFrontier?: (result: NonNullable<ApiRunEndResponse['frontier']>) => void;
 
   private intent: RunIntent | null = null;
   private admission: PendingAdmission | null = null;
@@ -208,14 +212,15 @@ export class RunService {
       this.acumuladoSeg = RunService.TICK_SEG;
     }
     this.acumuladoSeg += dt;
-    if (this.acumuladoSeg < RunService.TICK_SEG) return;
+    if (this.acumuladoSeg < RunService.TICK_SEG || intent.tickPending) return;
+    intent.tickPending = true;
     this.acumuladoSeg = 0;
 
     const eventos = this.fila.splice(0);
     // O lote sai da fila mas continua "pendente" até a resposta confirmar.
     this.api.tickRun(runId, {
       x, z, vehicleInstanceId, vehicleType, onFoot: aPe || undefined, temporaryPolice: temporaryPolice || undefined, events: eventos.length ? eventos : undefined,
-    }).subscribe({
+    }).pipe(timeout(RunService.PILOT_REQUEST_TIMEOUT_MS), finalize(() => { intent.tickPending = false; })).subscribe({
       next: (r) => {
         if (this.ownedIntent !== intent || intent.runId !== runId) return;
         this.baixarPendentes(eventos);
@@ -272,7 +277,8 @@ export class RunService {
       intent.settlement = settlement;
       return this.enviarEncerramentoV1(intent, settlement, onResultado);
     }
-    const request = this.api.endRun(runId, intent.street ? { reason } : {
+    const streetTrail = intent.street ? this.finalStreetTrail?.(runId) : undefined;
+    const request = this.api.endRun(runId, intent.street ? { reason, ...(streetTrail && { streetTrail }) } : {
       reason, x, z,
       vehicleInstanceId: vehicleInstanceId ?? undefined,
       vehicleType: vehicleType ?? undefined,
@@ -323,6 +329,7 @@ export class RunService {
     // Servidor confirmou tudo: nada mais pendente.
     this.pendCash = 0;
     this.pendBanked = 0;
+    if (resultado?.frontier) this.onFinalFrontier?.(resultado.frontier);
     if (resultado) onResultado?.(resultado);
     return resultado ?? null;
   }

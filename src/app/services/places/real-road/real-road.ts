@@ -2,7 +2,7 @@ import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
 import { arcLengthCm, pointAt, STREET_CLASS_PROFILES, travelAt, type Piece } from '../../../models/organic-street-network';
 import { ROAD_PROFILES } from '../../../models/road-profile';
 import type { Vehicle } from '../../../models/vehicle';
-import { resolveRailContact } from './road-rails';
+import { railCellKey, resolveRailContact } from './road-rails';
 
 export const RAIL_OFFSET = 0.7;
 export const LANE_WIDTH = ROAD_PROFILES[STREET_CLASS_PROFILES.P1].laneWidth;
@@ -95,7 +95,9 @@ export function roadBends(axis: readonly (readonly number[])[], origin: { x: num
   return { at, length: pieces.reduce((total, { curve }) => total + arcLengthCm(curve), 0) / 100 };
 }
 
-export function realRoad(input: RealRoadInput) {
+const SLICE = 100;
+
+function* build(input: RealRoadInput) {
   const { points, heights, heightAt, altitude, kilometerMarks } = input;
   let run = 0;
   const layout = points.map((_, i) => {
@@ -105,6 +107,7 @@ export function realRoad(input: RealRoadInput) {
     const radius = lanes * LANE_WIDTH / 2 + EDGE_INSET;
     return { radius, divider: (travelLanes - lanes / 2) * LANE_WIDTH, lanes, travelLanes, structure };
   });
+  yield;
   const curve = new CatmullRomCurve3(points.map(([x, z], i) => new Vector3(x, heights[i], z)));
   const spine: Vector3[] = [];
   const stations: number[] = [];
@@ -127,6 +130,7 @@ export function realRoad(input: RealRoadInput) {
   for (let i = 0; i < points.length - 1; i++) {
     const count = Math.ceil((metersAt(i + 1) - metersAt(i)) / 1.25);
     for (let j = 0; j < count; j++) addSection(i + j / count);
+    if (i % SLICE === SLICE - 1) yield;
   }
   addSection(points.length - 1);
   const first = spine[0], last = spine[spine.length - 1];
@@ -136,7 +140,7 @@ export function realRoad(input: RealRoadInput) {
   stations.push(points.length - 1);
   tangents.unshift(tangents[0]);
   tangents.push(tangents[tangents.length - 1]);
-  const sections = spine.map((p, i) => {
+  const measureSection = (p: Vector3, i: number) => {
     const station = stations[i], start = Math.floor(station);
     const tangent = tangents[i];
     const a = layout[start], b = layout[Math.min(start + 1, layout.length - 1)];
@@ -148,23 +152,30 @@ export function realRoad(input: RealRoadInput) {
     const leftCut = crossfall(-1), rightCut = crossfall(1);
     return { p, leftCut, rightCut, tx: tangent.x, tz: tangent.z, layout: a, radius,
       divider: a.divider + (b.divider - a.divider) * t, meters: metersAt(station) };
-  });
+  };
+  const sections: ReturnType<typeof measureSection>[] = [];
+  for (let i = 0; i < spine.length; i++) {
+    sections.push(measureSection(spine[i], i));
+    if (i % SLICE === SLICE - 1) yield;
+  }
   const spans = sections.slice(1).map(({ p }, i) => {
     const a = spine[i], dx = p.x - a.x, dz = p.z - a.z;
     return { dx, dz, invLengthSq: 1 / (dx * dx + dz * dz) };
   });
-  const cells = new Map<string, number[]>();
+  yield;
+  const cells = new Map<number, number[]>();
   spans.forEach((_, i) => {
     const a = spine[i], b = spine[i + 1];
     for (let x = Math.floor(Math.min(a.x, b.x) / SAMPLE_CELL) - 1; x <= Math.floor(Math.max(a.x, b.x) / SAMPLE_CELL) + 1; x++) {
       for (let z = Math.floor(Math.min(a.z, b.z) / SAMPLE_CELL) - 1; z <= Math.floor(Math.max(a.z, b.z) / SAMPLE_CELL) + 1; z++) {
-        const key = x + ',' + z;
+        const key = railCellKey(x, z);
         const list = cells.get(key);
         if (list) list.push(i);
         else cells.set(key, [i]);
       }
     }
   });
+  yield;
   const rails = sections.slice(0, -1).map((a, i) => {
     const b = sections[i + 1];
     return [-1, 1].map(side => {
@@ -176,9 +187,17 @@ export function realRoad(input: RealRoadInput) {
   function collide(car: Vehicle, oldX: number, oldZ: number, oldAngle: number) {
     resolveRailContact(car, oldX, oldZ, oldAngle, rails, cells, SAMPLE_CELL);
   }
+  let memoX = NaN, memoZ = NaN, memo: ReturnType<typeof measure>;
   function sample(x: number, z: number) {
+    if (x === memoX && z === memoZ) return memo;
+    memoX = x;
+    memoZ = z;
+    memo = measure(x, z);
+    return memo;
+  }
+  function measure(x: number, z: number) {
     let nearest = Infinity, index = 0;
-    const candidates = cells.get(Math.floor(x / SAMPLE_CELL) + ',' + Math.floor(z / SAMPLE_CELL));
+    const candidates = cells.get(railCellKey(Math.floor(x / SAMPLE_CELL), Math.floor(z / SAMPLE_CELL)));
     if (!candidates) return { cut: 0, along: 0, grade: 0, gate: 0, height: 0, offset: Infinity, radius: 0, structure: 'road' };
     for (const i of candidates) {
       const dx = x - spine[i].x, dz = z - spine[i].z, span = spans[i];
@@ -251,7 +270,18 @@ export function realRoad(input: RealRoadInput) {
   return { points, heights, layout, sections, rails, sample, collide, support, terrainHeight, telemetry, heightAt, kilometerMarks };
 }
 
-export type RealRoad = ReturnType<typeof realRoad>;
+type Built = ReturnType<typeof build> extends Generator<unknown, infer R, unknown> ? R : never;
+
+export const realRoadSteps = build;
+
+export function realRoad(input: RealRoadInput): Built {
+  const steps = build(input);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+export type RealRoad = Built;
 export type RoadSection = RealRoad['sections'][number];
 
 export function roadChunks(road: RealRoad, keyOf: (x: number, z: number) => string) {

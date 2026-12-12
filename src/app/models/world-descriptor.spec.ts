@@ -50,24 +50,25 @@ describe('world-descriptor', () => {
   it('runs each highway from the city box to the ring road', () => {
     const box = cityBoundsM();
     const ring = ringRoad();
-    expect(highways().map(h => h.id)).toEqual(['highway-north', 'highway-south', 'highway-east', 'highway-west']);
-    for (const { points, accessPoints } of highways()) {
+    expect(highways().map(h => h.id)).toEqual(['sp070', 'highway-south', 'highway-east', 'highway-west']);
+    for (const { id, points, accessPoints } of highways()) {
       const first = points[0]!, last = points[points.length - 1]!;
       const onBox = (first.x === box.minX || first.x === box.maxX) && first.z >= box.minZ && first.z <= box.maxZ
         || (first.z === box.minZ || first.z === box.maxZ) && first.x >= box.minX && first.x <= box.maxX;
       expect(onBox).toBeTrue();
+      expect(accessPoints[0]!.kind).toBe('city-exit');
+      if (id === 'sp070') continue;
       expect(ring.some(p => p.x === last.x && p.z === last.z) || ring.some((p, k) => {
         const q = ring[(k + 1) % ring.length]!;
         return (p.x === q.x && p.x === last.x && Math.min(p.z, q.z) <= last.z && last.z <= Math.max(p.z, q.z))
           || (p.z === q.z && p.z === last.z && Math.min(p.x, q.x) <= last.x && last.x <= Math.max(p.x, q.x));
       })).toBeTrue();
-      expect(accessPoints[0]!.kind).toBe('city-exit');
       expect(accessPoints[accessPoints.length - 1]!.kind).toBe('ring-junction');
     }
   });
 
   it('finds the north highway on the tile just north of the city', () => {
-    expect(corridorsAt(0, -5)).toContain('highway-north');
+    expect(corridorsAt(0, -5)).toContain('sp070');
     expect(corridorsAt(0, -5)).not.toContain('highway-south');
     expect(corridorsAt(3, -5)).toEqual([]);
     expect(corridorsAt(0, 5)).toContain('highway-south');

@@ -14,6 +14,7 @@ export interface PoliceContext {
   heat: number;
   time: number;
   onFoot?: boolean;
+  onFootHit?: () => void;
   forEachVehicle?: (x: number, z: number, cb: (v: Vehicle) => void, radius?: number) => void;
   forEachVehicleInto?: SensorContext['forEachVehicleInto'];
   hidden?: boolean;

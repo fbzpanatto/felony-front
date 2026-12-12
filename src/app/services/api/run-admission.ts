@@ -1,5 +1,5 @@
 import { type GuestWorldRun, PILOT_SCHEMA } from '../../models/guest-world';
-import type { ApiRunEndResponse } from './api.types';
+import type { ApiFrontier, ApiRunEndResponse } from './api.types';
 
 export interface ApiRunAdmissionIntent {
   readonly requestId: string;
@@ -67,8 +67,17 @@ export function readRunSettlement(body: unknown): ApiRunEndResponse {
     const { state, bail, forfeited, wallet } = body;
     if ((state === 'ended' || state === 'arrested') && isNonnegativeAmount(bail) && isNonnegativeAmount(forfeited)
         && isRecord(wallet) && isNonnegativeAmount(wallet['cash']) && isNonnegativeAmount(wallet['banked'])) {
-      return { state, bail, forfeited, wallet: { cash: wallet['cash'], banked: wallet['banked'] } };
+      const frontier = body['frontier'];
+      if (frontier != null && !isFrontier(frontier)) throw new Error('Saldo de fronteira inválido.');
+      return { ...(frontier && { frontier }), state, bail, forfeited, wallet: { cash: wallet['cash'], banked: wallet['banked'] } };
     }
   }
   throw new Error('Recibo de encerramento inválido.');
+}
+
+function isFrontier(value: unknown): value is ApiFrontier {
+  if (!isRecord(value) || typeof value['creditedVehicleId'] !== 'string') return false;
+  const valid = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+  return ['pfEarned', 'totalEarnedPF', 'maxDistanceIndex', 'frontierPoints'].every(key => valid(value[key]))
+    && Array.isArray(value['paidKms']) && value['paidKms'].every(valid);
 }

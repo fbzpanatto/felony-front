@@ -2,7 +2,7 @@ import { mulberry32 } from './utils';
 import { hashSeed, STREET_HALF_EXTENT_CM } from './organic-street-network';
 import { streetTileOrigin } from './organic-street-region';
 
-export const WORLD_VERSION = 'world-v1';
+export const WORLD_VERSION = 'world-v2';
 export const WORLD_RADIUS_M = 100_000;
 export const WORLD_NORTH = '-z' as const;
 export const CITY_TILE_RADIUS = 4;
@@ -16,6 +16,12 @@ const COAST_BASE_M = 98_500;
 const RING_HALF_M = { x: 84_000, z: 70_000 };
 const RING_CORNER_M = 40_000;
 const RING_ARC_STEPS = 12;
+
+const SP070_AXIS: readonly WorldPoint[] = [
+  { x: 10, z: -1980 }, { x: 77, z: -2977 }, { x: 167, z: -3972 }, { x: 196, z: -4967 }, { x: 7, z: -5949 }, { x: -182, z: -6930 },
+  { x: -317, z: -7896 }, { x: -163, z: -8873 }, { x: 505, z: -9560 }, { x: 1129, z: -10339 }, { x: 1609, z: -11201 }, { x: 2246, z: -11967 },
+  { x: 2652, z: -12881 }, { x: 2926, z: -13838 }, { x: 3036, z: -14829 }, { x: 2957, z: -15826 },
+];
 
 export type WorldPoint = { readonly x: number; readonly z: number };
 export type WorldBounds = { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number };
@@ -41,7 +47,8 @@ function deepFreeze<T>(value: T): T {
 }
 
 function buildCoast(): readonly WorldPoint[] {
-  const rng = mulberry32(hashSeed(`${WORLD_VERSION}/coast`));
+  // Pinned to world-v1: the coast must not move when WORLD_VERSION is bumped.
+  const rng = mulberry32(hashSeed('world-v1/coast'));
   const phase = [rng(), rng(), rng()].map(unit => unit * Math.PI * 2);
   return Array.from({ length: COAST_VERTICES }, (_, k) => {
     const a = k / COAST_VERTICES * Math.PI * 2;
@@ -75,10 +82,15 @@ function buildHighway(id: string, from: WorldPoint, to: WorldPoint): Highway {
   return { id, points: [from, to], accessPoints };
 }
 
+function buildSp070(): Highway {
+  const exit: HighwayAccess = { kind: 'city-exit', x: 0, z: cityBoundsM().minZ };
+  return { id: 'sp070', points: [exit, ...SP070_AXIS], accessPoints: [exit] };
+}
+
 function buildHighways(): readonly Highway[] {
   const { minX, maxX, minZ, maxZ } = cityBoundsM();
   return [
-    buildHighway('highway-north', { x: 0, z: minZ }, { x: 0, z: -RING_HALF_M.z }),
+    buildSp070(),
     buildHighway('highway-south', { x: 0, z: maxZ }, { x: 0, z: RING_HALF_M.z }),
     buildHighway('highway-east', { x: maxX, z: 0 }, { x: RING_HALF_M.x, z: 0 }),
     buildHighway('highway-west', { x: minX, z: 0 }, { x: -RING_HALF_M.x, z: 0 }),

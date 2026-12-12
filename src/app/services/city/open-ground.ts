@@ -27,7 +27,7 @@ export class OpenGround {
   private readonly quads: THREE.Mesh[] = [];
   private tile = { i: NaN, j: NaN };
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, private readonly covered: (i: number, j: number) => boolean = () => false) {
     const side = REACH * 2 + 1;
     for (let k = 0; k < side * side; k++) {
       const mesh = new THREE.Mesh(geometry(), materials().grass);
@@ -38,6 +38,10 @@ export class OpenGround {
     }
   }
 
+  refresh(): void {
+    this.tile = { i: NaN, j: NaN };
+  }
+
   update(x: number, z: number): void {
     const i = Math.round(x / TILE_WIDTH_M), j = Math.round(z / TILE_DEPTH_M);
     if (i === this.tile.i && j === this.tile.j) return;
@@ -46,7 +50,7 @@ export class OpenGround {
     this.quads.forEach((mesh, k) => {
       const ti = i + (k % side) - REACH, tj = j + Math.floor(k / side) - REACH;
       const kind = tileKind(ti, tj);
-      mesh.visible = kind !== 'street-city';
+      mesh.visible = kind !== 'street-city' && !this.covered(ti, tj);
       if (!mesh.visible) return;
       mesh.material = kind === 'sea' ? materials().water : materials().grass;
       mesh.position.set(ti * TILE_WIDTH_M, GROUND_Y, tj * TILE_DEPTH_M);

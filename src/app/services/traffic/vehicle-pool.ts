@@ -30,11 +30,16 @@ export class VehiclePool {
   }
 
   /** Retira do pool um veículo do tipo pedido — O(1). Retorna null se não houver. */
-  pop(type: VehicleType): Vehicle | null {
+  pop(type: VehicleType, livery?: number): Vehicle | null {
     const bucket = this.byType.get(type);
     if (!bucket || !bucket.length) return null;
+    const index = livery === undefined ? bucket.length - 1 : bucket.findIndex(v => v.geoOpt.liveryId === livery);
+    if (index < 0) return null;
+    const car = bucket[index]!;
+    bucket[index] = bucket[bucket.length - 1]!;
+    bucket.pop();
     this.count--;
-    return bucket.pop()!;
+    return car;
   }
 
   /**

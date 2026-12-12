@@ -57,10 +57,15 @@ describe('traffic LOD', () => {
       .toEqual([true, true, true, true, true, true, true, true, true]);
   });
 
-  it('simplifies only the wheels of the Shogun and DMC', async () => {
+  it('simplifies only the wheels of the selected traffic vehicles', async () => {
     const chassis = new THREE.SphereGeometry(1, 48, 24);
     const tire = new THREE.TorusGeometry(0.75, 0.25, 16, 48);
-    for (const type of ['shogun', 'dmc'] as const) {
+    for (const type of [
+      'shogun', 'dmc', 'kaido', 'apex', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
+      'charger69', 'esprit', 'bavarian', 'escort', 'kanjo', 'delta',
+      'fuoco', 'ronin', 'countach', 'kansainx',
+    ] as const) {
+      expect(supportsTrafficLod(type)).toBeTrue();
       const car = new Vehicle('traffic', type, 0xffffff);
       car.mesh = new THREE.Group();
       car.body = new THREE.Group();

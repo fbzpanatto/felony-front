@@ -1,0 +1,1 @@
+../../../../.agents/skills/car-rig/references/passenger-kit.md

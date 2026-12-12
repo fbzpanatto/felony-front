@@ -24,7 +24,7 @@ export class TrafficSpawner {
 
   setScene(scene: THREE.Scene): void { this.scene = scene }
 
-  makeCar(x: number, z: number, d: number[], visible: SpawnVisible, angle: number, forced?: VehicleType): Vehicle | null {
+  makeCar(x: number, z: number, d: number[], visible: SpawnVisible, angle: number, forced?: VehicleType, livery?: number): Vehicle | null {
     const type = forced ?? this.vehicleFactory.randomTrafficType();
     if (type === 'semi') {
       if (this.cars.length + 2 > CONFIG.MAX_TRAFFIC) return null;
@@ -33,7 +33,7 @@ export class TrafficSpawner {
       if (visible(rear.x, rear.z) || this.cars.some(c => (c.pos.x - rear.x) ** 2 + (c.pos.y - rear.z) ** 2 < clear)) return null;
     }
     let t: Vehicle;
-    const pooled = this.pool.pop(type);
+    const pooled = this.pool.pop(type, livery);
     const palette = FIXED_COLORS[type];
     const paint = palette && palette.length > 1 ? trafficPaint(palette, this.cars, pooled?.color) : undefined;
     if (pooled) {
@@ -47,10 +47,12 @@ export class TrafficSpawner {
       // possíveis com só 31 pré-aquecidas — o resto era construído DURANTE o jogo (engasgo).
       const hex = paint ?? this.vehicleFactory.colorFor(type);
       t = new Vehicle('traffic', type, hex, {
-        variant: this.vehicleFactory.variantFor(type), liveryId: trafficLiveryId(type),
+        variant: this.vehicleFactory.variantFor(type), liveryId: livery ?? trafficLiveryId(type),
       });
       this.vehicleFactory.createMesh(t, this.scene);
     }
+    t.instanceId = undefined;
+    t.streetId = undefined;
     t.pos.set(x, z);
     t.dir = d;
     t.angle = angle;

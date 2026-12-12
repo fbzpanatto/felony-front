@@ -20,6 +20,9 @@ import { advancePersonPhase } from './person-rig';
 import { streetOverpassBlocks } from './street-overpass-support';
 import { streetDeckY } from './vehicle-support';
 
+const JACKING_SECONDS = 1.2;
+const BAR_WIDTH = 1.65;
+
 const SUP: ViaductSupport = {
   s: 0, y: 0, tx: 1, tz: 0, grade: 0, curvature: 0, lateral: 0,
   section: 'deck', lane: 0, lanes: 1, edgeL: 0, edgeR: 0,
@@ -28,13 +31,17 @@ const SUP: ViaductSupport = {
 export class OnFoot {
   person!: PlayerPerson;
   onFoot = false;
+  private jackingBar?: THREE.Group;
+  private jackingFill?: THREE.Sprite;
   jackingTimer = 0;
   jackingTarget: Vehicle | null = null;
   private pendingEntry: Vehicle | null = null;
-  get enteringVehicle(): boolean { return this.pendingEntry !== null; }
+  get entryTarget(): Vehicle | null { return this.jackingTarget ?? this.pendingEntry; }
+  get enteringVehicle(): boolean { return !!this.entryTarget; }
   abandonedTimer = 0;
   footHp = 100;
   private batonProtection = 0;
+  private impactProtection = 0;
   footVel = new THREE.Vector2();
   private walkPhase = 0;
   private breathPhase = 0;
@@ -85,11 +92,12 @@ export class OnFoot {
     this.viaS = -1;
     this.footHp = 100;
     this.batonProtection = 0;
+    this.impactProtection = 0;
     this.abandonedTimer = 0;
     this.footVel.set(0, 0);
   }
 
-  forceExitCar(): void {
+  forceExitCar(atSpawn = false): void {
     if (this.onFoot) return;
     this.onFoot = true;
     this.walkPhase = 0;
@@ -97,7 +105,7 @@ export class OnFoot {
     this.host.player.vel.set(0, 0);
     this.footVel.set(0, 0);
     this.person.visible = true;
-    const exit = this.exitOffset();
+    const exit = atSpawn ? this._n.set(0, 0) : this.exitOffset();
     const sx = exit.x, sz = exit.y;
     this.person.position.set(this.host.player.pos.x + sx, CONFIG.SIDEWALK_H, this.host.player.pos.y + sz);
     this.person.rotation.y = this.host.player.angle;
@@ -140,6 +148,36 @@ export class OnFoot {
     return person;
   }
 
+  updateJackingBar(): void {
+    const target = this.entryTarget;
+    if (!this.onFoot || this.host.state !== 'PLAYING' || !target || target === this.host.player) {
+      if (this.jackingBar) this.jackingBar.visible = false;
+      return;
+    }
+    if (!this.jackingBar) {
+      const sprite = (color: number, order: number) => {
+        const part = new THREE.Sprite(new THREE.SpriteMaterial({ color, depthTest: false, depthWrite: false, toneMapped: false }));
+        part.renderOrder = order;
+        return part;
+      };
+      const track = sprite(0x181b21, 1000);
+      track.scale.set(BAR_WIDTH, 0.25, 1);
+      this.jackingFill = sprite(0xffcf48, 1001);
+      this.jackingBar = new THREE.Group();
+      this.jackingBar.position.y = 2.35;
+      this.jackingBar.add(track, this.jackingFill);
+      this.person.add(this.jackingBar);
+    }
+    this.jackingBar.visible = true;
+    const progress = clamp(1 - this.jackingTimer / JACKING_SECONDS, 0, 1);
+    const fill = this.jackingFill!;
+    fill.visible = progress > 0;
+    if (!fill.visible) return;
+    fill.scale.set((BAR_WIDTH - 0.10) * progress, 0.15, 1);
+    // Sprite centers are relative to their scaled width; keep the left edge fixed.
+    fill.center.x = 0.5 / progress;
+  }
+
   takeBatonHit(): void {
     if (!this.onFoot || this.host.state !== 'PLAYING' || this.batonProtection > 0) return;
     this.batonProtection = 1.2;
@@ -152,6 +190,7 @@ export class OnFoot {
   }
 
   step(dt: number): boolean {
+    this.impactProtection = Math.max(0, this.impactProtection - dt);
     this.batonProtection = Math.max(0, this.batonProtection - dt);
     let mx = 0, mz = 0;
     if (this.host.keys['ArrowUp'] || this.host.keys['KeyW']) mz += 1;
@@ -175,6 +214,7 @@ export class OnFoot {
 
     const targetSpeed = this.host.keys['ShiftLeft'] || this.host.keys['ShiftRight']
       ? CONFIG.FOOT_RUN_SPEED : CONFIG.FOOT_SPEED;
+    if (this.enteringVehicle) { wx = 0; wz = 0; }
     const targetVx = wx * targetSpeed;
     const targetVz = wz * targetSpeed;
     this.footVel.x = damp(this.footVel.x, targetVx, CONFIG.FOOT_ACCEL, dt);
@@ -224,7 +264,7 @@ export class OnFoot {
     this.person.position.x = this._tmp.x;
     this.person.position.z = this._tmp.y;
 
-    this.checkRunOver();
+    this.resolveVehicleContacts();
 
     if (this.host.state !== 'PLAYING') return false;
 
@@ -247,7 +287,7 @@ export class OnFoot {
     this.person.userData.bodyGroup.position.y += idleBreath;
     this.person.userData.updateModel?.(dt, actualSpeed, idleBreath);
 
-    this.host.distance += fspd * dt;
+    this.host.distance += Math.min(distance, fspd * dt);
 
     if (this.jackingTimer > 0) {
       this.jackingTimer -= dt;
@@ -267,7 +307,6 @@ export class OnFoot {
     return true;
   }
 
-  // ... (tickAbandoned, syncFootVehicle, checkRunOver, toggleFoot, completeJacking inalterados)
   tickAbandoned(dt: number): void {
     if (this.onFoot && this.abandonedTimer > 0 && this.host.state === 'PLAYING') {
       this.abandonedTimer -= dt;
@@ -301,33 +340,54 @@ export class OnFoot {
     }
   }
 
-  private checkRunOver(): void {
+  private resolveVehicleContacts(): void {
     if (!this.onFoot || this.host.state !== 'PLAYING') return;
     const fx = this.person.position.x, fz = this.person.position.z;
 
     this.collisions.grid.query(fx, fz, (v: Vehicle) => {
-      if (!v.alive || Math.abs(v.roadY - this.footY) > 2.5) return;
-      const dx = v.pos.x - fx, dz = v.pos.y - fz;
+      if (!v.alive || v.isStored || v === this.footVehicle || Math.abs(v.roadY - this.footY) > 2.5) return;
+      const pos = this.person.position;
+      const dx = pos.x - v.pos.x, dz = pos.z - v.pos.y;
       const fwdX = Math.sin(v.angle), fwdZ = Math.cos(v.angle);
-      const along = Math.abs(dx * fwdX + dz * fwdZ);
-      const side = Math.abs(dx * fwdZ - dz * fwdX);
-      if (along > v.halfLen + 0.45 || side > v.spec.wid * 0.5 + 0.45) return;
+      const along = dx * fwdX + dz * fwdZ, side = dx * fwdZ - dz * fwdX;
+      const halfWidth = v.spec.wid * 0.5;
+      const radius = 0.45;
+      let nf = along - clamp(along, -v.halfLen, v.halfLen);
+      let ns = side - clamp(side, -halfWidth, halfWidth);
+      const dist2 = nf * nf + ns * ns;
+      if (dist2 > (radius + 1e-6) ** 2) return;
+      let depth = radius;
+      if (dist2 > 0) {
+        const dist = Math.sqrt(dist2);
+        nf /= dist;
+        ns /= dist;
+        depth = Math.max(0, radius - dist);
+      } else if (v.halfLen - Math.abs(along) < halfWidth - Math.abs(side)) {
+        nf = along < 0 ? -1 : 1;
+        depth += v.halfLen - Math.abs(along);
+      } else {
+        ns = side < 0 ? -1 : 1;
+        depth += halfWidth - Math.abs(side);
+      }
+      const nx = nf * fwdX + ns * fwdZ, nz = nf * fwdZ - ns * fwdX;
+      pos.x += nx * depth;
+      pos.z += nz * depth;
+      const inward = Math.min(0, this.footVel.x * nx + this.footVel.y * nz);
+      this.footVel.x -= inward * nx;
+      this.footVel.y -= inward * nz;
 
       const impact = v.groundSpeed();
-      if (impact < 2.2) return;
-
-      if (impact > 12) {
-        this.footHp = 0;
-      } else {
-        this.footHp -= (impact - 2.2) * 9 * (v.mass / 1.5);
-      }
+      if (this.impactProtection > 0 || impact <= 4) return;
+      this.impactProtection = 1.2;
+      const damage = Math.ceil((impact - 4) * 3 * clamp(v.mass / 1.5, 0.7, 2));
+      this.footHp = Math.max(0, this.footHp - damage);
+      this.gameState.hp.set(this.footHp);
 
       this.graphics.sparks(fx, fz, 0xff2b2b, Math.min(26, impact * 2));
       this.graphics.addShake(Math.min(1.2, impact * 0.1));
       this.audio.crash(clamp(impact * 0.07, 0.2, 1));
 
       if (this.footHp <= 0) {
-        this.footHp = 0;
         this.graphics.explosion(fx, fz, 0xff2b2b, 24);
         this.host.gameOver('ATROPELADO');
       }
@@ -412,9 +472,13 @@ export class OnFoot {
 
       if (best) {
         if (best !== this.host.player) {
-          this.jackingTimer = 1.2;
+          this.jackingTimer = JACKING_SECONDS;
           this.jackingTarget = best;
-          this.graphics.addPopupOverlay(best.pos.x, 3.5, best.pos.y, 'ROUBANDO...', '#ffd23f');
+          this.footVel.set(0, 0);
+          best.speed = 0;
+          best.vel.set(0, 0);
+          best.braking = true;
+          this.updateJackingBar();
         } else {
           this.requestEntry(this.host.player);
         }
@@ -454,7 +518,7 @@ export class OnFoot {
       return;
     }
     this.pendingEntry = target;
-    void confirmation.then(allowed => {
+    void confirmation.catch(() => false).then(allowed => {
       if (this.pendingEntry !== target) return;
       this.pendingEntry = null;
       if (allowed && this.onFoot && this.host.state === 'PLAYING' && target.alive && !target.isStored) {
@@ -486,6 +550,7 @@ export class OnFoot {
       }
       if (this.host.player.mesh) this.host.player.mesh.visible = true;
 
+      if (target.instanceId) return;
       if (target.temporaryPolice) {
         this.garage.activeVehicleId.set(null);
         this.waves.heat = Math.max(1, this.waves.heat);

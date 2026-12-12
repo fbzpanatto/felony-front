@@ -6,7 +6,7 @@ import { CatalogService } from './catalog.service';
 import { PartsService } from './parts.service';
 import { AuthService } from './auth.service';
 import { PlayerApiService } from './api/player-api.service';
-import { ApiBuildResponse, ApiGarage, ApiRunTickResponse, ApiStoredVehicle } from './api/api.types';
+import { ApiFrontier, ApiBuildResponse, ApiGarage, ApiRunTickResponse, ApiStoredVehicle } from './api/api.types';
 import type { StreetGarageReceipt } from './game/street-world-authority';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
@@ -257,7 +257,7 @@ export class GarageService {
           this.unlockedVehicles.update(list => [...list, novo.type]);
           this.gameState.toast(`VEÍCULO REGISTRADO NO ÁLBUM: ${novo.type.toUpperCase()}`, '#3dff9e');
         }
-        this.gameState.toast('VEÍCULO GUARDADO NA GARAGEM!', '#3dff9e');
+        this.gameState.toast('VEÍCULO REGISTRADO NA GARAGEM!', '#3dff9e');
         for (const reward of r!.rewards ?? []) {
           const amount = this.moneyFormatter.format(reward.amount);
           this.gameState.toast(reward.kind === 'cardex_complete' ? `COLEÇÃO DE VEÍCULOS COMPLETA! +$${amount} NO COFRE` : `VEÍCULO REGISTRADO! +$${amount} NO COFRE`, '#ebd723');
@@ -266,7 +266,7 @@ export class GarageService {
           this.gameState.cash.set(r!.cash);
           this.gameState.banked.set(r!.banked);
         }
-        this.setActiveVehicle(novo.id);
+        this.activeVehicleId.set(novo.id);
         return novo.id;
       } catch (e: any) {
         this.gameState.toast(e?.error?.erro ?? 'FALHA AO GUARDAR VEÍCULO', '#ff2b2b');
@@ -297,7 +297,7 @@ export class GarageService {
 
     this.storedCars.update(list => [...list, newCar]);
     this.setActiveVehicle(newCar.id);
-    this.gameState.toast('VEÍCULO GUARDADO NA GARAGEM!', '#3dff9e');
+    this.gameState.toast('VEÍCULO REGISTRADO NA GARAGEM!', '#3dff9e');
     return newCar.id;
   }
 
@@ -322,56 +322,19 @@ export class GarageService {
     }, {} as Record<VehicleType, import('../models/types').VehicleProgression>);
   }
 
-  /**
-   * PF ganhos por distância. FASE 1: apenas local (a concessão validada pelo
-   * servidor é o coração da Fase 2 — runs & anti-cheat). Não persiste ainda.
-   */
-  public updateDistanceIndex(instanceId: string, newIndex: number): boolean {
-    if (!instanceId) return false;
-    const car = this.getStoredCar(instanceId);
-    if (!car) return false;
-    const id = instanceId;
-
-    const prog = car.upgrades;
-    if (newIndex > prog.maxDistanceIndex) {
-      const earned = newIndex - Math.max(prog.maxDistanceIndex, 0);
-      const maxPf = this.catalog.rules?.garage.maxPfPerVehicle ?? 100;
-      const spaceLeft = maxPf - prog.totalEarnedPF;
-      const actualEarned = Math.min(earned, spaceLeft);
-
-      if (actualEarned <= 0) return false;
-
-      const newTotal = prog.totalEarnedPF + actualEarned;
-      const newPF = prog.frontierPoints + actualEarned;
-
-      this.patchStoredCar(id, c => ({ ...c, upgrades: { ...prog, maxDistanceIndex: newIndex, frontierPoints: newPF, totalEarnedPF: newTotal } }));
-      return true;
+  public aplicarPfServidor(result: ApiFrontier): void {
+    const car = this.getStoredCar(result.creditedVehicleId);
+    if (!car || result.totalEarnedPF < car.upgrades.totalEarnedPF) return;
+    const { frontierPoints, maxDistanceIndex, totalEarnedPF } = result;
+    if (frontierPoints !== car.upgrades.frontierPoints || totalEarnedPF !== car.upgrades.totalEarnedPF
+        || maxDistanceIndex !== car.upgrades.maxDistanceIndex) {
+      this.patchStoredCar(car.id, stored => ({
+        ...stored, upgrades: { ...stored.upgrades, frontierPoints, maxDistanceIndex, totalEarnedPF },
+      }));
     }
-    return false;
-  }
-
-  /**
-   * FASE 2 — ONLINE: o servidor creditou PF por distância via telemetria da
-   * run (updateDistanceIndex local só roda offline). Aqui refletimos o valor
-   * oficial na instância. `maxDistanceIndex` nunca anda para trás: o distKm
-   * do tick é a distância ATUAL do home, que pode ser menor que o máximo.
-   */
-  public aplicarPfServidor(instanceId: string, frontierPoints: number, distKm: number, pfEarned: number, newKms: number[] = []): void {
-    this.patchStoredCar(instanceId, c => {
-      const prog = c.upgrades;
-      return {
-        ...c,
-        upgrades: {
-          ...prog,
-          maxDistanceIndex: Math.max(prog.maxDistanceIndex, distKm),
-          frontierPoints,
-          totalEarnedPF: prog.totalEarnedPF + pfEarned,
-        },
-      };
-    });
-    const car = this.getStoredCar(instanceId);
-    if (car && newKms.length > 0) {
-      this.frontierKms.update((m) => ({ ...m, [car.type]: [...new Set([...(m[car.type] ?? []), ...newKms])].sort((a, b) => a - b) }));
+    const paid = this.frontierKms()[car.type] ?? [];
+    if (paid.length !== result.paidKms.length || paid.some((km, i) => km !== result.paidKms[i])) {
+      this.frontierKms.update(registry => ({ ...registry, [car.type]: result.paidKms }));
     }
   }
 
@@ -384,7 +347,7 @@ export class GarageService {
       const nome = tipo ? this.CATALOG.find((e) => e.id === tipo)?.name ?? tipo : null;
       return nome ? `REGISTRE UM ${nome.toUpperCase()} PARA GANHAR PF DESSE TIPO` : 'CARRO SEM REGISTRO NA GARAGEM: ESTA RUN NÃO GERA PF';
     }
-    if (status === 'teto_atingido') return 'TETO DE PF DESTE CARRO ATINGIDO';
+    if (status === 'teto_atingido') return 'TETO DE PF DESTE MODELO ATINGIDO';
     return null;
   }
 
@@ -463,28 +426,16 @@ export class GarageService {
       return false;
     }
 
-    if (this.auth.autenticado()) {
-      try {
-        const r = await this.api.upgradeStat(id, stat).toPromise();
-        const atualizado = this.paraStoredLocal(r!.vehicle);
-        this.patchStoredCar(id, (c) => mesclarBuilds(atualizado, c));
-        return true;
-      } catch (e: any) {
-        this.gameState.toast(e?.error?.erro ?? 'FALHA NO UPGRADE', '#ff2b2b');
-        return false;
-      }
+    if (!this.auth.autenticado()) return false;
+    try {
+      const r = await this.api.upgradeStat(id, stat).toPromise();
+      const atualizado = this.paraStoredLocal(r!.vehicle);
+      this.patchStoredCar(id, c => mesclarBuilds(atualizado, c));
+      return true;
+    } catch (e: any) {
+      this.gameState.toast(e?.error?.erro ?? 'FALHA NO UPGRADE', '#ff2b2b');
+      return false;
     }
-
-    // Offline/dev: aplica localmente (não persistido).
-    this.patchStoredCar(id, c => ({
-      ...c,
-      upgrades: {
-        ...prog,
-        frontierPoints: prog.frontierPoints - 1,
-        upgrades: { ...prog.upgrades, [stat]: prog.upgrades[stat] + 1 }
-      }
-    }));
-    return true;
   }
 
   /**
@@ -667,7 +618,7 @@ export class GarageService {
     if (!environment.production && !this.auth.autenticado()) {
       const allTypes = Object.keys(CONFIG.VEHICLES) as VehicleType[];
       const testStored = allTypes.map((type, idx) =>
-        newStoredVehicle(`dev-${type}-${idx}`, type, 100));
+        newStoredVehicle(`dev-${type}-${idx}`, type));
       this.storedCars.set(testStored);
       this.unlockedVehicles.set(allTypes);
       this.purchasedSlots.set(allTypes.length);

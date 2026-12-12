@@ -10,8 +10,7 @@ const methods = {
   spawn: () => world.spawn,
   homes: world.garageHomes,
   homeForChunk: world.homeForChunk,
-  vehiclesNear: world.vehiclesNear,
-  vehicle: world.vehicle,
+  validateTraffic: world.validateTraffic,
   movementClear: (segments: readonly (readonly [{ x: number; z: number }, { x: number; z: number }])[]) =>
     segments.every(([from, to]) => (1 - world.movementFraction(from, to)) * Math.hypot(to.x - from.x, to.z - from.z) <= 0.008),
   artwork: art,
@@ -26,8 +25,7 @@ function dispatch(request: Request): unknown {
     case 'spawn': return methods.spawn();
     case 'homes': return methods.homes();
     case 'homeForChunk': return methods.homeForChunk(...request.args);
-    case 'vehiclesNear': return methods.vehiclesNear(...request.args);
-    case 'vehicle': return methods.vehicle(...request.args);
+    case 'validateTraffic': return methods.validateTraffic(...request.args);
     case 'movementClear': return methods.movementClear(...request.args);
     case 'artwork': return methods.artwork(...request.args);
     case 'stickerId': return methods.stickerId(...request.args);

@@ -1,0 +1,1 @@
+../../../.agents/skills/car-rig/SKILL.md

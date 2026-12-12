@@ -17,6 +17,7 @@ describe('street garage interaction', () => {
       host: { player: { pos: new THREE.Vector2(x, z), roadY: 0, speed: 0 } },
       city: { streetWorld: { services: [{ type: 'home', x, z }] } },
       gameState: { isShopOpen: () => false, nearestWorkshopDist: () => -1 },
+      graphics: { setMouseLook: () => undefined },
       waves: { heat: 0 },
       garage: { isGarageManagerModalOpen: { set: open } },
     });
@@ -24,6 +25,62 @@ describe('street garage interaction', () => {
     foot.toggleFoot();
 
     expect(open).toHaveBeenCalledOnceWith(true);
+  });
+});
+
+describe('vehicle impacts on foot', () => {
+  it('blocks a pedestrian at a rotated car and allows sliding along the side', () => {
+    const car = new Vehicle('traffic', 'sedan', 0);
+    car.angle = Math.PI / 2;
+    const foot = Object.create(OnFoot.prototype) as OnFoot;
+    Object.assign(foot, {
+      onFoot: true, person: makePlayerPerson(), footVel: new THREE.Vector2(), viaS: -1, streetY: 0,
+      host: { state: 'PLAYING' }, impactProtection: 1,
+      collisions: { grid: { query: (_x: number, _z: number, visit: (v: Vehicle) => void) => visit(car) } },
+    });
+    const edge = car.spec.wid / 2 + 0.45;
+    foot.person.position.z = edge;
+    for (let i = 0; i < 60; i++) {
+      foot.footVel.set(1, -4);
+      foot.person.position.x += CONFIG.FIXED_DT;
+      foot.person.position.z -= 4 * CONFIG.FIXED_DT;
+      foot['resolveVehicleContacts']();
+    }
+    expect(foot.person.position.z).toBeCloseTo(edge);
+    expect(foot.person.position.x).toBeCloseTo(1);
+    expect(foot.footVel.x).toBeCloseTo(1);
+    expect(foot.footVel.y).toBeCloseTo(0);
+    car.roadY = 8;
+    foot.person.position.z = 0;
+    foot['resolveVehicleContacts']();
+    expect(foot.person.position.z).toBe(0);
+    car.roadY = 0;
+    car.isStored = true;
+    foot['resolveVehicleContacts']();
+    expect(foot.person.position.z).toBe(0);
+  });
+
+  it('ignores light contact and charges a moving impact once during the grace period', () => {
+    const car = new Vehicle('traffic', 'sedan', 0);
+    const foot = Object.create(OnFoot.prototype) as OnFoot;
+    Object.assign(foot, {
+      onFoot: true, person: makePlayerPerson(), viaS: -1, streetY: 0, footHp: 100, impactProtection: 0, footVel: new THREE.Vector2(),
+      host: { state: 'PLAYING' },
+      collisions: { grid: { query: (_x: number, _z: number, visit: (v: Vehicle) => void) => visit(car) } },
+      graphics: { sparks: () => undefined, addShake: () => undefined },
+      audio: { crash: () => undefined }, gameState: { hp: { set: () => undefined } },
+    });
+    foot.person.position.z = car.halfLen;
+    car.vel.set(0, 3);
+    foot['resolveVehicleContacts']();
+    expect(foot.footHp).toBe(100);
+    car.vel.set(0, 10);
+    foot['resolveVehicleContacts']();
+    const hp = foot.footHp;
+    expect(hp).toBeGreaterThan(0);
+    expect(hp).toBeLessThan(100);
+    foot['resolveVehicleContacts']();
+    expect(foot.footHp).toBe(hp);
   });
 });
 
@@ -118,6 +175,16 @@ describe('walking on a street bridge deck', () => {
       expect(foot.person.position.y).toBeCloseTo(flat, 6);
       expect(foot.footY).toBe(0);
     }
+  });
+
+  it('starts a pedestrian at the map spawn before the first server observation', () => {
+    const car = new Vehicle('player', 'sedan', 0);
+    car.pos.set(10, 0);
+    const foot = walker(true, car);
+    foot.forceExitCar(true);
+    expect(foot.person.position.x).toBe(car.pos.x);
+    expect(foot.person.position.z).toBe(car.pos.y);
+    expect(foot.footY).toBeCloseTo(DECK_SLOPE * 10);
   });
 
   it('lands a walker leaving the car on the deck, on the side that is still bridge', () => {

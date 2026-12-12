@@ -5,7 +5,7 @@ import { KANJO_GLB } from './vehicles/stylized/kanjo-glb';
 import { DELTA_GLB } from './vehicles/stylized/delta-glb';
 import { BAVARIAN_GLB, ESCORT_GLB, ESPRIT_GLB, HATCH_GLB, KAIDO_GLB, PICKUP_GLB, preloadGlb, SEDAN_GLB, TAXI_GLB, TOFU_GLB } from './vehicles/stylized/kaido/glb';
 import { attachShadowProxy } from './vehicles/shadow-proxy';
-import { prepareTrafficLod, supportsTrafficLod } from './vehicles/traffic-lod';
+import { prepareSwatWheelLod, prepareTrafficLod, supportsTrafficLod } from './vehicles/traffic-lod';
 import { preloadMotoGlb } from './vehicles/stylized/moto/glb';
 import {Injectable, OnDestroy} from '@angular/core';
 import * as THREE from 'three';
@@ -371,6 +371,7 @@ export class VehicleFactoryService implements OnDestroy {
     // Chassi passa a balançar sobre as rodas (ver `Vehicle.rigSuspension`).
     v.rigSuspension();
     attachShadowProxy(v);
+    if (v.type === 'swat') prepareSwatWheelLod(v, buildSpokedWheelGeo(this.geoCache, this.graphics, true));
   }
 
   public setNight(isNight: boolean, headlampsOn: boolean = false) {

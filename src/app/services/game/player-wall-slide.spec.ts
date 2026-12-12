@@ -2,15 +2,12 @@ import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
 import type { AudioService } from '../audio.service';
-import type { AuthService } from '../auth.service';
 import type { CityService } from '../city.service';
 import { CityCollision } from '../city/city-collision';
 import type { Signals } from '../city/signals';
 import type { ChunkStreaming } from '../city/streaming';
 import type { GameStateService } from '../game-state.service';
-import type { GarageService } from '../garage.service';
 import type { GraphicsService } from '../graphics.service';
-import type { RunService } from '../run.service';
 import { PlayerDriving } from './player-driving';
 import { viaductCollide } from './vehicle-support';
 import type { WaveHeat } from './wave-heat';
@@ -69,7 +66,6 @@ function drive(solids: Solid[] | null, yaw: number, incidence: number, slide: bo
     const host = { player, state: 'PLAYING', onFoot: false, keys: {}, distance: 0 };
     const driving = new PlayerDriving(
       host as never, { combo: 0 } as WaveHeat, {} as GameStateService, graphics, audio, city,
-      {} as GarageService, {} as AuthService, {} as RunService,
     );
 
     expect(viaductCollide(player, new THREE.Vector2())).toBeNull();

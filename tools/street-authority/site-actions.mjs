@@ -208,7 +208,8 @@ try {
     }
     return movingCars.size >= 2;
   }, 'Civilian traffic did not move after starting Organic City', 25000);
-  assert.ok(!api.some(([route]) => route.endsWith('/street')), 'Traffic polled the street API before an interaction');
+  await wait(() => api.some(([route,status]) => route.endsWith('/street') && status === 200),
+    'Initial street progress was never accepted');
   console.log('Civilian traffic moved in the logged-in game');
   let target;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -254,7 +255,13 @@ try {
   }, 'The garage button never entered the saving state', 15000);
   await waitFor(`window.__nh.garage.storedCars().some(v=>v.type===${JSON.stringify(target.type)})`, 'Garage did not persist the stolen car', 180000);
   assert.ok(api.some(([route,status]) => route === '/garage/vehicles' && status === 201));
-  console.log('Saved in home garage with the normal button');
+  assert.ok(await observe(`(() => {
+    const g = window.__nh;
+    const registered = g.garage.storedCars().find(v => v.type === ${JSON.stringify(target.type)});
+    return !g.onFoot && g.player.id === ${JSON.stringify(target.id)} && g.player.instanceId === registered?.id
+      && g.garage.activeVehicleId() === registered?.id && g.player.mesh.visible;
+  })()`), 'Registration must keep the driver in the same vehicle');
+  console.log('Registered the vehicle and continued driving it');
   await collectSticker();
   const sticker = await observe('[...window.__nh.collectibles.collection().sticker][0]');
   assert.ok(sticker);

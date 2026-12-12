@@ -316,17 +316,28 @@ export class GarageAppComponent {
     this.deltaMsg.set(null);
   }
 
-  equipSelected(): void {
+  withdrawing = false;
+
+  async equipSelected(): Promise<void> {
+    if (this.withdrawing) return;
     const car = this.selectedStoredCar();
     if (car) {
       if (this.gameState.heat() > 0) {
         this.gameState.toast('NÃO PODE SPAWNAR VEÍCULO DURANTE PERSEGUIÇÃO!', '#ff2b2b');
         return;
       }
-      this.garage.setActiveVehicle(car.id);
-      this.gameState.toast('VEÍCULO SPAWNADO!', '#3dff9e');
-      this.gameLoop.spawnActiveVehicle();
-      this.close();
+      this.withdrawing = true;
+      try {
+        if (!await this.gameLoop.spawnActiveVehicle(car.id)) {
+          this.gameState.toast('Não foi possível retirar o veículo.', '#ffd369');
+          return;
+        }
+        this.garage.setActiveVehicle(car.id);
+        this.gameState.toast('VEÍCULO RETIRADO!', '#3dff9e');
+        this.close();
+      } finally {
+        this.withdrawing = false;
+      }
     }
   }
 

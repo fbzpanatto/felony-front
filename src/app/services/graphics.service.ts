@@ -26,6 +26,7 @@ import { renderRatioCap } from './graphics/render-scale';
 import { Foliage } from './graphics/foliage';
 import { BaseResourcesContext, buildSprites, buildGeos, buildMats, buildSky } from './graphics/base-resources';
 import { ShadowCache, markStaticShadowDirty } from './graphics/shadow-cache';
+import { ChunkViewCull } from './graphics/chunk-view-cull';
 import { followOrigin, pinLightToWorld, renderOrigin, worldOriginUniform } from './graphics/render-origin';
 import { haussmannOriginSeed } from './graphics/haussmann-surface';
 import { createRenderer, createSceneLights, applyIsoFrustum, SunShadowFollow, buildMaspConcreteTexture } from './graphics/scene-rig';
@@ -148,6 +149,7 @@ export class GraphicsService implements OnDestroy {
   private shadowViewMoved = false;
   private readonly shadowFocus = new THREE.Vector2();
   private readonly shadowCache = new ShadowCache();
+  private readonly chunkViewCull = new ChunkViewCull();
   readonly batchCull = new BatchCuller();
   floatingOrigin = false;
 
@@ -225,11 +227,14 @@ export class GraphicsService implements OnDestroy {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x6fb7ee);
     this.scene.fog = new THREE.FogExp2(this.scene.background, PILOT_FOG_DENSITY);
+    // An auto-updated root forces every frozen descendant's matrixWorld to be recomputed each frame; only rebase() moves it.
+    this.scene.matrixAutoUpdate = false;
+    this.scene.addEventListener('childadded', ({ child }) => { child.matrixWorldNeedsUpdate = true; });
 
     const lights = createSceneLights(this.scene);
     this.hemi = lights.hemi;
     this.sun = lights.sun;
-    this.shadowCache.install(this.renderer, this.sun, this.scene);
+    this.shadowCache.install(this.renderer, this.sun, this.scene, this.chunkViewCull);
     this.moonFill = lights.moonFill;
     this.hemiBase.copy(this.hemi.position);
     this.moonFillBase.copy(this.moonFill.position);
@@ -407,7 +412,12 @@ export class GraphicsService implements OnDestroy {
     perfEnd('gfx.cull', cullStart);
     this.shadowViewMoved = false;
     const drawStart = perfBegin();
-    this.post.render(dt);
+    this.chunkViewCull.hide(this.scene, this.activeCamera);
+    try {
+      this.post.render(dt);
+    } finally {
+      this.chunkViewCull.show();
+    }
     perfEnd('gfx.draw', drawStart);
     this.spawnViewReady = true;
   }
@@ -652,6 +662,8 @@ export class GraphicsService implements OnDestroy {
 
   private rebase(): void {
     this.scene.position.set(-renderOrigin.x, 0, -renderOrigin.z);
+    this.scene.updateMatrix();
+    this.chunkViewCull.forget();
     pinLightToWorld(this.hemi, this.hemiBase, renderOrigin);
     pinLightToWorld(this.moonFill, this.moonFillBase, renderOrigin);
     worldOriginUniform.value.set(renderOrigin.x, 0, renderOrigin.z, haussmannOriginSeed(renderOrigin.x, renderOrigin.z));

@@ -1,0 +1,229 @@
+import { MathUtils, type Vector2 } from 'three';
+import { streetTileContract } from '../../../models/organic-street-region';
+import { cityBoundsM, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
+import type { Vehicle } from '../../../models/vehicle';
+import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoadSteps, roadChunks, type RealRoad, type RoadPoint } from '../real-road/real-road';
+import type { Sp070Carriageway, Sp070Pack } from './sp070-pack';
+
+export const SP070_LABEL = 'SP-070';
+export const HALF_TILE_W = TILE_WIDTH_M / 2;
+export const HALF_TILE_D = TILE_DEPTH_M / 2;
+
+const LEAD_START_Z = -1627;
+const LEAD_STEP_M = 10;
+const LEAD_HALF_GAP = 0.35;
+const LEAD_OFFSET = LANE_WIDTH + EDGE_INSET + RAIL_OFFSET + LEAD_HALF_GAP;
+const MOUTH_HALF_M = LEAD_OFFSET + LANE_WIDTH + EDGE_INSET + RAIL_OFFSET;
+const MOUTH_DEPTH_M = 6;
+const RAIL_CELL = 32;
+const RAIL_REACH_M = 8;
+const RAIL_BEHIND_M = 2.5;
+const END_BARRIER_DEPTH_M = 0.6;
+
+type Plan = { x: number; y: number };
+
+interface RailSegment { x: number; z: number; dx: number; dz: number; lengthSq: number; nx: number; nz: number }
+
+export interface Sp070EndCap { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly width: number }
+
+export interface Sp070Road {
+  readonly pair: RealRoad;
+  readonly chunks: ReturnType<typeof roadChunks>;
+  readonly endCaps: readonly Sp070EndCap[];
+  sample(x: number, z: number): ReturnType<RealRoad['sample']>;
+  onRoad(x: number, z: number): boolean;
+  covers(x: number, z: number): boolean;
+  groundY(x: number, z: number): number | null;
+  support(v: Vehicle): void;
+  collide(pos: Plan, radius: number, out: Vector2): boolean;
+  exitGap(x: number, z: number): boolean;
+}
+
+export function sp070ExitX(seed: string): number {
+  return streetTileContract(seed, 0, -4).north / 100;
+}
+
+function leadIn(anchor: RoadPoint, city: RoadPoint): RoadPoint[] {
+  const length = Math.hypot(anchor[0] - city[0], anchor[1] - city[1]);
+  const count = Math.max(1, Math.ceil(length / LEAD_STEP_M));
+  return Array.from({ length: count }, (_, k): RoadPoint => {
+    const t = k / count;
+    return [MathUtils.lerp(city[0], anchor[0], MathUtils.smoothstep(t, 0, 1)), MathUtils.lerp(city[1], anchor[1], t)];
+  });
+}
+
+function cumulative(points: readonly RoadPoint[], from: RoadPoint, start: number): number[] {
+  let previous = from, total = start;
+  return points.map(p => {
+    total += Math.hypot(p[0] - previous[0], p[1] - previous[1]);
+    previous = p;
+    return total;
+  });
+}
+
+export function runToEnd<T>(steps: Generator<void, T, void>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** Builds one carriageway with its lead-in to the city exit; the eastbound one must receive the westbound terrain as `heightAt`. */
+export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: number, heightAt: (x: number, z: number) => number): Generator<void, RealRoad, void> {
+  const axis = pack.axes[c], east = c === 'e';
+  const axisPoints: RoadPoint[] = [], axisHeights: number[] = [], axisStations: number[] = [];
+  for (let i = 0; i < axis.count; i++) {
+    axisPoints.push([axis.points[i * 3]!, axis.points[i * 3 + 2]!]);
+    axisHeights.push(axis.points[i * 3 + 1]!);
+    axisStations.push(i === axis.count - 1 ? axis.lengthM : i * axis.stepM);
+  }
+  const city: RoadPoint = [exitX + (east ? LEAD_OFFSET : -LEAD_OFFSET), LEAD_START_Z];
+  const lead = leadIn(east ? axisPoints[0]! : axisPoints[axis.count - 1]!, city);
+  const n = lead.length;
+  let points: RoadPoint[], heights: number[], stations: number[], shift = 0;
+  if (east) {
+    const stationsLead = cumulative(lead, lead[0]!, 0);
+    shift = cumulative([axisPoints[0]!], lead[n - 1]!, stationsLead[n - 1]!)[0]!;
+    points = [...lead, ...axisPoints];
+    stations = [...stationsLead, ...axisStations.map(s => s + shift)];
+    heights = [...lead.map(() => 0), ...axisHeights];
+  } else {
+    const back = [...lead].reverse();
+    points = [...axisPoints, ...back];
+    stations = [...axisStations, ...cumulative(back, axisPoints[axis.count - 1]!, axis.lengthM)];
+    heights = [...axisHeights, ...back.map(() => 0)];
+  }
+  const sections = axis.sections.map((s, i) => ({ ...s, fromIndex: east && i ? s.fromIndex + n : s.fromIndex }));
+  const marks = axis.kmMarks.map(([m, km]): readonly number[] => [m + shift, km]).sort((p, q) => p[0]! - q[0]!);
+  yield;
+  return yield* realRoadSteps({
+    points: points.map(p => [p[0], p[1]]), heights, stations, sections, bendAxis: points.map(p => [p[0], p[1]]), origin: { x: 0, z: 0 },
+    heightAt, kilometerMarks: marks, altitude: y => pack.altitudeOffsetM + y,
+  });
+}
+
+function* railSegments(e: RealRoad, w: RealRoad): Generator<void, RailSegment[], void> {
+  const segments: RailSegment[] = [];
+  for (const road of [e, w]) {
+    road.rails.forEach((pair, i) => {
+      const a = road.sections[i]!;
+      [-1, 1].forEach((side, k) => {
+        const rail = pair[k]!;
+        if (rail.lengthSq > 1e-9) segments.push({ ...rail, nx: -side * a.tz, nz: side * a.tx });
+      });
+    });
+    yield;
+  }
+  const end = (road: RealRoad, side: 0 | 1, last: boolean): [number, number] => {
+    const rail = road.rails[last ? road.rails.length - 1 : 0]![side]!;
+    return last ? [rail.x + rail.dx, rail.z + rail.dz] : [rail.x, rail.z];
+  };
+  const cap = (a: readonly [number, number], b: readonly [number, number], nx: number, nz: number): void => {
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    segments.push({ x: a[0], z: a[1], dx, dz, lengthSq: dx * dx + dz * dz, nx, nz });
+  };
+  const eFirst = e.sections[0]!, eLast = e.sections[e.sections.length - 1]!, wFirst = w.sections[0]!;
+  cap(end(e, 1, false), end(w, 1, true), -eFirst.tx, -eFirst.tz);
+  cap(end(e, 0, true), end(e, 1, true), -eLast.tx, -eLast.tz);
+  cap(end(w, 0, false), end(w, 1, false), wFirst.tx, wFirst.tz);
+  cap(end(e, 1, true), end(w, 1, false), -eLast.tx, -eLast.tz);
+  return segments;
+}
+
+const cellKey = (x: number, z: number): number => (Math.floor(x / RAIL_CELL) + 4096) * 8192 + Math.floor(z / RAIL_CELL) + 4096;
+
+const HASH_SLICE = 8000;
+
+function* railHash(segments: readonly RailSegment[]): Generator<void, Map<number, number[]>, void> {
+  const cells = new Map<number, number[]>();
+  for (let index = 0; index < segments.length; index++) {
+    if (index % HASH_SLICE === HASH_SLICE - 1) yield;
+    const s = segments[index]!;
+    const x1 = s.x + s.dx, z1 = s.z + s.dz;
+    const x0 = Math.floor((Math.min(s.x, x1) - RAIL_REACH_M) / RAIL_CELL), x2 = Math.floor((Math.max(s.x, x1) + RAIL_REACH_M) / RAIL_CELL);
+    const z0 = Math.floor((Math.min(s.z, z1) - RAIL_REACH_M) / RAIL_CELL), z2 = Math.floor((Math.max(s.z, z1) + RAIL_REACH_M) / RAIL_CELL);
+    for (let cx = x0; cx <= x2; cx++) for (let cz = z0; cz <= z2; cz++) {
+      const key = (cx + 4096) * 8192 + cz + 4096;
+      const list = cells.get(key);
+      if (list) list.push(index);
+      else cells.set(key, [index]);
+    }
+  }
+  return cells;
+}
+
+function* mergeChunks(e: RealRoad, w: RealRoad): Generator<void, ReturnType<typeof roadChunks>, void> {
+  const keyOf = (x: number, z: number): string => Math.floor(x / HALF_TILE_W) + ',' + Math.floor(z / HALF_TILE_D);
+  const east = roadChunks(e, keyOf);
+  yield;
+  const west = roadChunks(w, keyOf);
+  yield;
+  const spans = new Map(east.spans), signs = new Map(east.signs);
+  for (const [key, list] of west.spans) spans.set(key, [...(spans.get(key) ?? []), ...list.map(i => i + e.sections.length)]);
+  for (const [key, list] of west.signs) signs.set(key, [...(signs.get(key) ?? []), ...list]);
+  return { spans, signs };
+}
+
+function endCap(road: RealRoad, last: boolean): Sp070EndCap {
+  const s = road.sections[last ? road.sections.length - 1 : 0]!;
+  return { x: s.p.x, y: s.p.y, z: s.p.z, yaw: Math.atan2(s.tx, s.tz), width: 2 * (s.radius + RAIL_OFFSET) + END_BARRIER_DEPTH_M };
+}
+
+export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX: number): Generator<void, Sp070Road, void> {
+  const nearer = (x: number, z: number): { road: RealRoad; near: ReturnType<RealRoad['sample']> } => {
+    const a = e.sample(x, z), b = w.sample(x, z);
+    return b.offset - b.radius < a.offset - a.radius ? { road: w, near: b } : { road: e, near: a };
+  };
+  const pair: RealRoad = {
+    ...e,
+    points: [...e.points, ...w.points], heights: [...e.heights, ...w.heights], layout: [...e.layout, ...w.layout],
+    sections: [...e.sections, ...w.sections], rails: [...e.rails, ...w.rails],
+    sample: (x, z) => nearer(x, z).near,
+    terrainHeight: (x, z, near = nearer(x, z).near) => e.terrainHeight(x, z, near),
+  };
+  const segments = yield* railSegments(e, w);
+  yield;
+  const cells = yield* railHash(segments);
+  yield;
+  const chunks = yield* mergeChunks(e, w);
+  const covers = (x: number, z: number): boolean => pack.hasTile(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M));
+  const mouthZ = cityBoundsM().minZ;
+  return {
+    pair, chunks, endCaps: [endCap(e, true), endCap(w, false)],
+    sample: pair.sample,
+    onRoad: (x, z) => {
+      const { offset, radius } = nearer(x, z).near;
+      return offset <= radius;
+    },
+    covers,
+    groundY: (x, z) => {
+      if (!covers(x, z)) return null;
+      const { near } = nearer(x, z);
+      return near.offset <= near.radius + 0.7 ? near.height : e.terrainHeight(x, z);
+    },
+    support: v => {
+      nearer(v.pos.x, v.pos.y).road.support(v, true);
+      v.roadCurv = 0;
+    },
+    collide: (pos, radius, out) => {
+      const list = cells.get(cellKey(pos.x, pos.y));
+      if (!list) return false;
+      let nx = 0, nz = 0;
+      for (const index of list) {
+        const s = segments[index]!;
+        const rx = pos.x - s.x, rz = pos.y - s.z;
+        const t = (rx * s.dx + rz * s.dz) / s.lengthSq;
+        if (t < 0 || t > 1) continue;
+        const signed = rx * s.nx + rz * s.nz;
+        if (signed <= -RAIL_BEHIND_M || signed >= radius) continue;
+        pos.x += s.nx * (radius - signed);
+        pos.y += s.nz * (radius - signed);
+        nx += s.nx;
+        nz += s.nz;
+      }
+      if (!nx && !nz) return false;
+      out.set(nx, nz).normalize();
+      return true;
+    },
+    exitGap: (x, z) => z >= mouthZ - MOUTH_DEPTH_M && z <= mouthZ && Math.abs(x - exitX) <= MOUTH_HALF_M,
+  };
+}

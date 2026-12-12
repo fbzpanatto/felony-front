@@ -187,7 +187,7 @@
                     <h3>Progresso geral</h3>
                     <p>O recorde considera os carros da garagem. As missões da rota são conquistas da conta e pagam em dinheiro no cofre.</p>
                     <h3>PF por carro</h3>
-                    <p>Pontos de Fronteira (PF) servem para melhorar um carro. Um km inédito para o modelo pode render 1 PF, creditado a um carro da garagem. O limite é de {{ garage.maxPfPerVehicle }} PF por carro.</p>
+                    <p>Pontos de Fronteira (PF) servem para melhorar um carro. Um km inédito para o modelo pode render 1 PF, creditado a um carro da garagem. O limite é de {{ garage.maxPfPerVehicle }} PF por modelo, compartilhados entre os carros desse modelo.</p>
                   </div>
                   @if (frontierMission(); as mission) {
                     <label class="frontier-picker">

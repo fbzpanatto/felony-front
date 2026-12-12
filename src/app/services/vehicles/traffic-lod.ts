@@ -20,8 +20,14 @@ interface LodPart {
 const geometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 const vehicles = new WeakMap<Vehicle, { parts: LodPart[]; distant: boolean }>();
 
+const wheelLodTypes = new Set<VehicleType>([
+  'shogun', 'dmc', 'kaido', 'apex', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
+  'charger69', 'esprit', 'bavarian', 'escort', 'kanjo', 'delta',
+  'fuoco', 'ronin', 'countach', 'kansainx', 'interceptor', 'swat',
+]);
+
 function wheelsOnlyTrafficLod(type: VehicleType): boolean {
-  return type === 'shogun' || type === 'dmc';
+  return wheelLodTypes.has(type);
 }
 
 function usesProceduralWheelLod(type: VehicleType): boolean {
@@ -93,6 +99,11 @@ function simplify(mesh: THREE.Mesh, wheel: boolean, maxError: number): THREE.Buf
   return far;
 }
 
+export function prepareSwatWheelLod(vehicle: Vehicle, far: THREE.BufferGeometry): void {
+  const parts = vehicle.wheels.map(mesh => ({ mesh, near: mesh.geometry, far }));
+  vehicles.set(vehicle, { parts, distant: false });
+}
+
 export async function prepareTrafficLod(vehicle: Vehicle): Promise<void> {
   if (!vehicle.mesh || vehicles.has(vehicle)) return;
   if (usesProceduralWheelLod(vehicle.type)) {
@@ -121,7 +132,8 @@ export function updateTrafficLod(vehicle: Vehicle, distanceSquared: number): voi
   const lod = vehicles.get(vehicle);
   if (!lod) return;
   const traffic = vehicle.role === 'traffic' && (!vehicle.tractor || vehicle.tractor.role === 'traffic');
-  const distant = traffic && distanceSquared >= (lod.distant ? NEAR_DISTANCE_SQUARED : TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
+  const police = vehicle.role === 'police' && (vehicle.type === 'interceptor' || vehicle.type === 'swat');
+  const distant = (traffic || police) && distanceSquared >= (lod.distant ? NEAR_DISTANCE_SQUARED : TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
   if (distant === lod.distant) return;
   lod.distant = distant;
   for (const { mesh, near, far, nearMaterial, farMaterial } of lod.parts) {

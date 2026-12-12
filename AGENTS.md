@@ -28,4 +28,5 @@ Para qualquer alteração que toque em renderização, geometrias, animações o
 - To create or refactor a car, use the canonical [car-rig skill](.agents/skills/car-rig/SKILL.md).
 - For vehicle production and session handoff, start at [Vehicle production](docs/vehicle-production/README.md).
 - To create or refactor a building, house or architectural style, use the [building-rig skill](.claude/skills/building-rig/SKILL.md).
+- To map a real highway, serra or town (OSM axis, DEM relief, real km, per-tile pack), use the [lugar-real skill](.agents/skills/lugar-real/SKILL.md).
 - Mantenha o que já funciona. Sugira melhorias de performance no chat, mas não refatore sem aprovação.

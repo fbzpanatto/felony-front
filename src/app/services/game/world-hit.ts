@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import type { Vehicle } from '../../models/vehicle';
 import type { CityService } from '../city.service';
+import { placeRoadCollide } from './place-support';
 import { streetOverpassCollide } from './street-overpass-support';
 import { onRampApron, viaductCollide } from './vehicle-support';
 
@@ -47,7 +48,8 @@ export class WorldHit {
   resolve(v: Vehicle, dt: number): number {
     // T04: on the viaduct only the deck parapets collide; on the ground the curb of the street below does not apply.
     this.smashed = v.onViaduct ? 0 : this.smashProps(v);
-    const hitViaduct = viaductCollide(v, this.n, this.viaductContact) !== null || streetOverpassCollide(v, this.n, this.viaductContact) !== null;
+    const hitViaduct = viaductCollide(v, this.n, this.viaductContact) !== null || streetOverpassCollide(v, this.n, this.viaductContact) !== null
+      || placeRoadCollide(v, this.n, this.viaductContact) !== null;
     const hitWall = !v.onViaduct && this.offRoadHit(v);
     if (!hitWall && !hitViaduct) return 0;
 

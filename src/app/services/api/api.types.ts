@@ -255,7 +255,17 @@ export interface ApiRunStartResponse {
   streetElapsedMs?: number;
 }
 
+export interface ApiFrontier {
+  creditedVehicleId: string;
+  frontierPoints: number;
+  totalEarnedPF: number;
+  maxDistanceIndex: number;
+  pfEarned: number;
+  paidKms: number[];
+}
+
 export interface ApiRunTickResponse {
+  frontier?: ApiFrontier | null;
   /** false = deslocamento implausível (créditos negados neste tick). */
   credited: boolean;
   distKm: number;
@@ -273,6 +283,7 @@ export interface ApiRunTickResponse {
 }
 
 export interface ApiRunEndRequest {
+  readonly streetTrail?: readonly import('../game/street-world-authority').StreetTrailSample[];
   readonly reason: string;
   readonly settlementId?: string;
   readonly x?: number;
@@ -285,6 +296,7 @@ export interface ApiRunEndRequest {
 }
 
 export interface ApiRunEndResponse {
+  frontier?: ApiFrontier | null;
   state: 'ended' | 'arrested';
   /** Fiança cobrada (calculada NO SERVIDOR — 5% do cofre). */
   bail: number;

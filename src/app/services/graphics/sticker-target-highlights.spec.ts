@@ -91,7 +91,9 @@ describe('StickerTargetHighlights', () => {
     const group = new Group();
     group.position.x = 40;
     group.add(cinemaBatch, muralBatch);
-    group.updateMatrixWorld(true);
+    scene.position.set(-160, 0, 80);
+    scene.add(group);
+    scene.updateMatrixWorld(true);
     const chunk = { group, ownedBatches: [cinemaBatch, muralBatch] };
 
     function addArt(batch: BatchedMesh, v: number, matrix: Matrix4): number {

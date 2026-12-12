@@ -63,11 +63,11 @@ const MOTO_FRONT_R = 0.31;
 const MOTO_REAR_R = 0.315;
 const MOTO_FRONT_W = 0.125;
 const MOTO_REAR_W = 0.185;
-const INTERCEPTOR_FRONT_Z = 1.307;
-const INTERCEPTOR_REAR_Z = -1.405;
-const INTERCEPTOR_HUB_X = 0.898;
-const INTERCEPTOR_WHEEL_R = 0.36;
-const INTERCEPTOR_WHEEL_W = 0.3;
+const INTERCEPTOR_FRONT_Z = 1.336;
+const INTERCEPTOR_REAR_Z = -1.409;
+const INTERCEPTOR_HUB_X = 0.906;
+const INTERCEPTOR_WHEEL_R = 0.413;
+const INTERCEPTOR_WHEEL_W = 0.340;
 const KANJO_FRONT_AXLE = 0.270;
 const HATCH_FRONT_AXLE = 0.2875;
 const HATCH_REAR_AXLE = 0.330;
@@ -125,8 +125,10 @@ const ESPRIT_WHEEL_W = 0.25;
 export function getSpokedWheelGeo(
   geoCache: Map<string, THREE.BufferGeometry>,
   graphics: GraphicsService,
+  distant = false,
 ): THREE.BufferGeometry {
-  const cached = geoCache.get('spokedWheel');
+  const key = distant ? 'spokedWheelFar' : 'spokedWheel';
+  const cached = geoCache.get(key);
   if (cached) return cached;
 
   const entries: MergeEntry[] = [];
@@ -139,6 +141,8 @@ export function getSpokedWheelGeo(
     discM.makeTranslation(side * 0.38, 0, 0);
     discM.scale(new THREE.Vector3(0.04, 1.30, 1.30));
     entries.push({ geo: graphics.geo['wheel'], matrix: discM, color: 0xc4cbd4 });
+
+    if (distant) continue;
 
     const rimM = new THREE.Matrix4();
     rimM.makeTranslation(side * 0.51, 0, 0);
@@ -163,7 +167,7 @@ export function getSpokedWheelGeo(
   }
 
   const geo = mergeGeos(entries);
-  geoCache.set('spokedWheel', geo);
+  geoCache.set(key, geo);
   return geo;
 }
 

@@ -144,7 +144,24 @@ describe('street police', () => {
   }
 
   for (const model of ['sedan', 'bavarian', 'kaido'] as const) {
-    it('closes a highway gap against the stock ' + model, () => {
+    it('parks a pursuing cruiser and reaches a wanted walker on the road', () => {
+    const rig = new Rig(2, false);
+    const lane = graphOf().paths[0]!;
+    const player = rig.player.pos;
+    rig.police['makeCop'](player.x + 9, player.y, lane, 0, 0, 2);
+    const cop = rig.cops[0]!;
+    const parked = cop.pos.clone();
+    rig.ctx.onFoot = true;
+    const hit = rig.ctx.onFootHit = jasmine.createSpy('baton hit');
+    rig.run(8, false);
+    expect(cop.pos.distanceTo(parked)).toBeLessThan(0.01);
+    expect(hit).toHaveBeenCalled();
+    rig.ctx.heat = 0;
+    rig.run(1, false);
+    expect(rig.police['foot'].active).toBeFalse();
+  });
+
+  it('closes a highway gap against the stock ' + model, () => {
       const rig = new Rig(1);
       const police = rig.police;
       const player = new Vehicle('player', model, 0);

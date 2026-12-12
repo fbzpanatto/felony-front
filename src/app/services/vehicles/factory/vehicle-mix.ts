@@ -70,8 +70,8 @@ export const CIVIL_MIX: ReadonlyArray<readonly [VehicleType, number]> = [
 const CIVIL_TOTAL: number = CIVIL_MIX.reduce((sum, [, weight]) => sum + weight, 0);
 const CIVIL_COLOR_TOTAL: number = CIVIL_COLOR_MIX.reduce((sum, [, peso]) => sum + peso, 0);
 
-export function randomTrafficType(): VehicleType {
-  let r = Math.random() * CIVIL_TOTAL;
+export function randomTrafficType(roll = Math.random()): VehicleType {
+  let r = roll * CIVIL_TOTAL;
   for (const [type, weight] of CIVIL_MIX) {
     r -= weight;
     if (r <= 0) return type;
@@ -111,7 +111,7 @@ export function buildPrewarmTargets(): PrewarmTarget[] {
   const alvos: PrewarmTarget[] = [];
 
   for (const [type] of CIVIL_MIX) {
-    if (LIVERY_TYPES[type] !== undefined) continue;
+    if (LIVERY_TYPES[type]) continue;
     const variacao = variantFor(type);
     for (const cor of coresDeUmTipo(type)) alvos.push({ type, color: cor, variant: variacao });
   }

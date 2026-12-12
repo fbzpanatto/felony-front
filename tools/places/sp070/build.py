@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CACHE = ROOT / "tools/places/.cache"
 OVERPASS_CACHE = CACHE / "sp070/overpass.json"
 DEM_CACHE = CACHE / "terrarium/14"
-OUT = ROOT / "public/assets/places/sp070/v1"
+OUT = ROOT / "public/assets/places/sp070/v2"
 
 USER_AGENT = "game3d-places-build/1"
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
@@ -54,6 +54,12 @@ PIECE_MARGIN_M = 20
 SLOPE_MAX = 0.12
 CITY_JOIN_M = 300.0
 GZ_BUDGET = 600 * 1024
+LANE_WIDTH_M = 5.94
+EDGE_INSET_M = 0.3
+RAIL_OFFSET_M = 0.7
+CLEARANCE_MIN_M = 3.0
+CLEARANCE_TARGET_M = 4.0
+SPREAD_SLOPE = 0.04
 
 _n = FLAT / (2 - FLAT)
 ALPHA = [
@@ -265,6 +271,79 @@ def resample(poly, cum):
     return stations, np.column_stack([xs, ys])
 
 
+def lanes_by_index(sections, count):
+    out = np.zeros(count)
+    for k, run in enumerate(sections):
+        end = sections[k + 1]["fromIndex"] if k + 1 < len(sections) else count
+        out[run["fromIndex"]:end] = run["lanes"]
+    return np.maximum.reduce([np.roll(out, d) for d in (-2, -1, 0, 1, 2)])
+
+
+def rail_radius(lanes):
+    return lanes * LANE_WIDTH_M / 2 + EDGE_INSET_M + RAIL_OFFSET_M
+
+
+def nearest_on_polyline(points, poly):
+    a, b = poly[:-1], poly[1:]
+    seg = b - a
+    sq = np.maximum((seg**2).sum(axis=1), 1e-9)
+    dist = np.empty(len(points))
+    index = np.empty(len(points), dtype=int)
+    foot = np.empty_like(points)
+    for k, p in enumerate(points):
+        t = np.clip(((p - a) * seg).sum(axis=1) / sq, 0, 1)
+        f = a + seg * t[:, None]
+        d = np.hypot(*(f - p).T)
+        m = int(np.argmin(d))
+        dist[k], index[k], foot[k] = d[m], m, f[m]
+    return dist, index, foot
+
+
+def left_normals(xy):
+    t = np.gradient(xy, axis=0)
+    t /= np.hypot(*t.T)[:, None]
+    return np.column_stack([-t[:, 1], t[:, 0]])
+
+
+def relax(offsets):
+    out = offsets.copy()
+    drop = SPREAD_SLOPE * STEP_M
+    for k in range(1, len(out)):
+        out[k] = max(out[k], out[k - 1] - drop)
+    for k in range(len(out) - 2, -1, -1):
+        out[k] = max(out[k], out[k + 1] - drop)
+    return np.where(out < 0.01, 0.0, out)
+
+
+def clearance_to(a_xy, a_lanes, b_xy, b_lanes):
+    dist, index, _ = nearest_on_polyline(a_xy, b_xy)
+    partner = np.maximum(b_lanes[index], b_lanes[np.minimum(index + 1, len(b_lanes) - 1)])
+    return dist - rail_radius(a_lanes) - rail_radius(partner), index
+
+
+def spread_carriageways(e_xy, w_xy, e_lanes, w_lanes):
+    """Pushes each carriageway away from the other so rail-to-rail clearance is at least CLEARANCE_TARGET_M."""
+    n_e, n_w = left_normals(e_xy), left_normals(w_xy)
+    _, _, foot_e = nearest_on_polyline(e_xy, w_xy)
+    _, _, foot_w = nearest_on_polyline(w_xy, e_xy)
+    sign_e = np.where(((e_xy - foot_e) * n_e).sum(axis=1) >= 0, 1.0, -1.0)
+    sign_w = np.where(((w_xy - foot_w) * n_w).sum(axis=1) >= 0, 1.0, -1.0)
+    off_e, off_w = np.zeros(len(e_xy)), np.zeros(len(w_xy))
+    cur_e, cur_w = e_xy, w_xy
+    for _ in range(60):
+        gap_e, _ = clearance_to(cur_e, e_lanes, cur_w, w_lanes)
+        gap_w, _ = clearance_to(cur_w, w_lanes, cur_e, e_lanes)
+        short_e = np.maximum(0, CLEARANCE_TARGET_M - gap_e)
+        short_w = np.maximum(0, CLEARANCE_TARGET_M - gap_w)
+        if max(short_e.max(), short_w.max()) < CLEARANCE_TARGET_M - CLEARANCE_MIN_M - 0.5:
+            break
+        off_e = relax(off_e + short_e / 2)
+        off_w = relax(off_w + short_w / 2)
+        cur_e = e_xy + (sign_e * off_e)[:, None] * n_e
+        cur_w = w_xy + (sign_w * off_w)[:, None] * n_w
+    return cur_e, cur_w, off_e, off_w
+
+
 def section_row(tags, direction, counters, wid):
     oneway = way_is_oneway(tags)
     lanes = parse_lanes(tags.get("lanes"))
@@ -401,6 +480,20 @@ def main():
     w_poly, w_cum = subpath(west["poly"], west["cum"], wa, wb)
     e_stations, e_xy = resample(e_poly, e_cum)
     w_stations, w_xy = resample(w_poly, w_cum)
+    spread_counters = dict(noLanes=set(), ways=set())
+    e_lanes = lanes_by_index(build_sections(e_stations, east, CUT_START_M, ways, spread_counters), len(e_stations))
+    w_lanes = lanes_by_index(build_sections(w_stations, west, wa, ways, spread_counters), len(w_stations))
+    e_xy, w_xy, e_off, w_off = spread_carriageways(e_xy, w_xy, e_lanes, w_lanes)
+    check(e_off[0] == 0 and w_off[-1] == 0, "city-join ends are not moved by the spread")
+    slope = max(np.abs(np.diff(o)).max() / STEP_M for o in (e_off, w_off))
+    check(slope <= 0.05, f"spread offset slope {slope:.4f} <= 0.05 (1 m per 20 m)")
+    gap_e, _ = clearance_to(e_xy, e_lanes, w_xy, w_lanes)
+    gap_w, _ = clearance_to(w_xy, w_lanes, e_xy, e_lanes)
+    min_gap = min(gap_e.min(), gap_w.min())
+    check(min_gap >= CLEARANCE_MIN_M - 1e-6, f"rail-to-rail clearance {min_gap:.2f} m >= {CLEARANCE_MIN_M} everywhere")
+    e_stations, e_xy = resample(e_xy, np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(e_xy, axis=0).T))]))
+    w_stations, w_xy = resample(w_xy, np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(w_xy, axis=0).T))]))
+    print(f"spread: max offset e {e_off.max():.2f} m, w {w_off.max():.2f} m (extra separation up to {e_off.max() + w_off.max():.2f} m)", flush=True)
     check(14900 < e_stations[-1] < 15100 and 14900 < w_stations[-1] < 15100,
           f"axis lengths {e_stations[-1]:.1f} / {w_stations[-1]:.1f} m")
 
@@ -570,7 +663,7 @@ def main():
           f"total gz {total_gz}, total raw {total_raw}", flush=True)
 
     manifest = dict(
-        version=1, place="sp070",
+        version=2, place="sp070",
         credits=["© OpenStreetMap contributors (ODbL)", "Mapzen Terrain Tiles / AWS Open Data (Terrarium)"],
         sources=dict(overpassSha256=hashlib.sha256(overpass_bytes).hexdigest(), demSha256=dem_hash.hexdigest(),
                      demZoom=DEM_ZOOM, query=QUERY),

@@ -4,11 +4,16 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CONFIG } from '../../models/constants';
 import type { PlayerPerson } from './player-model';
 
-let template: Promise<GLTF> | undefined;
+type Character = 'urban-man' | 'police-officer';
+const templates = new Map<Character, Promise<GLTF>>();
 
-export async function installPlayerGlb(person: PlayerPerson): Promise<void> {
-  template ??= new GLTFLoader().loadAsync('assets/characters/urban-man.glb')
-    .catch((error: unknown) => { template = undefined; throw error; });
+export async function installPlayerGlb(person: PlayerPerson, character: Character = 'urban-man'): Promise<void> {
+  let template = templates.get(character);
+  if (!template) {
+    template = new GLTFLoader().loadAsync(`assets/characters/${character}.glb`)
+      .catch((error: unknown) => { templates.delete(character); throw error; });
+    templates.set(character, template);
+  }
   const asset = await template;
   const model = clone(asset.scene);
   model.updateMatrixWorld(true);
@@ -38,14 +43,24 @@ export async function installPlayerGlb(person: PlayerPerson): Promise<void> {
   const runSpeed = 2.89 * scale / run.getClip().duration;
   model.traverse(node => {
     if (node instanceof THREE.Mesh) {
-      node.castShadow = true;
+      node.castShadow = character === 'urban-man';
       node.receiveShadow = true;
     }
   });
   rig.leftLegGroup.visible = rig.rightLegGroup.visible = rig.bodyGroup.visible = false;
-  model.name = 'urban-man';
+  model.name = character;
   person.add(model);
-  rig.updateModel = (dt, speed, breath) => {
+  const strikeAction = character === 'police-officer' ? action('baton-strike') : undefined;
+  if (strikeAction) {
+    strikeAction.setLoop(THREE.LoopOnce, 1);
+    strikeAction.paused = true;
+  }
+  rig.updateModel = (dt, speed, breath, strikeTime) => {
+    if (strikeAction) {
+      strikeAction.time = strikeTime ?? 0;
+      const remaining = strikeAction.getClip().duration - strikeAction.time;
+      strikeAction.setEffectiveWeight(THREE.MathUtils.smoothstep(Math.min(strikeAction.time, remaining), 0, 0.08));
+    }
     const moving = THREE.MathUtils.smoothstep(speed, 0.04, 0.65);
     const sprint = THREE.MathUtils.smoothstep(speed, CONFIG.FOOT_SPEED, CONFIG.FOOT_SPEED + 0.8);
     walk.setEffectiveWeight(moving * (1 - sprint));

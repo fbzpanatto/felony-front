@@ -36,4 +36,11 @@ describe('pickTrafficVehicle', () => {
     expect(pickTrafficVehicle(raycaster, [far], [[building]])).toBeNull();
     expect(pickTrafficVehicle(raycaster, [far, near], [[building]])).toBe(near);
   });
+
+  it('checks world-space occluders after the camera origin shifts', () => {
+    const far = vehicle(0);
+    const building = new Box3(new Vector3(98, -2, 203), new Vector3(102, 2, 204));
+    expect(pickTrafficVehicle(raycaster, [far], [[building]], { x: 100, z: 200 })).toBeNull();
+    expect(raycaster.ray.origin.toArray()).toEqual([0, 0, 10]);
+  });
 });

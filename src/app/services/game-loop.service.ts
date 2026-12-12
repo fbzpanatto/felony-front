@@ -32,9 +32,11 @@ import { CINEMA_POSTERS } from './graphics/cinema-posters';
 import { renderOrigin } from './graphics/render-origin';
 import { MURAL_ART } from './graphics/mural-art';
 import { StickerTargetHighlights } from './graphics/sticker-target-highlights';
+import { RenderInterpolator } from './graphics/render-interpolator';
 import { RunTelemetry } from './game/run-telemetry';
 import { AiContextBuilder } from './game/ai-context';
 import { createPlayerVehicle, placeAtHome, resolveStartVehicleType, rollSpawnOrigin, workshopRepaint } from './game/player-spawn';
+import { updateTrafficLod } from './vehicles/traffic-lod';
 import { VehicleFactoryService } from './vehicle-factory.service';
 import { CityService } from './city.service';
 import { DEFAULT_STREET_SEED, streetCityRequested } from './city/street-world';
@@ -73,6 +75,7 @@ const STREET_SPAWN_WAIT_MS = 60000;
   providedIn: 'root'
 })
 export class GameLoopService {
+  private readonly interp = new RenderInterpolator();
   public readonly playerSync = inject(PlayerSyncService);
   private state = 'MENU';
   private worldEpoch = 0;
@@ -173,7 +176,8 @@ export class GameLoopService {
   private readonly streetAuthority = new StreetWorldAuthority(this.api, () => ({
     onFoot: this.onFoot,
     position: { x: this.foot.actorX(), y: this.onFoot ? this.foot.footY : this.player.roadY, z: this.foot.actorZ() },
-  }), (x, z, seconds, taken) => this.traffic.updateLocalStreetCars(x, z, seconds, taken));
+  }), () => this.traffic.observations(),
+  result => sync.aplicarFronteira(this.depsSync(), result));
 
   private document = inject(DOCUMENT);
 
@@ -244,8 +248,9 @@ export class GameLoopService {
     this.clock = new LoopClock(this.gameState);
     this.quality = new AutoQuality(this.gameState, this.graphics);
     this.sky = new SkyClock(this.host, this.foot, this.city, this.graphics, this.vehicleFactory);
-    this.driving = new PlayerDriving(this.host, this.waves, this.gameState, this.graphics, this.audio, this.city,
-      this.garage, this.auth, this.runs);
+    this.driving = new PlayerDriving(this.host, this.waves, this.gameState, this.graphics, this.audio, this.city);
+    this.runs.finalStreetTrail = runId => this.streetAuthority.finalTrail(runId);
+    this.runs.onFinalFrontier = result => sync.aplicarFronteira(this.depsSync(), result);
     this.gameOverFlow = new GameOverFlow(this.host, this.wallet, this.waves, this.foot, this.gameState, this.graphics, this.audio,
       this.auth, this.runs, () => this.worldEpoch);
     this.hud = new HudPublisher(this.host, this.wallet, this.waves, this.foot, this.driving, this.sky, this.gameState, this.graphics,
@@ -328,7 +333,6 @@ export class GameLoopService {
     this.gameState.loadingStage.set('POSICIONANDO O TRÂNSITO');
     await loadingFrame();
     if (this.city.streetWorld) await this.awaitStreetSpawn(this.worldEpoch);
-    if (!this.city.streetWorld) this.traffic.initialSpawn(this.player);
     await this.revealReadyWorld();
   }
 
@@ -606,7 +610,7 @@ export class GameLoopService {
   }
 
   private comecarAPe() {
-    this.forceExitCar();
+    this.foot.forceExitCar(true);
     this.despawnPlayerCar();
   }
 
@@ -629,7 +633,6 @@ export class GameLoopService {
     if (!runId || epoch !== this.worldEpoch) return;
     const clockStart = this.runs.streetClockStart;
     if (clockStart === undefined) throw new Error('Relógio da partida da Organic City indisponível.');
-    this.traffic.beginLocalStreetTraffic(clockStart);
     this.streetAuthority.start(runId, clockStart);
     this.collisions.rebuildGrid();
   }
@@ -713,13 +716,23 @@ export class GameLoopService {
     }
   }
 
-  public spawnActiveVehicle() {
-    if (!this.onFoot) return;
+  get currentVehicle(): Vehicle { return this.player; }
 
-    const rawInstanceId = this.garage.activeVehicleId();
-    const instanceId = rawInstanceId || '';
+  public finishVehicleRegistration(vehicle: Vehicle, id: string): void {
+    if (vehicle !== this.player) return;
+    vehicle.instanceId = id;
+    vehicle.streetId = undefined;
+    this.lastType = id;
+  }
+
+  public async spawnActiveVehicle(instanceId: string): Promise<boolean> {
     const storedCar = this.garage.getStoredCar(instanceId);
-    const vehicleType = storedCar ? storedCar.type : this.garage.DEFAULT_STARTING_VEHICLE;
+    if (!this.onFoot || !storedCar) return false;
+    if (this.city.streetWorld && this.auth.autenticado()
+        && !await this.streetAuthority.withdraw(instanceId)) return false;
+    if (!this.onFoot) return false;
+
+    const vehicleType = storedCar.type;
     const color = this.lastColor || 0xff2e88;
 
     const newCar = createPlayerVehicle(this.garage, this.gameState, vehicleType, color, instanceId, instanceId);
@@ -731,8 +744,10 @@ export class GameLoopService {
     newCar.vel.set(0, 0);
     newCar.speed = 0;
 
+    if (this.player.instanceId === instanceId && !this.player.isStored) this.despawnPlayerCar();
     this.foot.completeJacking(newCar);
     this.iniciarRunServidor(instanceId);
+    return true;
   }
 
   public getPlayerTheftReceipt() {
@@ -905,7 +920,14 @@ export class GameLoopService {
     raycaster.layers.mask = camera.layers.mask;
     raycaster.setFromCamera(position, camera);
     const runId = this.runs.idAtual;
-    let item: CollectibleItem | null | undefined;
+    const chunks = this.city.chunks;
+    const artwork = pickCityArtwork(raycaster, () => chunks.values(), this.graphics.mat[CINEMA_POSTERS], this.graphics.mat[MURAL_ART]);
+    if (artwork) raycaster.far = artwork.distance;
+    const occluders = Array.from(chunks.values(), chunk => chunk.spawnOccluders ?? []);
+    const vehicle = pickTrafficVehicle(raycaster, [this.player, ...this.traffic.list(), ...this.police.list()], occluders, renderOrigin);
+    const brand = vehicle && truckStickerBrand(vehicle.type, vehicle.geoOpt.liveryId ?? -1);
+    let item: CollectibleItem | null | undefined = vehicle ? (brand ? { kind: 'sticker', id: brand.id } : null) : artwork?.item;
+    if (!item || this.collectibles.collection()[item.kind].has(item.id)) return;
     let receipt: StreetEventReceipt | null = null;
     if (this.city.streetWorld && this.collectibles.signedIn()) {
       if (this.audio.soundEnabled()) {
@@ -915,7 +937,7 @@ export class GameLoopService {
       const origin = raycaster.ray.origin.clone();
       origin.x += renderOrigin.x;
       origin.z += renderOrigin.z;
-      const picked = await this.streetAuthority.collect(origin, raycaster.ray.direction);
+      const picked = await this.streetAuthority.collect(origin, raycaster.ray.direction, item.kind === 'sticker');
       if (runId !== this.runs.idAtual) return;
       if (!picked) {
         this.gameState.toast('Coleta indisponível. Mire no item e tente de novo.', '#ffd369');
@@ -923,14 +945,6 @@ export class GameLoopService {
       }
       item = picked.collected;
       receipt = picked.receipt;
-    } else {
-      const chunks = this.city.chunks;
-      const artwork = pickCityArtwork(raycaster, () => chunks.values(), this.graphics.mat[CINEMA_POSTERS], this.graphics.mat[MURAL_ART]);
-      if (artwork) raycaster.far = artwork.distance;
-      const occluders = Array.from(chunks.values(), chunk => chunk.spawnOccluders ?? []);
-      const vehicle = pickTrafficVehicle(raycaster, [this.player, ...this.traffic.list(), ...this.police.list()], occluders);
-      const brand = vehicle && truckStickerBrand(vehicle.type, vehicle.geoOpt.liveryId ?? -1);
-      item = vehicle ? (brand ? { kind: 'sticker', id: brand.id } : null) : artwork?.item;
     }
     if (!item) return;
     const result = await this.collectibles.collect(item, receipt);
@@ -989,10 +1003,13 @@ export class GameLoopService {
 
       this.quality.track(dt, this.elapsed);
       const _pg = perfBegin();
+      this.foot.updateJackingBar();
       this.graphics.render(dt);
       perfEnd('gfx.render', _pg);
     } catch (e) {
       console.error('[GameLoop] exceção no frame — frame pulado, jogo continua:', e);
+    } finally {
+      this.interp.restore();
     }
 
     perfFrameEnd(this.graphics.renderInfo);
@@ -1032,6 +1049,7 @@ export class GameLoopService {
 
     if (!this.city.streetWorld) this.telemetry.tick(dt, (r) => this.aplicarTickServidor(r));
     this.runFixedSteps(dt);
+    if (!this.gameState.isShopOpen()) this.interp.apply(this.clock.accum / CONFIG.FIXED_DT);
 
     this.sky.update(dt);
     this.graphics.updateFx(dt);
@@ -1043,7 +1061,8 @@ export class GameLoopService {
 
     this.city.updateLights(px, pz);
     this.graphics.setPursuitFraming(this.heat / POLICE_CONFIG.HEAT_MAX, this.onFoot ? null : this.nearestCop(px, pz)?.pos ?? null);
-    this.graphics.updateCamera(dt, px, pz,
+    const shown = this.onFoot ? null : this.player.mesh;
+    this.graphics.updateCamera(dt, px + this.interp.lagX(shown), pz + this.interp.lagZ(shown),
       this.onFoot ? 0 : this.player.vel.x,
       this.onFoot ? 0 : this.player.vel.y,
       this.onFoot,
@@ -1053,7 +1072,10 @@ export class GameLoopService {
     this.graphics.updatePlayerMarker(dt, !this.onFoot && !!this.player,
       px, (this.player?.roadY ?? 0) + (this.player?.spec.hgt ?? 0), pz);
     this.copMarks.length = 0;
-    for (const c of this.police.list()) if (c.alive && !c.isBlock) this.copMarks.push(c);
+    for (const cop of this.police.list()) {
+      if (cop.mesh?.visible) updateTrafficLod(cop, (px - cop.pos.x) ** 2 + (py - cop.roadY) ** 2 + (pz - cop.pos.y) ** 2);
+      if (cop.alive && !cop.isBlock) this.copMarks.push(cop);
+    }
     this.graphics.updateCopIndicators(this.copMarks, px, this.player?.roadY ?? 0, pz, !this.onFoot && this.state === 'PLAYING' && this.heat < 1, this.fmtDist);
     this.updateGps(px, pz);
     if (this.devTools) this.drawSightLines(px, pz);
@@ -1088,6 +1110,7 @@ export class GameLoopService {
     let steps = 0;
     this.cityStreamed = false;
     while (this.clock.accum >= CONFIG.FIXED_DT && steps < CONFIG.MAX_SUBSTEPS) {
+      this.interp.capture(this.interpolated());
       this.fixedUpdate(CONFIG.FIXED_DT);
       this.clock.accum -= CONFIG.FIXED_DT;
       steps++;
@@ -1095,6 +1118,13 @@ export class GameLoopService {
     if (steps >= CONFIG.MAX_SUBSTEPS) {
       this.clock.accum = this.clock.accum % CONFIG.FIXED_DT;
     }
+  }
+
+  private *interpolated(): Generator<THREE.Object3D | null | undefined> {
+    yield this.player?.mesh;
+    yield this.player?.trailer?.mesh;
+    for (const v of this.traffic.list()) yield v.mesh;
+    for (const v of this.police.list()) yield v.mesh;
   }
 
   private scene!: THREE.Scene;

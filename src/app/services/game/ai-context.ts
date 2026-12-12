@@ -31,8 +31,12 @@ export class AiContextBuilder {
       time: this.host.elapsed,
       hour,
       onFoot,
+      entryTarget: this.foot.entryTarget,
+      onFootHit: () => this.foot.takeBatonHit(),
       policeCount: this.police.list().length,
       hidden: false,
+      isActiveVehicle: vehicle => vehicle === this.host.player ? !this.gameState.isShopOpen()
+        : this.traffic.list().includes(vehicle) || this.police.list().includes(vehicle),
       forEachVehicle: (x: number, z: number, fn: (v: Vehicle) => void, radius?: number) => {
         this.collisions.grid.query(x, z, (v: Vehicle) => {
           // Se a loja está aberta, o carro do jogador é "invisível" para a IA

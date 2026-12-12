@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { perfBegin, perfEnd } from '../../models/perf-probe';
 import { SHADOW_PROXY } from '../vehicles/shadow-proxy';
+import type { ChunkViewCull } from './chunk-view-cull';
 
 /** Scene children flagged with this userData key hold only geometry that never moves (city chunks). */
 export const STATIC_SHADOW = 'staticShadow';
@@ -25,7 +26,7 @@ export class ShadowCache {
   private readonly hidden: THREE.Object3D[] = [];
   private readonly statics: THREE.Object3D[] = [];
 
-  install(renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight, gameScene: THREE.Scene): void {
+  install(renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight, gameScene: THREE.Scene, viewCull: ChunkViewCull): void {
     const shadowMap = renderer.shadowMap;
     const render = shadowMap.render.bind(shadowMap);
     const clear = renderer.clear.bind(renderer);
@@ -36,6 +37,7 @@ export class ShadowCache {
         return;
       }
       if (!shadowMap.autoUpdate && !shadowMap.needsUpdate) return;
+      viewCull.reveal();
       this.showProxies(scene, true);
       try {
         this.collectStatics(scene);
@@ -74,6 +76,7 @@ export class ShadowCache {
         renderer.clear = clear;
         this.restore();
         this.showProxies(scene, false);
+        viewCull.conceal();
       }
     };
   }

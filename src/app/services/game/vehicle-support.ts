@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
 import { CAPTURE_S, ISLAND_MIN, ViaductSupport, pilotViaduct } from '../../models/viaduct';
 import type { DeckSample } from '../../models/world-bridges';
+import { placeGroundY, ridePlaceRoad } from './place-support';
 import { rideStreetOverpass } from './street-overpass-support';
 
 const SUP: ViaductSupport = {
@@ -39,7 +40,7 @@ const AXLE: DeckSample = { y: 0, dy: 0, tx: 1, tz: 0 };
 
 /** Deck height at a street-city point (0 off the deck): what a walker or a wheel stands on. */
 export function streetDeckY(x: number, z: number): number {
-  return streetDeck?.(x, z, AXLE) ? AXLE.y : 0;
+  return placeGroundY(x, z) ?? (streetDeck?.(x, z, AXLE) ? AXLE.y : 0);
 }
 
 function axleDeckY(x: number, z: number): number | null {
@@ -55,7 +56,7 @@ function clearDeckRide(v: Vehicle): void {
  * The deck is sampled under both axles, not only at the centre: the rigid body then touches it at the axles, so a car straddling the ramp foot does not sink.
  */
 export function rideStreetDeck(v: Vehicle): void {
-  if (rideStreetOverpass(v)) return;
+  if (ridePlaceRoad(v) || rideStreetOverpass(v)) return;
   const onCentre = streetDeck?.(v.pos.x, v.pos.y, DECK) ?? false;
   heading(v, H);
   const half = v.wheelbase / 2;

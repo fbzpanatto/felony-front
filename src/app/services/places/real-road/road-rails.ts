@@ -4,8 +4,10 @@ interface Rail {
   x: number; z: number; dx: number; dz: number; lengthSq: number;
 }
 
+export const railCellKey = (cx: number, cz: number): number => (cx + 32768) * 65536 + cz + 32768;
+
 export function resolveRailContact(car: Vehicle, oldX: number, oldZ: number, oldAngle: number,
-  rails: Rail[][], cells: Map<string, number[]>, cellSize: number): void {
+  rails: Rail[][], cells: Map<number, number[]>, cellSize: number): void {
   const radius = car.radius, reach = Math.max(0, car.halfLen - radius);
   const dx = car.pos.x - oldX, dz = car.pos.y - oldZ;
   const turn = Math.atan2(Math.sin(car.angle - oldAngle), Math.cos(car.angle - oldAngle));
@@ -14,7 +16,7 @@ export function resolveRailContact(car: Vehicle, oldX: number, oldZ: number, old
   for (let step = 1; step <= steps; step++) {
     x += dx / steps;
     z += dz / steps;
-    const candidates = cells.get(Math.floor(x / cellSize) + ',' + Math.floor(z / cellSize));
+    const candidates = cells.get(railCellKey(Math.floor(x / cellSize), Math.floor(z / cellSize)));
     if (!candidates) continue;
     const heading = oldAngle + turn * step / steps;
     const fx = Math.sin(heading), fz = Math.cos(heading);

@@ -5,15 +5,19 @@ import type { Vehicle } from '../../../models/vehicle';
 import { signalApproachBrake, STREET_STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
 import type { StreetPath } from './lane-graph';
 
-const SPACING = [180, 100, 50, 30] as const;
+import { firstTrafficStation, populationSpacing, trafficAppearance } from './traffic-identity';
+
+interface Identity { source: string; type: VehicleType; livery?: number }
 const GROUPS = 4;
 const TICK = 0.05;
+const MAX_GHOSTS = 50;
 export const STREET_TIER_COOLDOWN = 5;
 
 interface Source { readonly path: StreetPath; readonly from: number; readonly to: number }
 
 export interface PopulationCar {
   id: number;
+  identity?: Identity;
   type: VehicleType;
   car: Vehicle | null;
   path: number;
@@ -40,11 +44,16 @@ export class StreetPopulation {
   private pickType: (() => VehicleType) | null = null;
   private mass = 0;
   private seeded = false;
+  private readonly identities = new Set<string>();
   private id = 0;
   private remainder = 0;
   private group = 0;
+  private focusX = 0;
+  private focusZ = 0;
+  private nextRefresh = 0;
 
-  constructor(private readonly paths: readonly StreetPath[]) {
+  constructor(private readonly paths: readonly StreetPath[],
+    private readonly roster?: { seed: string; laneKey(path: number): string | undefined }) {
     this.weights = new Float64Array(0);
     this.rebuild(null);
   }
@@ -82,22 +91,80 @@ export class StreetPopulation {
     const fresh = this.rebuild(covered);
     if (!this.seeded) return;
     const keep = (c: PopulationCar): boolean => c.car !== null || covered[c.path] === 1 && !this.paths[c.path]!.terminal;
+    for (const c of this.cars) if (c.identity && !keep(c)) this.identities.delete(c.identity.source);
     this.cars.splice(0, this.cars.length, ...this.cars.filter(keep));
     for (const group of this.groups) group.splice(0, group.length, ...group.filter(keep));
     this.cars.forEach(c => { if (!c.car) c.next = this.next(c.path, c); });
-    if (this.pickType) this.populate(fresh, this.pickType);
+    if (this.roster) this.nextRefresh = 0;
+    else if (this.pickType) this.populate(fresh, this.pickType);
   }
 
-  seed(pickType: () => VehicleType): void {
+  seed(pickType: () => VehicleType, x = 0, z = 0): void {
+    if (this.roster) {
+      if (this.seeded && this.time < this.nextRefresh && (x - this.focusX) ** 2 + (z - this.focusZ) ** 2 < 40 ** 2) return;
+      this.seeded = true;
+      this.focusX = x;
+      this.focusZ = z;
+      this.nextRefresh = this.time + 5;
+      this.fillNearby(this.roster, pickType);
+      return;
+    }
     if (this.seeded) return;
     this.seeded = true;
     this.pickType = pickType;
-    let source = 0;
-    for (let point = Math.random(); point < this.mass; point++) {
-      while (point >= this.sources[source]!.to) source++;
-      const { path, from } = this.sources[source]!;
-      this.spawnAt(path, (point - from) / this.weightOf(path.id), pickType);
+    this.populate(this.sources, pickType);
+  }
+
+  private fillNearby(roster: NonNullable<StreetPopulation['roster']>, pickType: () => VehicleType): void {
+    const candidates: { d2: number; path: StreetPath; s: number; existing?: PopulationCar }[] = [];
+    for (const c of this.cars) {
+      if (!c.car) candidates.push({ d2: this.distanceSquared(c.x, c.z), path: this.paths[c.path]!, s: c.s, existing: c });
     }
+    for (const { path } of this.sources) {
+      const lane = roster.laneKey(path.id);
+      if (!lane) continue;
+      const spacing = populationSpacing(path.rank);
+      const first = firstTrafficStation(roster.seed, lane, path.rank);
+      let seg = 0;
+      for (let bin = 0; ; bin++) {
+        const s = first + bin * spacing;
+        if (s >= path.length) break;
+        if (this.identities.has(lane + ':' + bin)) continue;
+        while (seg < path.xs.length - 2 && path.cum[seg + 1]! < s) seg++;
+        const offset = s - path.cum[seg]!;
+        const d2 = this.distanceSquared(path.xs[seg]! + offset * path.fx[seg]!, path.zs[seg]! + offset * path.fz[seg]!);
+        candidates.push({ d2, path, s });
+      }
+    }
+    candidates.sort((a, b) => a.d2 - b.d2);
+    for (let i = MAX_GHOSTS; i < candidates.length; i++) {
+      const c = candidates[i]!.existing;
+      if (c) this.forget(c);
+    }
+    for (const slot of candidates.slice(0, MAX_GHOSTS)) {
+      if (!slot.existing) this.spawnAt(slot.path, slot.s, pickType);
+    }
+  }
+
+  private distanceSquared(x: number, z: number): number {
+    return (x - this.focusX) ** 2 + (z - this.focusZ) ** 2;
+  }
+
+  private forget(c: PopulationCar): void {
+    if (c.identity) this.identities.delete(c.identity.source);
+    this.retire(c);
+  }
+
+  private trimGhosts(): void {
+    if (!this.roster || this.cars.length <= MAX_GHOSTS) return;
+    let count = 0, farthest: PopulationCar | undefined, maxDistance = -1;
+    for (const c of this.cars) {
+      if (c.car) continue;
+      count++;
+      const d2 = this.distanceSquared(c.x, c.z);
+      if (d2 > maxDistance) { maxDistance = d2; farthest = c; }
+    }
+    if (count > MAX_GHOSTS && farthest) this.forget(farthest);
   }
 
   private populate(sources: readonly Source[], pickType: () => VehicleType): void {
@@ -111,9 +178,14 @@ export class StreetPopulation {
   }
 
   private spawnAt(path: StreetPath, s: number, pickType: () => VehicleType): void {
-    const type = pickType();
+    const lane = this.roster?.laneKey(path.id);
+    const source = lane && lane + ':' + Math.floor(s / populationSpacing(path.rank));
+    const identity = source && this.roster ? { source, ...trafficAppearance(this.roster.seed, source) } : undefined;
+    if (identity && this.identities.has(identity.source)) return;
+    if (identity) this.identities.add(identity.source);
+    const type = identity?.type ?? pickType();
     const c: PopulationCar = {
-      id: this.id++, type, car: null, path: path.id, s,
+      id: this.id++, identity, type, car: null, path: path.id, s,
       seg: 0, next: -1, ringExit: -1, speed: this.cruise(type, path), x: 0, z: 0, angle: 0, switchedAt: -Infinity,
     };
     c.next = this.next(path.id, c);
@@ -123,6 +195,7 @@ export class StreetPopulation {
   }
 
   reset(): void {
+    this.identities.clear();
     this.cars.length = 0;
     for (const group of this.groups) group.length = 0;
     this.time = 0;
@@ -150,15 +223,24 @@ export class StreetPopulation {
     c.speed = Math.max(0, speed);
     c.switchedAt = this.time;
     this.place(c);
+    this.trimGhosts();
+  }
+
+  retire(c: PopulationCar): void {
+    const group = this.groups.find(entries => entries.includes(c));
+    if (group) group.splice(group.indexOf(c), 1);
+    const index = this.cars.indexOf(c);
+    if (index >= 0) this.cars.splice(index, 1);
   }
 
   replace(c: PopulationCar, type: VehicleType): void {
     c.id = this.id++;
-    c.type = type;
+    c.type = c.identity?.type ?? type;
     c.car = null;
     c.switchedAt = -Infinity;
     this.restart(c);
     this.place(c);
+    this.trimGhosts();
   }
 
   advance(dt: number, signals: StreetSignalsApi | undefined): void {
@@ -200,7 +282,7 @@ export class StreetPopulation {
 
   private weight(path: StreetPath): number {
     const exit = path.kind === 'lane' ? path : this.paths[path.succ[0]!];
-    return 1 / (SPACING[exit?.rank ?? path.rank] ?? SPACING[3]);
+    return 1 / populationSpacing(exit?.rank ?? path.rank);
   }
 
   private cruise(type: VehicleType, path: StreetPath): number {

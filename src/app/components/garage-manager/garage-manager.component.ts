@@ -78,6 +78,7 @@ export class GarageManagerComponent {
         this.saveError = 'Entre na sua conta para guardar o veículo.';
         return;
       }
+      const vehicle = this.gameLoop.currentVehicle;
       const receipt = this.gameLoop.getPlayerTheftReceipt();
       if (this.auth.autenticado() && !receipt) {
         this.saveError = 'O servidor ainda não confirmou o roubo deste veículo.';
@@ -88,11 +89,11 @@ export class GarageManagerComponent {
         this.saveError = 'Não foi possível guardar o veículo.';
         return;
       }
+      this.gameLoop.finishVehicleRegistration(vehicle, id);
     } finally {
       this.saving = false;
     }
-    this.gameLoop.despawnPlayerCar();
-    this.exitCar();
+    this.close();
   }
 
   @HostListener('window:keydown', ['$event'])

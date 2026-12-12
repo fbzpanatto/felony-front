@@ -4,14 +4,14 @@
     <p *ngIf="saveError" class="warning" role="alert">{{ saveError }}</p>
 
     <ng-container *ngIf="!showDiscardMenu; else discardMenu">
-      <p>Você chegou em casa. Deseja guardar o veículo ou apenas descer?</p>
+      <p>{{ gameLoop.getPlayerInstanceId() ? 'Deseja devolver o veículo à garagem ou apenas descer?' : 'Registre o veículo na garagem para continuar dirigindo.' }}</p>
       
       <div class="stats">
         <div>Vagas Ocupadas: {{ garage.garageOccupancy().used }} / {{ garage.garageOccupancy().max }}</div>
       </div>
       
       <div class="actions">
-        <button class="btn primary" [disabled]="saving" (click)="saveCar()">{{ saving ? 'Guardando…' : 'Guardar Veículo' }}</button>
+        <button class="btn primary" [disabled]="saving" (click)="saveCar()">{{ saving ? 'Registrando…' : gameLoop.getPlayerInstanceId() ? 'Devolver à garagem' : 'Registrar veículo' }}</button>
         <button class="btn secondary" [disabled]="saving" (click)="exitCar()">Apenas Descer</button>
       </div>
     </ng-container>

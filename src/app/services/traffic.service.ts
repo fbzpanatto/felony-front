@@ -6,7 +6,6 @@ import { CityService } from './city.service';
 import { AudioService } from './audio.service';
 import { Vehicle } from '../models/vehicle';
 import { CONFIG } from '../models/constants';
-import { TILE_DEPTH_M, TILE_WIDTH_M } from '../models/world-descriptor';
 import { lerp } from '../models/utils';
 import { rushFactor } from '../models/daytime';
 import { perfBegin, perfEnd } from '../models/perf-probe';
@@ -15,17 +14,15 @@ import { IsoViewTracker } from './traffic/iso-view';
 import { TrafficSpawner } from './traffic/spawn';
 import { TrafficSensors } from './traffic/sensors';
 import { nearestDir, removeCarAt } from './traffic/grid-dir';
+import type { TrafficObservation } from './traffic/street/traffic-identity';
 import { StreetTraffic } from './traffic/street/street-traffic';
-import type { StreetLaneGraph, StreetTileLanes } from './traffic/street/lane-graph';
-import { LaneAtlas } from './traffic/street/lane-atlas';
-import {
-  makeTrafficSlots, sampleTrafficSlot, STREET_TRAFFIC_LIMIT, STREET_TRAFFIC_RADIUS,
-  type StreetVehicle, type TrafficSlot,
-} from './traffic/street/traffic-timeline';
+import type { StreetLaneGraph } from './traffic/street/lane-graph';
 import { TRAFFIC_LOD_FAR_DISTANCE_SQUARED, updateTrafficLod } from './vehicles/traffic-lod';
 import { updateTextureLampVisibility } from './vehicles/stylized/kaido/glb-texture-lamps';
 
 export interface TrafficContext {
+  readonly entryTarget?: Vehicle | null;
+  isActiveVehicle(vehicle: Vehicle): boolean;
   player: Vehicle;
   heat: number;
   time: number;
@@ -48,9 +45,6 @@ export class TrafficService {
   private readonly isoView = new IsoViewTracker();
   private readonly inTrafficView = (x: number, z: number): boolean => this.graphics.inView(x, z, 12);
   private street: StreetTraffic | null = null;
-  private streetClockStart: number | null = null;
-  private readonly streetCars = new Map<string, { vehicle: Vehicle; slot: TrafficSlot }>();
-  private readonly trafficSlots = new WeakMap<StreetTileLanes, TrafficSlot[]>();
   public enabled = true;
 
   constructor(
@@ -65,8 +59,6 @@ export class TrafficService {
   init(scene: THREE.Scene) { this.scene = scene; this.spawner.setScene(scene); }
 
   reset(): void {
-    this.streetClockStart = null;
-    this.streetCars.clear();
     this.pool.clear(this.scene);
     for (const c of this.cars) c.dispose(this.scene);
     this.cars.length = 0;
@@ -81,14 +73,14 @@ export class TrafficService {
 
   private createStreet(graph: StreetLaneGraph): StreetTraffic {
     return new StreetTraffic({
-      graph, signals: this.city.streetWorld?.signals, spawner: this.spawner, pool: this.pool, cars: this.cars, sensors: this.sensors,
+      seed: this.city.streetWorld?.seed, graph, signals: this.city.streetWorld?.signals, spawner: this.spawner, pool: this.pool, cars: this.cars, sensors: this.sensors,
       graphics: this.graphics, vehicleFactory: this.vehicleFactory, city: this.city, audio: this.audio,
       scene: this.scene, inView: this.inTrafficView,
     });
   }
 
   initialSpawn(player: Vehicle): void {
-    if (!this.enabled || !this.street || this.streetClockStart !== null) return;
+    if (!this.enabled || !this.street) return;
     if (this.graphics.spawnCamera) {
       this.street.initialSpawn(player, this.inTrafficView);
       return;
@@ -107,15 +99,6 @@ export class TrafficService {
 
   update(dt: number, ctx: TrafficContext): void {
     if (!this.street || !this.enabled) return;
-    if (this.streetClockStart !== null) {
-      const seconds = (performance.now() - this.streetClockStart) / 1000;
-      for (const [id, { vehicle, slot }] of this.streetCars) {
-        const pose = sampleTrafficSlot(slot, id, seconds);
-        if (pose) this.placeStreetCar(vehicle, pose, dt);
-        else this.remove(vehicle);
-      }
-      return;
-    }
     const rush = rushFactor(ctx.hour);
     const policeSlots = Math.max(CONFIG.COP_PATROL_UNITS, ctx.policeCount);
     const carBudget = Math.max(0, Math.round(lerp(CONFIG.MIN_TRAFFIC, CONFIG.MAX_TRAFFIC, rush)) - policeSlots);
@@ -125,65 +108,11 @@ export class TrafficService {
     perfEnd('traffic.vehicles', start);
   }
 
-  beginLocalStreetTraffic(clockStart: number): void {
-    this.reset();
-    this.streetClockStart = clockStart;
-  }
-
-  updateLocalStreetCars(x: number, z: number, seconds: number, taken: ReadonlySet<string>): void {
-    const world = this.city.streetWorld;
-    if (!world || !(world.lanes instanceof LaneAtlas)) return;
-    const cars: { car: StreetVehicle; slot: TrafficSlot; distance: number }[] = [];
-    const radius = STREET_TRAFFIC_RADIUS;
-    for (const { i, j, lanes } of world.lanes.slabs) {
-      if (!lanes || Math.abs(i - x / TILE_WIDTH_M) > 0.5 + radius / TILE_WIDTH_M
-          || Math.abs(j - z / TILE_DEPTH_M) > 0.5 + radius / TILE_DEPTH_M) continue;
-      let slots = this.trafficSlots.get(lanes);
-      if (!slots) {
-        slots = makeTrafficSlots(world.seed, i, j, lanes, world.spawn);
-        this.trafficSlots.set(lanes, slots);
-      }
-      for (const [index, slot] of slots.entries()) {
-        const id = `${i}:${j}:${index}`;
-        if (taken.has(id)) continue;
-        const car = sampleTrafficSlot(slot, id, seconds);
-        if (!car) continue;
-        const distance = Math.hypot(car.x - x, car.z - z);
-        if (distance <= radius) cars.push({ car, slot, distance });
-      }
-    }
-    cars.sort((a, b) => a.distance - b.distance);
-    this.updateStreetCars(cars.slice(0, STREET_TRAFFIC_LIMIT));
-  }
-
-  private updateStreetCars(snapshot: readonly { car: StreetVehicle; slot: TrafficSlot }[]): void {
-    if (this.streetClockStart === null || !this.enabled) return;
-    const ids = new Set(snapshot.map(({ car }) => car.id));
-    for (const [id, { vehicle }] of this.streetCars) {
-      if (!ids.has(id)) this.remove(vehicle);
-    }
-    for (const { car: pose, slot } of snapshot) {
-      if (this.streetCars.has(pose.id)) continue;
-      const car = new Vehicle('traffic', pose.type, this.vehicleFactory.colorFor(pose.type), {
-        variant: this.vehicleFactory.variantFor(pose.type),
-        liveryId: pose.livery,
-      });
-      car.streetId = pose.id;
-      this.vehicleFactory.createMesh(car, this.scene);
-      this.placeStreetCar(car, pose);
-      this.cars.push(car);
-      this.streetCars.set(pose.id, { vehicle: car, slot });
-    }
-  }
-
-  private placeStreetCar(car: Vehicle, pose: StreetVehicle, dt?: number): void {
-    car.pos.set(pose.x, pose.z);
-    car.roadY = pose.y;
-    car.angle = pose.angle;
-    car.speed = pose.speed;
-    car.stopped = pose.speed === 0;
-    car.vel.set(Math.sin(pose.angle) * pose.speed, Math.cos(pose.angle) * pose.speed);
-    car.syncMesh(this.vehicleFactory.lampMatTail, this.vehicleFactory.lampMatBrake, dt);
+  observations(): TrafficObservation[] {
+    return this.cars.flatMap(v => v.streetId && v.alive && !v.isTrailer ? [{
+      id: v.streetId, x: v.pos.x, y: v.roadY, z: v.pos.y, angle: v.angle, speed: v.groundSpeed(),
+      ...(v.trailer && { trailerAngle: v.trailer.angle }),
+    }] : []);
   }
 
   list() { return this.cars; }
@@ -201,8 +130,7 @@ export class TrafficService {
   extractCar(car: Vehicle) {
     const i = this.cars.indexOf(car);
     if (i < 0) return;
-    if (car.streetId) this.streetCars.delete(car.streetId);
-    this.street?.drop(car);
+    this.street?.drop(car, false, true);
     removeCarAt(this.cars, i);
     updateTrafficLod(car, 0);
     if (car.trailer) updateTrafficLod(car.trailer, 0);
@@ -252,16 +180,13 @@ export class TrafficService {
   remove(car: Vehicle) {
     const i = this.cars.indexOf(car);
     if (i < 0) return;
-    if (car.streetId) this.streetCars.delete(car.streetId);
     this.street?.drop(car);
     removeCarAt(this.cars, i);
-    if (car.streetId) car.dispose(this.scene);
-    else this.pool.recycle(car, this.scene);
+    this.pool.recycle(car, this.scene);
   }
 
   returnToPool(car: Vehicle): void {
-    if (car.streetId) car.dispose(this.scene);
-    else this.pool.recycle(car, this.scene);
+    this.pool.recycle(car, this.scene);
   }
 
   panicNear(x: number, z: number, radius: number) {

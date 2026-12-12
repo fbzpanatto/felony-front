@@ -32,7 +32,7 @@ export const CARDEX_CATALOG: CardexEntry[] = [
   { num: '#020', id: 'bus', name: 'Ônibus Coletivo', category: 'heavy' },
   { num: '#021', id: 'moto', name: 'Moto Esportiva', category: 'bike' },
   { num: '#022', id: 'esprit', name: 'Flower Esprit', category: 'exotic', livery: 0x1537ab },
-  { num: '#024', id: 'interceptor', name: 'Interceptador V8', category: 'police' },
+  { num: '#024', id: 'interceptor', name: 'Patrol', category: 'police' },
   { num: '#025', id: 'swat', name: 'Blindado SWAT', category: 'police' },
   { num: '#026', id: 'kanjo', name: 'Kanjo R', category: 'sport', livery: 0x62b123 },
   { num: '#029', id: 'apex', name: 'Apex Rotary', category: 'sport', livery: 0xc2382f },

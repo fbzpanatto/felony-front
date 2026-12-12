@@ -1,4 +1,4 @@
-import { ApiRunTickResponse } from '../api/api.types';
+import { ApiFrontier, ApiRunTickResponse } from '../api/api.types';
 import { AudioService } from '../audio.service';
 import { GarageService } from '../garage.service';
 import { GameStateService } from '../game-state.service';
@@ -67,16 +67,7 @@ export function abrirRun(deps: DepsSync, vehicleId: string): void {
  */
 export function aplicarTick(deps: DepsSync, r: ApiRunTickResponse): void {
   const player = deps.player;
-  // PF por distância: o servidor creditou — reflete na instância local.
-  const creditado = r.creditedVehicleId ?? (typeof player?.instanceId === 'string' ? player.instanceId : null);
-  if (player && creditado && r.frontierPoints !== null) {
-    deps.garage.aplicarPfServidor(creditado, r.frontierPoints, r.distKm, r.pfEarned, r.newKms);
-    if (r.pfEarned > 0) {
-      deps.gameState.toast(`FRONTEIRA ALCANÇADA! +${r.pfEarned} PF PARA O VEÍCULO!`, '#ebd723');
-      deps.graphics.addPopupOverlay(player.pos.x, 4.2, player.pos.y, `+${r.pfEarned} PF (FRONTEIRA)`, '#ebd723');
-      deps.audio.blip('powerup');
-    }
-  }
+  if (r.frontier) aplicarFronteira(deps, r.frontier);
   const aviso = r.progressStatus ? deps.garage.avisoDeProgresso(r.progressStatus, player !== null && !deps.aPe && !player.temporaryPolice, player?.type ?? null) : null;
   if (aviso) deps.gameState.toast(aviso, '#ff9f1c');
   // Missões de fronteira concluídas no servidor (recompensa já no cofre).
@@ -85,6 +76,14 @@ export function aplicarTick(deps: DepsSync, r: ApiRunTickResponse): void {
     deps.gameState.flash('#3dff9e');
   }
   reconciliarCarteira(deps, r.wallet);
+}
+
+export function aplicarFronteira(deps: DepsSync, result: ApiFrontier): void {
+  deps.garage.aplicarPfServidor(result);
+  if (!result.pfEarned) return;
+  deps.gameState.toast(`FRONTEIRA ALCANÇADA! +${result.pfEarned} PF PARA O VEÍCULO!`, '#ebd723');
+  if (deps.player) deps.graphics.addPopupOverlay(deps.player.pos.x, 4.2, deps.player.pos.y, `+${result.pfEarned} PF (FRONTEIRA)`, '#ebd723');
+  deps.audio.blip('powerup');
 }
 
 /**

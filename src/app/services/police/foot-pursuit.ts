@@ -1,0 +1,185 @@
+import * as THREE from 'three';
+import { CONFIG } from '../../models/constants';
+import { Vehicle } from '../../models/vehicle';
+import { makePlayerPerson, PlayerPerson, posePlayerPerson } from '../game/player-model';
+import { installPlayerGlb } from '../game/player-glb';
+import { advancePersonPhase } from '../game/person-rig';
+import { streetDeckY } from '../game/vehicle-support';
+import { FootRoute, FootWorld } from './foot-route';
+import { PoliceContext } from './model';
+
+interface Officer {
+  car: Vehicle;
+  person: PlayerPerson;
+  phase: number;
+  cooldown: number;
+  strikeRemaining: number;
+  unseen: number;
+  target: THREE.Vector2;
+  path: THREE.Vector2[];
+  repath: number;
+}
+
+const strikeDuration = 0.68;
+const strikeContact = 0.4;
+const strikeReach = 1.1;
+const pursuitSpeed = 17 / CONFIG.MS_TO_KMH;
+const batonGeometry = new THREE.CylinderGeometry(0.035, 0.045, 0.55, 6);
+const capGeometry = new THREE.BoxGeometry(0.29, 0.09, 0.32);
+const badgeGeometry = new THREE.BoxGeometry(0.055, 0.075, 0.02);
+const uniformMaterial = new THREE.MeshStandardMaterial({ color: 0x101d38, roughness: 0.85 });
+const badgeMaterial = new THREE.MeshStandardMaterial({ color: 0xffcf55, roughness: 0.5 });
+
+export function makePolicePerson(): PlayerPerson {
+  const person = makePlayerPerson();
+  person.traverse(object => { object.castShadow = false; });
+  const cap = new THREE.Mesh(capGeometry, uniformMaterial);
+  cap.position.set(0, 1.58, 0.035);
+  person.userData.bodyMesh.add(cap);
+  const badge = new THREE.Mesh(badgeGeometry, badgeMaterial);
+  badge.position.set(-0.09, 1.12, 0.14);
+  person.userData.bodyMesh.add(badge);
+  return person;
+}
+
+export class FootPursuit {
+  readonly parked = new Set<Vehicle>();
+  private readonly officers: Officer[] = [];
+  private readonly pool: PlayerPerson[] = [];
+  private readonly route: FootRoute;
+  seesPlayer = false;
+
+  constructor(private readonly city: FootWorld) { this.route = new FootRoute(city); }
+
+  get active(): boolean { return this.officers.length > 0; }
+
+  clear(scene: THREE.Scene): void {
+    for (const officer of this.officers) {
+      scene.remove(officer.person);
+      this.pool.push(officer.person);
+    }
+    this.officers.length = 0;
+    this.parked.clear();
+    this.seesPlayer = false;
+  }
+
+  private person(): PlayerPerson {
+    const cached = this.pool.pop();
+    if (cached) return cached;
+    const person = makePolicePerson();
+    const baton = new THREE.Mesh(batonGeometry, uniformMaterial);
+    baton.position.set(0, -0.29, 0.2);
+    baton.rotation.x = Math.PI / 2;
+    person.userData.rightElbowGroup.add(baton);
+    void installPlayerGlb(person, 'police-officer').catch(error => console.warn('Police GLB unavailable', error));
+    return person;
+  }
+
+  update(dt: number, ctx: PoliceContext, cars: readonly Vehicle[], scene: THREE.Scene): void {
+    this.seesPlayer = false;
+    if (ctx.heat <= 0) { this.clear(scene); return; }
+    const player = ctx.player.pos;
+    if (ctx.onFoot && !ctx.hidden) {
+      for (const car of cars) {
+        if (this.officers.length >= 4) break;
+        if (Math.abs(car.roadY - ctx.player.roadY) > 1.5 || !car.alive || car.isBlock || this.parked.has(car) || car.pos.distanceTo(player) > 32) continue;
+        const visible = this.route.clear(car.pos.x, car.pos.y, player.x, player.y)
+          || this.route.visiblePastPole(car.pos.x, car.pos.y, player.x, player.y);
+        if (!visible) continue;
+        const x = car.pos.x + Math.cos(car.angle) * (car.spec.wid / 2 + 0.9);
+        const z = car.pos.y - Math.sin(car.angle) * (car.spec.wid / 2 + 0.9);
+        if (!this.route.clear(x, z, x, z)) continue;
+        car.speed = 0;
+        car.vel.set(0, 0);
+        const person = this.person();
+        person.position.set(x, 0, z);
+        scene.add(person);
+        this.parked.add(car);
+        this.officers.push({ car, person, phase: 0, cooldown: 0.8, strikeRemaining: 0, unseen: 0,
+          target: player.clone(), path: [], repath: 0 });
+      }
+    }
+    let planned = false;
+    for (let i = this.officers.length - 1; i >= 0; i--) {
+      const officer = this.officers[i];
+      const pos = officer.person.position;
+      if (!officer.car.alive || !cars.includes(officer.car) || Math.hypot(pos.x - player.x, pos.z - player.y) > CONFIG.DESPAWN) {
+        this.remove(i, scene);
+        continue;
+      }
+      this.route.resolve(pos);
+      const distance = Math.hypot(pos.x - player.x, pos.z - player.y);
+      const inView = distance < 38 && !ctx.hidden && Math.abs(ctx.player.roadY - streetDeckY(pos.x, pos.z)) < 1.5;
+      const direct = inView && this.route.clear(pos.x, pos.z, player.x, player.y);
+      const sees = direct || (inView && this.route.visiblePastPole(pos.x, pos.z, player.x, player.y));
+      if (sees) { officer.unseen = 0; officer.target.copy(player); this.seesPlayer = true; }
+      else officer.unseen += dt;
+      const returning = !ctx.onFoot || officer.unseen > 7;
+      if (returning) officer.target.copy(officer.car.pos);
+      if (returning && Math.hypot(pos.x - officer.car.pos.x, pos.z - officer.car.pos.y) < 2.5) {
+        this.remove(i, scene);
+        continue;
+      }
+      officer.cooldown = Math.max(0, officer.cooldown - dt);
+      let attacking = officer.strikeRemaining > 0;
+      if (ctx.onFoot && !returning && direct && distance <= strikeReach && officer.cooldown === 0 && !attacking) {
+        officer.strikeRemaining = strikeDuration;
+        officer.cooldown = 1.5;
+        attacking = true;
+      }
+      let strikeTime: number | undefined;
+      if (attacking) {
+        const previous = strikeDuration - officer.strikeRemaining;
+        officer.strikeRemaining = Math.max(0, officer.strikeRemaining - dt);
+        strikeTime = strikeDuration - officer.strikeRemaining;
+        if (previous < strikeContact && strikeTime >= strikeContact && ctx.onFoot && !returning && direct && distance < 1.25) ctx.onFootHit?.();
+      }
+      const oldX = pos.x, oldZ = pos.z;
+      officer.repath -= dt;
+      if (!attacking) {
+        const goal = officer.path[officer.path.length - 1];
+        if (goal && goal.distanceToSquared(officer.target) > 2.25) {
+          officer.path.length = 0;
+          officer.repath = 0;
+        }
+        if (sees && !returning ? direct : this.route.clear(pos.x, pos.z, officer.target.x, officer.target.y)) {
+          officer.path.length = 1;
+          officer.path[0] = officer.target;
+        } else if (officer.repath <= 0 && !planned && (!officer.path.length
+          || !this.route.clear(pos.x, pos.z, officer.path[0].x, officer.path[0].y))) {
+          officer.path = this.route.find(pos.x, pos.z, officer.target.x, officer.target.y);
+          officer.repath = 1;
+          planned = true;
+        }
+        const next = officer.path[0];
+        if (next) {
+          const dx = next.x - pos.x, dz = next.y - pos.z;
+          const length = Math.hypot(dx, dz);
+          const clearance = direct && !returning ? Math.max(0, distance - (strikeReach - 0.1)) : length;
+          const step = Math.min((returning ? CONFIG.FOOT_SPEED : pursuitSpeed) * dt, length, clearance);
+          if (length > 0 && this.route.clear(pos.x, pos.z, pos.x + dx / length * step, pos.z + dz / length * step)) {
+            pos.x += dx / length * step;
+            pos.z += dz / length * step;
+            officer.person.rotation.y = Math.atan2(dx, dz);
+            if (length <= step) officer.path.shift();
+          }
+        }
+      }
+      const travel = Math.hypot(pos.x - oldX, pos.z - oldZ);
+      const speed = dt > 0 ? travel / dt : 0;
+      officer.phase = advancePersonPhase(officer.phase, travel, speed);
+      if (attacking) officer.person.rotation.y = Math.atan2(player.x - pos.x, player.y - pos.z);
+      posePlayerPerson(officer.person, officer.phase, speed, this.city);
+      officer.person.userData.updateModel?.(dt, speed, 0, strikeTime);
+      pos.y += streetDeckY(pos.x, pos.z);
+    }
+  }
+
+  private remove(index: number, scene: THREE.Scene): void {
+    const officer = this.officers[index];
+    scene.remove(officer.person);
+    this.pool.push(officer.person);
+    this.parked.delete(officer.car);
+    this.officers.splice(index, 1);
+  }
+}

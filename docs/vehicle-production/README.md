@@ -31,7 +31,7 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | `truck` | 4 — AWAITING REVIEW | Shared GLB cab fitted to the existing cargo box | [Status](vehicles/truck.md) |
 | `semi` | Installed GLB | Tractor and fifth wheel fitted to the detachable trailer, awaiting review | [Cab and chassis](vehicles/truck.md#shared-tractor-and-box-truck-cab) |
 | `bus` | — | Unassessed | — (former benchmark, retired for the [pilot reference car](visual-standard.md#pilot-reference-car-benchmark)) |
-| `interceptor` | — | Unassessed | — |
+| `interceptor` | Installed GLB | White Patrol SUV with the navy and teal checkered Patrulha de San Paolo livery, procedural wheels, smoked glass and a red-blue light bar, awaiting review | [Installed model](../../public/assets/cars/interceptor/model.glb) |
 | `swat` | — | Unassessed | — |
 | `moto` | — | Unassessed | — |
 

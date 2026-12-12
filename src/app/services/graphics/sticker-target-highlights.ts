@@ -14,6 +14,7 @@ export class StickerTargetHighlights {
   private artworkMesh: THREE.InstancedMesh | null = null;
   private readonly artworkByChunk = new WeakMap<ArtworkChunk, ArtworkTarget[]>();
   private readonly visibleArtwork: ArtworkTarget[] = [];
+  private readonly sceneInverse = new THREE.Matrix4();
   private readonly matrix = new THREE.Matrix4();
   private readonly position = new THREE.Vector3();
   private readonly scale = new THREE.Vector3();
@@ -70,9 +71,10 @@ export class StickerTargetHighlights {
       this.artworkMesh = artworkMesh;
     }
     if (artworkMesh.parent !== scene) scene.add(artworkMesh);
+    this.sceneInverse.copy(scene.matrixWorld).invert();
     for (let i = 0; i < count; i++) {
       const { batch, instance } = targets[i];
-      batch.getMatrixAt(instance, this.matrix).premultiply(batch.matrixWorld).multiply(ARTWORK_FRAME);
+      batch.getMatrixAt(instance, this.matrix).premultiply(batch.matrixWorld).premultiply(this.sceneInverse).multiply(ARTWORK_FRAME);
       artworkMesh.setMatrixAt(i, this.matrix);
     }
     targets.length = 0;

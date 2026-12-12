@@ -178,3 +178,28 @@ __pycache__/
 !/public/assets/cars/shogun/model.glb
 !/public/assets/cars/taxi/
 !/public/assets/cars/taxi/model.glb
+
+# Local tooling and agent state
+!/public/assets/characters/police-officer.glb
+/.codex/
+/.openidea/
+/skills-lock.json
+/CLAUDE.md
+__pycache__/
+*.blend1
+
+# Docs media and raw evidence stay local
+/docs/vehicle-production/evidence/
+/docs/**/*.json
+!/docs/vehicle-production/*.json
+/docs/**/*.png
+/docs/**/*.jpg
+/docs/**/*.jpeg
+/docs/**/*.gz
+/docs/**/*.log
+/docs/**/*.jsonl
+/docs/**/*.sha256
+/docs/**/*.patch
+/docs/**/*.diff
+/docs/**/*.svg
+/docs/**/*.txt

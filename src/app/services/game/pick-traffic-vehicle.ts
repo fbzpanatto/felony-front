@@ -7,6 +7,7 @@ export function pickTrafficVehicle<T extends PickableVehicle>(
   raycaster: Raycaster,
   vehicles: readonly T[],
   occluders: Iterable<readonly Box3[]>,
+  worldOffset?: Readonly<{ x: number; z: number }>,
 ): T | null {
   let hitVehicle: T | null = null;
   let distance = Infinity;
@@ -23,7 +24,11 @@ export function pickTrafficVehicle<T extends PickableVehicle>(
     });
   }
   if (!hitVehicle) return null;
-  const ray = raycaster.ray;
+  const ray = raycaster.ray.clone();
+  if (worldOffset) {
+    ray.origin.x += worldOffset.x;
+    ray.origin.z += worldOffset.z;
+  }
   const point = new Vector3();
   for (const boxes of occluders) {
     if (boxes.some(box => ray.intersectBox(box, point) && ray.origin.distanceTo(point) < distance)) return null;

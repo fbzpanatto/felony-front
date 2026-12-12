@@ -1,3 +1,4 @@
+import { FootPursuit } from '../foot-pursuit';
 import type { SightLines } from '../../graphics/sight-lines';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
@@ -34,6 +35,7 @@ import { StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED, TURNAROUND_STEER
 import { StreetWallSight, WALL_SCAN_PERIOD } from './street-wall-sight';
 
 type CopMode = Extract<PoliceState, 'patrol' | 'chase' | 'search' | 'reverse'>;
+
 
 export interface StreetPoliceStats { spawned: number; despawned: number; recycled: number; reverses: number; destroyed: number }
 
@@ -223,7 +225,10 @@ export class StreetPolice {
     laneGapLeft: Infinity, laneGapRight: Infinity, rearGap: Infinity, exitClear: true, boxClear: true,
   };
 
+  private readonly foot: FootPursuit;
+
   constructor(private readonly deps: StreetPoliceDeps) {
+    this.foot = new FootPursuit(deps.city);
     this.paths = deps.graph.paths;
     const base = this.patrolSpec = CONFIG.VEHICLES.interceptor;
     this.pursuitSpec = { ...base, steerRate: base.steerRate * 1.2, steerMax: base.steerMax * 1.06 };
@@ -256,8 +261,8 @@ export class StreetPolice {
     }
   }
 
-  seesPlayer(): boolean { return this.sense.seesPlayer(this.list) || this.deps.air?.hasLock() === true; }
-  hasContact(): boolean { return this.sense.hasContact(); }
+  seesPlayer(): boolean { return this.foot.seesPlayer || this.sense.seesPlayer(this.list) || this.deps.air?.hasLock() === true; }
+  hasContact(): boolean { return this.foot.seesPlayer || this.sense.hasContact(); }
   trailCold(): boolean { return this.sense.trailCold(); }
   trailProgress(): number { return this.sense.trailProgress(); }
   report(x: number, z: number): void { this.sense.report(x, z); }
@@ -268,6 +273,7 @@ export class StreetPolice {
   }
 
   clear(): void {
+    this.foot.clear(this.deps.scene);
     for (const sc of this.list) {
       sc.car.dispose(this.deps.scene);
       this.free.push(sc);
@@ -302,6 +308,8 @@ export class StreetPolice {
       this.queued = 0;
     }
     this.sense.perceive(dt, this.list, ctx.player, heat, ctx.onFoot === true, ctx.hidden === true);
+    this.foot.update(dt, ctx, this.deps.cops, this.deps.scene);
+    if (this.foot.seesPlayer) this.sense.report(ctx.player.pos.x, ctx.player.pos.y);
     this.deps.air?.tick(dt, ctx, heat, this.sense, this.deps.esc());
     this.deps.pit?.tick(dt, ctx.player);
     this.route(dt, heat);
@@ -514,6 +522,11 @@ export class StreetPolice {
       if (cull || d2 > CONFIG.DESPAWN * CONFIG.DESPAWN) {
         this.stats.despawned++;
         this.stow(sc);
+        continue;
+      }
+      if (this.foot.parked.has(c)) {
+        c.speed = 0;
+        c.vel.set(0, 0);
         continue;
       }
       if (this.stepCop(sc, dt, ctx, heat, Math.sqrt(d2))) this.stow(sc);

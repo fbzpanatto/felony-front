@@ -16,13 +16,16 @@ function surface(vertices: number[], indices: number[], colors: number[], materi
   return mesh;
 }
 
-function terrain(road: RealRoad, rect: RoadRect, grassMaterial: THREE.MeshStandardMaterial) {
+const TERRAIN_ROWS_PER_STEP = 6;
+
+function* terrain(road: RealRoad, rect: RoadRect, grassMaterial: THREE.MeshStandardMaterial) {
   const { ix, iz, sizeX, sizeZ } = rect;
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
   const countX = sizeX / STEP, countZ = sizeZ / STEP, color = new THREE.Color();
   const elevations: number[] = [], exposure: number[] = [], earth: number[] = [];
   const grass = new THREE.Color(0x808956), moss = new THREE.Color(0x3c5942), stone = new THREE.Color(0xaa9783);
   for (let j = 0; j <= countZ; j++) for (let i = 0; i <= countX; i++) {
+    if (!i && j && j % TERRAIN_ROWS_PER_STEP === 0) yield;
     const x = ix * sizeX + i * STEP, z = iz * sizeZ + j * STEP;
     const near = road.sample(x, z);
     const y = road.terrainHeight(x, z, near);
@@ -202,12 +205,14 @@ export function disposeRoadTile(tile: THREE.Group): void {
   });
 }
 
-export function roadTile(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
-  materials: Record<string, THREE.Material>, label: string): THREE.Group {
+export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
+  materials: Record<string, THREE.Material>, label: string): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
-  const ground = terrain(road, rect, roadGroundMaterial(materials));
+  const ground = yield* terrain(road, rect, roadGroundMaterial(materials));
+  yield;
   const local = chunks.spans.get(key);
   tile.add(ground.mesh, roadLandscape(road, rect, ground.floor, local ?? [], materials));
+  yield;
   if (local) {
     const pavedRoad = pavement(road, local);
     pavedRoad.castShadow = true;
@@ -215,4 +220,12 @@ export function roadTile(road: RealRoad, rect: RoadRect, key: string, chunks: Re
   }
   for (const { section, km } of chunks.signs.get(key) ?? []) tile.add(kilometerSign(section, km, label));
   return tile;
+}
+
+export function roadTile(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
+  materials: Record<string, THREE.Material>, label: string): THREE.Group {
+  const steps = roadTileSteps(road, rect, key, chunks, materials, label);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }

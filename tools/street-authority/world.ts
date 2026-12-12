@@ -13,16 +13,17 @@ import { streetServices, refineStreetService } from '../../src/app/services/city
 import { LaneAtlas } from '../../src/app/services/traffic/street/lane-atlas';
 import { buildStreetTileLanes, GHOST } from '../../src/app/services/traffic/street/lane-graph';
 
-import {
-  makeTrafficSlots, sampleTrafficSlot, STREET_TRAFFIC_RADIUS as radius,
-  STREET_TRAFFIC_LIMIT, type TrafficSlot, type StreetVehicle,
-} from '../../src/app/services/traffic/street/traffic-timeline';
+import { firstTrafficStation, populationSpacing, trafficAppearance, type TrafficObservation } from '../../src/app/services/traffic/street/traffic-identity';
+import { nearestOnPaths } from '../../src/app/services/traffic/street/lane-graph';
+
+import { HITCH_LIMIT } from '../../src/app/services/traffic/trailer';
+import { SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_LEN } from '../../src/app/services/vehicles/stylized/semi/rig';
 
 export { DEFAULT_STREET_SEED };
 
 type Point = { x: number; z: number };
 type LaneGraph = ReturnType<typeof buildStreetTileLanes>;
-interface Tile { city: StreetTileCity; lanes: LaneGraph; traffic?: TrafficSlot[] }
+interface Tile { city: StreetTileCity; lanes: LaneGraph }
 const tiles = new Map<string, Tile | null>();
 const nets = new Map<string, StreetTile>();
 
@@ -57,13 +58,6 @@ function tile(seed: string, i: number, j: number): Tile | null {
       owns: node => tileOwnsNode(i, j, node), spans: riverSpans(seed, city.network, city.geometry), flyover: city.flyover });
     return { city, lanes };
   });
-}
-
-function trafficAt(seed: string, i: number, j: number): readonly TrafficSlot[] {
-  const area = tile(seed, i, j);
-  if (!area) return [];
-  const spawn = !i && !j && !area.traffic ? streetSpawn(area.city.network) : undefined;
-  return area.traffic ??= makeTrafficSlots(seed, i, j, area.lanes, spawn);
 }
 
 export function getStreetTile(seed: string, i: number, j: number): StreetTileCity | null {
@@ -144,28 +138,63 @@ export function makeWorld(seed: string) {
     return fraction;
   }
 
-  function vehicle(id: string, seconds: number): StreetVehicle | null {
-    if (!Number.isFinite(seconds) || !/^-?[0-4]:-?[0-4]:\d{1,5}$/.test(id)) return null;
-    const [i, j, index] = id.split(':').map(Number) as [number, number, number];
-    if (id !== i + ':' + j + ':' + index) return null;
-    const slot = trafficAt(seed, i, j)[index];
-    return slot ? sampleTrafficSlot(slot, id, seconds) : null;
-  }
-
-  function vehiclesNear(x: number, z: number, seconds: number): StreetVehicle[] {
-    if (![x,z,seconds].every(Number.isFinite)) return [];
-    if (Math.abs(x) > TILE_WIDTH_M * (CITY_TILE_RADIUS + 1) || Math.abs(z) > TILE_DEPTH_M * (CITY_TILE_RADIUS + 1)) return [];
-    const result: StreetVehicle[] = [];
-    for (let j = Math.round((z - radius) / TILE_DEPTH_M); j <= Math.round((z + radius) / TILE_DEPTH_M); j++) {
-      for (let i = Math.round((x - radius) / TILE_WIDTH_M); i <= Math.round((x + radius) / TILE_WIDTH_M); i++) {
-        const traffic = trafficAt(seed, i, j);
-        for (const [idx, slot] of traffic.entries()) {
-          const v = sampleTrafficSlot(slot, i + ':' + j + ':' + idx, seconds);
-          if (v && Math.hypot(v.x - x, v.z - z) <= radius) result.push(v);
+  function validateTraffic(actor: Point, seconds: number, observations: readonly TrafficObservation[],
+    previous: readonly (TrafficObservation & { time: number; firstSeen: number })[]) {
+    const known = new Map(previous.map(car => [car.id, car]));
+    const accepted = [];
+    const seen = new Set<string>();
+    for (const car of observations) {
+      if (seen.has(car.id) || Math.hypot(car.x - actor.x, car.z - actor.z) > 260) continue;
+      seen.add(car.id);
+      if (!/^-?[0-4]:-?[0-4]:\d{1,5}:\d{1,3}$/.test(car.id)) continue;
+      const [i, j, lane, bin] = car.id.split(':').map(Number) as [number, number, number, number];
+      if ([i, j, lane, bin].join(':') !== car.id) continue;
+      if (Math.abs(i - Math.round(actor.x / TILE_WIDTH_M)) > 1 || Math.abs(j - Math.round(actor.z / TILE_DEPTH_M)) > 1) continue;
+      const source = tile(seed, i, j)?.lanes;
+      const path = source?.graph.paths[lane];
+      if (!source || !path || path.kind !== 'lane' || source.flags[lane]! & GHOST) continue;
+      const spacing = populationSpacing(path.rank);
+      const station = bin * spacing + firstTrafficStation(seed, [i, j, lane].join(':'), path.rank);
+      if (station >= path.length) continue;
+      const appearance = trafficAppearance(seed, car.id);
+      const maxSpeed = CONFIG.VEHICLES[appearance.type].maxSpeed;
+      if (car.speed > maxSpeed + 8) continue;
+      const last = known.get(car.id);
+      if (last) {
+        const dt = seconds - last.time;
+        if (dt < 0 || Math.hypot(car.x - last.x, car.z - last.z) > Math.min(260, dt * (maxSpeed + 8)) + 3) continue;
+      } else {
+        let k = 0;
+        while (k + 1 < path.cum.length - 1 && path.cum[k + 1]! < station) k++;
+        const offset = station - path.cum[k]!;
+        const x = path.xs[k]! + offset * path.fx[k]!, z = path.zs[k]! + offset * path.fz[k]!;
+        if (Math.hypot(car.x - x, car.z - z) > spacing + maxSpeed * Math.min(seconds, 60) + 3) continue;
+      }
+      const area = tile(seed, Math.round(car.x / TILE_WIDTH_M), Math.round(car.z / TILE_DEPTH_M));
+      const hit = { path: 0, seg: 0, s: 0, dist: 0 };
+      if (!area || !nearestOnPaths(area.lanes.graph, car.x, car.z, false, 8,
+        Math.sin(car.angle), Math.cos(car.angle), hit, car.y)) continue;
+      const road = area.lanes.graph.paths[hit.path]!;
+      const k = hit.seg, offset = hit.s - road.cum[k]!;
+      const laneY = road.ys[k]! + (road.ys[k + 1]! - road.ys[k]!) * offset / (road.cum[k + 1]! - road.cum[k]! || 1);
+      if (Math.abs(car.y - laneY) > 1.5) continue;
+      if (last && Math.abs(last.y - laneY) > (seconds - last.time) * 8 + 1) continue;
+      let trailer;
+      if (appearance.type === 'semi' && car.trailerAngle !== undefined) {
+        const angle = car.trailerAngle;
+        const delta = angle - car.angle;
+        if (Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <= HITCH_LIMIT + 0.001) {
+          trailer = {
+            x: car.x + Math.sin(car.angle) * SEMI_FIFTH_Z - Math.sin(angle) * SEMI_KINGPIN_Z,
+            z: car.z + Math.cos(car.angle) * SEMI_FIFTH_Z - Math.cos(angle) * SEMI_KINGPIN_Z,
+            angle, halfLength: SEMI_TRAILER_LEN / 2,
+          };
         }
       }
+      accepted.push({ ...car, trailer, y: laneY, type: appearance.type, livery: appearance.livery ?? -1,
+        time: seconds, firstSeen: last?.firstSeen ?? seconds });
     }
-    return result.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, STREET_TRAFFIC_LIMIT);
+    return accepted;
   }
-  return { spawn, garageHomes, homeForChunk, movementFraction, vehiclesNear, vehicle };
+  return { spawn, garageHomes, homeForChunk, movementFraction, validateTraffic };
 }

@@ -479,8 +479,8 @@ export class StreetCityChunkSource {
       const there = this.byCell.get(cell);
       there?.delete(data);
       if (there?.size === 0) this.byCell.delete(cell);
-      this.unlist(cell);
     }
+    this.unlist(data.cells);
     yield* this.closeOwners();
     this.onChange?.();
   }
@@ -589,12 +589,14 @@ export class StreetCityChunkSource {
       ownedAssetIds: parts.flatMap(part => part.owned), referencedAssetIds: parts.flatMap(part => part.referenced) }));
   }
 
-  private unlist(key: string): void {
-    this.cells.delete(key);
-    this.slices.delete(key);
-    this.direct.delete(key);
-    this.owners.delete(key);
-    for (const [cell, owners] of this.owners) if (owners.includes(key)) this.owners.set(cell, owners.filter(owner => owner !== key));
+  private unlist(keys: ReadonlySet<string>): void {
+    for (const key of keys) {
+      this.cells.delete(key);
+      this.slices.delete(key);
+      this.direct.delete(key);
+      this.owners.delete(key);
+    }
+    for (const [cell, owners] of this.owners) if (owners.some(owner => keys.has(owner))) this.owners.set(cell, owners.filter(owner => !keys.has(owner)));
   }
 
   private *closeOwners(): Generator<void, void, void> {

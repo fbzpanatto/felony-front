@@ -1,3 +1,4 @@
+import { pedestrianGap } from './pedestrian-gap';
 import { signalApproachBrake, STREET_STOP_MARGIN as STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
@@ -26,9 +27,10 @@ import { StreetPopulation, type PopulationCar } from './street-population';
 
 export interface StreetTrafficStats { spawned: number; promoted: number; demoted: number; evicted: number; gridlocks: number; redStops: number; uTurns: number; ringIn: number; ringOut: number }
 
-export interface StreetTrafficContext extends SensorContext { readonly player: Vehicle; readonly time: number; readonly heat: number }
+export interface StreetTrafficContext extends SensorContext { readonly entryTarget?: Vehicle | null; isActiveVehicle(vehicle: Vehicle): boolean; readonly player: Vehicle; readonly onFoot?: boolean; readonly time: number; readonly heat: number }
 
 export interface StreetTrafficDeps {
+  readonly seed?: string;
   readonly graph: StreetLaneGraph;
   readonly signals?: StreetSignalsApi;
   readonly spawner: TrafficSpawner;
@@ -68,19 +70,20 @@ const LOOKAHEAD = 70;
 const OFFSET_RETURN = 2;
 const DETACH_M = 3;
 const ATTACH_M = 6;
-const MIN_APPROACH = 90;
-const MAX_APPROACH = 150;
+const MIN_APPROACH = 24;
+const MAX_APPROACH = 110;
 const CAMERA_MARGIN = 20;
 const SWITCH_INTERVAL = 0.1;
 const POPULATION_RADIUS = 1;
 const BUBBLE_SEARCH_RANGE = 230;
 const APPROACH_HALF_WIDTH = 32;
-const EXIT_MARGIN = 20;
+const EXIT_MARGIN = 6;
 const INITIAL_FILL_RANGE = 90;
 const JUNCTION_MARGIN = 3;
 const ADMISSION_NEIGHBORS = 60;
 const STOPPED = 0.3;
 const QUEUE_GAP = 9;
+const ROAD_SCAN_SECONDS = 1;
 const HOLDING_SPEED = 1;
 const FORCE_SECONDS = 6;
 const DETOUR_GAP = 14;
@@ -144,6 +147,8 @@ class CarState {
   curbing = false;
   blockedT = 0;
   passing: Vehicle | null = null;
+  frontBlocker: Vehicle | null = null;
+  nextRoadScan = 0;
 }
 
 function rage(base: number): number {
@@ -175,6 +180,7 @@ export class StreetTraffic {
   private readonly pickType = (): Vehicle['type'] => this.deps.vehicleFactory.randomTrafficType();
   private readonly states = new Map<Vehicle, CarState>();
   private readonly list: CarState[] = [];
+  private readonly byPath = new Map<number, Set<CarState>>();
   private readonly free: CarState[] = [];
   private minS: Float64Array;
   private maxS: Float64Array;
@@ -191,7 +197,14 @@ export class StreetTraffic {
 
   constructor(private readonly deps: StreetTrafficDeps) {
     this.paths = deps.graph.paths;
-    this.population = new StreetPopulation(this.paths);
+    const atlas = deps.graph;
+    this.population = new StreetPopulation(this.paths, atlas instanceof LaneAtlas && deps.seed ? {
+      seed: deps.seed,
+      laneKey: id => {
+        const slab = atlas.slabOf(id);
+        return slab?.lanes ? [slab.i, slab.j, id - slab.base].join(':') : undefined;
+      },
+    } : undefined);
     this.minS = new Float64Array(this.paths.length).fill(Infinity);
     this.maxS = new Float64Array(this.paths.length).fill(-1);
   }
@@ -208,6 +221,7 @@ export class StreetTraffic {
     this.list.length = 0;
     this.free.length = 0;
     this.states.clear();
+    this.byPath.clear();
     this.scan.blocker = null;
     this.population.reset();
     this.candidates.length = 0;
@@ -219,20 +233,25 @@ export class StreetTraffic {
 
   initialSpawn(player: Vehicle, visible: Visible): void {
     this.syncGraph(player);
-    this.population.seed(this.pickType);
+    this.population.seed(this.pickType, player.pos.x, player.pos.y);
     if (this.population.time > 0) return;
     const budget = CONFIG.MIN_TRAFFIC - CONFIG.COP_PATROL_UNITS;
     this.promoteNearby(player, visible, budget, budget, this.bubble(player));
   }
 
-  drop(car: Vehicle, reuse = false): void {
+  drop(car: Vehicle, reuse = false, taken = false): void {
     const state = this.states.get(car);
     if (!state) return;
-    if (state.population) this.population.replace(state.population, this.pickType());
+    if (state.population) {
+      if (taken) this.population.retire(state.population);
+      else this.population.replace(state.population, this.pickType());
+    }
     state.population = null;
     const last = this.list.pop()!;
     if (last !== state) { this.list[state.slot] = last; last.slot = state.slot; }
+    this.leavePath(state);
     this.states.delete(car);
+    state.frontBlocker = null;
     state.passing = null;
     if (reuse) this.free.push(state);
   }
@@ -243,7 +262,7 @@ export class StreetTraffic {
     const carBudget = Math.min(budget, CONFIG.MAX_TRAFFIC);
     const viewReady = !!graphics.spawnCamera;
     this.syncGraph(player);
-    this.population.seed(this.pickType);
+    this.population.seed(this.pickType, player.pos.x, player.pos.y);
     this.index();
     for (let i = cars.length - 1; i >= 0; i--) {
       const t = cars[i]!;
@@ -278,7 +297,7 @@ export class StreetTraffic {
     if (!viewReady || time + 1e-9 < this.switchAt) return;
     this.switchAt = Math.floor((time + 1e-9) / SWITCH_INTERVAL + 1) * SWITCH_INTERVAL;
     const bubble = this.bubble(player);
-    this.demoteOutside(bubble, carBudget);
+    this.demoteOutside(bubble);
     if (cars.length < carBudget) {
       this.promoteNearby(player, inView, carBudget, Math.max(1, Math.ceil(spawnRate * SWITCH_INTERVAL)), bubble, ctx);
     }
@@ -342,6 +361,13 @@ export class StreetTraffic {
   }
 
   private step(t: Vehicle, dt: number, ctx: StreetTrafficContext): boolean {
+    if (ctx.entryTarget === t) {
+      t.speed = 0;
+      t.vel.set(0, 0);
+      t.braking = true;
+      syncVisuals(t, dt, ctx.time, false, t.dir, 0, 0, this.deps.graphics, this.deps.vehicleFactory);
+      return false;
+    }
     const state = this.states.get(t) ?? this.attach(t);
     if (!state) return this.strand(t, dt, ctx);
     if (state.population?.type === 'semi' && !t.trailer) {
@@ -404,6 +430,14 @@ export class StreetTraffic {
     if (!state.passing && blocker && blocker.role !== 'traffic' && blocker.speed < 1) target = Math.min(target, safeSpeed(this.scan.gap - DETOUR_STANDOFF, 0, brake, tau));
     target = Math.min(target, this.detourLimit(t, state, path, remaining, dt, ctx));
     target = Math.min(target, this.yieldLimit(t, state, path, ctx));
+    const walker = ctx.player;
+    const gap = ctx.onFoot ? pedestrianGap(t.pos.x, t.roadY, t.pos.y, t.angle, t.halfLen, t.spec.wid / 2,
+      walker.pos.x, walker.roadY, walker.pos.y) : Infinity;
+    if (gap < 1) {
+      state.queued = true;
+      state.yielding = true;
+    }
+    target = Math.min(target, safeSpeed(gap, 0, brake, tau));
     if (t.escapeCd > 0) { t.escapeCd -= dt; target = 0; }
     const redLimit = state.red ? Math.max(0, stop) / dt : Infinity;
     if (t.receivingShove) {
@@ -417,6 +451,7 @@ export class StreetTraffic {
     const previousSpeed = t.speed;
     t.speed = Math.max(0, t.speed + clamp(diff, -decel * dt, t.accelCap * dt));
     if (state.red && !t.receivingShove) t.speed = Math.min(t.speed, redLimit);
+    if (!t.receivingShove) t.speed = Math.min(t.speed, gap / dt);
     t.braking = diff < -1.5 || (state.red && (previousSpeed > t.speed || t.speed < STOPPED));
   }
 
@@ -448,19 +483,44 @@ export class StreetTraffic {
     scan.gap = Infinity;
     scan.blocker = null;
     scan.reach = Math.max(8, 6 + v * 1.6 + (v * v) / (2 * brake)) + t.halfLen;
-    this.deps.sensors.fillNeighbors(t.pos.x, t.pos.y, Math.min(60, scan.reach + 20), ctx);
-    const inBox = this.paths[state.path]!.kind !== 'lane';
-    for (const other of this.deps.sensors.neighbors) {
-      if (other === t || other === t.trailer || other === state.passing || Math.abs(other.roadY - t.roadY) > VERT_GATE) continue;
-      const dx = other.pos.x - t.pos.x, dz = other.pos.y - t.pos.y;
-      const forward = dx * fx + dz * fz;
-      if (forward <= 0 || forward > scan.reach + t.halfLen) continue;
-      const rival = this.states.get(other);
-      if (rival && (this.outranks(state, rival) || (inBox && this.queuedOutside(rival, state)))) continue;
-      recordFrontGap(scan, t, other, forward, Math.abs(dx * fz - dz * fx));
+    const path = this.paths[state.path]!;
+    const inBox = path.kind !== 'lane';
+    const nearJunction = path.length - state.s <= scan.reach && state.next >= 0 && this.paths[state.next]!.kind !== 'lane';
+    const nearPlayer = (ctx.player.pos.x - t.pos.x) ** 2 + (ctx.player.pos.y - t.pos.y) ** 2 <= MIN_APPROACH ** 2;
+    const previous = state.frontBlocker;
+    if (previous && previous.alive && !previous.isStored && (this.states.has(previous) || ctx.isActiveVehicle(previous))) {
+      this.checkFront(t, state, previous, fx, fz, inBox);
     }
+    const urgent = inBox || nearJunction || nearPlayer || state.queued || state.passing || scan.gap < QUEUE_GAP;
+    if (urgent || ctx.time >= state.nextRoadScan || (previous && !scan.blocker)) {
+      scan.gap = Infinity;
+      scan.blocker = null;
+      this.deps.sensors.fillNeighbors(t.pos.x, t.pos.y, Math.min(60, scan.reach + 20), ctx);
+      for (const other of this.deps.sensors.neighbors) this.checkFront(t, state, other, fx, fz, inBox);
+      state.nextRoadScan = ctx.time + ROAD_SCAN_SECONDS;
+    }
+    state.frontBlocker = scan.blocker;
     const blocker = this.scan.blocker;
     return blocker ? safeSpeed(scan.gap, Math.max(0, blocker.speed), brake, tau) : Infinity;
+  }
+
+  private checkFront(t: Vehicle, state: CarState, other: Vehicle, fx: number, fz: number, inBox: boolean): void {
+    if (other === t || other === t.trailer || other === state.passing || Math.abs(other.roadY - t.roadY) > VERT_GATE) return;
+    const dx = other.pos.x - t.pos.x, dz = other.pos.y - t.pos.y;
+    const forward = dx * fx + dz * fz;
+    if (forward <= 0 || forward > this.scan.reach + t.halfLen) return;
+    const rival = this.states.get(other);
+    if (rival && (this.outranks(state, rival) || (inBox && this.queuedOutside(rival, state)))) return;
+    const lateral = Math.abs(dx * fz - dz * fx);
+    if (rival && !inBox && this.paths[rival.path]!.kind === 'lane' && rival.path !== state.path) {
+      const ox = Math.sin(other.angle), oz = Math.cos(other.angle);
+      const alignment = fx * ox + fz * oz;
+      if (alignment < -0.95) {
+        const sideReach = other.halfLen * Math.abs(ox * fz - oz * fx) + other.spec.wid * 0.5 * Math.abs(alignment);
+        if (lateral > t.spec.wid * 0.5 + sideReach + 0.1) return;
+      }
+    }
+    recordFrontGap(this.scan, t, other, forward, lateral);
   }
 
   private detourLimit(t: Vehicle, state: CarState, path: StreetPath, remaining: number, dt: number, ctx: StreetTrafficContext): number {
@@ -552,17 +612,24 @@ export class StreetTraffic {
     state.queued = false;
     const second = state.next >= 0 && this.paths[state.next]!.succ.length === 1 ? this.paths[state.next]!.succ[0]! : -1;
     const beyond = state.next >= 0 ? remaining + this.paths[state.next]!.length : 0;
+    let limit = this.pathLeaderLimit(state, state.path, -state.s, t.halfLen, brake, tau);
+    if (state.next >= 0 && state.next !== state.path) {
+      limit = Math.min(limit, this.pathLeaderLimit(state, state.next, remaining, t.halfLen, brake, tau));
+    }
+    if (second >= 0 && second !== state.next && second !== state.path) {
+      limit = Math.min(limit, this.pathLeaderLimit(state, second, beyond, t.halfLen, brake, tau));
+    }
+    return limit;
+  }
+
+  private pathLeaderLimit(state: CarState, path: number, offset: number, halfLen: number, brake: number, tau: number): number {
+    const occupants = this.byPath.get(path);
+    if (!occupants) return Infinity;
     let limit = Infinity;
-    for (const other of this.list) {
-      if (other === state) continue;
-      let ahead: number;
-      if (other.path === state.path) {
-        if (other.s <= state.s) continue;
-        ahead = other.s - state.s;
-      } else if (other.path === state.next) ahead = remaining + other.s;
-      else if (other.path === second) ahead = beyond + other.s;
-      else continue;
-      const gap = ahead - t.halfLen - other.rear - MIN_GAP;
+    for (const other of occupants) {
+      const ahead = other.s + offset;
+      if (other === state || (path === state.path && ahead <= 0)) continue;
+      const gap = ahead - halfLen - other.rear - MIN_GAP;
       if (gap > LOOKAHEAD) continue;
       if (gap < QUEUE_GAP) state.queued = true;
       limit = Math.min(limit, safeSpeed(gap, Math.max(0, other.car.speed), brake, tau));
@@ -734,7 +801,8 @@ export class StreetTraffic {
     }
     if (to.kind === 'lane') state.strikes = 0;
     state.s -= from.length;
-    state.path = to.id;
+    state.nextRoadScan = 0;
+    this.assignPath(state, to.id);
     state.seg = 0;
     state.boxT = 0;
     this.chooseNext(state);
@@ -884,6 +952,22 @@ export class StreetTraffic {
     return state;
   }
 
+  private leavePath(state: CarState): void {
+    const occupants = this.byPath.get(state.path);
+    if (occupants?.delete(state) && !occupants.size) this.byPath.delete(state.path);
+  }
+
+  private assignPath(state: CarState, path: number): void {
+    this.leavePath(state);
+    state.path = path;
+    let occupants = this.byPath.get(path);
+    if (!occupants) {
+      occupants = new Set<CarState>();
+      this.byPath.set(path, occupants);
+    }
+    occupants.add(state);
+  }
+
   private register(t: Vehicle): CarState {
     const state = this.free.pop() ?? new CarState();
     state.car = t;
@@ -903,7 +987,9 @@ export class StreetTraffic {
 
   private bind(t: Vehicle, state: CarState, path: number, s: number, seg: number, next?: number): void {
     const lane = this.paths[path]!;
-    state.path = path;
+    state.nextRoadScan = 0;
+    state.frontBlocker = null;
+    this.assignPath(state, path);
     state.s = s;
     state.seg = seg;
     state.waitT = 0; state.boxT = 0; state.forceT = 0; state.strikes = 0;
@@ -936,10 +1022,12 @@ export class StreetTraffic {
   }
 
   private inside(x: number, z: number, bubble: TrafficBubble, margin: number): boolean {
-    return this.inApproach(x, z, bubble, margin) || this.deps.graphics.inView(x, z, CAMERA_MARGIN + margin);
+    const dx = x - bubble.x, dz = z - bubble.z;
+    return dx * dx + dz * dz <= (MIN_APPROACH + margin) ** 2
+      || this.inApproach(x, z, bubble, margin) || this.deps.graphics.inView(x, z, CAMERA_MARGIN + margin);
   }
 
-  private demoteOutside(bubble: TrafficBubble, budget: number): void {
+  private demoteOutside(bubble: TrafficBubble): void {
     const { cars, inView } = this.deps;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const state = this.list[i]!;
@@ -948,8 +1036,7 @@ export class StreetTraffic {
       if (!c || !this.population.switchable(c) || !t.alive || t.keep) continue;
       const path = this.paths[state.path]!;
       if (path.kind !== 'lane' || state.claimed >= 0 || state.held >= 0 || t.fireTimer > 0) continue;
-      const margin = cars.length >= budget ? EXIT_MARGIN * 0.5 : EXIT_MARGIN;
-      if (this.inside(t.pos.x, t.pos.y, bubble, margin) || inView(t.pos.x, t.pos.y)) continue;
+      if (this.inside(t.pos.x, t.pos.y, bubble, EXIT_MARGIN)) continue;
       const tr = t.trailer;
       if (tr && inView(tr.pos.x, tr.pos.y)) continue;
       const index = cars.indexOf(t);
@@ -1023,8 +1110,9 @@ export class StreetTraffic {
       sensors.fillNeighbors(c.x, c.z, ADMISSION_NEIGHBORS, ctx);
       if (sensors.neighbors.some(blocks)) return false;
     }
-    const t = spawner.makeCar(c.x, c.z, nearestDir(fx, fz), visible, c.angle, c.type);
+    const t = spawner.makeCar(c.x, c.z, nearestDir(fx, fz), visible, c.angle, c.type, c.identity?.livery);
     if (!t) return false;
+    t.streetId = c.identity?.source;
     t.speed = Math.min(c.speed, t.cruise, path.speedLimit);
     t.vel.set(fx * t.speed, fz * t.speed);
     const state = this.register(t);

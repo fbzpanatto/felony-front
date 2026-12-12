@@ -9,7 +9,7 @@ export type PlayerPerson = THREE.Group & { userData: {
   leftArmGroup: THREE.Group; rightArmGroup: THREE.Group;
   leftElbowGroup: THREE.Group; rightElbowGroup: THREE.Group;
   bodyGroup: THREE.Group; bodyMesh: THREE.Mesh;
-  updateModel?: (dt: number, speed: number, breath: number) => void;
+  updateModel?: (dt: number, speed: number, breath: number, strike?: number) => void;
 } };
 
 const jacketColor = 0x3b6998;

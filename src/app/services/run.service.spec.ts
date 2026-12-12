@@ -48,7 +48,12 @@ describe('RunService response ownership', () => {
 
   it('opens and closes Organic City without sending legacy positions or rewards', async () => {
     api.startRun.and.returnValue(of({ runId: 'street-run' }));
-    api.endRun.and.returnValue(of(END_RESULT));
+    const frontier = { creditedVehicleId: 'stored-car', frontierPoints: 1, totalEarnedPF: 2,
+      maxDistanceIndex: 2, pfEarned: 1, paidKms: [1, 2] };
+    api.endRun.and.returnValue(of({ ...END_RESULT, frontier }));
+    const trail = [[510, 0, 750, 5000, false]] as const;
+    runs.finalStreetTrail = () => trail;
+    runs.onFinalFrontier = jasmine.createSpy('apply confirmed balance');
     expect(await runs.iniciar(null, 'street')).toBeTrue();
     expect(api.startRun).toHaveBeenCalledOnceWith(null, 'street', undefined);
     runs.enfileirar({ type: 'drift', amount: 50 });
@@ -56,7 +61,8 @@ describe('RunService response ownership', () => {
     expect(api.tickRun).not.toHaveBeenCalled();
     expect(runs.pendenteCash).toBe(0);
     await runs.encerrar('quit', 70, 80, null, null, true);
-    expect(api.endRun).toHaveBeenCalledOnceWith('street-run', { reason: 'quit' });
+    expect(api.endRun).toHaveBeenCalledOnceWith('street-run', { reason: 'quit', streetTrail: trail });
+    expect(runs.onFinalFrontier).toHaveBeenCalledOnceWith(frontier);
   });
 
   it('reuses the original admission payload after an ambiguous failure and waits for activation', async () => {
@@ -201,17 +207,18 @@ describe('RunService response ownership', () => {
 
   it('ignores stale tick success and inactive errors without changing the current queue or HUD', () => {
     const antigo = new Subject<ApiRunTickResponse>();
-    const inativo = new Subject<ApiRunTickResponse>();
+
     const aplicar = jasmine.createSpy('aplicar');
-    api.tickRun.and.returnValues(antigo, inativo, of(TICK_RESULT));
+    api.tickRun.and.returnValues(antigo, of(TICK_RESULT));
     iniciar('antiga');
     runs.enfileirar({ type: 'drift', amount: 20 });
     runs.tick(5, 0, 0, null, null, false, aplicar);
     runs.tick(5, 0, 0, null, null, false, aplicar);
+    expect(api.tickRun).toHaveBeenCalledTimes(1);
     iniciar('nova');
     runs.enfileirar({ type: 'drift', amount: 5 });
     antigo.next(TICK_RESULT);
-    inativo.error({ error: { codigo: 'RUN_INATIVA' } });
+    antigo.error({ error: { codigo: 'RUN_INATIVA' } });
     expect(runs.idAtual).toBe('nova');
     expect(runs.pendenteCash).toBe(5);
     expect(aplicar).not.toHaveBeenCalled();

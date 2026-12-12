@@ -46,6 +46,7 @@ export class StreetStreamWorld {
   readonly tiles = new Map<string, StreetTileView>();
   readonly services: StreetServiceSpot[] = gridSpots();
   onServiceMoved: StreamServiceHooks['moved'] | null = null;
+  opening: ((x: number, z: number) => boolean) | null = null;
   private readonly stream: StreetTileStream;
   private readonly refined = new Set<StreetServiceSpot>();
   private respawn: StreetServiceSpot | null = null;
@@ -120,7 +121,7 @@ export class StreetStreamWorld {
     let nx = 0, nz = 0;
     const probe = (x: number, z: number, axis: 'x' | 'z', sign: 1 | -1): void => {
       const at = tileOf(x, z);
-      if (this.isActive(at.i, at.j) || (onOpenLand && tileKind(at.i, at.j) === 'open')) return;
+      if (this.isActive(at.i, at.j) || (onOpenLand && tileKind(at.i, at.j) === 'open') || this.opening?.(x, z)) return;
       this.touch(at.i, at.j);
       if (axis === 'x') { pos.x = (here.i + sign * 0.5) * TILE_WIDTH_M - sign * radius; nx -= sign; }
       else { pos.y = (here.j + sign * 0.5) * TILE_DEPTH_M - sign * radius; nz -= sign; }
@@ -134,7 +135,7 @@ export class StreetStreamWorld {
     const sz = tileOf(pos.x, pos.y - radius).j !== here.j ? -1 : tileOf(pos.x, pos.y + radius).j !== here.j ? 1 : 0;
     if (!sx || !sz) return null;
     const corner = tileOf(pos.x + sx * radius, pos.y + sz * radius);
-    if (this.isActive(corner.i, corner.j) || (onOpenLand && tileKind(corner.i, corner.j) === 'open')) return null;
+    if (this.isActive(corner.i, corner.j) || (onOpenLand && tileKind(corner.i, corner.j) === 'open') || this.opening?.(pos.x + sx * radius, pos.y + sz * radius)) return null;
     this.touch(corner.i, corner.j);
     const ex = (here.i + sx * 0.5) * TILE_WIDTH_M - sx * radius, ez = (here.j + sz * 0.5) * TILE_DEPTH_M - sz * radius;
     if (Math.abs(pos.x - ex) <= Math.abs(pos.y - ez)) {

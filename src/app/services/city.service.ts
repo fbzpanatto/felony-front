@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GraphicsService } from './graphics.service';
 import { GameStateService } from './game-state.service';
 import { streetServiceGpsTarget } from './game/street-gps';
+import { setPlaceRoad } from './game/place-support';
 import { setStreetDeck } from './game/vehicle-support';
 import { setStreetOverpass } from './game/street-overpass-support';
 import { CONFIG } from '../models/constants';
@@ -17,6 +18,8 @@ import type { OrganicChunkFeed, OrganicChunkInspection } from './city/organic-di
 import { buildStreetWorld, streetSeed, type StreetWorld } from './city/street-world';
 import { StreetStreamWorld } from './city/street-stream-world';
 import { OpenGround } from './city/open-ground';
+import { Sp070Stream } from './places/sp070/sp070-stream';
+import { sp070ExitX } from './places/sp070/sp070-road';
 import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../models/world-descriptor';
 import type { StreamCounters } from './city/street-tile-stream';
 
@@ -42,6 +45,7 @@ export class CityService {
   private street: StreetWorld | null = null;
   private openGround: OpenGround | null = null;
   private stream: StreetStreamWorld | null = null;
+  private place: Sp070Stream | null = null;
   private sceneInitialized = false;
 
   constructor(private graphics: GraphicsService, private gameState: GameStateService) {
@@ -85,7 +89,9 @@ export class CityService {
     const { world, ms } = await host.boot();
     console.info(`Street stream: 3x3 drivable in ${Math.round(ms)} ms`);
     this.stream = host;
-    this.openGround = new OpenGround(sc);
+    this.place = new Sp070Stream(sc, this.graphics.mat, sp070ExitX(streetSeed()));
+    host.opening = this.place.exitGap;
+    this.openGround = new OpenGround(sc, this.place.covered);
     this.graphics.floatingOrigin = true;
     host.source.onChange = () => this.streaming.invalidate();
     host.onServiceMoved = (from, spot) => {
@@ -130,6 +136,10 @@ export class CityService {
 
   update(px: number, pz: number): void {
     this.stream?.update(px, pz);
+    if (this.place) {
+      if (this.place.update(px, pz)) this.openGround?.refresh();
+      setPlaceRoad(this.place.place);
+    }
     this.openGround?.update(px, pz);
     this.streaming.update(px, pz);
   }
@@ -140,11 +150,14 @@ export class CityService {
 
   // shortcut: the street ground ignores the margin; nothing in the street world reads it.
   isOnRoad(x: number, z: number, _margin: number = 0): boolean {
-    return !!this.street && this.street.ground.sample(x, z) && this.street.ground.isRoad;
+    return (!!this.street && this.street.ground.sample(x, z) && this.street.ground.isRoad) || !!this.place?.place?.onRoad(x, z);
   }
 
   wheelSurface(x: number, z: number): { y: number; grass: boolean; finish: DistrictSurface['finish'] } {
-    if (this.stream && !this.stream.inStreetCity(x, z)) return { y: 0, grass: true, finish: 'grass' };
+    if (this.stream && !this.stream.inStreetCity(x, z)) {
+      const paved = !!this.place?.place?.onRoad(x, z);
+      return { y: 0, grass: !paved, finish: paved ? 'asphalt' : 'grass' };
+    }
     const cx = Math.round(x / CONFIG.CHUNK), cz = Math.round(z / CONFIG.CHUNK);
     const data = this.chunks.get(`${cx},${cz}`)?.group.userData;
     const organic = data?.['organic'] as OrganicChunkInspection | undefined;

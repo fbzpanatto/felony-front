@@ -194,7 +194,7 @@ const trafficLiveryPools = {
   semi: appearancePools(SEMI_LIVERIES.length),
 };
 
-export function trafficLiveryId(type: VehicleType): number | undefined {
+export function trafficLiveryId(type: VehicleType, roll?: number): number | undefined {
   if (type !== 'bus' && type !== 'truck' && type !== 'semi') return undefined;
-  return pickAppearance(trafficLiveryPools[type], Math.random());
+  return pickAppearance(trafficLiveryPools[type], roll ?? Math.random());
 }

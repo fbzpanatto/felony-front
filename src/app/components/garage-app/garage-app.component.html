@@ -33,8 +33,8 @@
                   <div><dt>Lataria</dt><dd>{{ stats.hpText }}</dd></div>
                 </dl>
               }
-              @if (gameState.isGameStarted() && !isActiveVehicle()) {
-                <button type="button" class="primary" (click)="equipSelected()">Retirar da garagem</button>
+              @if (gameState.isGameStarted()) {
+                <button type="button" class="primary" [disabled]="withdrawing" (click)="equipSelected()">Retirar da garagem</button>
               }
             </div>
           </div>

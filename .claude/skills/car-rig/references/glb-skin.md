@@ -1,0 +1,1 @@
+../../../../.agents/skills/car-rig/references/glb-skin.md
