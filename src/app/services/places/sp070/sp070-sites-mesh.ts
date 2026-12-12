@@ -26,6 +26,7 @@ const ARM_Y = 1.05;
 const ARM_CLEARANCE_M = 0.2;
 const ARM_UP = -1.4;
 const ARM_BROKEN = 0.2;
+const ARM_TURN_RAD_S = 2.4;
 const PAD_DROP_M = 0.03;
 const PAD_SKIRT_M = 0.45;
 const SIGN_POST_H = 4.4;
@@ -223,6 +224,7 @@ export class TollArms {
   private readonly pivots: readonly { readonly x: number; readonly length: number }[];
   private readonly placement: THREE.Matrix4;
   private readonly states: ArmState[];
+  private readonly tilts: number[];
 
   constructor(plaza: Sp070Plaza) {
     const xs = plaza.islands.map(box => localX(plaza, box));
@@ -232,6 +234,7 @@ export class TollArms {
     });
     this.placement = turnOf(plaza);
     this.states = this.pivots.map((): ArmState => 'down');
+    this.tilts = this.pivots.map(() => 0);
     this.mesh = new THREE.InstancedMesh(armShape(), armMaterial, this.pivots.length);
     this.mesh.frustumCulled = false;
     this.pivots.forEach((_, lane) => this.write(lane));
@@ -239,16 +242,20 @@ export class TollArms {
 
   state(lane: number): ArmState | undefined { return this.states[lane]; }
 
-  setArm(lane: number, state: ArmState): void {
-    if (this.states[lane] === undefined || this.states[lane] === state) return;
+  setArm(lane: number, state: ArmState, dt: number): void {
+    if (this.states[lane] === undefined) return;
     this.states[lane] = state;
+    const target = state === 'up' ? ARM_UP : state === 'broken' ? ARM_BROKEN : 0, tilt = this.tilts[lane]!;
+    if (tilt === target) return;
+    const step = state === 'broken' ? Infinity : ARM_TURN_RAD_S * dt;
+    this.tilts[lane] = Math.abs(target - tilt) <= step ? target : tilt + Math.sign(target - tilt) * step;
     this.write(lane);
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   private write(lane: number): void {
     const { x, length } = this.pivots[lane]!;
-    const tilt = this.states[lane] === 'up' ? ARM_UP : this.states[lane] === 'broken' ? ARM_BROKEN : 0;
+    const tilt = this.tilts[lane]!;
     const local = new THREE.Matrix4().compose(new THREE.Vector3(x, ARM_Y, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt), new THREE.Vector3(length, 1, 1));
     this.mesh.setMatrixAt(lane, local.premultiply(this.placement));
   }
