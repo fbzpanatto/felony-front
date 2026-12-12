@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 
-const PACK_URL = '/assets/places/sp070/v2/';
+const PACK_URL = '/assets/places/sp070/v3/';
 const TILE_W = 480;
 const TILE_D = 360;
 const EDGE_BLEND_M = 60;

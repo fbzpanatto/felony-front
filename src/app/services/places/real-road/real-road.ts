@@ -3,6 +3,7 @@ import { arcLengthCm, pointAt, STREET_CLASS_PROFILES, travelAt, type Piece } fro
 import { ROAD_PROFILES } from '../../../models/road-profile';
 import type { Vehicle } from '../../../models/vehicle';
 import { railCellKey, resolveRailContact } from './road-rails';
+import { laneTapers } from './road-taper';
 
 export const RAIL_OFFSET = 0.7;
 export const LANE_WIDTH = ROAD_PROFILES[STREET_CLASS_PROFILES.P1].laneWidth;
@@ -28,6 +29,7 @@ export interface RealRoadInput {
   heightAt: (x: number, z: number) => number;
   kilometerMarks: readonly (readonly number[])[];
   altitude: (y: number) => number;
+  taperMetersPerLane?: number;
 }
 
 export function bankSoilWeight(x: number, z: number, clearance: number, fill: number): number {
@@ -100,12 +102,18 @@ const SLICE = 100;
 function* build(input: RealRoadInput) {
   const { points, heights, heightAt, altitude, kilometerMarks } = input;
   let run = 0;
+  const tapers = input.taperMetersPerLane ? laneTapers(input.sections, input.stations, input.taperMetersPerLane) : null;
   const layout = points.map((_, i) => {
     const runs = input.sections;
     if (run + 1 < runs.length && i >= runs[run + 1].fromIndex) run++;
     const { lanes, travelLanes, structure } = runs[run];
-    const radius = lanes * LANE_WIDTH / 2 + EDGE_INSET;
-    return { radius, divider: (travelLanes - lanes / 2) * LANE_WIDTH, lanes, travelLanes, structure };
+    if (!tapers) {
+      const radius = lanes * LANE_WIDTH / 2 + EDGE_INSET;
+      return { radius, divider: (travelLanes - lanes / 2) * LANE_WIDTH, lanes, travelLanes, structure };
+    }
+    const { width, marked } = tapers[i], travelRatio = travelLanes / lanes;
+    const radius = width * LANE_WIDTH / 2 + EDGE_INSET;
+    return { radius, divider: (travelRatio * width - width / 2) * LANE_WIDTH, lanes: marked, travelLanes: travelRatio * marked, structure };
   });
   yield;
   const curve = new CatmullRomCurve3(points.map(([x, z], i) => new Vector3(x, heights[i], z)));

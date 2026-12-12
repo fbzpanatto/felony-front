@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CACHE = ROOT / "tools/places/.cache"
 OVERPASS_CACHE = CACHE / "sp070/overpass.json"
 DEM_CACHE = CACHE / "terrarium/14"
-OUT = ROOT / "public/assets/places/sp070/v2"
+OUT = ROOT / "public/assets/places/sp070/v3"
 
 USER_AGENT = "game3d-places-build/1"
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
@@ -55,6 +55,7 @@ SLOPE_MAX = 0.12
 CITY_JOIN_M = 300.0
 GZ_BUDGET = 600 * 1024
 LANE_WIDTH_M = 5.94
+TAPER_M_PER_LANE = 60
 EDGE_INSET_M = 0.3
 RAIL_OFFSET_M = 0.7
 CLEARANCE_MIN_M = 3.0
@@ -272,11 +273,28 @@ def resample(poly, cum):
 
 
 def lanes_by_index(sections, count):
+    """Mirrors laneTapers in road-taper.ts: each lane-count change ramps over TAPER_M_PER_LANE per lane, centred on the change."""
+    changes = []
+    for k in range(1, len(sections)):
+        a, b = sections[k - 1], sections[k]
+        if a["lanes"] != b["lanes"]:
+            at = b["fromIndex"]
+            changes.append([(at - 0.5) * STEP_M, a["lanes"], b["lanes"], TAPER_M_PER_LANE * abs(b["lanes"] - a["lanes"]) / 2])
+    for k, change in enumerate(changes):
+        room = min((change[0] - changes[k - 1][0]) / 2 if k else math.inf,
+                   (changes[k + 1][0] - change[0]) / 2 if k + 1 < len(changes) else math.inf)
+        change[3] = min(change[3], room)
     out = np.zeros(count)
-    for k, run in enumerate(sections):
-        end = sections[k + 1]["fromIndex"] if k + 1 < len(sections) else count
-        out[run["fromIndex"]:end] = run["lanes"]
-    return np.maximum.reduce([np.roll(out, d) for d in (-2, -1, 0, 1, 2)])
+    run = 0
+    for i in range(count):
+        if run + 1 < len(sections) and i >= sections[run + 1]["fromIndex"]:
+            run += 1
+        out[i] = sections[run]["lanes"]
+        for mid, lo, hi, half in changes:
+            if abs(i * STEP_M - mid) < half:
+                out[i] = lo + (hi - lo) * (i * STEP_M - (mid - half)) / (2 * half)
+                break
+    return np.maximum.reduce([np.roll(out, d) for d in (-1, 0, 1)])
 
 
 def rail_radius(lanes):
@@ -663,7 +681,7 @@ def main():
           f"total gz {total_gz}, total raw {total_raw}", flush=True)
 
     manifest = dict(
-        version=2, place="sp070",
+        version=3, place="sp070",
         credits=["© OpenStreetMap contributors (ODbL)", "Mapzen Terrain Tiles / AWS Open Data (Terrarium)"],
         sources=dict(overpassSha256=hashlib.sha256(overpass_bytes).hexdigest(), demSha256=dem_hash.hexdigest(),
                      demZoom=DEM_ZOOM, query=QUERY),

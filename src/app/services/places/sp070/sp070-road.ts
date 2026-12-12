@@ -9,6 +9,7 @@ export const SP070_LABEL = 'SP-070';
 export const HALF_TILE_W = TILE_WIDTH_M / 2;
 export const HALF_TILE_D = TILE_DEPTH_M / 2;
 
+const TAPER_M_PER_LANE = 60;
 const LEAD_START_Z = -1627;
 const LEAD_STEP_M = 10;
 const LEAD_HALF_GAP = 0.35;
@@ -97,7 +98,7 @@ export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: n
   yield;
   return yield* realRoadSteps({
     points: points.map(p => [p[0], p[1]]), heights, stations, sections, bendAxis: points.map(p => [p[0], p[1]]), origin: { x: 0, z: 0 },
-    heightAt, kilometerMarks: marks, altitude: y => pack.altitudeOffsetM + y,
+    heightAt, kilometerMarks: marks, altitude: y => pack.altitudeOffsetM + y, taperMetersPerLane: TAPER_M_PER_LANE,
   });
 }
 

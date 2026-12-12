@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { camposStage } from '../../challenges/mountain/campos-scene';
 import { DEFAULT_STREET_SEED } from '../../city/street-world';
 import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { roadTile } from '../real-road/road-mesh';
@@ -8,6 +9,24 @@ import { Sp070Stream } from './sp070-stream';
 
 const AXIS_BUDGET_FAIL_MS = 250;
 const AXIS_BUDGET_MS = 60;
+
+const TURN_WINDOW = 8;
+
+const turnBetween = (ax: number, az: number, bx: number, bz: number): number => Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
+
+function maxRailKinkDegrees(road: RealRoad): number {
+  let worst = 0;
+  for (let k = 0; k < 2; k++) {
+    for (let i = 0; i + TURN_WINDOW < road.rails.length; i++) {
+      const a = road.rails[i]![k]!, b = road.rails[i + TURN_WINDOW]![k]!;
+      if (a.lengthSq < 1e-9 || b.lengthSq < 1e-9) continue;
+      const sa = road.sections[i]!, sb = road.sections[i + TURN_WINDOW]!;
+      const kink = Math.abs(turnBetween(a.dx, a.dz, b.dx, b.dz) - turnBetween(sa.tx, sa.tz, sb.tx, sb.tz));
+      worst = Math.max(worst, kink * 180 / Math.PI);
+    }
+  }
+  return worst;
+}
 
 describe('SP-070 pack and road', () => {
   const exitX = sp070ExitX(DEFAULT_STREET_SEED);
@@ -122,6 +141,15 @@ describe('SP-070 pack and road', () => {
     }
     console.info(`SP-070 terrain over pavement: ${over} of ${checked}, worst ${worst.toFixed(2)} m at ${first}`);
     expect(over).toBe(0);
+  });
+
+  it('tapers lane-count changes so a rail never kinks away from its axis by more than 3 degrees per 10 m', () => {
+    const materials: Record<string, THREE.Material> = {};
+    for (const name of ['pilotGrass', 'pilotBark', 'pilotLeaf0', 'pilotLeaf1', 'pilotLeaf2', 'pilotLeaf3']) materials[name] = new THREE.MeshStandardMaterial();
+    const serra = maxRailKinkDegrees(camposStage('down', false, materials).route);
+    const kinks = [maxRailKinkDegrees(east), maxRailKinkDegrees(west)];
+    console.info(`SP-070 max rail kink per 10 m: east ${kinks[0]!.toFixed(2)} west ${kinks[1]!.toFixed(2)} deg, serra ${serra.toFixed(2)} deg`);
+    for (const kink of kinks) expect(kink).toBeLessThanOrEqual(3);
   });
 
   it('builds a road half tile with no flora on the asphalt and times it', () => {
