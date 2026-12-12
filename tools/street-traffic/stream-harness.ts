@@ -22,6 +22,8 @@ import { LaneAtlas } from '../../src/app/services/traffic/street/lane-atlas';
 import { buildStreetTileLanes, type StreetTileLanes } from '../../src/app/services/traffic/street/lane-graph';
 import { StreetTraffic, type StreetTrafficContext } from '../../src/app/services/traffic/street/street-traffic';
 import { VehiclePool } from '../../src/app/services/traffic/vehicle-pool';
+import { DensityProbe, type DensityOpts } from './density-probe';
+export { hoursOfRush } from './density-probe';
 import { bodiesOverlap, Ghost } from './soak-harness';
 
 export const STREAM_SEED = process.env['STREAM_SEED'] ?? '12345678901234567890123456789012';
@@ -130,7 +132,7 @@ function drain(steps: Generator<void, void, void>, step: { max: number }): void 
   }
 }
 
-export function streamSoak(seed: string, seconds: number, moving: boolean, cacheFile: string): StreamRow {
+export function streamSoak(seed: string, seconds: number, moving: boolean, cacheFile: string, density?: DensityOpts): StreamRow {
   const corpus = corpusOf(seed, cacheFile);
   const activeRadius = moving ? 1 : RADIUS;
   const dropRadius = activeRadius + 1;
@@ -193,12 +195,12 @@ export function streamSoak(seed: string, seconds: number, moving: boolean, cache
     };
     const inView = (x: number, z: number): boolean => graphics.inView(x, z, 12);
     const traffic = new StreetTraffic({
-      graph: atlas, signals: hub, spawner, pool, cars, sensors: new TrafficSensors({ isOnRoad: () => true }),
+      seed: density ? seed : undefined, graph: atlas, signals: hub, spawner, pool, cars, sensors: new TrafficSensors({ isOnRoad: () => true }),
       graphics: graphics as never, vehicleFactory: factory as never,
       city: { collideBuildings: () => null } as never, audio: { explosion: () => undefined, horn: () => undefined } as never, scene, inView,
     });
     const ctx = {
-      player, time: 0, heat: HEAT,
+      player, time: 0, heat: density?.heat ?? HEAT, isActiveVehicle: (v: Vehicle): boolean => v === player,
       forEachVehicle: (x, z, cb, radius = 24) => {
         for (const v of cars) if (near(v, x, z, radius)) cb(v);
         for (const v of cops) if (near(v, x, z, radius)) cb(v);
@@ -208,17 +210,19 @@ export function streamSoak(seed: string, seconds: number, moving: boolean, cache
         for (const v of cops) if (near(v, x, z, radius)) out.push(v);
       },
     } satisfies StreetTrafficContext;
-    const policeCtx: PoliceContext = { player, heat: HEAT, time: 0, playerBaseTop: 38, patrol: true, onFoot: false, forEachVehicleInto: ctx.forEachVehicleInto };
+    const policeCtx: PoliceContext = { player, heat: density?.heat ?? HEAT, time: 0, playerBaseTop: 38, patrol: true, onFoot: false, forEachVehicleInto: ctx.forEachVehicleInto };
     const police = new StreetPolice({
       graph: atlas, signals: hub, cops, pool: copPool,
       city: { isOnRoad: () => true, collideBuildings: () => null, collideSignals: () => null, smashProps: () => 0,
         wheelSurface: () => ({ y: 0, grass: false, finish: 'asphalt' }) },
       graphics: graphics as never, audio: { explosion: () => undefined },
       vehicleFactory: { createMesh: (t: Vehicle) => { t.mesh = new THREE.Group(); }, lampMatTail: null, lampMatBrake: null } as never,
-      hidden: (x, z) => !near(player, x, z, VIEW_M), scene, esc: () => escalationFor(1),
+      hidden: (x, z) => !near(player, x, z, VIEW_M), scene, esc: () => escalationFor(density?.wave ?? 1),
     });
     const ghost = new Ghost(atlas, player, moving, corpus.spawn, GHOST_SPEED);
     traffic.initialSpawn(player, inView);
+    const probe = density ? new DensityProbe(traffic, player, cars, cops, density) : null;
+    const logEvery = Math.round(5 / CONFIG.FIXED_DT);
     const pairs = new Set<string>();
     const deckIds = new Set<string>();
     let deckSamples = 0, deckMaxY = 0;
@@ -235,8 +239,14 @@ export function streamSoak(seed: string, seconds: number, moving: boolean, cache
         lastTile = here;
         manage(player.pos.x, player.pos.y);
       }
-      traffic.update(CONFIG.FIXED_DT, ctx, CONFIG.MAX_TRAFFIC, CONFIG.TRAFFIC_SPAWN_RATE);
+      const plan = probe?.budgetFor();
+      traffic.update(CONFIG.FIXED_DT, ctx, plan?.budget ?? CONFIG.MAX_TRAFFIC, plan?.spawnRate ?? CONFIG.TRAFFIC_SPAWN_RATE);
       police.update(CONFIG.FIXED_DT, policeCtx);
+      if (probe && plan) {
+        probe.afterUpdate(plan.budget);
+        if ((f + 1) % logEvery === 0) console.log(probe.log((f + 1) * CONFIG.FIXED_DT, plan.budget, plan.rush));
+        if (f === frames - 1) console.log(probe.log(seconds, plan.budget, plan.rush, true) + ` maxBound=${probe.maxBound}`);
+      }
       maxCars = Math.max(maxCars, cars.length);
       maxCops = Math.max(maxCops, cops.length);
       if (police.leadState === 'chase') chase += CONFIG.FIXED_DT;

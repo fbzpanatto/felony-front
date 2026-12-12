@@ -27,6 +27,10 @@ import { StreetPopulation, type PopulationCar } from './street-population';
 
 export interface StreetTrafficStats { spawned: number; promoted: number; demoted: number; evicted: number; gridlocks: number; redStops: number; uTurns: number; ringIn: number; ringOut: number }
 
+export function civilBudget(rush: number, policeCount: number): number {
+  return Math.max(CONFIG.TRAFFIC_CIVIL_FLOOR, Math.round(lerp(CONFIG.MIN_TRAFFIC, CONFIG.MAX_TRAFFIC, rush)) - Math.max(0, policeCount - CONFIG.COP_PATROL_UNITS));
+}
+
 export interface StreetTrafficContext extends SensorContext { readonly entryTarget?: Vehicle | null; isActiveVehicle(vehicle: Vehicle): boolean; readonly player: Vehicle; readonly onFoot?: boolean; readonly time: number; readonly heat: number }
 
 export interface StreetTrafficDeps {
@@ -235,7 +239,7 @@ export class StreetTraffic {
     this.syncGraph(player);
     this.population.seed(this.pickType, player.pos.x, player.pos.y);
     if (this.population.time > 0) return;
-    const budget = CONFIG.MIN_TRAFFIC - CONFIG.COP_PATROL_UNITS;
+    const budget = civilBudget(0, 0);
     this.promoteNearby(player, visible, budget, budget, this.bubble(player));
   }
 
