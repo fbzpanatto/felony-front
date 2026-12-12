@@ -24,25 +24,24 @@ describe('TrafficTexturePrewarm', () => {
     return {renderer, initTexture};
   }
 
-  it('keeps new RGBA textures and mipmaps within 64 MiB across loading screens', async () => {
+  it('uploads every new RGBA texture of every vehicle once, across loading screens', async () => {
     const a = texture(), b = texture(), c = texture(), d = texture();
     const {renderer, initTexture} = harness();
     const prewarm = new TrafficTexturePrewarm();
 
-    await prewarm.upload(renderer, [{type: 'hatch', mesh: vehicle(a, a)}, {type: 'van', mesh: vehicle(b, c)}], () => true);
-    await prewarm.upload(renderer, [{type: 'escort', mesh: vehicle(d)}], () => true);
+    await prewarm.upload(renderer, [{mesh: vehicle(a, a)}, {mesh: vehicle(b, c)}], () => true);
+    await prewarm.upload(renderer, [{mesh: vehicle(d, a)}], () => true);
 
-    expect(initTexture.calls.allArgs()).toEqual([[a], [b], [c]]);
+    expect(initTexture.calls.allArgs()).toEqual([[a], [b], [c], [d]]);
   });
 
-  it('skips resident, small, over-budget and unselected textures', async () => {
-    const resident = texture(), small = texture(1024), unselected = texture(), chosen = texture();
+  it('skips resident, small and oversized textures', async () => {
+    const resident = texture(), small = texture(512), chosen = texture();
     const {renderer, initTexture} = harness([resident]);
     await new TrafficTexturePrewarm().upload(renderer, [
-      {type: 'hatch', mesh: vehicle(resident, small)},
-      {type: 'sedan', mesh: vehicle(unselected)},
-      {type: 'van', mesh: vehicle(texture(4096))},
-      {type: 'pickup', mesh: vehicle(chosen)},
+      {mesh: vehicle(resident, small)},
+      {mesh: vehicle(texture(8192))},
+      {mesh: vehicle(chosen)},
     ], () => true);
 
     expect(initTexture.calls.allArgs()).toEqual([[chosen]]);
@@ -52,7 +51,7 @@ describe('TrafficTexturePrewarm', () => {
     const {renderer, initTexture} = harness();
     let checks = 0;
     await new TrafficTexturePrewarm().upload(renderer, [
-      {type: 'van', mesh: vehicle(texture(), texture())},
+      {mesh: vehicle(texture(), texture())},
     ], () => ++checks === 1);
 
     expect(initTexture).toHaveBeenCalledTimes(1);

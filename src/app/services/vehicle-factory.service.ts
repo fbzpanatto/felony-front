@@ -158,6 +158,8 @@ export class VehicleFactoryService implements OnDestroy {
       console.warn('[VehicleFactoryService] precompile consolidado falhou:', e);
     }
 
+    await graphics.prewarmTrafficTextures(warmVehicles, () => true);
+
     for (const v of warmVehicles) {
       try { v.dispose(warmGroup as unknown as THREE.Scene); } catch { }
     }
