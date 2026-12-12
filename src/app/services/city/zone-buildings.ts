@@ -242,7 +242,7 @@ export function buildSilos(job: Job): void {
     }
   }
   for (let j = 0; j < rows; j++) p.box('shopSteel', 0, h + 2.45, -p.d / 2 + (j + 0.5) * depth, p.w - r * 0.8, 0.3, 0.9);
-  p.box('shopPipe', p.w / 2 - 0.5, (h + 2.6) / 2, p.d / 2 - 0.4, 0.4, h + 2.6, 0.4);
+  p.box('shopPipe', p.w / 2 - 0.5, (h + 2.65) / 2, p.d / 2 - 0.4, 0.4, h + 2.65, 0.4);
   p.box('shopSteel', p.w / 2 - 0.5, h + 2.45, 0, 0.5, 0.3, p.d - 0.8);
 }
 

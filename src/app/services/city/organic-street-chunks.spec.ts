@@ -520,7 +520,7 @@ describe('street city chunk source', () => {
       text(JSON.stringify(prep.bk.solids));
       text(JSON.stringify(prep.bk.seats.map(({ brk, ...seat }) => seat)));
     }
-    expect(hash.toString(16)).toBe('34657bf6');
+    expect(hash.toString(16)).toBe('99fcccf4');
   });
 });
 

@@ -93,7 +93,7 @@ function buildOffice(job: Job): void {
 
 function frontPlateTop(job: Job, u: number, y: number): void {
   const { p } = job;
-  p.box('shopPlateRed', u, y, 0, 3.4, 1.3, 0.2);
+  p.box('shopPlateRed', u, y, 0, 3.4, 1.3, 0.22);
   p.piece('signWhite', letterRow(signIndex('LANCHES'), false), u, y, 0.12, 3, 0.9, 1, 0, 1);
 }
 

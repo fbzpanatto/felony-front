@@ -5,6 +5,8 @@ import { ensureIndexed } from '../../graphics/corner-awning-geometry';
 export type Vec = readonly [number, number, number];
 
 export const WALL_T = 0.3;
+// Walls meeting at a corner overlap in a WALL_T column; the seam keeps an end cap off the neighbour's outer face (z-fighting).
+export const CORNER_SEAM = 0.004;
 
 export const FLOOR_H = 3.2;
 

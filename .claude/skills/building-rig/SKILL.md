@@ -151,8 +151,9 @@ The player sees the city from above, so the middle of a block is part of the vie
 - Units of one terrace share one roof color. A roof pick per unit leaves a dark patch in the middle of the row.
 - Every flat top gets `roofCap(job, u, v, w, d, y)` (deck, low parapet, coping): setback tiers, penthouses, fly towers, crowns. A tier closed with one thin slab is the maquette look again. Small service rooms that cannot afford it keep plinth, flashing cap and door.
 - Z-fighting comes from two colors sharing one plane, and it hides in round numbers. Known cases: a trim plate the exact size of the body (use `band` with a small reach), a pier or pilaster whose side lands on the building edge, a sign plate with the same thickness as the string course behind it, a door set 2 cm off a wall, roof pads at the flashing height, and a coping that shares height with the parapet face under it. Run `zfight.ts` (see Checks) after any facade change.
-- The game camera is a perspective with near 0.1 at about 78 m, so two surfaces closer than about 1 cm fight in the depth buffer. Every flat layer stack keeps 1.5 cm steps: `Lot.paint` raises a paint 1.5 cm over any overlapping paint of another key (same key shares its level), park ground pieces use `deck(n)` in `landmarks.ts`, road decals use `DRAIN_Y`/`POOL_Y` in `street-kit.ts`. Never place a new floor piece at a hand-picked 4 or 5 mm offset.
+- The game camera is orthographic (iso, near -100 or -1200, far 2000, 24-bit depth), so depth is linear and resolves about 0.2 mm: a flicker on a building is never camera precision, it is two faces in the same plane. Same material counts too: wall shaders map by UV, so two wall pieces overlapping in one plane show two textures fighting. Every flat layer stack keeps 1.5 cm steps: `Lot.paint` raises a paint 1.5 cm over any overlapping paint of another key (same key shares its level), park ground pieces use `deck(n)` in `landmarks.ts`, road decals use `DRAIN_Y`/`POOL_Y` in `street-kit.ts`. Never place a new floor piece at a hand-picked 4 or 5 mm offset.
 - A trim that projects only where it may (`band`, copings, corner posts) stops 2 cm short, inside the wall, on every other side. Flush with the wall face it z-fights; past the party line it overlaps the neighbor's identical trim.
+- Walls that meet at a corner overlap in a `WALL_T` column. Without `openCorners`, each `wallPanel` keeps its end caps, and a cap lands exactly on the neighbour panel's outer face. `face()` and the party-wall boxes in `facade-core.ts` and `house-body.ts` shorten each wall by `CORNER_SEAM` (4 mm) per end so the cap sits inside the neighbour. A new full-width front piece (arcade, ledge, ground band) does the same: `p.w - 2 * CORNER_SEAM`, or it fights the side wall at both ends. A flat top at the exact height of the side wall top (`GROUND_H`) also fights; drop it by `CORNER_SEAM`.
 - A machiya kōshi is a lattice fitted to each ground-floor window opening, a little proud of the wall (degōshi). Run as one fence from door to corner, it reads as a hoarding in front of the house.
 - A cut (45°) street corner belongs to the whole mass, as in the pilot `marketBuilding`: upper walls get a diagonal face, and the string course, roof deck, parapet and coping follow the same chamfered footprint. Cutting only the shopfront leaves the upper box overhanging the corner door. `market-corner.ts` builds the chamfered prism and ring geometry (local x mirrored by `side * p.frontSign`) and reserves the cut square on the roof. In the preview, `row` items take a fourth field for the corner side (`cornerRestaurant:14:1:1`).
 - Shutters are louvred leaves (stiles plus slanted slats in `shutterPanel`), not flat plates.
@@ -245,10 +246,16 @@ Run the building specs alone in Node. This works even when unrelated work in pro
 node tools/city-preview/spec.cjs
 ```
 
-Look for coplanar faces of different colors (z-fighting) across every style and type. It lists exposed overlaps by type with a sample point; `TYPE=bank` narrows it and `DETAIL=1` prints each hit. A hit inside a closed roof (temple gable) is a false positive.
+Look for coplanar faces of different colors (z-fighting) across every style and type. It lists exposed overlaps by type with a sample point; `TYPE=bank` narrows it and `DETAIL=1` prints each hit. A hit inside a closed roof (temple gable) is a false positive. It also lists pairs up to about 1 cm apart, which no longer fight; `MAX_GAP=0.001` keeps only the real coplanar ones.
 
 ```bash
 node_modules/.bin/esbuild tools/city-preview/zfight.ts --bundle --platform=node --format=cjs --log-level=error --outfile=tools/city-preview/out/zfight.cjs && node tools/city-preview/out/zfight.cjs
+```
+
+The same check on the street city chunks (the buildings the game streams), with every placed piece as it lands in a chunk. `SAME=1` also compares pieces of one material, which catches overlapping walls; `SEED` and `CHUNKS` pick the city and how many chunks.
+
+```bash
+node_modules/.bin/esbuild tools/city-preview/zfight-street.ts --bundle --platform=node --format=cjs --log-level=error '--define:import.meta.url="file:///stub/"' --outfile=tools/city-preview/out/zfight-street.cjs && SAME=1 node tools/city-preview/out/zfight-street.cjs
 ```
 
 Then run the project checks:

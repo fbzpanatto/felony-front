@@ -3,7 +3,7 @@ import { BuildingType, buildUnit, type ShopSink } from '../../src/app/services/c
 import { cornerHouse } from '../../src/app/services/city/corner-house';
 import { CITY_STYLES } from '../../src/app/services/city/styles/catalog';
 
-interface Tri { key: string; pts: [number, number][]; }
+interface Tri { key: string; pts: [number, number][]; d: number; }
 
 const TYPES: [BuildingType | 'cornerHouse', number, number, number?, number?, boolean?][] = [
   ['shop', 11, 3], ['pencil', 7, 5], ['apartment', 18, 4], ['office', 20, 5], ['warehouse', 22, 1], ['parking', 18, 3], ['pitched', 10, 2], ['civic', 28, 3],
@@ -23,6 +23,7 @@ const GAP = 0.004;
 const REACH = 4;
 const MIN_AREA = Number(process.env['MIN_AREA'] ?? 0.08);
 const only = process.env['TYPE'];
+const MAX_GAP = Number(process.env['MAX_GAP'] ?? Infinity);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
 function area(poly: [number, number][]): number {
@@ -95,12 +96,12 @@ for (const style of CITY_STYLES) {
         const e2 = new THREE.Vector3().crossVectors(n, e1);
         const normalKey = `${Math.round(n.x * 50)},${Math.round(n.y * 50)},${Math.round(n.z * 50)}`;
         const slot = Math.round(d / GAP);
-        const tri: Tri = { key, pts: v.map(p => [p.dot(e1), p.dot(e2)] as [number, number]) };
+        const tri: Tri = { key, d, pts: v.map(p => [p.dot(e1), p.dot(e2)] as [number, number]) };
         for (const s of [slot - 1, slot, slot + 1]) {
           const other = buckets.get(`${normalKey}|${s}`);
           if (!other) continue;
           for (const o of other) {
-            if (o.key === key) continue;
+            if (o.key === key || Math.abs(o.d - d) > MAX_GAP) continue;
             const shared = clip(tri.pts, o.pts);
             const size = Math.abs(area(shared));
             if (size < 1e-4) continue;

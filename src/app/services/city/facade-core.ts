@@ -1,5 +1,5 @@
 import { architecturalWallColor, trimTone } from '../graphics/architectural-wall-colors';
-import { Placer, WALL_T, WindowKind, block, cached, curtainPanel, archHeadPanel, framePanel, merged, panePanel, wallPanel, windowBox } from './building-kit';
+import { CORNER_SEAM, Placer, WALL_T, WindowKind, block, cached, curtainPanel, archHeadPanel, framePanel, merged, panePanel, wallPanel, windowBox } from './building-kit';
 import type { BuildingStyle, Zone } from './styles/style';
 import type { LobbyProfile, StorefrontPilot } from './storefront';
 
@@ -72,15 +72,15 @@ export function face(job: Job, kind: WindowKind, bay: number, span: number, u: n
   const { p, wall } = job;
   if (rows <= 0) return;
   if (!open) {
-    if (nu === 0) p.box(wall, u, y + h / 2, v - nv * WALL_T / 2, span, h, WALL_T);
+    if (nu === 0) p.box(wall, u, y + h / 2, v - nv * WALL_T / 2, span - 2 * CORNER_SEAM, h, WALL_T);
     return;
   }
   if (u * nu >= p.w / 2 && !(nu < 0 ? job.freeLeft : job.freeRight)) {
-    p.box(wall, u - nu * WALL_T / 2, y + h / 2, v, WALL_T, h, span);
+    p.box(wall, u - nu * WALL_T / 2, y + h / 2, v, WALL_T, h, span - 2 * CORNER_SEAM);
     return;
   }
   const cols = bayCols(span, bay);
-  p.piece(wall, wallPanel(kind, cols, rows, skip, job.exteriorWallOnly, job.openCorners), u, y, v, span, h, 1, nu, nv);
+  p.piece(wall, wallPanel(kind, cols, rows, skip, job.exteriorWallOnly, job.openCorners), u, y, v, job.openCorners ? span : span - 2 * CORNER_SEAM, h, 1, nu, nv);
   if (cols === 1 && rows === 1 && skip === 0) return;
   const simple = job.simpleUpperSideWindows === true && nv !== 1 && y >= GROUND_H;
   p.piece(job.frame ?? (kind === 'ribbon' ? 'shopFrame' : job.trim), framePanel(kind, cols, rows, skip, simple && kind === 'tall'), u, y, v, span, h, 1, nu, nv);

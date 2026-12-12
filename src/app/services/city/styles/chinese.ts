@@ -18,7 +18,7 @@ function chineseShop(job: Job): void {
   p.box('windowGlow', 0, 1.55, inset - 0.12, p.w - 0.42, 2.95, 0.04);
   p.piece(timber, mullionGeo(bayCols(p.w, 1.7)), 0, 0, inset - 0.06, p.w - 0.4, 3.1, 1, 0, 1);
   streetDoor(body, doorU, inset + 0.15, timber);
-  for (const side of [-1, 1]) p.box(timber, side * (p.w / 2 - 0.19), GROUND_H / 2, front - 0.44, 0.38, GROUND_H, 0.88);
+  for (const side of [-1, 1]) p.box(timber, side * (p.w / 2 - 0.19 + ((side < 0 ? job.freeLeft : job.freeRight) ? 0.02 : -0.02)), GROUND_H / 2, front - 0.44, 0.38, GROUND_H, 0.88);
   p.box(timber, 0, 3.4, front - 0.45, p.w - 0.76, 0.6, 0.9);
   p.piece(timber, latticeGeo(p.w * 0.27), -doorU, 0.24, front - 0.14, p.w * 0.27, 2.75, 1, 0, 1);
   const roof = eaveRect(job, 0.45);

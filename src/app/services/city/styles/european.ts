@@ -2,7 +2,7 @@ import { sacredPortal, sacredRose } from '../sacred-portal';
 import { withDistrictBuildings } from './district-mix';
 import { HOUSE_LOOKS_EUROPEAN, PLATES_EUROPEAN, WALLS_EUROPEAN } from '../../../models/palette';
 import {
-  FLOOR_H, WALL_T, arcadePanel, belfryGeo, discFaceGeo, dormerRow, framePanel, hipRoof, letterRow, mansardGeo, mullionGeo, pyramidGeo, shutterPanel,
+  CORNER_SEAM, FLOOR_H, WALL_T, arcadePanel, belfryGeo, discFaceGeo, dormerRow, framePanel, hipRoof, letterRow, mansardGeo, mullionGeo, pyramidGeo, shutterPanel,
 } from '../building-kit';
 import {
   BAY_M, GROUND_H, Job, band, bayCols, cornice, corners, eachFace, eaveRect, entrance, flatRoof, frontPlate, groundFaces, pitchedTop, recessedCore, ridgeAlongStreet, shellFaces, shopfront, upperFaces, shopWord,
@@ -49,7 +49,7 @@ function buildPalazzo(job: Job): void {
     p.piece(shutter, shutterPanel('tall', bayCols(span, 3), rows, -1, 3, true), u, GROUND_H, v, span, h - GROUND_H, 1, nu, nv);
   });
   const bays = Math.max(2, Math.round(p.w / 3.6));
-  p.piece(job.trim, arcadePanel(bays), 0, 0, p.d / 2 + 0.02, p.w - 0.04, GROUND_H, 1, 0, 1);
+  p.piece(job.trim, arcadePanel(bays), 0, 0, p.d / 2 + 0.02, p.w - 0.04, GROUND_H - CORNER_SEAM, 1, 0, 1);
   if (job.zone === 'residential' || job.zone === 'suburb') {
     residentialFront(job, p.d / 2 - 1.25);
   } else {

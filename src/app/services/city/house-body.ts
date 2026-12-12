@@ -1,6 +1,6 @@
 import { HOUSE_LOOKS } from '../../models/palette';
 import {
-  Faces, Placer, ShopSink, WALL_T, WindowKind, cached, curtainPanel, doorFrame, doorLeaf, doorLight, doorMetal, doorSurround, framePanel, gablePrism, gableRoof, hipRoof, latticeGeo, panePanel,
+  CORNER_SEAM, Faces, Placer, ShopSink, WALL_T, WindowKind, cached, curtainPanel, doorFrame, doorLeaf, doorLight, doorMetal, doorSurround, framePanel, gablePrism, gableRoof, hipRoof, latticeGeo, panePanel,
   ringGeo, shedPrism, shedRoof, shutterPanel, solarGeo, wallPanel, windowBox, sweptHipRoof, timberPanel,
 } from './building-kit';
 import type { Rect } from './geometry';
@@ -71,7 +71,7 @@ function walls(h: House, kind: WindowKind, shutters: boolean, spec: HouseSpec): 
   ];
   faces.forEach(([n, gap, span, u, v, nu, nv], i) => {
     if (nu !== 0 && party?.[nu < 0 ? 0 : 1]) {
-      p.box(wall, u - nu * WALL_T / 2, HOUSE_BASE + height / 2, v, WALL_T, height, span);
+      p.box(wall, u - nu * WALL_T / 2, HOUSE_BASE + height / 2, v, WALL_T, height, span - 2 * CORNER_SEAM);
       return;
     }
     p.piece(wall, wallPanel(kind, n, floors, gap, false, true), u, HOUSE_BASE, v, span, height, 1, nu, nv);

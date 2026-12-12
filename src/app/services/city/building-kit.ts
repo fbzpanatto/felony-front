@@ -1,4 +1,4 @@
-export { WALL_T, FLOOR_H, cached, block, merged, Faces } from './building-kit/geometry';
+export { WALL_T, CORNER_SEAM, FLOOR_H, cached, block, merged, Faces } from './building-kit/geometry';
 export type { Vec } from './building-kit/geometry';
 export { windowBox, wallPanel, framePanel, curtainPanel, doorSurround, doorFrame, doorLeaf, doorMetal, doorLight, panePanel, shutterPanel, arcadePanel, archHeadPanel } from './building-kit/openings';
 export type { WindowKind } from './building-kit/openings';
