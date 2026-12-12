@@ -12,6 +12,7 @@ import type { GraphicsService } from '../../graphics.service';
 import type { VehicleFactoryService } from '../../vehicle-factory.service';
 import { steerViaduct, syncTrailerVisuals, syncVisuals, type AimPoint } from '../car-step-motion';
 import { rideStreetDeck } from '../../game/vehicle-support';
+import { stepSpin } from '../crash-react';
 import { nearestDir, removeCarAt } from '../grid-dir';
 import { PoliceYield } from '../police-yield';
 import { type FrontScan, recordFrontGap, VERT_GATE } from '../scan-passes';
@@ -73,6 +74,8 @@ const FIRST_COME_MARGIN = 0.3;
 const LOOKAHEAD = 70;
 const OFFSET_RETURN = 2;
 const DETACH_M = 3;
+const KNOCK_PUSH_SQ = CONFIG.TRAFFIC_KNOCK_PUSH * CONFIG.TRAFFIC_KNOCK_PUSH;
+const KNOCK_SETTLE_SQ = CONFIG.TRAFFIC_KNOCK_SETTLE * CONFIG.TRAFFIC_KNOCK_SETTLE;
 const ATTACH_M = 6;
 const MIN_APPROACH = 24;
 const MAX_APPROACH = 110;
@@ -155,6 +158,8 @@ class CarState {
   passing: Vehicle | null = null;
   frontBlocker: Vehicle | null = null;
   nextRoadScan = 0;
+  knocked = false;
+  yawErr = 0;
 }
 
 function rage(base: number): number {
@@ -381,6 +386,13 @@ export class StreetTraffic {
       state.population = null;
       state.rear = t.halfLen;
     }
+    if (!state.knocked && this.shouldKnock(t, state)) state.knocked = true;
+    if (state.knocked) {
+      if (t.spinRate !== 0 || t.push.x * t.push.x + t.push.y * t.push.y >= KNOCK_SETTLE_SQ || t.receivingShove) return this.tumble(t, state, dt, ctx);
+      if (!this.rebind(t, state)) return this.strand(t, dt, ctx);
+    } else if (t.spinRate !== 0) {
+      t.spinRate = Math.abs(t.spinRate) < 1e-3 ? 0 : t.spinRate * Math.exp(-CONFIG.TRAFFIC_SPIN_DAMP * dt);
+    }
     const dx = t.pos.x - state.px, dz = t.pos.y - state.pz;
     if (dx * dx + dz * dz > DETACH_M * DETACH_M && t.push.x * t.push.x + t.push.y * t.push.y < 1 && !this.rebind(t, state)) return this.strand(t, dt, ctx);
     if (state.forceT > 0) state.forceT -= dt;
@@ -405,10 +417,31 @@ export class StreetTraffic {
     return false;
   }
 
+  private shouldKnock(t: Vehicle, state: CarState): boolean {
+    if (t.trailer || this.paths[state.path]!.level !== 0) return false;
+    return Math.abs(t.spinRate) >= CONFIG.TRAFFIC_SPIN_STEER_OFF || t.push.x * t.push.x + t.push.y * t.push.y >= KNOCK_PUSH_SQ;
+  }
+
+  private tumble(t: Vehicle, state: CarState, dt: number, ctx: StreetTrafficContext): boolean {
+    t.push.x += Math.sin(t.angle) * t.speed;
+    t.push.y += Math.cos(t.angle) * t.speed;
+    t.speed = 0;
+    stepSpin(t, dt);
+    t.decayPush(dt, t.spec.grip * CONFIG.TRAFFIC_KNOCK_FRICTION);
+    t.vel.set(t.push.x, t.push.y);
+    t.pos.x += t.push.x * dt;
+    t.pos.y += t.push.y * dt;
+    t.braking = true;
+    this.collide(t, state, dt);
+    rideStreetDeck(t);
+    syncVisuals(t, dt, ctx.time, false, t.dir, 0, 0, this.deps.graphics, this.deps.vehicleFactory);
+    return false;
+  }
+
   private strand(t: Vehicle, dt: number, ctx: StreetTrafficContext): boolean {
     t.speed = 0;
     t.stopT += dt;
-    if (!this.deps.inView(t.pos.x, t.pos.y) || t.stopT > CONFIG.TRAFFIC_DEADLOCK_T) {
+    if (!this.deps.inView(t.pos.x, t.pos.y)) {
       this.stats.evicted++;
       return true;
     }
@@ -835,7 +868,8 @@ export class StreetTraffic {
     t.pos.y = z + (t.pos.y - state.pz + t.push.y * dt) * keep;
     state.px = x;
     state.pz = z;
-    t.angle = path.angle[k]! + (path.angle[k + 1]! - path.angle[k]!) * u;
+    t.angle = path.angle[k]! + (path.angle[k + 1]! - path.angle[k]!) * u + state.yawErr;
+    if (state.yawErr !== 0) state.yawErr = Math.abs(state.yawErr) < 1e-3 ? 0 : state.yawErr * Math.exp(-CONFIG.TRAFFIC_KNOCK_YAW_RETURN * dt);
     t.vel.set(path.fx[k]! * t.speed + t.push.x, path.fz[k]! * t.speed + t.push.y);
   }
 
@@ -987,7 +1021,22 @@ export class StreetTraffic {
   private rebind(t: Vehicle, state: CarState): boolean {
     const hit = this.hit;
     if (!nearestOnPaths(this.deps.graph, t.pos.x, t.pos.y, false, ATTACH_M, Math.sin(t.angle), Math.cos(t.angle), hit, t.roadY)) return false;
+    if (!state.knocked) {
+      this.bind(t, state, hit.path, hit.s, hit.seg);
+      return true;
+    }
+    const lane = this.paths[hit.path]!;
+    const rel = wrapAngle(t.angle - lane.angle[hit.seg]!);
+    if (Math.abs(rel) > CONFIG.TRAFFIC_KNOCK_REBIND_YAW || hit.dist > DETACH_M) return false;
+    const k = hit.seg;
+    const span = lane.cum[k + 1]! - lane.cum[k]!;
+    const u = span > 0 ? clamp((hit.s - lane.cum[k]!) / span, 0, 1) : 0;
+    const x = lane.xs[k]! + (lane.xs[k + 1]! - lane.xs[k]!) * u;
+    const z = lane.zs[k]! + (lane.zs[k + 1]! - lane.zs[k]!) * u;
     this.bind(t, state, hit.path, hit.s, hit.seg);
+    state.px = x;
+    state.pz = z;
+    state.yawErr = rel;
     return true;
   }
 
@@ -1005,6 +1054,8 @@ export class StreetTraffic {
     state.px = t.pos.x;
     state.pz = t.pos.y;
     state.ringExit = -1;
+    state.knocked = false;
+    state.yawErr = 0;
     state.next = next ?? this.population.next(path, state);
     t.dir = nearestDir(lane.fx[seg]!, lane.fz[seg]!);
     t.lane = 0;

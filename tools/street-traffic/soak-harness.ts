@@ -73,7 +73,7 @@ function regionGraph(seed: string): Built {
   return built;
 }
 
-function buildGraph(seed: string): Built {
+export function buildGraph(seed: string): Built {
   const generated = generateStreetNetwork(seed);
   if (generated.status !== 'ok') throw new Error(`${seed}: ${generated.status}`);
   const geometry = buildStreetGeometry(generated.network);
@@ -168,7 +168,7 @@ export function soakRun(seed: string, mode: SoakMode, seconds: number, probe?: S
       city: { collideBuildings: () => null } as never, audio: { explosion: () => undefined, horn: () => undefined } as never, scene, inView,
     });
     const ctx = {
-      player, time: 0, heat: 0,
+      player, time: 0, heat: 0, isActiveVehicle: () => true,
       forEachVehicle: (x, z, cb, radius = 24) => {
         for (const v of cars) if ((v.pos.x - x) ** 2 + (v.pos.y - z) ** 2 <= radius * radius) cb(v);
       },

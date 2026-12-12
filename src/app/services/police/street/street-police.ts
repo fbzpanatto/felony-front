@@ -33,6 +33,7 @@ import { StreetContainment } from './street-containment';
 import { StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
 
 import { StreetWallSight, WALL_SCAN_PERIOD } from './street-wall-sight';
+import { stepSpin } from '../../traffic/crash-react';
 
 type CopMode = Extract<PoliceState, 'patrol' | 'chase' | 'search' | 'reverse'>;
 
@@ -1167,6 +1168,7 @@ export class StreetPolice {
     c.push.set(0, 0);
     this.terrain.offroad = offroad;
     c.step(dt, this.controls, onRoad, c.roadGrade, this.terrain);
+    stepSpin(c, dt);
     if (target === 0 && Math.abs(c.speed) < 0.4 && c.groundSpeed() < 0.4) {
       c.speed = 0;
       c.vel.set(0, 0);

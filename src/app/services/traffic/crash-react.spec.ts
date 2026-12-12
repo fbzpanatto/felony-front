@@ -1,6 +1,6 @@
 import { Vehicle } from '../../models/vehicle';
 import { CONFIG } from '../../models/constants';
-import { crashReact, stepSpin } from './crash-react';
+import { crashReact, spinKick, stepSpin } from './crash-react';
 
 describe('traffic crash reaction', () => {
   function pair(ox: number, oz: number): { t: Vehicle; o: Vehicle } {
@@ -33,6 +33,31 @@ describe('traffic crash reaction', () => {
     for (let i = 0; i < 600 && state !== 'ended'; i++) state = stepSpin(t, 1 / 60);
     expect(state).toBe('ended');
     expect(t.spinRate).toBe(0);
+  });
+
+  it('spins a bus less than a sedan for the same hit', () => {
+    const sedan = pair(-1, t0HalfLen());
+    const bus = new Vehicle('traffic', 'bus', 0);
+    const rammer = new Vehicle('player', 'sedan', 0);
+    rammer.pos.set(-1, bus.halfLen);
+    spinKick(sedan.t, sedan.o, 8, 0, 1);
+    spinKick(bus, rammer, 8, 0, 1);
+    expect(Math.abs(bus.spinRate)).toBeGreaterThan(0);
+    expect(Math.abs(bus.spinRate)).toBeLessThan(Math.abs(sedan.t.spinRate));
+  });
+
+  it('keeps a large head-on impulse as push and lets a small one ride the lane speed', () => {
+    const big = pair(0, t0HalfLen());
+    big.t.speed = -5;
+    crashReact(big.t, big.o, 0, -(CONFIG.TRAFFIC_KNOCK_PUSH + 1) * big.t.mass, 2);
+    expect(big.t.speed).toBe(0);
+    expect(big.t.push.y).toBeCloseTo(-5);
+
+    const small = pair(0, t0HalfLen());
+    small.t.speed = 2;
+    crashReact(small.t, small.o, 0, -1 * small.t.mass, 2);
+    expect(small.t.speed).toBe(2);
+    expect(small.t.push.y).toBe(0);
   });
 
   it('a soft bump does not shake the driver', () => {

@@ -29,7 +29,7 @@ describe('vehicle contact response', () => {
     const collisions = new VehicleCollisions({ player }, jasmine.createSpyObj('wallet', ['reset']),
       Object.assign(jasmine.createSpyObj('waves', ['patrolWitness']), { heat: 1 }),
       jasmine.createSpyObj('state', ['toast']), jasmine.createSpyObj('graphics', ['sparks', 'addShake', 'debris']),
-      jasmine.createSpyObj('audio', ['crash']), jasmine.createSpyObj('police', { list: [] }, { abandonedCars: [] }),
+      jasmine.createSpyObj('audio', ['crash']), jasmine.createSpyObj('police', { list: [], stun: undefined, witnessCrime: false }, { abandonedCars: [] }),
       jasmine.createSpyObj('traffic', { list: [other] }), jasmine.createSpyObj('runs', ['enfileirar']), () => input);
     return collisions;
   }
@@ -113,10 +113,35 @@ describe('vehicle contact response', () => {
     player.speed = 12;
     player.vel.set(0, 12);
     collide(player, other);
-    expect(player.vel.y).toBeCloseTo(6);
-    expect(other.vel.y).toBeCloseTo(6);
+    const bounce = (1 + CONFIG.VEHICLE_RESTITUTION) * 6;
+    expect(player.vel.y).toBeCloseTo(12 - bounce);
+    expect(other.vel.y).toBeCloseTo(bounce);
     player.step(CONFIG.FIXED_DT, coast, true);
-    expect(player.vel.y).toBeCloseTo(6, 1);
+    expect(player.vel.y).toBeCloseTo(12 - bounce, 1);
+  });
+
+  it('spins the player only when a heavier vehicle hits off-centre', () => {
+    const hit = (type: Vehicle['type']): number => {
+      const player = new Vehicle('player', 'sedan', 0);
+      const other = new Vehicle('traffic', type, 0);
+      other.pos.set(0.8, player.halfLen + other.halfLen - 0.1);
+      player.speed = 12;
+      player.vel.set(0, 12);
+      collide(player, other);
+      return player.spinRate;
+    };
+    expect(Math.abs(hit('bus'))).toBeGreaterThan(0);
+    expect(hit('tofu86')).toBe(0);
+  });
+
+  it('knocks a cop around when the player hits it off-centre', () => {
+    const player = new Vehicle('player', 'sedan', 0);
+    const cop = new Vehicle('police', 'interceptor', 0);
+    cop.pos.set(0.8, player.halfLen + cop.halfLen - 0.1);
+    player.speed = 20;
+    player.vel.set(0, 20);
+    collide(player, cop);
+    expect(Math.abs(cop.spinRate)).toBeGreaterThan(0);
   });
 
   it('absorbs lateral closing speed once and interrupts drift rotation', () => {
@@ -128,7 +153,7 @@ describe('vehicle contact response', () => {
     player.drifting = true;
     player.driftKickT = player.driftSpinT = 0.2;
     collide(player, other);
-    expect(player.vel.x).toBeCloseTo(4);
+    expect(player.vel.x).toBeCloseTo(8 - (1 + CONFIG.VEHICLE_RESTITUTION) * 4);
     expect(player.vel.y).toBeCloseTo(18);
     expect(player.drifting).toBeFalse();
     expect(player.driftSpinT).toBe(0);
