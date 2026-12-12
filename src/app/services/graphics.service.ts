@@ -34,6 +34,7 @@ import { PopupOverlays } from './graphics/popup-overlays';
 import { ParticleFx, type WheelSurfaceAt } from './graphics/particle-fx';
 import { PlayerMarker } from './graphics/player-marker';
 import { ThreatIndicator, ThreatPoint } from './graphics/threat-indicator';
+import { BustMeter } from './graphics/bust-meter';
 import { SightLines } from './graphics/sight-lines';
 import { angleDamp, clamp } from '../models/utils';
 import { ThirdPersonCamera } from './graphics/third-person-camera';
@@ -136,6 +137,7 @@ export class GraphicsService implements OnDestroy {
   private leadZ = 0;
   private readonly playerMarker = new PlayerMarker();
   private readonly threatIndicator = new ThreatIndicator();
+  private readonly bustMeter = new BustMeter();
   private readonly copIndicator = new ThreatIndicator({ variant: 'cop' });
   private readonly gpsIndicator = new ThreatIndicator({ variant: 'gps', range: Infinity, maxMarks: 1, edgeMargin: 220 });
   readonly sightLines = new SightLines();
@@ -525,6 +527,10 @@ export class GraphicsService implements OnDestroy {
     const rl = Math.hypot(rx, rz), dl = Math.hypot(dx, dz);
     if (rl < 1e-6 || dl < 1e-6) return 0;
     return (rx * dx + rz * dz) / (rl * dl);
+  }
+
+  updateBustMeter(px: number, py: number, pz: number, active: boolean, capture: number, escape: number): void {
+    this.bustMeter.update(this.renderer?.domElement, this.activeCamera, px, py, pz, active, capture, escape);
   }
 
   updateThreatIndicators(threats: readonly ThreatPoint[], px: number, py: number, pz: number, active: boolean, fmt: (m: number) => string): void {

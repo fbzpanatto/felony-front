@@ -7,7 +7,6 @@
     </header>
     <nav class="main-navigation" aria-label="Jogar e explorar">
       <button class="start-game-btn" (click)="startGame()"><span>{{ selectedCar() ? 'INICIAR JOGO' : 'INICIAR A PÉ' }}</span><span aria-hidden="true">↗</span></button>
-      <button class="menu-link" (click)="challenges.open(false)"><span>DESAFIOS</span><span aria-hidden="true">↗</span></button>
       <button class="menu-link" (click)="challenges.open(true)"><span>DESAFIOS DRIFT</span><span aria-hidden="true">↗</span></button>
       <button class="menu-link" (click)="openGarage()"><span>GARAGEM</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
       <button class="menu-link" (click)="openCardex()"><span>ÁLBUM</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>

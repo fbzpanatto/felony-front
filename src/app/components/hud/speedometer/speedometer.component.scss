@@ -35,7 +35,10 @@
 .alerts .visible { display: block; }
 
 
-#hud-wrong-way, .alerts .health-alert { background: #9d1229; border-color: ui.$accent; }
+.alerts .health-alert { background: #9d1229; border-color: ui.$accent; }
+#hud-wrong-way { display: none; position: fixed; top: 14%; left: 50%; transform: translateX(-50%); z-index: 160; padding: 10px 28px; background: #c0142e; color: #fff; border: 2px solid #ff8495; font: 700 clamp(22px, 4vw, 40px) 'Chakra Petch', Arial, sans-serif; letter-spacing: .12em; pointer-events: none; animation: wrong-way-pulse .6s ease-in-out infinite alternate; }
+#hud-wrong-way.visible { display: block; }
+@keyframes wrong-way-pulse { from { opacity: .65; box-shadow: none; } to { opacity: 1; box-shadow: 0 0 24px #ff1e2d; } }
 @media (max-width: 540px), (max-height: 600px) { .readout { top: 50%; } .odometer { top: 76%; } .aux-meters { gap: 8px; bottom: 8%; } }
 
 @media (max-width: 380px) { .readout { top: 48%; } }
@@ -53,4 +56,4 @@
   100% { transform: translate(0, 0); }
 }
 @keyframes nitro-pulse { from { opacity: .55; box-shadow: none; } to { opacity: 1; box-shadow: 0 0 6px #6fc8ff; } }
-@media (prefers-reduced-motion: reduce) { .instrument.hot, .nitro.firing .meter-track i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .instrument.hot, .nitro.firing .meter-track i, #hud-wrong-way { animation: none; } }

@@ -230,14 +230,13 @@ export class StreetMapComponent {
       g.arc(target.x, target.z, 5 / scale, 0, FULL_TURN);
       g.fill();
     }
-    if (this.state.heat() <= 0) {
-      g.fillStyle = '#ff8181';
-      for (const cop of this.police.list()) {
-        if (!cop.alive || cop.isBlock) continue;
-        g.beginPath();
-        g.arc(cop.pos.x, cop.pos.y, 3 / scale, 0, FULL_TURN);
-        g.fill();
-      }
+    const flash = (performance.now() / 200 | 0) % 2 ? '#ff3b3b' : '#4a8dff';
+    for (const cop of this.police.list()) {
+      if (!cop.alive || cop.isBlock) continue;
+      g.fillStyle = cop.pursuing ? flash : '#7a91b4';
+      g.beginPath();
+      g.arc(cop.pos.x, cop.pos.y, 3 / scale, 0, FULL_TURN);
+      g.fill();
     }
     g.restore();
   }

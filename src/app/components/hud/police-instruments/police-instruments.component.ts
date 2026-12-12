@@ -17,18 +17,4 @@ export class PoliceInstrumentsComponent {
   readonly trafficFills = computed(() => this.trafficSegments.map(segment =>
     Math.max(0, Math.min(100, (this.state.rush() * 9 - segment) * 100))));
   readonly wanted = computed(() => Math.floor(this.state.heat()));
-  // Presentation only: both gameplay meters keep their existing rules.
-  readonly pursuitBalance = computed(() => {
-    const capture = Math.max(0, Math.min(100, this.state.busted()));
-    const escape = Math.max(0, Math.min(100, this.state.evasionProgress()));
-    return capture - escape;
-  });
-  readonly pursuitPosition = computed(() => 50 + this.pursuitBalance() / 2);
-  readonly pursuitFillStart = computed(() => Math.min(50, this.pursuitPosition()));
-  readonly pursuitFillWidth = computed(() => Math.abs(this.pursuitBalance()) / 2);
-  readonly pursuitDescription = computed(() => {
-    const balance = this.pursuitBalance();
-    return balance === 0 ? 'Neutro' :
-      `${Math.round(Math.abs(balance))}% rumo à ${balance > 0 ? 'captura' : 'liberdade'}`;
-  });
 }

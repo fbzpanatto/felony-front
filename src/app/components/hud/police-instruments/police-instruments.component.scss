@@ -20,16 +20,6 @@
 #hud-heat path { fill: #424b5a; }
 #hud-heat .active { border-color: #ed153460; background: #ed153414; }
 #hud-heat .active path { fill: ui.$accent; }
-.detail { min-width: 0; align-self: end; }
-.pursuit-labels { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; color: ui.$muted; font-size: 8px; font-weight: 600; letter-spacing: .04em; }
-.neutral-label { font-size: 7px; }
-.pursuit-meter { --balance-color: #bdc5d1; margin-top: 9px; padding: 0 3px; border: 1px solid #596170; background: #191f29; }
-.pursuit-meter.escaping { --balance-color: #a8c6b0; }
-.pursuit-meter.capturing { --balance-color: #{ui.$accent}; }
-.pursuit-rail { position: relative; height: 6px; }
-.pursuit-fill { position: absolute; top: 0; bottom: 0; background: var(--balance-color); }
-.pursuit-center { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #a3adbd; transform: translateX(-50%); }
-.pursuit-marker { position: absolute; top: 50%; width: 3px; height: 10px; background: #f4f5f7; transform: translate(-50%, -50%); }
 .wave { min-width: 42px; align-self: end; display: grid; gap: 3px; justify-items: end; border-left: 1px solid ui.$line; padding-left: 12px; }
 .wave .instrument-label { font-size: 8px; }
 #hud-wave { font-size: 17px; font-weight: 700; font-style: italic; line-height: 1; }
@@ -41,8 +31,6 @@
   .console { padding: 10px 12px; gap: 10px; }
   .console-heading { padding-bottom: 8px; font-size: 9px; }
   #hud-clock { font-size: 20px; }
-  .pursuit-labels { font-size: 7px; gap: 3px; }
-  .neutral-label { font-size: 6px; }
   .wave { padding-left: 8px; min-width: 32px; }
   #hud-heat { gap: 5px; }
   #hud-heat i { height: 23px; }

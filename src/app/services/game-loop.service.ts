@@ -1088,6 +1088,8 @@ export class GameLoopService {
       this.onFoot ? 0 : this.player?.vel.x ?? 0,
       this.onFoot ? 0 : this.player?.vel.y ?? 0
     );
+    this.graphics.updateBustMeter(px, (this.player?.roadY ?? 0), pz,
+      !this.onFoot && this.state === 'PLAYING' && this.heat >= 1, this.gameState.busted(), this.gameState.evasionProgress());
 
     this.driving.tickFire(dt);
     this.hud.updateAudio(dt, px, pz);
