@@ -660,11 +660,13 @@ export class StreetCityChunkSource {
         geometry.userData['organicSupport'] = material === 'pilotPave' || material === 'pilotGrass' || material === 'pilotAsphaltTile';
         bk.add(material, geometry, identity);
       }
+      yield;
       const pieces = tiles.flatMap(tile => tile.overpass.get(key) ?? []);
       for (const [material, geometry] of overpassGeometry(pieces, origin)) {
         ownedGeos.push(geometry);
         bk.add(material, geometry, identity);
       }
+      yield;
       const beds = tiles.flatMap(tile => tile.riverBeds.get(key) ?? []);
       for (const [material, geometry] of riverGeometry(beds, origin)) {
         ownedGeos.push(geometry);
@@ -732,10 +734,19 @@ export class StreetCityChunkSource {
         bk.box('parkGravel', x, MEDIAN_WALL_HEIGHT - MEDIAN_WALL_CAP / 2, z, wall.length, MEDIAN_WALL_CAP, MEDIAN_WALL_WIDTH, wall.yaw);
         bk.solids.push({ x, z, hw: wall.length / 2, hd: MEDIAN_WALL_WIDTH / 2, yaw: wall.yaw });
       }
-      for (const bed of beds) drawRiverBed(bk, bed, origin);
-      for (const deck of tiles.flatMap(tile => tile.riverDecks.get(key) ?? [])) drawRiverDeck(bk, deck, origin);
-      for (const piece of pieces) drawOverpass(bk, piece, origin);
       yield;
+      for (const bed of beds) {
+        drawRiverBed(bk, bed, origin);
+        yield;
+      }
+      for (const deck of tiles.flatMap(tile => tile.riverDecks.get(key) ?? [])) {
+        drawRiverDeck(bk, deck, origin);
+        yield;
+      }
+      for (const piece of pieces) {
+        drawOverpass(bk, piece, origin);
+        yield;
+      }
       const services = this.services.get(key) ?? [];
       for (const { spot } of services) drawServiceMarker(bk, this.graphics, spot.type, spot.x - origin.x, spot.z - origin.z, false, spot.yaw);
       delivered = true;
