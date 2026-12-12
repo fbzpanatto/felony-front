@@ -22,6 +22,39 @@ const WINDOWS: Readonly<Record<WindowKind, WindowShape>> = {
 
 const CURTAIN_SHARE = 0.34;
 
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+
+class BoxBatch {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly uv: number[] = [];
+  private readonly idx: number[] = [];
+
+  box(x: number, y: number, z: number, sx: number, sy: number, sz: number, keep: (side: number) => boolean): this {
+    const p = UNIT_BOX.attributes['position'].array, n = UNIT_BOX.attributes['normal'].array, t = UNIT_BOX.attributes['uv'].array;
+    for (let side = 0; side < 6; side++) {
+      if (!keep(side)) continue;
+      const base = this.pos.length / 3;
+      for (let v = side * 4; v < side * 4 + 4; v++) {
+        this.pos.push(p[v * 3] * sx + x, p[v * 3 + 1] * sy + y, p[v * 3 + 2] * sz + z);
+        this.nor.push(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]);
+        this.uv.push(t[v * 2], t[v * 2 + 1]);
+      }
+      this.idx.push(base, base + 2, base + 1, base + 2, base + 3, base + 1);
+    }
+    return this;
+  }
+
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
+    return g;
+  }
+}
+
 export function windowBox(kind: WindowKind, col: number, cols: number, row: number, rows: number): { u: number; w: number; y0: number; y1: number } {
   const s = WINDOWS[kind];
   return {
@@ -32,52 +65,21 @@ export function windowBox(kind: WindowKind, col: number, cols: number, row: numb
   };
 }
 
-type FacadePanelSource = readonly [WindowKind, number, number, number, boolean, boolean];
-const wallSources = new WeakMap<THREE.BufferGeometry, FacadePanelSource>();
-
-export function restyleWall(geometry: THREE.BufferGeometry, profile: FrameProfile): THREE.BufferGeometry {
-  if (profile === 'industrial' || profile === 'heritage') return geometry;
-  const source = wallSources.get(geometry);
-  return source ? wallPanel(...source, profile) : geometry;
-}
-
-export function wallPanel(kind: WindowKind, cols: number, rows: number, skip: number = -1, omitBack = false, openCorners = false, profile?: FrameProfile): THREE.BufferGeometry {
-  const geometry = cached(`wall-${kind}-${cols}x${rows}-${skip}-${omitBack}-${openCorners}-${profile ?? 'base'}`, () => {
+export function wallPanel(kind: WindowKind, cols: number, rows: number, skip: number = -1, omitBack = false, openCorners = false): THREE.BufferGeometry {
+  return cached(`wall-${kind}-${cols}x${rows}-${skip}-${omitBack}-${openCorners}`, () => {
     const s = WINDOWS[kind];
-    const parts: THREE.BufferGeometry[] = [];
+    const parts = new BoxBatch();
     const z = -WALL_T / 2;
     const pier = (1 - s.w) / cols;
-    const masonry = (x: number, y: number, width: number, height: number, endFace = -1, betweenPiers = false): THREE.BufferGeometry => {
-      const panel = block(x, y, z, width, height, WALL_T);
-      if (betweenPiers || omitBack || endFace >= 0) {
-        const indices = panel.index!.array;
-        panel.setIndex(panel.groups.flatMap(({ start, count }, side) =>
-          side === endFace || (betweenPiers && side < 2) || (omitBack && side === 5) ? [] : [...indices.slice(start, start + count)]));
-        panel.clearGroups();
-      }
-      return panel;
-    };
+    const masonry = (x: number, y: number, width: number, height: number, endFace = -1, betweenPiers = false): BoxBatch =>
+      parts.box(x, y, z, width, height, WALL_T, side => side !== endFace && !(betweenPiers && side < 2) && !(omitBack && side === 5));
     for (let i = 0; i <= cols; i++) {
       const edge = i === 0 || i === cols;
       const w = edge ? pier / 2 : pier;
       const u = i === 0 ? -0.5 + w / 2 : i === cols ? 0.5 - w / 2 : -0.5 + i / cols;
       // The adjacent wall panel covers the end cap at a closed corner joint.
       const endFace = openCorners && edge ? (i === 0 ? 1 : 0) : -1;
-      if (!profile || edge) parts.push(masonry(u, 0.5, w, 1, endFace));
-      else {
-        const f = new Faces();
-        const l = u - w / 2, r = u + w / 2, lip = w * (profile === 'deco' ? 0.21 : 0.13);
-        const bend = profile === 'deco' ? -0.045 : -0.07;
-        const line = [[l, 0], [l + lip, bend], [r - lip, bend], [r, 0]] as const;
-        for (let j = 0; j < line.length - 1; j++) {
-          const [a, az] = line[j], [b, bz] = line[j + 1];
-          f.poly([[a, 0, az], [b, 0, bz], [b, 1, bz], [a, 1, az]]);
-        }
-        f.poly([[l, 0, -WALL_T], [l, 0, 0], [l, 1, 0], [l, 1, -WALL_T]]);
-        f.poly([[r, 0, 0], [r, 0, -WALL_T], [r, 1, -WALL_T], [r, 1, 0]]);
-        if (!omitBack) f.poly([[l, 1, 0], [r, 1, 0], [r, 1, -WALL_T], [l, 1, -WALL_T]]);
-        parts.push(f.build());
-      }
+      masonry(u, 0.5, w, 1, endFace);
     }
     for (let c = 0; c < cols; c++) {
       const { u, w } = windowBox(kind, c, cols, 0, rows);
@@ -85,13 +87,11 @@ export function wallPanel(kind: WindowKind, cols: number, rows: number, skip: nu
         if (c === skip && r <= 1) continue;
         const y0 = r === 0 ? 0 : (r - 1 + s.head) / rows;
         const y1 = r === rows ? 1 : (r + s.sill) / rows;
-        parts.push(masonry(u, (y0 + y1) / 2, w, y1 - y0, -1, true));
+        masonry(u, (y0 + y1) / 2, w, y1 - y0, -1, true);
       }
     }
-    return merged(parts);
+    return parts.build();
   });
-  if (!profile && !wallSources.has(geometry)) wallSources.set(geometry, [kind, cols, rows, skip, omitBack, openCorners]);
-  return geometry;
 }
 
 function plate(f: Faces, x0: number, x1: number, y0: number, y1: number, z: number): void {
@@ -107,15 +107,14 @@ function ledge(f: Faces, x0: number, x1: number, y0: number, y1: number, zBack: 
 
 /** Moldura completa em uma peça só: aro, travessa, peitoril, verga e a faixa entre andares. */
 export type FrameProfile = 'deco' | 'modern' | 'industrial' | 'heritage';
-const frameSources = new WeakMap<THREE.BufferGeometry, readonly [WindowKind, number, number, number, boolean]>();
+const framePanels = new WeakSet<THREE.BufferGeometry>();
 
-export function restyleFrame(geometry: THREE.BufferGeometry, profile: FrameProfile): THREE.BufferGeometry {
-  const source = frameSources.get(geometry);
-  return source ? framePanel(source[0], source[1], source[2], source[3], profile, source[4]) : geometry;
+export function isFramePanel(geometry: THREE.BufferGeometry): boolean {
+  return framePanels.has(geometry);
 }
 
-export function framePanel(kind: WindowKind, cols: number, rows: number, skip: number = -1, profile?: FrameProfile, flatTrim = false): THREE.BufferGeometry {
-  const geometry = cached(`frame-${kind}-${cols}x${rows}-${skip}-${profile ?? 'base'}-${flatTrim}`, () => {
+export function framePanel(kind: WindowKind, cols: number, rows: number, skip: number = -1, flatTrim = false): THREE.BufferGeometry {
+  const geometry = cached(`frame-${kind}-${cols}x${rows}-${skip}-${flatTrim}`, () => {
     const f = new Faces();
     const bar = 0.07 / (3.3 * cols);
     const rail = 0.07 / (FLOOR_H * rows);
@@ -129,16 +128,12 @@ export function framePanel(kind: WindowKind, cols: number, rows: number, skip: n
         plate(f, x0, x1, y1 - rail, y1, glassZ);
         plate(f, x0, x0 + bar, y0 + rail, y1 - rail, glassZ);
         plate(f, x1 - bar, x1, y0 + rail, y1 - rail, glassZ);
-        const mullion = u - (profile === 'modern' ? w * 0.18 : 0);
-        const mullionWidth = bar * (profile === 'deco' ? 2.4 : profile === 'industrial' ? 1.45 : 1);
-        plate(f, mullion - mullionWidth / 2, mullion + mullionWidth / 2, y0 + rail, y1 - rail, glassZ);
+        plate(f, u - bar / 2, u + bar / 2, y0 + rail, y1 - rail, glassZ);
         if (kind === 'ribbon') {
           for (const t of [-0.25, 0.25]) plate(f, u + t * w - bar / 2, u + t * w + bar / 2, y0 + rail, y1 - rail, glassZ);
           continue;
         }
-        const cross = profile === 'deco' ? 0.76 : profile === 'industrial' ? 0.31
-          : profile === 'heritage' || kind === 'tall' || kind === 'arched' ? 0.5 : 0.62;
-        const crossY = y0 + (y1 - y0) * cross;
+        const crossY = y0 + (y1 - y0) * (kind === 'tall' || kind === 'arched' ? 0.5 : 0.62);
         plate(f, x0 + bar, x1 - bar, crossY - rail / 2, crossY + rail / 2, glassZ);
         if (flatTrim) {
           plate(f, x0 - bar, x1 + bar, y0 - rail * 1.4, y0, 0.01);
@@ -146,7 +141,7 @@ export function framePanel(kind: WindowKind, cols: number, rows: number, skip: n
           continue;
         }
         ledge(f, x0 - bar, x1 + bar, y0 - rail * 1.4, y0, 0, 0.13);
-        if (kind !== 'arched') ledge(f, x0 - bar * 0.6, x1 + bar * 0.6, y1, y1 + rail * 1.5, 0, profile === 'modern' ? 0.034 : 0.07);
+        if (kind !== 'arched') ledge(f, x0 - bar * 0.6, x1 + bar * 0.6, y1, y1 + rail * 1.5, 0, 0.07);
       }
     }
     if (kind !== 'ribbon') {
@@ -154,7 +149,7 @@ export function framePanel(kind: WindowKind, cols: number, rows: number, skip: n
     }
     return f.build();
   });
-  if (!profile && !frameSources.has(geometry)) frameSources.set(geometry, [kind, cols, rows, skip, flatTrim]);
+  framePanels.add(geometry);
   return geometry;
 }
 

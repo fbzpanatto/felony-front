@@ -18,7 +18,26 @@ export function cached(key: string, build: () => THREE.BufferGeometry | null): T
   const geometry = build();
   const indexed = geometry && ensureIndexed(geometry);
   geoCache.set(key, indexed);
+  if (performance.now() > deadline) throw PAUSED;
   return indexed;
+}
+
+const PAUSED = new Error('building draw paused');
+let deadline = Infinity;
+
+/** Runs a draw again after a yield when first-time geometry builds overrun the slice; built geometry stays cached, so each retry advances. */
+export function* pausableDraw<V>(draw: () => V, sliceMs: number): Generator<void, V, void> {
+  for (;;) {
+    deadline = performance.now() + sliceMs;
+    try {
+      return draw();
+    } catch (error) {
+      if (error !== PAUSED) throw error;
+    } finally {
+      deadline = Infinity;
+    }
+    yield;
+  }
 }
 
 export function block(x: number, y: number, z: number, sx: number, sy: number, sz: number): THREE.BufferGeometry {

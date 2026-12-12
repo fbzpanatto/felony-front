@@ -4,7 +4,7 @@ import {
   ROOF_GRAVEL, ROOF_MEMBRANE, ROOF_PAVER, ROOF_SEAM, ROOF_TILE, WALL_BRICK, WALL_CONCRETE,
   WALL_PLASTER, WALL_ROUGHCAST, WALL_SURFACES,
 } from '../graphics/wall-surface';
-import { restyleFrame, restyleWall, type FrameProfile } from './building-kit/openings';
+import { isFramePanel, type FrameProfile } from './building-kit/openings';
 import { CITY_STYLES } from './styles/catalog';
 import type { BuildingType, StyleKey, Zone } from './styles/style';
 
@@ -88,15 +88,13 @@ export function streetArchitecturePart<T extends { readonly key: string; readonl
       : [0xfff3df, 0xf5e9da, 0xf9e1ce];
     return { ...part, color: tint[option] };
   }
-  const frame = restyleFrame(part.geo, profile);
-  const geo = frame === part.geo ? restyleWall(part.geo, profile) : frame;
   const surface = WALL_SURFACES[key];
   let material = key;
-  if (frame !== part.geo) {
+  if (isFramePanel(part.geo)) {
     material = profile === 'industrial' ? 'centralBronze' : profile === 'modern' ? 'centralBlue' : look.ironwork;
   } else if (key.startsWith('haussmann_')) {
     const tint = key.startsWith('haussmann_euTrim') ? ['haussmann_euTrimHoney', 'haussmann_euTrimLime', 'haussmann_euTrimGrey'][option] : key;
-    return geo === part.geo && tint === key ? part : { ...part, key: tint, geo };
+    return tint === key ? part : { ...part, key: tint };
   } else if (plateKeys.has(key)) {
     material = groundPlates[profile][option % 2];
   } else if (key === 'ptTileBlue' || key === 'ptTileGreen') {
@@ -126,5 +124,5 @@ export function streetArchitecturePart<T extends { readonly key: string; readonl
     else if (look.streetRetail && WALL_SURFACES[wall] === WALL_BRICK) material = 'euWallLime';
     else material = look.sacred && surface === WALL_BRICK ? 'centralBrick' : wall;
   }
-  return material === key && geo === part.geo ? part : { ...part, key: material, geo };
+  return material === key ? part : { ...part, key: material };
 }

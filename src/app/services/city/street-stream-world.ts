@@ -14,6 +14,7 @@ import { refineStreetService, streetServices, type StreetServiceSpot } from './s
 import { StreetSignals } from './street-signals';
 import { StreetSignalsHub } from './street-signals-hub';
 import { streetSpawn, type StreetTileView, type StreetWorld } from './street-world';
+import { adoptNativeReservations, warmAdoptedNatives } from './organic-district-native';
 import { RESIDENT_RADIUS, StreetTileStream, type StreamCounters, type WorkerLike } from './street-tile-stream';
 
 const ACTIVATION_MS = 3;
@@ -62,7 +63,7 @@ export class StreetStreamWorld {
 
   constructor(graphics: GraphicsService, readonly seed: string, spawn?: () => WorkerLike) {
     this.source = new StreetCityChunkSource(graphics, null, [], null, [], seed);
-    this.stream = new StreetTileStream(seed, { onTile: (city, lanes) => this.queue.push({ city, lanes }), onEvict: key => this.drop(key) }, spawn);
+    this.stream = new StreetTileStream(seed, { onTile: (city, lanes) => this.queue.push({ city, lanes }), onNatives: adoptNativeReservations, onEvict: key => this.drop(key) }, spawn);
   }
 
   counters(): StreamCounters {
@@ -165,7 +166,10 @@ export class StreetStreamWorld {
       if (!this.running) {
         const removal = this.removals.shift();
         const built = removal === undefined ? this.nearestBuilt(x, z) : undefined;
-        if (removal === undefined && !built) return;
+        if (removal === undefined && !built) {
+          while (performance.now() < until && warmAdoptedNatives());
+          return;
+        }
         const key = removal ?? tileKeyOf(built!.city.i, built!.city.j);
         this.running = { key, removing: removal !== undefined, steps: removal === undefined ? this.build(built!, key) : this.unbuild(key) };
         if (built && built.city.i === 0 && built.city.j === 0) this.home = built.city;

@@ -24,6 +24,7 @@ export interface WorkerLike {
 
 export interface StreamHooks {
   onTile(city: StreetTileCity, lanes: StreetTileLanes | null): void;
+  onNatives?(entries: NonNullable<Extract<StreetStreamReply, { kind: 'city' }>['natives']>): void;
   onEvict(key: string): void;
 }
 
@@ -334,6 +335,7 @@ export class StreetTileStream {
       this.fallback(job.i, job.j, reply.city.reason);
       return;
     }
+    this.hooks.onNatives?.(reply.natives ?? []);
     if ((globalThis as StreamGlobals).__streamForceLate === key) this.held.set(key, { city: reply.city, lanes: reply.lanes });
     else this.deliver(reply.city, reply.lanes);
   }

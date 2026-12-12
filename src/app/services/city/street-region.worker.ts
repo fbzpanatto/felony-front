@@ -2,6 +2,7 @@ import { assembleStreetRegion, buildStreetStreamTile, buildStreetTile, type Stre
 import { riverSpans } from '../../models/world-bridges';
 import { buildStreetTileCity, loadStreetMemo, newStreetTileCityMemo, tileOwnsNode, warmStreetTileMemo, type StreetNets, type StreetTileCityResult } from '../../models/organic-street-tile-city';
 import { buildStreetTileLanes, type StreetTileLanes } from '../traffic/street/lane-graph';
+import { nativeReservations } from './organic-district-native';
 import { measure } from './street-measure';
 import { isStreamJob, type StreetStreamJob, type StreetStreamReply } from './street-stream-jobs';
 
@@ -35,7 +36,8 @@ function streamReply(job: StreetStreamJob): StreetStreamReply {
   if (memo.corners.size + memo.rows.size > MEMO_CAP) memo = newStreetTileCityMemo();
   loadStreetMemo(memo, job.memo);
   const city = buildStreetTileCity(job.seed, job.i, job.j, nets, measure, memo);
-  return { kind: 'city', id: job.id, city, lanes: lanesOf(city) };
+  const natives = 'status' in city ? [] : nativeReservations(city.parcels.placements);
+  return { kind: 'city', id: job.id, city, lanes: lanesOf(city), natives };
 }
 
 addEventListener('message', ({ data }: MessageEvent<StreetRegionJob | StreetStreamJob>) => {

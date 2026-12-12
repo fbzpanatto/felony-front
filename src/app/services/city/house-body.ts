@@ -75,7 +75,7 @@ function walls(h: House, kind: WindowKind, shutters: boolean, spec: HouseSpec): 
       return;
     }
     p.piece(wall, wallPanel(kind, n, floors, gap, false, true), u, HOUSE_BASE, v, span, height, 1, nu, nv);
-    p.piece(frame, framePanel(kind, n, floors, gap, reservationGeometry || !style ? undefined : 'heritage'), u, HOUSE_BASE, v, span, height, 1, nu, nv);
+    p.piece(frame, framePanel(kind, n, floors, gap), u, HOUSE_BASE, v, span, height, 1, nu, nv);
     const curtain = curtainPanel(kind, n, floors, i, gap);
     if (curtain) p.piece('shopCurtain', curtain, u, HOUSE_BASE, v, span, height, 1, nu, nv);
     const night = panePanel(kind, n, floors, i + 4, NIGHT_PANES, gap);

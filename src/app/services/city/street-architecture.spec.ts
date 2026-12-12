@@ -59,9 +59,8 @@ describe('street architecture', () => {
     for (const look of [industrial, parish, home, office]) {
       const trim = streetArchitecturePart({ key: 'laTrimConcrete', geo: frame }, look);
       const body = streetArchitecturePart({ key: 'laBrick', geo: wall }, look);
-      expect(trim.geo).not.toBe(frame);
-      expect(trim.geo.getIndex()!.count).toBe(frame.getIndex()!.count);
-      expect(body.geo.getIndex()!.count).toBe(wall.getIndex()!.count);
+      expect(trim.geo).toBe(frame);
+      expect(body.geo).toBe(wall);
       expect(streetArchitecturePart({ key: 'windowGlow', geo: wall.clone() }, look).key).toBe('windowGlow');
     }
   });

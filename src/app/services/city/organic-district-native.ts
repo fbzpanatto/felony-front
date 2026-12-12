@@ -28,6 +28,7 @@ import { LATIN } from './styles/latin';
 import type { BuildingStyle, BuildingType, Mix } from './styles/style';
 import { streetArchitecture, streetArchitecturePart } from './street-architecture';
 import { drain, pacer } from './street-pacer';
+import { pausableDraw } from './building-kit/geometry';
 
 type BuildingUse = 'home' | 'workshop' | 'bank' | 'police' | 'shop';
 type BuildingRecipe = Pick<ShopPlan, 'type' | 'floors' | 'zone'> & { width: number; depth: number; style?: BuildingStyle; house?: HouseType; attached?: boolean; yard?: number; plot?: boolean; villa?: boolean; cornerSide?: number; cornerArc?: number; cornerTurn?: number };
@@ -425,6 +426,7 @@ function buildLocalNative(use: NativeParcelUse, seed: number, reservation?: Pick
 }
 
 const NATIVE_CACHE_MAX = 4096;
+const DRAW_SLICE_MS = 3;
 const natives = new Map<string, LocalNative | null>();
 const finishedNativeParts = new WeakMap<LocalNative, readonly NativePart[]>();
 
@@ -444,7 +446,7 @@ function* finishedPartsSteps(local: LocalNative): Generator<void, readonly Nativ
   if (!look) return local.parts;
   const existing = finishedNativeParts.get(local);
   if (existing) return existing;
-  const parts = renderParts(local);
+  const parts = yield* pausableDraw(() => renderParts(local), DRAW_SLICE_MS);
   yield;
   const due = pacer();
   const finished: NativePart[] = [];
@@ -476,12 +478,58 @@ export function organicNativeCacheSize(): number {
   return natives.size;
 }
 
+export type NativeReservation = Pick<LocalNative, 'asset' | 'look' | 'frontage' | 'seats' | 'physicalBody' | 'firstBuildingCollider' | 'compactGeometry'>;
+
+const reservations = new Map<string, NativeReservation>();
+
+export function nativeReservations(lots: Iterable<{ readonly use: NativeParcelUse; readonly seed: number }>): [string, NativeReservation][] {
+  const out = new Map<string, NativeReservation>();
+  for (const { use, seed } of lots) {
+    const key = nativeKey(use, seed);
+    const local = natives.get(key);
+    if (!local?.buildFacade || out.has(key)) continue;
+    const { asset, look, frontage, seats, physicalBody, firstBuildingCollider, compactGeometry } = local;
+    out.set(key, { asset, look, frontage, seats, physicalBody, firstBuildingCollider, compactGeometry });
+  }
+  return [...out];
+}
+
+export function adoptNativeReservations(entries: readonly (readonly [string, NativeReservation])[]): void {
+  for (const [key, reservation] of entries) {
+    reservations.delete(key);
+    if (reservations.size >= NATIVE_CACHE_MAX) reservations.delete(reservations.keys().next().value!);
+    reservations.set(key, reservation);
+    if (!natives.has(key) && warmQueue.length < NATIVE_CACHE_MAX) warmQueue.push(key);
+  }
+}
+
+const warmQueue: string[] = [];
+let warming: Generator<unknown, unknown, void> | null = null;
+
+/** One idle step of drawing adopted buildings ahead of their chunks; false once nothing is left. */
+export function warmAdoptedNatives(): boolean {
+  if (!warming) {
+    const key = warmQueue.shift();
+    if (key === undefined) return false;
+    const cut = key.lastIndexOf('/');
+    warming = materializeOrganicDistrictNativeSteps(key.slice(0, cut) as NativeParcelUse, Number(key.slice(cut + 1)));
+  }
+  if (warming.next().done) warming = null;
+  return true;
+}
+
+function adoptedNative(use: NativeParcelUse, seed: number, key: string): LocalNative | undefined {
+  const reservation = reservations.get(key);
+  const parts = reservation && buildLocalNative(use, seed, reservation)?.parts;
+  return parts ? { ...reservation, parts } : undefined;
+}
+
 function localNative(use: NativeParcelUse, seed: number): LocalNative | null {
   if (!Number.isSafeInteger(seed)) return null;
   const key = nativeKey(use, seed);
   if (!natives.has(key)) {
     if (natives.size >= NATIVE_CACHE_MAX) natives.delete(natives.keys().next().value!);
-    natives.set(key, buildLocalNative(use, seed));
+    natives.set(key, adoptedNative(use, seed, key) ?? buildLocalNative(use, seed));
   }
   return natives.get(key)!;
 }
@@ -516,7 +564,7 @@ export function materializeOrganicDistrictNative(use: NativeParcelUse, seed: num
 export function* materializeOrganicDistrictNativeSteps(use: NativeParcelUse, seed: number, pose: Pose = LOCAL_ORIGIN) {
   const turns = Math.round(pose.yaw / (Math.PI / 2));
   if (![pose.x, pose.y, pose.z, pose.yaw].every(Number.isFinite) || !Number.isSafeInteger(turns)) return null;
-  const local = localNative(use, seed);
+  const local = yield* pausableDraw(() => localNative(use, seed), DRAW_SLICE_MS);
   if (!local) return null;
   yield;
   const finished = yield* finishedPartsSteps(local);

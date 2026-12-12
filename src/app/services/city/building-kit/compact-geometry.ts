@@ -22,21 +22,27 @@ function compact(source: BufferGeometry): BufferGeometry {
 
   const remap = new Int32Array(count).fill(-1);
   const indices = index.array.slice();
-  const unique = new Map<string, number>();
+  const unique = new Map<number, number[]>();
   const vertices: number[] = [];
+  const same = (a: number, b: number): boolean => attributes.every(({ attribute: { itemSize }, bits }) => {
+    for (let j = 0; j < itemSize; j++) if (bits[a * itemSize + j] !== bits[b * itemSize + j]) return false;
+    return true;
+  });
   for (let i = 0; i < indices.length; i++) {
     const vertex = indices[i]!;
     if (remap[vertex]! < 0) {
-      let key = '';
+      let hash = 0;
       for (const { attribute: { itemSize }, bits } of attributes) {
         const start = vertex * itemSize;
-        for (let j = 0; j < itemSize; j++) key += bits[start + j] + '/';
+        for (let j = 0; j < itemSize; j++) hash = Math.imul(hash ^ bits[start + j]!, 0x9e3779b1);
       }
-      let next = unique.get(key);
+      const bucket = unique.get(hash);
+      let next = bucket?.find(candidate => same(vertices[candidate]!, vertex));
       if (next === undefined) {
         next = vertices.length;
         vertices.push(vertex);
-        unique.set(key, next);
+        if (bucket) bucket.push(next);
+        else unique.set(hash, [next]);
       }
       remap[vertex] = next;
     }
