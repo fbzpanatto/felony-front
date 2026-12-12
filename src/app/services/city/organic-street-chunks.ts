@@ -31,9 +31,9 @@ import type { BuildingStyle } from './styles/style';
 import type { OpenUse } from './zones';
 import type { PreparoDeChunk } from './chunk-mesh';
 import type { OrganicChunkInspection } from './organic-district-chunks';
-import { materializeOrganicDistrictNative } from './organic-district-native';
-import { pacer } from './street-pacer';
-import { organicSurfaceGeometry, type Paint, type SurfaceLift } from './organic-district-surfaces';
+import { materializeOrganicDistrictNativeSteps } from './organic-district-native';
+import { drain, pacer } from './street-pacer';
+import { organicSurfaceGeometrySteps, type Paint, type SurfaceLift } from './organic-district-surfaces';
 import { streetPaintByCell } from './organic-street-paint';
 import { drawServiceMarker, SERVICE_ZONE_R } from './service-markers';
 import type { StreetServiceSpot } from './street-services';
@@ -379,13 +379,6 @@ function* buildTile(key: string, city: StreetCity & { readonly flyover?: StreetF
   return { key, rect, physical, lotBoundaries, lotProtection: { active: false }, paint, parts, claims, props, yardRings, sites, squares, plantings, medianWalls, riverBeds, riverDecks, riverSpans: river.spans, overpass, flyovers: city.flyover ? [city.flyover] : [], cells };
 }
 
-function drain<V>(steps: Generator<void, V, void>): V {
-  for (;;) {
-    const step = steps.next();
-    if (step.done) return step.value;
-  }
-}
-
 function wholeRect(city: StreetCity): DistrictBounds {
   const { x, z } = city.network.halfExtentCm;
   return { minX: -x / 100, maxX: x / 100, minZ: -z / 100, maxZ: z / 100 };
@@ -661,7 +654,7 @@ export class StreetCityChunkSource {
       const lift = deckLift(spans, cellBox);
       const flyovers = tiles.flatMap(tile => tile.flyovers);
       const offDeck = (x: number, z: number): boolean => !deckAt(spans, x, z, DECK_PROBE) && !flyovers.some(flyover => underFlyover(flyover, x, z));
-      for (const [material, geometry] of organicSurfaceGeometry(inspection.surfaces, tiles.flatMap(tile => tile.physical.cellBoundaries[key] ?? []),
+      for (const [material, geometry] of yield* organicSurfaceGeometrySteps(inspection.surfaces, tiles.flatMap(tile => tile.physical.cellBoundaries[key] ?? []),
         tiles.flatMap(tile => tile.paint.get(key) ?? []), cellBox, origin, lift)) {
         ownedGeos.push(geometry);
         geometry.userData['organicSupport'] = material === 'pilotPave' || material === 'pilotGrass' || material === 'pilotAsphaltTile';
@@ -697,7 +690,7 @@ export class StreetCityChunkSource {
           continue;
         }
         const pose = { x: placement.xCm / 100, y: SIDEWALK_H, z: placement.zCm / 100, yaw: placement.yaw };
-        const placed = materializeOrganicDistrictNative(placement.use, placement.seed, pose);
+        const placed = yield* materializeOrganicDistrictNativeSteps(placement.use, placement.seed, pose);
         if (!placed || placed.recipeId !== placement.recipeId) throw new Error('Street city native recipe mismatch');
         const yardRing = tiles.find(tile => tile.yardRings.has(id))?.yardRings.get(id);
         for (const part of placed.parts) {
@@ -725,9 +718,12 @@ export class StreetCityChunkSource {
           start => this.certifyBuildingSolids(bk, start, tile, origin)));
         yield;
       }
+      const due = pacer();
       for (const planting of tiles.flatMap(tile => tile.plantings.get(key) ?? [])) {
         if (offDeck(planting.at.x / 100, planting.at.z / 100)) drawStreetPlanting(bk, planting, origin);
+        if (due()) yield;
       }
+      yield;
       for (const wall of tiles.flatMap(tile => tile.medianWalls.get(key) ?? [])) {
         if (!offDeck(wall.x, wall.z)) continue;
         const x = wall.x - origin.x, z = wall.z - origin.z;
@@ -739,6 +735,7 @@ export class StreetCityChunkSource {
       for (const bed of beds) drawRiverBed(bk, bed, origin);
       for (const deck of tiles.flatMap(tile => tile.riverDecks.get(key) ?? [])) drawRiverDeck(bk, deck, origin);
       for (const piece of pieces) drawOverpass(bk, piece, origin);
+      yield;
       const services = this.services.get(key) ?? [];
       for (const { spot } of services) drawServiceMarker(bk, this.graphics, spot.type, spot.x - origin.x, spot.z - origin.z, false, spot.yaw);
       delivered = true;

@@ -475,6 +475,53 @@ describe('street city chunk source', () => {
       expect(signature(first, key)).toEqual(signature(second, key));
     }
   });
+
+  it('keeps the prepared geometry and colliders of the unsplit preparation', () => {
+    const feed = new StreetCityChunkSource(graphics, cityOf(MAIN_SEEDS[0]));
+    let hash = 0x811c9dc5;
+    const words = new Uint32Array(2), wide = new Float64Array(words.buffer);
+    const mix = (n: number): void => {
+      hash = Math.imul(hash ^ n, 0x01000193) >>> 0;
+    };
+    const num = (n: number): void => {
+      wide[0] = n;
+      mix(words[0]!);
+      mix(words[1]!);
+    };
+    const text = (s: string): void => {
+      for (let k = 0; k < s.length; k++) mix(s.charCodeAt(k));
+    };
+    const geoHash = new WeakMap<THREE.BufferGeometry, number>();
+    const geometry = (geo: THREE.BufferGeometry): void => {
+      let h = geoHash.get(geo);
+      if (h === undefined) {
+        const outer = hash;
+        hash = 0x811c9dc5;
+        for (const v of geo.getAttribute('position').array) num(v);
+        for (const v of geo.index?.array ?? []) mix(v);
+        h = hash;
+        hash = outer;
+        geoHash.set(geo, h);
+      }
+      mix(h);
+    };
+    for (const key of [...feed.cells.keys()].sort()) {
+      const prep = preparation(feed, key);
+      text(key);
+      for (const geo of prep.organic!.ownedGeos) geometry(geo);
+      for (const [material, entries] of prep.bk.b) {
+        text(material);
+        for (const entry of entries) {
+          geometry(entry.geo);
+          for (const v of entry.matrix.elements) num(v);
+          text(JSON.stringify([entry.layer, entry.color, entry.surface, entry.uvRect, entry.uvRectTop, entry.uvScale, entry.autoUV, entry.tag]));
+        }
+      }
+      text(JSON.stringify(prep.bk.solids));
+      text(JSON.stringify(prep.bk.seats.map(({ brk, ...seat }) => seat)));
+    }
+    expect(hash.toString(16)).toBe('b4dc4c9e');
+  });
 });
 
 function buildAgain(seed: string): StreetCity {

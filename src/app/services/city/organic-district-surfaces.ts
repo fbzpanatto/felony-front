@@ -4,6 +4,7 @@ import { organicSurfaceY, type DistrictElevationBoundary, type DistrictSurface, 
 import { DISTRICT_ROAD_PROFILES } from '../../models/organic-district-roads';
 import type { OrganicDistrictPlan } from '../../models/organic-district';
 import { PILOT_TILE_M } from '../graphics/pilot-art';
+import { drain, pacer } from './street-pacer';
 
 export interface Paint { readonly material: string; readonly points: readonly DistrictPoint[] }
 interface Vertex extends DistrictPoint { readonly y: number }
@@ -182,6 +183,12 @@ function gridPieces(points: Ring, lift: (SurfaceLift & { readonly grid: District
 
 export function organicSurfaceGeometry(slices: readonly DistrictSurface[], boundaries: readonly DistrictElevationBoundary[], paint: readonly Paint[],
   cell: DistrictBounds, origin: DistrictPoint, surfaceLift: SurfaceLift | null = null): ReadonlyMap<string, THREE.BufferGeometry> {
+  return drain(organicSurfaceGeometrySteps(slices, boundaries, paint, cell, origin, surfaceLift));
+}
+
+export function* organicSurfaceGeometrySteps(slices: readonly DistrictSurface[], boundaries: readonly DistrictElevationBoundary[], paint: readonly Paint[],
+  cell: DistrictBounds, origin: DistrictPoint, surfaceLift: SurfaceLift | null = null): Generator<void, ReadonlyMap<string, THREE.BufferGeometry>, void> {
+  const due = pacer();
   const batches = new Map<string, Batch>();
   const lift = surfaceLift && memoizeLift(surfaceLift);
   const a = new THREE.Vector3(), normal = new THREE.Vector3(), edge = new THREE.Vector3();
@@ -218,14 +225,22 @@ export function organicSurfaceGeometry(slices: readonly DistrictSurface[], bound
     const parcelPaving = surface.kind === 'parcel' && surface.finish === 'paving';
     for (const piece of gridPieces(surface.points ?? corners(surface.bounds), lift)) {
       polygon(SURFACE_MATERIAL[surface.finish], piece.map(p => ({ ...p, y: organicSurfaceY(surface, p.x, p.z) + raised(p.x, p.z) })), false, parcelPaving);
+      if (due()) yield;
     }
   }
   for (const line of paint) {
-    for (const piece of gridPieces(clipPaint(line.points, cell), lift)) polygon(line.material, piece.map(p => ({ ...p, y: PAINT_Y + raised(p.x, p.z) })));
+    for (const piece of gridPieces(clipPaint(line.points, cell), lift)) {
+      polygon(line.material, piece.map(p => ({ ...p, y: PAINT_Y + raised(p.x, p.z) })));
+      if (due()) yield;
+    }
   }
   for (const boundary of boundaries) {
-    for (const piece of curbPieces(boundaryInCell(boundary, cell), lift)) polygon('pilotCurb', piece, true);
+    for (const piece of curbPieces(boundaryInCell(boundary, cell), lift)) {
+      polygon('pilotCurb', piece, true);
+      if (due()) yield;
+    }
   }
+  yield;
 
   return new Map([...batches].filter(([, batch]) => batch.indices.length > 0).map(([material, batch]) => {
     const geo = new THREE.BufferGeometry();

@@ -216,6 +216,7 @@ const fuocoBlinkers = (side: number): readonly Zone[] => [[0.198 * side, 0.162, 
 // The pink tail lenses sit ~8° from the red paint hue and the amber ones ~15°, so they are kept out of the variants.
 export const FUOCO_GLB: GlbConfig = {
   url: 'assets/cars/fuoco/model.glb',
+  glass: true,
   lenses: false,
   textureLamps: true,
   lampZones: { head: [[0.145, 0.128, 0.42, 0.045], [-0.145, 0.128, 0.42, 0.045]], tail: FUOCO_TAILS, blinkL: fuocoBlinkers(1), blinkR: fuocoBlinkers(-1) },

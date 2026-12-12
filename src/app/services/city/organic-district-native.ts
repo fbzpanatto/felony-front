@@ -27,6 +27,7 @@ import { CITY_STYLES } from './styles/catalog';
 import { LATIN } from './styles/latin';
 import type { BuildingStyle, BuildingType, Mix } from './styles/style';
 import { streetArchitecture, streetArchitecturePart } from './street-architecture';
+import { drain, pacer } from './street-pacer';
 
 type BuildingUse = 'home' | 'workshop' | 'bank' | 'police' | 'shop';
 type BuildingRecipe = Pick<ShopPlan, 'type' | 'floors' | 'zone'> & { width: number; depth: number; style?: BuildingStyle; house?: HouseType; attached?: boolean; yard?: number; plot?: boolean; villa?: boolean; cornerSide?: number; cornerArc?: number; cornerTurn?: number };
@@ -438,19 +439,32 @@ function renderParts(local: LocalNative): readonly NativePart[] {
   return parts;
 }
 
-function finishedParts(local: LocalNative): readonly NativePart[] {
+function* finishedPartsSteps(local: LocalNative): Generator<void, readonly NativePart[], void> {
   const { look } = local;
   if (!look) return local.parts;
   const existing = finishedNativeParts.get(local);
   if (existing) return existing;
-  const finished = renderParts(local).map(part => {
+  const parts = renderParts(local);
+  yield;
+  const due = pacer();
+  const finished: NativePart[] = [];
+  for (const part of parts) {
     const styled = streetArchitecturePart(part, look);
-    if (!local.compactGeometry || styled.uvRectTop) return styled;
-    const geo = compactBuildingGeometry(styled.geo);
-    return geo === styled.geo ? styled : { ...styled, geo };
-  });
+    if (!local.compactGeometry || styled.uvRectTop) finished.push(styled);
+    else {
+      const geo = compactBuildingGeometry(styled.geo);
+      finished.push(geo === styled.geo ? styled : { ...styled, geo });
+    }
+    if (due()) yield;
+  }
+  const raced = finishedNativeParts.get(local);
+  if (raced) return raced;
   finishedNativeParts.set(local, finished);
   return finished;
+}
+
+function finishedParts(local: LocalNative): readonly NativePart[] {
+  return drain(finishedPartsSteps(local));
 }
 
 export function nativeKey(use: NativeParcelUse, seed: number): string {
@@ -496,10 +510,16 @@ export function orientNativeColliders(colliders: readonly DistrictBounds[], pose
 }
 
 export function materializeOrganicDistrictNative(use: NativeParcelUse, seed: number, pose: Pose = LOCAL_ORIGIN) {
+  return drain(materializeOrganicDistrictNativeSteps(use, seed, pose));
+}
+
+export function* materializeOrganicDistrictNativeSteps(use: NativeParcelUse, seed: number, pose: Pose = LOCAL_ORIGIN) {
   const turns = Math.round(pose.yaw / (Math.PI / 2));
   if (![pose.x, pose.y, pose.z, pose.yaw].every(Number.isFinite) || !Number.isSafeInteger(turns)) return null;
   const local = localNative(use, seed);
   if (!local) return null;
+  yield;
+  const finished = yield* finishedPartsSteps(local);
   const { cos, sin, quarter } = rotationOf(pose.yaw);
   const matrix = new THREE.Matrix4().set(cos, 0, sin, pose.x, 0, 1, 0, pose.y, -sin, 0, cos, pose.z, 0, 0, 0, 1);
   const point = ({ x, y, z }: Point3): Point3 => ({ x: pose.x + cos * x + sin * z, y: pose.y + y, z: pose.z - sin * x + cos * z });
@@ -517,7 +537,7 @@ export function materializeOrganicDistrictNative(use: NativeParcelUse, seed: num
   }));
   return {
     recipeId: local.asset.recipeId,
-    parts: finishedParts(local).map(part => ({ ...part, matrix: part.matrix.clone().premultiply(matrix) })),
+    parts: finished.map(part => ({ ...part, matrix: part.matrix.clone().premultiply(matrix) })),
     bounds: bounds(local.asset.bounds), minY: local.asset.minY + pose.y, maxY: local.asset.maxY + pose.y,
     colliders: (local.physicalBody ?? local.asset.colliders).map(bounds),
     firstBuildingCollider: local.physicalBody ? 0 : local.firstBuildingCollider,

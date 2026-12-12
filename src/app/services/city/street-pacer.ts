@@ -9,3 +9,10 @@ export function pacer(): () => boolean {
     return true;
   };
 }
+
+export function drain<V>(steps: Generator<void, V, void>): V {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
