@@ -62,6 +62,7 @@ function hits(planes: Float32Array, b: Float32Array, o: number, margin: number):
 
 class CulledBatch {
   stale = true;
+  private unsent = false;
   private readonly batch: BatchInternals;
   private readonly aabb: Float32Array;
   private readonly caster: Uint8Array;
@@ -138,7 +139,7 @@ class CulledBatch {
     order.copyWithin(head, n - tail, n);
     const total = head + tail;
     const bytes = this.indexBytes;
-    let changed = this.stale;
+    let changed = this.stale || this.unsent;
     for (let k = 0; k < total; k++) {
       const i = order[k];
       if (data[k] !== i) {
@@ -163,7 +164,10 @@ class CulledBatch {
     this.batch._multiDrawCount = this.mainCount;
     this.batch._visibilityChanged = false;
     this.stale = false;
-    if (changed) {
+    if (!changed) return;
+    // Nothing reads an empty list: batches of the off-screen prefetch ring skip the upload until they draw.
+    this.unsent = total === 0;
+    if (!this.unsent) {
       texture.needsUpdate = true;
       // Uploading between draws would break the render pass, so it happens before the frame.
       const start = perfBegin();

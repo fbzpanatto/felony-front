@@ -202,6 +202,25 @@ describe('BatchCuller', () => {
     expect(uploads()).toBe(1);
   });
 
+  it('skips the upload for an off-screen batch until it has something to draw', () => {
+    const mesh = makeBatch([400], true);
+    inScene(mesh);
+    const culler = new BatchCuller();
+    culler.attach(mesh);
+    const { renderer, uploads } = fakeRenderer(true);
+    const sh = ortho(SHADOW_HALF);
+    settle(culler, renderer, ortho(VIEW_HALF), sh);
+    expect(uploads()).toBe(0);
+
+    const near = ortho(VIEW_HALF);
+    near.position.set(400, 100, 0);
+    near.lookAt(400, 0, 0);
+    near.updateMatrixWorld();
+    settle(culler, renderer, near, sh);
+    expect(uploads()).toBe(1);
+    expect(drawnInstances(mesh, drawCount(mesh, 'main'))).toEqual([0]);
+  });
+
   it('rebuilds at once when a pooled chunk comes back, and survives disposal', () => {
     const mesh = makeBatch([0], true);
     const group = inScene(mesh);
