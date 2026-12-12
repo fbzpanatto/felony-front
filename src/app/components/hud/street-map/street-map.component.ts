@@ -6,11 +6,13 @@ import { GPS_ICONS, GameStateService } from '../../../services/game-state.servic
 import { PoliceService } from '../../../services/police.service';
 import { StreetGps, streetServiceGpsTarget } from '../../../services/game/street-gps';
 import { SP070_FUEL_TARGET } from '../../../services/places/sp070/sp070-sites';
+import { CityService } from '../../../services/city.service';
 import { STREET_MAP_GROUND, STREET_MAP_HEIGHT as HEIGHT, STREET_MAP_RADIUS as RADIUS, STREET_MAP_WIDTH as WIDTH,
   fitStreetMap, streetMapBounds, streetMapContains, streetMapLayer, streetMapTarget, streetMapTileLayers } from '../../../services/game/street-map';
 
 const LABELS = { casa: 'Casa', oficina: 'Oficina', cofre: 'Banco', destino: 'Destino' };
 const STATION_LABEL = 'Posto SP-070';
+const EXIT_LABEL = 'Rodovia SP-070';
 const FULL_TURN = 2 * Math.PI;
 const ZOOM_STEP = 1.5;
 const MAX_ZOOM = 4;
@@ -27,6 +29,7 @@ export class StreetMapComponent {
   readonly world = input.required<StreetWorld>();
   private readonly state = inject(GameStateService);
   private readonly police = inject(PoliceService);
+  private readonly city = inject(CityService);
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   private readonly origin = signal(this.playerPosition());
@@ -47,6 +50,8 @@ export class StreetMapComponent {
     if (!target) return '';
     const rework = this.commercialReworks().find(({ target: spot }) => target.x === spot.x && target.z === spot.z);
     if (target.x === SP070_FUEL_TARGET.x && target.z === SP070_FUEL_TARGET.z) return STATION_LABEL;
+    const exit = this.city.placeExit;
+    if (exit && target.x === exit.x && target.z === exit.z) return EXIT_LABEL;
     return office && target.x === office.x && target.z === office.z ? 'Edifício Central' : rework?.name ?? LABELS[target.kind];
   });
   protected readonly routeAvailable = signal(false);
@@ -69,13 +74,10 @@ export class StreetMapComponent {
     const top = 50 + (spot.z - z) * scale / HEIGHT * 100;
     return left >= 2 && left <= 98 && top >= 3 && top <= 97 ? { spot, left, top } : null;
   });
-  protected readonly stationMarker = computed(() => {
-    const spot = SP070_FUEL_TARGET, origin = this.origin(), { x, z, scale } = this.view();
-    const d = Math.hypot(spot.x - origin.x, spot.z - origin.z), k = d <= RADIUS ? 1 : RADIUS * RIM / d;
-    const left = 50 + (origin.x + (spot.x - origin.x) * k - x) * scale / WIDTH * 100;
-    const top = 50 + (origin.z + (spot.z - origin.z) * k - z) * scale / HEIGHT * 100;
-    if (left < 2 || left > 98 || top < 3 || top > 97) return null;
-    return { spot, left, top, distance: d <= RADIUS ? '' : this.state.formatDistance(d) };
+  protected readonly stationMarker = computed(() => this.rimPin(SP070_FUEL_TARGET));
+  protected readonly exitMarker = computed(() => {
+    const exit = this.city.placeExit;
+    return exit ? this.rimPin(exit) : null;
   });
   protected readonly markers = computed(() => {
     this.world().servicesMoved?.();
@@ -113,6 +115,19 @@ export class StreetMapComponent {
   protected pickService(spot: StreetServiceSpot): void { this.state.setStreetGpsTarget(streetServiceGpsTarget(spot)); }
   protected pickCentralOffice(spot: DistrictPoint): void { this.state.setStreetGpsTarget(spot); }
   protected pickStation(): void { this.state.setStreetGpsTarget({ x: SP070_FUEL_TARGET.x, z: SP070_FUEL_TARGET.z, kind: 'destino' }); }
+  protected pickExit(spot: DistrictPoint): void { this.state.setStreetGpsTarget({ x: spot.x, z: spot.z, kind: 'destino' }); }
+
+  private rimPin(spot: DistrictPoint): { spot: DistrictPoint; left: number; top: number; distance: string } | null {
+    const origin = this.origin(), { x, z, scale } = this.view();
+    const d = Math.hypot(spot.x - origin.x, spot.z - origin.z);
+    const ox = 50 + (origin.x - x) * scale / WIDTH * 100, oz = 50 + (origin.z - z) * scale / HEIGHT * 100;
+    const ux = (spot.x - origin.x) * scale / WIDTH * 100, uz = (spot.z - origin.z) * scale / HEIGHT * 100;
+    let k = d <= RADIUS ? 1 : RADIUS * RIM / d;
+    if (ux) k = Math.min(k, ((ux > 0 ? 98 : 2) - ox) / ux);
+    if (uz) k = Math.min(k, ((uz > 0 ? 97 : 3) - oz) / uz);
+    if (k < 0) return null;
+    return { spot, left: ox + ux * k, top: oz + uz * k, distance: k < 1 ? this.state.formatDistance(d) : '' };
+  }
   protected pickCommercialRework(id: string): void {
     const building = this.commercialReworks().find(({ placementId }) => placementId === id);
     if (building) this.state.setStreetGpsTarget(building.target);

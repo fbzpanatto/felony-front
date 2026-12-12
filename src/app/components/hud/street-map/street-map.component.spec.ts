@@ -1,6 +1,7 @@
 import { provideExperimentalZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { buildStreetWorld, DEFAULT_STREET_SEED } from '../../../services/city/street-world';
+import { CityService } from '../../../services/city.service';
 import { GameStateService } from '../../../services/game-state.service';
 import type { GraphicsService } from '../../../services/graphics.service';
 import { PoliceService } from '../../../services/police.service';
@@ -10,9 +11,11 @@ import { StreetMapComponent } from './street-map.component';
 it('renders the generated city and routes to the service marker access lanes', () => {
   TestBed.configureTestingModule({
     imports: [StreetMapComponent],
-    providers: [provideExperimentalZonelessChangeDetection(), { provide: PoliceService, useValue: { list: () => [] } }],
+    providers: [provideExperimentalZonelessChangeDetection(), { provide: PoliceService, useValue: { list: () => [] } },
+      { provide: CityService, useValue: { get placeExit() { return exit; } } }],
   });
   const world = buildStreetWorld({} as GraphicsService, DEFAULT_STREET_SEED);
+  const exit = { x: world.spawn.x, z: world.spawn.z - 120 };
   const state = TestBed.inject(GameStateService);
   state.playerX.set(world.spawn.x);
   state.playerZ.set(world.spawn.z);
@@ -25,6 +28,11 @@ it('renders the generated city and routes to the service marker access lanes', (
 
   const panel: HTMLElement = fixture.nativeElement;
   expect(panel.querySelector('.map-player')).not.toBeNull();
+  const exitPin = Array.from(panel.querySelectorAll<HTMLButtonElement>('.map-pin')).find(pin => pin.textContent?.includes('Rodovia SP-070'));
+  expect(exitPin).toBeDefined();
+  expect(Array.from(panel.querySelectorAll('.map-pin')).some(pin => pin.textContent?.includes('Posto SP-070'))).toBeTrue();
+  exitPin!.click();
+  expect(state.gpsTarget()).toEqual(jasmine.objectContaining({ x: exit.x, z: exit.z }));
   const canvas = panel.querySelector('canvas')!;
   const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
   const colors = new Set<number>();
@@ -33,8 +41,8 @@ it('renders the generated city and routes to the service marker access lanes', (
 
   const officePin = panel.querySelector<HTMLButtonElement>('[aria-label="Traçar rota para Edifício Central"]');
   const stationPin = panel.querySelector<HTMLButtonElement>('[aria-label="Traçar rota para o posto da SP-070"]');
-  const pins = Array.from(panel.querySelectorAll<HTMLButtonElement>('.map-pin')).filter(pin => pin !== officePin && pin !== stationPin);
-  expect(pins.map(pin => pin.textContent?.trim())).toEqual(['Casa', 'Oficina', 'Banco']);
+  const pins = Array.from(panel.querySelectorAll<HTMLButtonElement>('.map-pin')).filter(pin => pin !== officePin && pin !== stationPin && pin !== exitPin);
+  expect(pins.map(pin => pin.textContent?.trim())).toEqual(['Casa · renascer', 'Oficina', 'Banco']);
   for (const [index, spot] of world.services.entries()) {
     pins[index].click();
     TestBed.flushEffects();
