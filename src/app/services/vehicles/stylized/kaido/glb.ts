@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { VehicleType } from '../../../../models/types';
 import { addWheelSet, makeMesh } from '../kit';
 import { LoftMaterials } from '../loft/materials';
-import { GLASS_COLOR, GLASS_FINISH, PAINT_FINISH } from '../finish';
+import { CLEARCOAT_ROUGHNESS_MIN, GLASS_COLOR, GLASS_FINISH, PAINT_FINISH } from '../finish';
 import { StylizedRig, StylizedRigContext, StylizedRigModule } from '../types';
 import { FIXED_COLORS, MUSCLE_COBRA_PAINT, SEDAN_PALETTE } from '../../factory/vehicle-mix';
 import { proceduralWheel, RimStyle, WHEEL_MATERIALS } from './glb-wheel';
@@ -1114,9 +1114,6 @@ function liveryMaterial(src: THREE.MeshStandardMaterial, url: string): THREE.Mes
   tex.anisotropy = src.map!.anisotropy;
   mat = src.clone();
   mat.map = tex;
-  if ((url === BAVARIAN_LIVERY || url === EARL_LIVERY) && mat instanceof THREE.MeshPhysicalMaterial) {
-    mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness, 0.38);
-  }
   liveryMaterials.set(key, mat);
   return mat;
 }
@@ -1414,6 +1411,7 @@ export function loadTemplate(cfg: GlbConfig): Promise<GlbTemplate> {
         // The GLB's roughness map already holds the per-surface values; the factor would scale them.
         if (m.material.roughnessMap) m.material.roughness = 1;
         if (m.material.metalnessMap) m.material.metalness = 1;
+        if (m.material instanceof THREE.MeshPhysicalMaterial) m.material.clearcoatRoughness = Math.max(m.material.clearcoatRoughness, CLEARCOAT_ROUGHNESS_MIN);
       }
     }
     gltf.scene.updateMatrixWorld(true);

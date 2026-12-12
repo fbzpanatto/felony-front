@@ -11,6 +11,7 @@ export const TIRE_FINISH: Finish = { roughness: 0.9, metalness: 0, envMapIntensi
 export const GLASS_COLOR = 0x232b38;
 export const GLASS_FINISH: Finish = { roughness: 0.3, metalness: 0, envMapIntensity: 0.45 };
 export const PAINT_CHANNEL_CAP = 0xcc;
+export const CLEARCOAT_ROUGHNESS_MIN = 0.38;
 
 export const PAINT_ROUGHNESS_RANGE = [0.55, 0.7] as const;
 export const PAINT_METALNESS_MAX = 0.1;
