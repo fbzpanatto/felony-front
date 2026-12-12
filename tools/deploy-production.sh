@@ -48,13 +48,14 @@ phase='Publicação da API na Oracle'
 FELONY_FRONTEND_DIR="$frontend" npm --prefix "$backend" run deploy:oracle
 
 phase='Publicação do frontend no S3'
-aws_felony s3 sync "$site/" "s3://$bucket/" --exclude 'index.html' --only-show-errors
+# Asset URLs are not hashed: a full upload keeps no-cache on every object so players revalidate swapped GLBs.
+aws_felony s3 cp "$site/" "s3://$bucket/" --recursive --exclude 'index.html' --cache-control 'no-cache' --only-show-errors
 aws_felony s3 cp "$site/index.html" "s3://$bucket/index.html" \
   --content-type 'text/html; charset=utf-8' --cache-control 'no-cache' --only-show-errors
 
 phase='Invalidação do CloudFront'
 invalidation=$(aws_felony cloudfront create-invalidation --distribution-id "$distribution" \
-  --paths / /index.html --query 'Invalidation.Id' --output text)
+  --paths '/*' --query 'Invalidation.Id' --output text)
 aws_felony cloudfront wait invalidation-completed --distribution-id "$distribution" --id "$invalidation"
 
 phase='Verificação do frontend público'
