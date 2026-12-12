@@ -5,10 +5,12 @@ import type { StreetWorld } from '../../../services/city/street-world';
 import { GPS_ICONS, GameStateService } from '../../../services/game-state.service';
 import { PoliceService } from '../../../services/police.service';
 import { StreetGps, streetServiceGpsTarget } from '../../../services/game/street-gps';
+import { SP070_FUEL_TARGET } from '../../../services/places/sp070/sp070-sites';
 import { STREET_MAP_GROUND, STREET_MAP_HEIGHT as HEIGHT, STREET_MAP_RADIUS as RADIUS, STREET_MAP_WIDTH as WIDTH,
   fitStreetMap, streetMapBounds, streetMapContains, streetMapLayer, streetMapTarget, streetMapTileLayers } from '../../../services/game/street-map';
 
 const LABELS = { casa: 'Casa', oficina: 'Oficina', cofre: 'Banco', destino: 'Destino' };
+const STATION_LABEL = 'Posto SP-070';
 const FULL_TURN = 2 * Math.PI;
 const ZOOM_STEP = 1.5;
 const MAX_ZOOM = 4;
@@ -44,6 +46,7 @@ export class StreetMapComponent {
     const target = this.target(), office = this.world().centralOffice?.target;
     if (!target) return '';
     const rework = this.commercialReworks().find(({ target: spot }) => target.x === spot.x && target.z === spot.z);
+    if (target.x === SP070_FUEL_TARGET.x && target.z === SP070_FUEL_TARGET.z) return STATION_LABEL;
     return office && target.x === office.x && target.z === office.z ? 'Edifício Central' : rework?.name ?? LABELS[target.kind];
   });
   protected readonly routeAvailable = signal(false);
@@ -65,6 +68,14 @@ export class StreetMapComponent {
     const left = 50 + (spot.x - x) * scale / WIDTH * 100;
     const top = 50 + (spot.z - z) * scale / HEIGHT * 100;
     return left >= 2 && left <= 98 && top >= 3 && top <= 97 ? { spot, left, top } : null;
+  });
+  protected readonly stationMarker = computed(() => {
+    const spot = SP070_FUEL_TARGET, origin = this.origin(), { x, z, scale } = this.view();
+    const d = Math.hypot(spot.x - origin.x, spot.z - origin.z), k = d <= RADIUS ? 1 : RADIUS * RIM / d;
+    const left = 50 + (origin.x + (spot.x - origin.x) * k - x) * scale / WIDTH * 100;
+    const top = 50 + (origin.z + (spot.z - origin.z) * k - z) * scale / HEIGHT * 100;
+    if (left < 2 || left > 98 || top < 3 || top > 97) return null;
+    return { spot, left, top, distance: d <= RADIUS ? '' : this.state.formatDistance(d) };
   });
   protected readonly markers = computed(() => {
     this.world().servicesMoved?.();
@@ -101,6 +112,7 @@ export class StreetMapComponent {
   protected clear(): void { this.state.setStreetGpsTarget(null); }
   protected pickService(spot: StreetServiceSpot): void { this.state.setStreetGpsTarget(streetServiceGpsTarget(spot)); }
   protected pickCentralOffice(spot: DistrictPoint): void { this.state.setStreetGpsTarget(spot); }
+  protected pickStation(): void { this.state.setStreetGpsTarget({ x: SP070_FUEL_TARGET.x, z: SP070_FUEL_TARGET.z, kind: 'destino' }); }
   protected pickCommercialRework(id: string): void {
     const building = this.commercialReworks().find(({ placementId }) => placementId === id);
     if (building) this.state.setStreetGpsTarget(building.target);

@@ -57,12 +57,33 @@ describe('RunService response ownership', () => {
     expect(await runs.iniciar(null, 'street')).toBeTrue();
     expect(api.startRun).toHaveBeenCalledOnceWith(null, 'street', undefined);
     runs.enfileirar({ type: 'drift', amount: 50 });
+    expect(runs.pendenteCash).toBe(50);
+    expect(runs.temEventosDeRua).toBeTrue();
     runs.tick(5, 70, 80, null, null, true, () => undefined);
     expect(api.tickRun).not.toHaveBeenCalled();
+    const batch = runs.retirarLoteDeRua();
+    expect(batch).toEqual([{ type: 'drift', amount: 50 }]);
+    expect(runs.temEventosDeRua).toBeFalse();
+    expect(runs.pendenteCash).toBe(50);
+    runs.confirmarLoteDeRua(batch);
     expect(runs.pendenteCash).toBe(0);
     await runs.encerrar('quit', 70, 80, null, null, true);
     expect(api.endRun).toHaveBeenCalledOnceWith('street-run', { reason: 'quit', streetTrail: trail });
     expect(runs.onFinalFrontier).toHaveBeenCalledOnceWith(frontier);
+  });
+
+  it('caps a street batch at 50 events and hands nothing out without a street run', async () => {
+    expect(runs.retirarLoteDeRua()).toEqual([]);
+    iniciar('normal-run');
+    runs.enfileirar({ type: 'drift', amount: 1 });
+    expect(runs.temEventosDeRua).toBeFalse();
+    expect(runs.retirarLoteDeRua()).toEqual([]);
+    api.startRun.and.returnValue(of({ runId: 'street-run' }));
+    await runs.iniciar(null, 'street');
+    for (let i = 0; i < 60; i++) runs.enfileirar({ type: 'near_miss', amount: 1 });
+    expect(runs.retirarLoteDeRua().length).toBe(50);
+    expect(runs.temEventosDeRua).toBeTrue();
+    expect(runs.retirarLoteDeRua().length).toBe(10);
   });
 
   it('reuses the original admission payload after an ambiguous failure and waits for activation', async () => {

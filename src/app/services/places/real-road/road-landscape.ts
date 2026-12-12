@@ -3,7 +3,7 @@ import { hash3 } from '../../../models/utils';
 import { FICUS, PINE } from '../../city/flora';
 import { pilotShrub, pilotTree } from '../../city/pilot-flora';
 import { CONFIG } from '../../../models/constants';
-import { bankSoilWeight, RAIL_OFFSET, type RealRoad } from './real-road';
+import { bankSoilWeight, RAIL_OFFSET, type RealRoad, type RoadSection } from './real-road';
 
 const rock = new THREE.DodecahedronGeometry(0.5);
 const tuft = new THREE.BufferGeometry();
@@ -33,7 +33,8 @@ export interface RoadRect {
 }
 
 export function roadLandscape(road: RealRoad, rect: RoadRect,
-  floor: (x: number, z: number) => number, spans: readonly number[], materials: Record<string, THREE.Material>) {
+  floor: (x: number, z: number) => number, spans: readonly number[], materials: Record<string, THREE.Material>,
+  skipEdge?: (section: RoadSection, side: -1 | 1) => boolean) {
   const { ix, iz, sizeX, sizeZ } = rect;
   const group = new THREE.Group();
   const canopies: number[] = [];
@@ -151,7 +152,8 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
       if (top > bottom) place(box, 0x938c7e, a.p.x, (top + bottom) / 2, a.p.z, a.radius * 1.3, top - bottom, 1.3, Math.atan2(a.tx, a.tz));
     }
     if (a.layout.structure === 'tunnel' || Math.floor(a.meters / 4) === Math.floor(b.meters / 4)) continue;
-    for (const side of [-1, 1]) {
+    for (const side of [-1, 1] as const) {
+      if (skipEdge?.(a, side)) continue;
       const offset = side * (a.radius + RAIL_OFFSET + 0.14);
       place(box, 0x736e62, a.p.x + a.tz * offset, a.p.y + (a.layout.structure === 'bridge' ? 0.42 : -0.46), a.p.z - a.tx * offset,
         0.20, a.layout.structure === 'bridge' ? 0.84 : 2.48, 0.20, Math.atan2(a.tx, a.tz));

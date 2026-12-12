@@ -17,6 +17,17 @@ export interface Sp070Section {
 
 export type Sp070KmMark = readonly [meters: number, km: number, quality: string];
 
+export interface Sp070Poi {
+  readonly c: Sp070Carriageway;
+  readonly kind: 'toll' | 'fuel';
+  readonly osm: number;
+  readonly stationM: number;
+  readonly chainKm: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
 interface ManifestAxis {
   readonly count: number;
   readonly lengthM: number;
@@ -27,6 +38,7 @@ interface ManifestAxis {
 interface Manifest {
   readonly axes: Record<Sp070Carriageway, ManifestAxis>;
   readonly kmMarks: Record<Sp070Carriageway, readonly Sp070KmMark[]>;
+  readonly pois: readonly Sp070Poi[];
   readonly terrain: { readonly cols: number; readonly rows: number; readonly stepM: number };
   readonly transform: { readonly altitudeOffsetM: number };
   readonly tiles: readonly { readonly i: number; readonly j: number }[];
@@ -55,6 +67,7 @@ export interface Sp070Axis extends ManifestAxis {
 export interface Sp070Pack {
   readonly axes: Record<Sp070Carriageway, Sp070Axis>;
   readonly altitudeOffsetM: number;
+  readonly pois: readonly Sp070Poi[];
   hasTile(i: number, j: number): boolean;
   heightAt(x: number, z: number): number;
 }
@@ -125,6 +138,7 @@ export async function loadSp070(): Promise<Sp070Pack> {
   return {
     axes: fillAxes(manifest, files),
     altitudeOffsetM: manifest.transform.altitudeOffsetM,
+    pois: manifest.pois,
     hasTile: (i, j) => tiles.has(tileKey(i, j)),
     heightAt: makeHeightAt(manifest, tiles),
   };

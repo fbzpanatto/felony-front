@@ -7,9 +7,11 @@ import { DEFAULT_STREET_SEED } from '../../city/street-world';
 import { LaneAtlas } from '../../traffic/street/lane-atlas';
 import { buildStreetTileLanes, END_DEAD, END_FOREIGN, GHOST, nearestOnPaths, START_FOREIGN, type PathHit, type StreetTileLanes } from '../../traffic/street/lane-graph';
 import { LANE_WIDTH } from '../real-road/real-road';
+import { SP070_LANE_IDENTITY } from './sp070-lane-identity.fixture';
 import { sp070LanesSteps, sp070Ports, type Sp070Lanes, type Sp070Port } from './sp070-lanes';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX, type Sp070Road } from './sp070-road';
+import { BOOTH_CAP_MPS, STATION_LANE_CAP_MPS } from './sp070-sites';
 
 const TIMEOUT = 300000;
 const EXIT_Z = -1620;
@@ -17,6 +19,18 @@ const MAX_BLEND_SHIFT_M = 2;
 
 function run(steps: Generator<void, void, void>): void {
   while (!steps.next().done);
+}
+
+const WINDOW_PAD_M = 140;
+const STATION_PIECE_REACH_M = 520;
+
+function fnv(values: readonly number[]): string {
+  let hash = 0x811c9dc5;
+  for (const value of values) {
+    const cm = Math.round(value * 100);
+    for (let byte = 0; byte < 4; byte++) hash = Math.imul(hash ^ ((cm >>> (byte * 8)) & 255), 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
 }
 
 describe('SP-070 lanes', () => {
@@ -145,6 +159,116 @@ describe('SP-070 lanes', () => {
       expect(shift).toBeLessThan(MAX_BLEND_SHIFT_M);
     }
   });
+
+  const atlasOf = (): LaneAtlas => {
+    const atlas = new LaneAtlas();
+    run(atlas.add(`0,${-CITY_TILE_RADIUS}`, cityLanes));
+    for (const { key, lanes: tile } of sp) run(atlas.add(key, tile));
+    return atlas;
+  };
+
+  const idsByKey = (atlas: LaneAtlas): Map<string, number> => {
+    const ids = new Map<string, number>();
+    for (const slab of atlas.slabs) {
+      if (!slab.lanes) continue;
+      slab.lanes.keys.forEach((key, n) => {
+        if (!(slab.lanes!.flags[n]! & GHOST)) ids.set(key, slab.base + n);
+      });
+    }
+    return ids;
+  };
+
+  it('fans every booth lane of both plazas out of the rightmost incoming lane and leaves no lane without a feeder', () => {
+    const atlas = atlasOf();
+    expect(atlas.stats.stitchMisses).toBe(0);
+    const fans = new Set(atlas.paths.map(path => path.edgeId).filter(id => /^sp070\|[ew]\|b\d+\.f\d$/.test(id)));
+    expect([...fans].filter(id => id.startsWith('sp070|e|')).length).toBe(2);
+    expect([...fans].filter(id => id.startsWith('sp070|w|')).length).toBe(3);
+    const fed = new Set(atlas.paths.flatMap(path => [...path.succ]));
+    const ids = idsByKey(atlas);
+    const orphans: string[] = [];
+    for (const fan of fans) {
+      const [, c, band, lane] = /^sp070\|([ew])\|b(\d+)\.f(\d)$/.exec(fan)!;
+      const key = `sp070|${c}|r${Number(band) + 1}.${lane}|s0`;
+      if (!fed.has(ids.get(key)!)) orphans.push(key);
+    }
+    expect(orphans).toEqual([]);
+  }, TIMEOUT);
+
+  it('slows the booth lanes and the forecourt lane', () => {
+    const atlas = atlasOf();
+    const booth = atlas.paths.filter(path => /^sp070\|e\|r\d+\.\d$/.test(path.edgeId) && path.kind === 'lane' && path.speedLimit <= BOOTH_CAP_MPS + 1e-9);
+    expect(new Set(booth.map(path => path.edgeId)).size).toBeGreaterThanOrEqual(4);
+    const forecourt = atlas.paths.filter(path => path.edgeId === 'sp070|e|st.lane');
+    expect(forecourt.length).toBeGreaterThan(0);
+    for (const path of forecourt) expect(path.speedLimit).toBeLessThanOrEqual(STATION_LANE_CAP_MPS + 1e-9);
+  }, TIMEOUT);
+
+  it('splits the station lane at D and M and links the access lane both ways', () => {
+    const atlas = atlasOf();
+    const ids = idsByKey(atlas);
+    const keys = [...ids.keys()];
+    const tails = keys.filter(key => key.endsWith('~d')), merges = keys.filter(key => key.endsWith('~m'));
+    expect(tails.length).toBe(1);
+    expect(merges.length).toBe(1);
+    const head = (tail: string): string => tail.replace(/~[dm]$/, '');
+    const entry = ids.get('sp070|e|st.in|s0')!;
+    expect(entry).toBeDefined();
+    const dHead = atlas.paths[ids.get(head(tails[0]!))!]!;
+    expect(dHead.succ).toContain(ids.get(tails[0]!)!);
+    expect(dHead.succ).toContain(entry);
+    const outPieces = keys.filter(key => key.startsWith('sp070|e|st.out|'));
+    const lastOut = outPieces.map(key => ({ key, n: Number(/\|s(\d+)$/.exec(key)![1]) })).sort((a, b) => b.n - a.n)[0]!.key;
+    const mTail = ids.get(merges[0]!)!;
+    expect(atlas.paths[ids.get(lastOut)!]!.succ).toContain(mTail);
+    expect(atlas.paths[ids.get(head(merges[0]!))!]!.succ).toContain(mTail);
+    const lane = atlas.paths.filter(path => path.edgeId === 'sp070|e|st.lane');
+    expect(lane.some(path => path.succ.length > 0)).toBeTrue();
+    expect(atlas.paths.filter(path => path.edgeId.startsWith('sp070|e|st.')).every(path => !path.deadBound && !path.portalBound)).toBeTrue();
+  }, TIMEOUT);
+
+  it('keeps every lane piece outside the plaza and station windows identical to HEAD', () => {
+    const now = new Map<string, string>();
+    for (const [i, j] of lanes.tiles()) {
+      const tile = runToEnd(lanes.tile(i, j));
+      if (!tile) continue;
+      tile.graph.paths.forEach((path, n) => {
+        if (tile.flags[n]! & GHOST) return;
+        now.set(tile.keys[n]!, fnv([...path.xs, ...path.zs, ...path.ys]));
+      });
+    }
+    const { sites } = road;
+    const windows = (c: 'e' | 'w'): [number, number][] => {
+      const { stations, sections } = road.frames[c], plaza = sites.plazas.find(candidate => candidate.c === c)!;
+      const at = stations.findIndex(meters => meters > plaza.meters) - 1;
+      let here = 0;
+      while (here + 1 < sections.length && sections[here + 1]!.fromIndex <= at) here++;
+      const lanes = sections[here]!.lanes;
+      let lo = here, hi = here;
+      while (lo > 0 && sections[lo - 1]!.lanes === lanes) lo--;
+      while (hi + 1 < sections.length && sections[hi + 1]!.lanes === lanes) hi++;
+      const end = hi + 1 < sections.length ? stations[sections[hi + 1]!.fromIndex]! : stations[stations.length - 1]!;
+      const list: [number, number][] = [[stations[sections[lo]!.fromIndex]! - WINDOW_PAD_M, end + WINDOW_PAD_M]];
+      if (c === 'e') list.push([sites.station.from - STATION_PIECE_REACH_M, sites.station.to + STATION_PIECE_REACH_M]);
+      return list;
+    };
+    const frames = { e: windows('e'), w: windows('w') };
+    const outside: string[] = [], inStation: string[] = [];
+    for (const [key, [hash, x, z]] of Object.entries(SP070_LANE_IDENTITY)) {
+      if (now.get(key) === hash) continue;
+      const c = /^sp070\|([ew])\|/.exec(key)?.[1] as 'e' | 'w' | undefined;
+      if (!c) {
+        outside.push(key);
+        continue;
+      }
+      const along = road.frames[c].road.sample(x / 100, z / 100).along;
+      const hit = frames[c].findIndex(([lo, hi]) => along >= lo && along <= hi);
+      if (hit < 0) outside.push(key);
+      else if (c === 'e' && hit === 1) inStation.push(key);
+    }
+    expect(outside).withContext('changed outside the windows').toEqual([]);
+    expect(inStation.length).withContext('station pieces cut at D and M').toBeLessThanOrEqual(2);
+  }, TIMEOUT);
 
   it('answers the nearest-lane query on the highway and joins dropped lanes with conflicts', () => {
     const atlas = new LaneAtlas();

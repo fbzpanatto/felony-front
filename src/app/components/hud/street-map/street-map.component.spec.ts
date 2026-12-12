@@ -32,7 +32,8 @@ it('renders the generated city and routes to the service marker access lanes', (
   expect(colors).toEqual(jasmine.setContaining(new Set([0x5c6872, 0x234a42, 0x7a8992])));
 
   const officePin = panel.querySelector<HTMLButtonElement>('[aria-label="Traçar rota para Edifício Central"]');
-  const pins = Array.from(panel.querySelectorAll<HTMLButtonElement>('.map-pin')).filter(pin => pin !== officePin);
+  const stationPin = panel.querySelector<HTMLButtonElement>('[aria-label="Traçar rota para o posto da SP-070"]');
+  const pins = Array.from(panel.querySelectorAll<HTMLButtonElement>('.map-pin')).filter(pin => pin !== officePin && pin !== stationPin);
   expect(pins.map(pin => pin.textContent?.trim())).toEqual(['Casa', 'Oficina', 'Banco']);
   for (const [index, spot] of world.services.entries()) {
     pins[index].click();

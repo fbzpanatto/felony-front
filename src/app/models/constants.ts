@@ -18,6 +18,9 @@ export const BUS_GLB_LENGTH_RATIO = 11.96 / 12;
 export const BUS_GLB_WIDTH_RATIO = 3.48 / 2.95;
 export const BUS_WHEELBASE_RATIO = 0.5188 * BUS_GLB_LENGTH_RATIO;
 export const KANJO_WHEELBASE_RATIO = 0.585;
+/** Mirrors economy.tollCents / 100 on the backend; the client only prints it on the sign. */
+export const TOLL_PRICE = 30;
+export const TOLL_RUN_HEAT = 2;
 
 export const VEHICLE_SPECS: Readonly<Record<VehicleType, VehicleSpec>> = {
   sedan:       { maxSpeed: 38, accel: 5.19,  mass: 1.071, hp: 110, len: 4.95, wid: 2.20, hgt: 1.48, cls: 'car', drivetrain: 'fwd', brake: 6.33, grip: 9.0, steerRate: 4.0, steerMax: 0.52, driftGrip: 2.0, offroadMult: 1.3, maxLateralG: 0.96 },

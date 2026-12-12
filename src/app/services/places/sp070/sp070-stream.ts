@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { cityBoundsM, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
+import type { Buckets } from '../../city/buckets';
+import type { Chunk } from '../../city/chunk-mesh';
 import type { StreetTileLanes } from '../../traffic/street/lane-graph';
 import type { RealRoad } from '../real-road/real-road';
 import { disposeRoadTile, roadTileSteps } from '../real-road/road-mesh';
 import { sp070LanesSteps, type Sp070Lanes, type Sp070Port } from './sp070-lanes';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, HALF_TILE_D, HALF_TILE_W, SP070_LABEL, type Sp070Road } from './sp070-road';
+import type { Sp070Obb, Sp070Sites } from './sp070-sites';
+import { drawStation, drawTollPlaza, padMesh, TollArms, tollSign, type SitePlacement } from './sp070-sites-mesh';
 
 const LOAD_Z = -900;
 const KEEP_TILES = 1;
@@ -16,6 +20,7 @@ const MIN_HEADING_STEP_M = 0.5;
 const BARRIER_HEIGHT_M = 1;
 const BARRIER_DEPTH_M = 0.6;
 const BUILD_BUDGET_MS = 6;
+const SITE_RANGE_M = 700;
 
 type Phase = 'idle' | 'loading' | 'pack' | 'building' | 'ready' | 'failed';
 
@@ -28,6 +33,7 @@ export interface Sp070LaneHost {
   ports(): readonly Sp070Port[] | null;
   add(key: string, lanes: StreetTileLanes): void;
   drop(key: string): void;
+  site?(draw: (bk: Buckets) => void, at: SitePlacement): Chunk;
 }
 
 function runFor<T>(steps: Generator<void, T, void>): { readonly value: T } | null {
@@ -59,6 +65,11 @@ export class Sp070Stream {
   private lanesFailed = false;
   private readonly exitPoint: { readonly x: number; readonly z: number };
   private laneQueue: (readonly [number, number])[] = [];
+  private readonly mounted = new Set<string>();
+  private readonly siteChunks: Chunk[] = [];
+  private readonly siteObjects: THREE.Object3D[] = [];
+  private readonly arms = new Map<string, TollArms>();
+  private night = false;
 
   constructor(scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>, private readonly exitX: number, private readonly host?: Sp070LaneHost) {
     this.exitPoint = Object.freeze({ x: exitX, z: cityBoundsM().minZ });
@@ -67,6 +78,15 @@ export class Sp070Stream {
   }
 
   get place(): Sp070Road | null { return this.road; }
+
+  get sites(): Sp070Sites | null { return this.road?.sites ?? null; }
+
+  tollArms(plazaId: string): TollArms | undefined { return this.arms.get(plazaId); }
+
+  setNight(isNight: boolean): void {
+    this.night = isNight;
+    for (const chunk of this.siteChunks) for (const mesh of chunk.nightMeshes) mesh.visible = isNight;
+  }
 
   get exitMarker(): { readonly x: number; readonly z: number } | null { return this.phase === 'failed' ? null : this.exitPoint; }
 
@@ -180,6 +200,7 @@ export class Sp070Stream {
     const evicted = this.evict(here.i, here.j);
     const built = this.buildNearest(px, pz, here);
     if (!built && !this.tileJob) this.streamLanes(px, pz);
+    this.mountSites(px, pz);
     if (evicted || built) markStaticShadowDirty();
     return evicted || built;
   }
@@ -216,7 +237,60 @@ export class Sp070Stream {
     }
   }
 
+  private attach(chunk: Chunk): void {
+    this.root.add(chunk.group);
+    chunk.group.matrixWorldNeedsUpdate = true;
+    for (const mesh of chunk.nightMeshes) mesh.visible = this.night;
+    this.siteChunks.push(chunk);
+  }
+
+  private mountSites(px: number, pz: number): void {
+    const host = this.host, road = this.road;
+    if (!host?.site || !road) return;
+    const { plazas, station } = road.sites;
+    const target = [...plazas.map(plaza => ({ id: plaza.id, x: plaza.x, z: plaza.z })), { id: 'sp070-station', x: station.x, z: station.z }]
+      .find(site => !this.mounted.has(site.id) && Math.hypot(site.x - px, site.z - pz) < SITE_RANGE_M);
+    if (!target) return;
+    this.mounted.add(target.id);
+    try {
+      const plaza = plazas.find(candidate => candidate.id === target.id);
+      if (plaza) this.mountPlaza(host.site, plaza);
+      else this.mountStation(host.site, road);
+    } catch (error: unknown) {
+      console.warn('SP-070 site failed', target.id, error);
+    }
+    markStaticShadowDirty();
+  }
+
+  private mountPlaza(site: NonNullable<Sp070LaneHost['site']>, plaza: Sp070Sites['plazas'][number]): void {
+    this.attach(site(bk => drawTollPlaza(bk, plaza), { x: plaza.x, y: plaza.y, z: plaza.z, yaw: plaza.yaw, pitch: plaza.pitch }));
+    const arms = new TollArms(plaza), sign = tollSign(plaza);
+    this.arms.set(plaza.id, arms);
+    this.siteObjects.push(arms.mesh, sign);
+    this.root.add(arms.mesh, sign);
+  }
+
+  private mountStation(site: NonNullable<Sp070LaneHost['site']>, road: Sp070Road): void {
+    const { station } = road.sites;
+    let boxes: Sp070Obb[] = [];
+    this.attach(site(bk => { boxes = drawStation(bk, station); }, { x: station.x, y: station.y, z: station.z, yaw: station.yaw, pitch: station.pitch }));
+    road.sites.addBoxes(boxes);
+    const pad = padMesh(road.frames.e.road, road.sites);
+    this.siteObjects.push(pad);
+    this.root.add(pad);
+  }
+
   dispose(): void {
+    for (const chunk of this.siteChunks) {
+      for (const geometry of chunk.ownedGeos) geometry.dispose();
+      for (const batch of chunk.ownedBatches) batch.dispose();
+    }
+    this.siteChunks.length = 0;
+    for (const object of this.siteObjects) {
+      if (object instanceof THREE.InstancedMesh) object.dispose();
+      else if (object instanceof THREE.Mesh) object.geometry.dispose();
+    }
+    this.siteObjects.length = 0;
     for (const key of this.laneTiles) this.host?.drop(key);
     this.laneTiles.clear();
     this.laneJob = null;

@@ -9,6 +9,7 @@ import { PoliceService } from '../police.service';
 import { RunService } from '../run.service';
 import { TrafficService } from '../traffic.service';
 import { PlayerApiService } from '../api/player-api.service';
+import type { StreetWorldAuthority } from './street-world-authority';
 import { LoopHost } from './loop-host';
 import { Carteira, depositarLocal } from './wallet';
 import { WaveHeat } from './wave-heat';
@@ -80,6 +81,7 @@ export class Economy {
     private readonly runs: RunService,
     private readonly auth: AuthService,
     private readonly api: PlayerApiService,
+    private readonly authority: Pick<StreetWorldAuthority, 'deposit' | 'depositing'>,
   ) {}
 
   /** Contramão: detecção, combo, heat se visto, onda e pagamento; corpo do `fixedUpdate` do laço. */
@@ -222,6 +224,9 @@ export class Economy {
       return;
     }
 
+    const streetRun = this.city.streetWorld !== null && this.runs.idAtual !== null;
+    if (streetRun && this.authority.depositing) return;
+
     // A MATEMÁTICA do depósito (valor com bônus, crédito no cofre, mãos zeradas) mora na
     // carteira — pura, fora do laço e testável. Os EFEITOS (popup, aviso, chamada ao servidor)
     // continuam aqui: é o laço que fala com o HUD e com a API.
@@ -232,7 +237,9 @@ export class Economy {
 
     // ONLINE: o depósito é registrado no SERVIDOR (ledger da economia),
     // amarrado à run ativa (Fase 2), e o saldo oficial volta na resposta.
-    if (this.auth.autenticado() && !this.city.streetWorld) {
+    if (streetRun) {
+      void this.authority.deposit();
+    } else if (this.auth.autenticado() && !this.city.streetWorld) {
       this.api.deposit(this.runs.idAtual ?? undefined).toPromise()
         .then((r) => this.host.reconciliarCarteira({cash: r!.cash, banked: r!.banked}))
         .catch(() => undefined);

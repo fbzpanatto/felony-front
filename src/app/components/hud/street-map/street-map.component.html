@@ -39,6 +39,15 @@
         <span>Edifício Central</span>
       </button>
     }
+    @if (stationMarker(); as marker) {
+      @let selected = target()?.x === marker.spot.x && target()?.z === marker.spot.z;
+      <button type="button" class="map-pin" [class.active]="selected"
+        [style.left.%]="marker.left" [style.top.%]="marker.top" aria-label="Traçar rota para o posto da SP-070"
+        [attr.aria-pressed]="selected" (click)="pickStation()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.destino" /></svg>
+        <span>Posto SP-070{{ marker.distance ? ' · ' + marker.distance : '' }}</span>
+      </button>
+    }
     @if (playerVisible()) {
       <svg class="map-player" viewBox="0 0 24 24" aria-hidden="true" [style.left.%]="playerLeft()" [style.top.%]="playerTop()" [style.rotate.deg]="heading()">
         <path d="M12 2 20 21 12 17 4 21Z" />

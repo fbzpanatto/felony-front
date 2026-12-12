@@ -25,6 +25,7 @@ import { streetMapLayer } from './game/street-map';
 import { KeyBindings } from './game/key-bindings';
 import { pickTrafficVehicle } from './game/pick-traffic-vehicle';
 import { StreetWorldAuthority, type StreetEventReceipt } from './game/street-world-authority';
+import { TollGate } from './game/toll-gate';
 import { CollectiblesService } from './collectibles.service';
 import { truckStickerBrand, type CollectibleItem } from '../models/collectibles';
 import { pickCityArtwork } from './game/pick-city-artwork';
@@ -177,13 +178,20 @@ export class GameLoopService {
     onFoot: this.onFoot,
     position: { x: this.foot.actorX(), y: this.onFoot ? this.foot.footY : this.player.roadY, z: this.foot.actorZ() },
   }), () => this.traffic.observations(),
-  result => sync.aplicarFronteira(this.depsSync(), result));
+  result => sync.aplicarFronteira(this.depsSync(), result), {
+    take: () => this.runs.retirarLoteDeRua(),
+    settle: batch => this.runs.confirmarLoteDeRua(batch),
+    pending: () => this.runs.temEventosDeRua,
+    apply: wallet => this.reconciliarCarteira(wallet),
+  });
 
   private document = inject(DOCUMENT);
 
   private readonly host: LoopHost;
   /** Heat, onda, fuga e prisão — `game/wave-heat.ts`. */
   private readonly waves: WaveHeat;
+  /** Pedágios da SP-070 — `game/toll-gate.ts`. */
+  private readonly tolls: TollGate;
   /** Pagamentos de direção perigosa, ônibus e depósito — `game/economy.ts`. */
   private readonly economy: Economy;
   /** Grade espacial e colisão entre veículos — `game/vehicle-collisions.ts`. */
@@ -229,8 +237,12 @@ export class GameLoopService {
       refreshPlayerBaseTop: (): void => svc.refreshPlayerBaseTop(),
     };
     this.waves = new WaveHeat(this.host, this.wallet, this.gameState, this.graphics, this.audio, this.police, this.city, this.runs);
+    this.tolls = new TollGate({
+      host: this.host, gameState: this.gameState, waves: this.waves, city: this.city, authority: this.streetAuthority,
+      runId: () => this.runs.idAtual, others: () => [...this.traffic.list(), ...this.police.list()],
+    });
     this.economy = new Economy(this.host, this.wallet, this.waves, this.gameState, this.graphics, this.audio, this.city, this.police,
-      this.traffic, this.runs, this.auth, this.api);
+      this.traffic, this.runs, this.auth, this.api, this.streetAuthority);
     this.collisions = new VehicleCollisions(this.host, this.wallet, this.waves, this.gameState, this.graphics, this.audio, this.police,
       this.traffic, this.runs, () => this.driving.input);
     this.foot = new OnFoot(this.host, this.waves, this.collisions, this.gameState, this.graphics, this.audio, this.city, this.traffic,
@@ -839,6 +851,7 @@ export class GameLoopService {
     this.wallet.banked = this.gameState.banked();
     this.gameState.cash.set(this.wallet.cash);
     this.waves.resetForNewRun();
+    this.tolls.reset();
     this.driving.reset();
     this.collisions.hitCooldown = 0;
     this.sky.reset();
@@ -1193,6 +1206,7 @@ export class GameLoopService {
     this.collisions.rebuildGrid();
 
     this.waves.checkRedLight(px, pz);
+    this.tolls.update(dt, px, pz);
 
     this.collisions.buildAllVehicles();
     this.collisions.collideVehicles(dt);

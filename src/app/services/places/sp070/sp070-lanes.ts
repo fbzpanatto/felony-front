@@ -8,6 +8,7 @@ import {
 import { EDGE_INSET, LANE_WIDTH, type RoadSection } from '../real-road/real-road';
 import type { Sp070Carriageway } from './sp070-pack';
 import type { Sp070Frame, Sp070Road } from './sp070-road';
+import { sectionAt, STATION_LANE_CAP_MPS, type Sp070Sites } from './sp070-sites';
 
 export const SP070_EXIT_PREFIX = 'pm/exit/';
 
@@ -16,6 +17,10 @@ const BLEND_M = 40;
 const MIN_PIECE_M = 0.5;
 const TURN_CAP_MPS = 8;
 const TURN_BAND = 1000;
+const STATION_IN_BAND = 2000;
+const STATION_OUT_BAND = 2001;
+const STATION_LANE_INSET_M = 40;
+const STATION_LANE_STRIDE = 2;
 const DUPLICATE_M = 1e-4;
 const SETTLED_EPS_M = 1e-6;
 const YIELD_EVERY = 12;
@@ -38,6 +43,7 @@ export interface Sp070Lanes {
 interface Line { xs: number[]; zs: number[]; ys: number[]; tx: number[]; tz: number[] }
 interface Point { x: number; z: number; y: number; tx: number; tz: number }
 interface Part { readonly i: number; readonly j: number; readonly cap: number; readonly line: Line }
+interface Split { readonly d: readonly [number, number]; readonly m: readonly [number, number] }
 interface Station { readonly lanes: number | null; readonly cap: number }
 interface Run { readonly n: number; readonly from: number; to: number }
 
@@ -52,6 +58,7 @@ interface Chain {
   startKey: string | null;
   endKey: string | null;
   dead: boolean;
+  split?: Split;
 }
 
 interface Piece {
@@ -91,14 +98,14 @@ export function sp070Ports(lanes: StreetTileLanes): Sp070Port[] {
   return ports.sort((a, b) => (a.key < b.key ? -1 : 1));
 }
 
-function stationsOf(frame: Sp070Frame): Station[] {
+function stationsOf(frame: Sp070Frame, c: Sp070Carriageway, sites: Sp070Sites): Station[] {
   const { road, stations, sections } = frame;
   let at = 0, run = 0;
   return road.sections.map(section => {
     while (at + 1 < stations.length && stations[at + 1]! <= section.meters) at++;
     while (run + 1 < sections.length && at >= sections[run + 1]!.fromIndex) run++;
     const settled = Math.abs(section.radius - (section.layout.lanes * LANE_WIDTH / 2 + EDGE_INSET)) < SETTLED_EPS_M;
-    return { lanes: settled ? section.layout.lanes : null, cap: sections[run]!.maxspeed / 3.6 };
+    return { lanes: settled ? section.layout.lanes : null, cap: sites.capAt(c, section.meters) ?? sections[run]!.maxspeed / 3.6 };
   });
 }
 
@@ -168,8 +175,55 @@ function connectorLine(from: Line, to: Line, id: string, cap: number): Line {
   return { xs: draft.xs, zs: draft.zs, ys, tx: draft.tx, tz: draft.tz };
 }
 
-function chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070Port[]): Chain[] {
-  const info = stationsOf(frame);
+function pointLine(line: Line, k: number): Line {
+  return { xs: [line.xs[k]!], zs: [line.zs[k]!], ys: [line.ys[k]!], tx: [line.tx[k]!], tz: [line.tz[k]!] };
+}
+
+function nearestVertex(line: Line, x: number, z: number): number {
+  let best = 0, nearest = Infinity;
+  line.xs.forEach((vx, k) => {
+    const distance = Math.hypot(vx - x, line.zs[k]! - z);
+    if (distance < nearest) { best = k; nearest = distance; }
+  });
+  return best;
+}
+
+function forecourtLine(frame: Sp070Frame, sites: Sp070Sites): Line {
+  const { from, to, lateral } = sites.station;
+  const line = emptyLine();
+  const inside = frame.road.sections.filter(s => s.meters >= from + STATION_LANE_INSET_M && s.meters <= to - STATION_LANE_INSET_M);
+  inside.forEach((s, k) => {
+    if (k % STATION_LANE_STRIDE && k !== inside.length - 1) return;
+    line.xs.push(s.p.x - s.tz * lateral);
+    line.zs.push(s.p.z + s.tx * lateral);
+    line.ys.push(s.p.y);
+  });
+  tangentsOf(line);
+  return line;
+}
+
+function stationChains(frame: Sp070Frame, sites: Sp070Sites, lane: Chain, base: number): Chain[] {
+  const { from, to } = sites.station;
+  const pick = (meters: number): number => {
+    const s = sectionAt(frame.road.sections, meters);
+    return nearestVertex(lane.line, s.p.x, s.p.z);
+  };
+  const a = pick(from), b = pick(to);
+  const forecourt = forecourtLine(frame, sites);
+  const cap = STATION_LANE_CAP_MPS;
+  const entry = connectorLine(pointLine(lane.line, a), forecourt, 'st.in', cap);
+  const exit = connectorLine(forecourt, pointLine(lane.line, b), 'st.out', cap);
+  lane.split = { d: [lane.line.xs[a]!, lane.line.zs[a]!], m: [lane.line.xs[b]!, lane.line.zs[b]!] };
+  const c: Sp070Carriageway = 'e';
+  return [
+    { id: 'st.in', c, kind: 'connector', band: STATION_IN_BAND, line: entry, caps: entry.xs.map(() => cap), next: [base + 1], startKey: null, endKey: null, dead: false },
+    { id: 'st.lane', c, kind: 'lane', band: -1, line: forecourt, caps: forecourt.xs.map(() => cap), next: [base + 2], startKey: null, endKey: null, dead: false },
+    { id: 'st.out', c, kind: 'connector', band: STATION_OUT_BAND, line: exit, caps: exit.xs.map(() => cap), next: [], startKey: null, endKey: null, dead: false },
+  ];
+}
+
+function chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070Port[], sites: Sp070Sites): Chain[] {
+  const info = stationsOf(frame, c, sites);
   const runs = runsOf(info);
   const sections = frame.road.sections;
   const chains: Chain[] = [];
@@ -191,22 +245,24 @@ function chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070P
       chains.push(chain);
     }
   });
+  const link = (r: number, lane: number, to: Chain, id: string): void => {
+    const from = chains[rows[r]![lane]!]!;
+    const cap = Math.min(from.caps[from.caps.length - 1]!, to.caps[0]!);
+    const line = connectorLine(from.line, to.line, id, cap);
+    from.next.push(chains.length);
+    chains.push({ id, c, kind: 'connector', band: r, line, caps: line.xs.map(() => cap), next: [chains.indexOf(to)], startKey: null, endKey: null, dead: false });
+  };
+  const holdsPlaza = (run: Run): boolean => sites.plazas.some(plaza => plaza.c === c
+    && sections[run.from]!.meters <= plaza.meters && plaza.meters <= sections[run.to]!.meters);
   runs.forEach((run, r) => {
     const after = runs[r + 1];
     if (!after) return;
-    for (let lane = 0; lane < run.n; lane++) {
-      const from = chains[rows[r]![lane]!]!, to = chains[rows[r + 1]![Math.min(lane, after.n - 1)]!]!;
-      const id = `b${r}.${lane}`;
-      const cap = Math.min(from.caps[from.caps.length - 1]!, to.caps[0]!);
-      const line = connectorLine(from.line, to.line, id, cap);
-      const connector: Chain = {
-        id, c, kind: 'connector', band: r, line, caps: line.xs.map(() => cap),
-        next: [chains.indexOf(to)], startKey: null, endKey: null, dead: false,
-      };
-      from.next.push(chains.length);
-      chains.push(connector);
-    }
+    for (let lane = 0; lane < run.n; lane++) link(r, lane, chains[rows[r + 1]![Math.min(lane, after.n - 1)]!]!, `b${r}.${lane}`);
+    if (after.n <= run.n || !holdsPlaza(after)) return;
+    for (let t = run.n; t < after.n; t++) link(r, run.n - 1, chains[rows[r + 1]![t]!]!, `b${r}.f${t}`);
   });
+  const home = c === 'e' ? runs.findIndex(run => sections[run.from]!.meters <= sites.station.meters && sites.station.meters <= sections[run.to]!.meters) : -1;
+  if (home >= 0) chains.push(...stationChains(frame, sites, chains[rows[home]![runs[home]!.n - 1]!]!, chains.length));
   return chains;
 }
 
@@ -323,10 +379,29 @@ function turnAround(chains: Chain[]): void {
   });
 }
 
+function splitAt(parts: Part[], names: string[], at: readonly [number, number], suffix: string): number {
+  let hit = { part: 0, vertex: 0, gap: Infinity };
+  parts.forEach((part, k) => part.line.xs.forEach((x, v) => {
+    const gap = Math.hypot(x - at[0], part.line.zs[v]! - at[1]);
+    if (gap < hit.gap) hit = { part: k, vertex: v, gap };
+  }));
+  const { part: k, vertex: v } = hit, line = parts[k]!.line, last = line.xs.length - 1;
+  if (v === 0 && k > 0) return k - 1;
+  if (v === last && k < parts.length - 1) return k;
+  if (v === 0 || v === last) throw new Error('SP-070 station split falls on a chain end');
+  const cut = (from: number, to: number): Line => ({
+    xs: line.xs.slice(from, to), zs: line.zs.slice(from, to), ys: line.ys.slice(from, to), tx: line.tx.slice(from, to), tz: line.tz.slice(from, to),
+  });
+  const head: Part = { ...parts[k]!, line: cut(0, v + 1) }, tail: Part = { ...parts[k]!, line: cut(v, last + 1) };
+  parts.splice(k, 1, head, tail);
+  names.splice(k + 1, 0, names[k]! + suffix);
+  return k;
+}
+
 function* layoutSteps(road: Sp070Road, ports: readonly Sp070Port[]): Generator<void, Layout, void> {
   const chains: Chain[] = [];
   for (const c of CARRIAGEWAYS) {
-    const made = chainsOf(c, road.frames[c], ports);
+    const made = chainsOf(c, road.frames[c], ports, road.sites);
     made.forEach(chain => chain.next.forEach((id, k) => { chain.next[k] = id + chains.length; }));
     chains.push(...made);
     yield;
@@ -334,14 +409,22 @@ function* layoutSteps(road: Sp070Road, ports: readonly Sp070Port[]): Generator<v
   turnAround(chains);
   const pieces: Piece[] = [];
   const firstOf: number[] = [], lastOf: number[] = [];
+  let stationJoin: { chain: number; inHead: number; outTail: number } | null = null;
   for (let ci = 0; ci < chains.length; ci++) {
     const chain = chains[ci]!;
     const parts = absorbShort(cutLine(chain.line, chain.caps)).map(part => ({ ...part, line: dedupe(part.line) }));
+    const names = parts.map((_, k) => `s${k}`);
     firstOf.push(pieces.length);
+    let inHead = -1, outTail = -1;
+    if (chain.split) {
+      inHead = splitAt(parts, names, chain.split.d, '~d');
+      outTail = splitAt(parts, names, chain.split.m, '~m') + 1;
+    }
+    if (chain.split) stationJoin = { chain: ci, inHead: pieces.length + inHead, outTail: pieces.length + outTail };
     parts.forEach((part, k) => {
       const final = k === parts.length - 1;
       const startsAtPort = k === 0 && chain.startKey !== null, endsAtPort = final && chain.endKey !== null;
-      const key = startsAtPort ? chain.startKey! : endsAtPort ? chain.endKey! : `sp070|${chain.c}|${chain.id}|s${k}`;
+      const key = startsAtPort ? chain.startKey! : endsAtPort ? chain.endKey! : `sp070|${chain.c}|${chain.id}|${names[k]}`;
       pieces.push({ key, chain, target: chain.next[0] ?? -1, i: part.i, j: part.j, cap: part.cap, line: part.line, succ: [], pred: [], final, startsAtPort, endsAtPort });
     });
     lastOf.push(pieces.length - 1);
@@ -355,6 +438,11 @@ function* layoutSteps(road: Sp070Road, ports: readonly Sp070Port[]): Generator<v
     for (let p = firstOf[ci]!; p < lastOf[ci]!; p++) link(p, p + 1);
     for (const next of chain.next) link(lastOf[ci]!, firstOf[next]!);
   });
+  if (stationJoin) {
+    const { inHead, outTail } = stationJoin;
+    link(inHead, firstOf[chains.findIndex(chain => chain.id === 'st.in')]!);
+    link(lastOf[chains.findIndex(chain => chain.id === 'st.out')]!, outTail);
+  }
   const byTile = new Map<string, number[]>();
   pieces.forEach((piece, p) => {
     const list = byTile.get(tileOfPiece(piece)) ?? byTile.set(tileOfPiece(piece), []).get(tileOfPiece(piece))!;

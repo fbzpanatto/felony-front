@@ -5,7 +5,9 @@ import { roadLandscape, type RoadRect } from './road-landscape';
 const STEP = 4;
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
 
-function surface(vertices: number[], indices: number[], colors: number[], materials = material) {
+export type EdgeSkip = (section: RoadSection, side: -1 | 1) => boolean;
+
+export function surface(vertices: number[], indices: number[], colors: number[], materials = material) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -70,7 +72,7 @@ const white = new THREE.Color(0xe7e3d6), yellow = new THREE.Color(0xf1bf50), con
 
 const rail = new THREE.Color(0xb0aaa0), lamp = new THREE.Color(0xffc36e);
 
-function pavement(road: RealRoad, spans: readonly number[]) {
+function pavement(road: RealRoad, spans: readonly number[], skipEdge?: EdgeSkip) {
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
   function pair(s: RoadSection, left: number, right: number, color: THREE.Color, lift: number, top = lift) {
     vertices.push(s.p.x + s.tz * left, s.p.y + lift, s.p.z - s.tx * left,
@@ -93,6 +95,7 @@ function pavement(road: RealRoad, spans: readonly number[]) {
     for (const side of [-1, 1]) {
       const p = side * (a.radius - EDGE_INSET), q = side * (b.radius - EDGE_INSET);
       strip(p - 0.07, p + 0.07, q - 0.07, q + 0.07, white, 0.025);
+      if (skipEdge?.(a, side as -1 | 1)) continue;
       const outerA = side * (a.radius + RAIL_OFFSET), outerB = side * (b.radius + RAIL_OFFSET);
       if (a.layout.structure === 'tunnel') {
         strip(outerA, outerA, outerB, outerB, concrete, side > 0 ? 0 : 4.7, side > 0 ? 4.7 : 0);
@@ -206,15 +209,15 @@ export function disposeRoadTile(tile: THREE.Group): void {
 }
 
 export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
-  materials: Record<string, THREE.Material>, label: string): Generator<void, THREE.Group, void> {
+  materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
   const ground = yield* terrain(road, rect, roadGroundMaterial(materials));
   yield;
   const local = chunks.spans.get(key);
-  tile.add(ground.mesh, roadLandscape(road, rect, ground.floor, local ?? [], materials));
+  tile.add(ground.mesh, roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge));
   yield;
   if (local) {
-    const pavedRoad = pavement(road, local);
+    const pavedRoad = pavement(road, local, skipEdge);
     pavedRoad.castShadow = true;
     tile.add(pavedRoad);
   }
