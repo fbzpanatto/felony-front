@@ -132,6 +132,12 @@ function drain(steps: Generator<void, void, void>, step: { max: number }): void 
   }
 }
 
+function dumpIds(file: string, seed: string, seconds: number, player: Vehicle, cars: readonly Vehicle[]): void {
+  const observed = cars.filter(c => c.streetId && !c.isTrailer)
+    .map(c => ({ id: c.streetId!, x: c.pos.x, y: c.roadY, z: c.pos.y, angle: c.angle, speed: Math.abs(c.speed) }));
+  fs.writeFileSync(file, JSON.stringify({ seed, actor: { x: player.pos.x, z: player.pos.y }, seconds, cars: observed }, null, 2) + '\n');
+}
+
 export function streamSoak(seed: string, seconds: number, moving: boolean, cacheFile: string, density?: DensityOpts): StreamRow {
   const corpus = corpusOf(seed, cacheFile);
   const activeRadius = moving ? 1 : RADIUS;
@@ -240,12 +246,15 @@ export function streamSoak(seed: string, seconds: number, moving: boolean, cache
         manage(player.pos.x, player.pos.y);
       }
       const plan = probe?.budgetFor();
+      const t0 = probe ? performance.now() : 0;
       traffic.update(CONFIG.FIXED_DT, ctx, plan?.budget ?? CONFIG.MAX_TRAFFIC, plan?.spawnRate ?? CONFIG.TRAFFIC_SPAWN_RATE);
+      const updateMs = probe ? performance.now() - t0 : 0;
       police.update(CONFIG.FIXED_DT, policeCtx);
       if (probe && plan) {
-        probe.afterUpdate(plan.budget);
+        probe.afterUpdate(plan.budget, updateMs);
         if ((f + 1) % logEvery === 0) console.log(probe.log((f + 1) * CONFIG.FIXED_DT, plan.budget, plan.rush));
         if (f === frames - 1) console.log(probe.log(seconds, plan.budget, plan.rush, true) + ` maxBound=${probe.maxBound}`);
+        if (f === frames - 1 && process.env['STREAM_DUMP_IDS']) dumpIds(process.env['STREAM_DUMP_IDS'], seed, seconds, player, cars);
       }
       maxCars = Math.max(maxCars, cars.length);
       maxCops = Math.max(maxCops, cops.length);

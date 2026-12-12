@@ -24,8 +24,8 @@ export function trafficAppearance(seed: string, id: string) {
   return { type, livery: trafficLiveryId(type, random()) };
 }
 
-const spacing = [180, 100, 50, 30] as const;
-export const populationSpacing = (rank: number) => spacing[rank] ?? 30;
+const spacing = [70, 45, 28, 20] as const;
+export const populationSpacing = (rank: number) => spacing[rank] ?? 20;
 
 export function firstTrafficStation(seed: string, lane: string, rank: number): number {
   return randomFor(seed, lane)() * populationSpacing(rank);

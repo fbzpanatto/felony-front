@@ -5,11 +5,11 @@ import type { Vehicle } from '../../src/app/models/vehicle';
 import type { VehicleType } from '../../src/app/models/types';
 import { trailerCenter } from '../../src/app/services/traffic/trailer';
 import { SEMI_TRAIN_LEN, SEMI_TRAILER_LEN } from '../../src/app/services/vehicles/stylized/semi/rig';
-import { civilBudget, type StreetTraffic } from '../../src/app/services/traffic/street/street-traffic';
+import { STREET_STOP_MARGIN } from '../../src/app/services/city/street-signals';
+import { civilBudget, junctionMargin, type StreetTraffic } from '../../src/app/services/traffic/street/street-traffic';
 
 // Copies of private constants in street-traffic.ts; re-sync when they change there.
 const BUBBLE_SEARCH_RANGE = 230;
-const JUNCTION_MARGIN = 3;
 const ADMISSION_NEIGHBORS = 60;
 
 export interface DensityOpts { readonly hour: number; readonly heat: number; readonly wave: number }
@@ -43,6 +43,8 @@ export class DensityProbe {
   private readonly internals: Internals;
   private interval: Tally = {};
   private readonly total: Tally = {};
+  private updates = { sum: 0, count: 0, max: 0 };
+  private updatesTotal = { sum: 0, count: 0, max: 0 };
   private ticked = false;
   private called = false;
   maxBound = 0;
@@ -107,7 +109,8 @@ export class DensityProbe {
     const spec = CONFIG.VEHICLES[c.type];
     const front = spec.len * 0.5;
     const rear = c.type === 'semi' ? SEMI_TRAIN_LEN - front : front;
-    if (c.s < rear + JUNCTION_MARGIN || path.length - c.s < front + JUNCTION_MARGIN) return 'junctionMargin';
+    const margin = junctionMargin(path.length, front, rear);
+    if (margin < 0 || c.s < rear + margin || path.length - c.s < front + Math.min(margin, STREET_STOP_MARGIN)) return 'junctionMargin';
     if (c.type === 'semi' && path.deadBound) return 'semiDeadBound';
     const fx = Math.sin(c.angle), fz = Math.cos(c.angle);
     const halfWidth = spec.wid * 0.5;
@@ -132,7 +135,8 @@ export class DensityProbe {
     };
   }
 
-  afterUpdate(budget: number): void {
+  afterUpdate(budget: number, ms: number): void {
+    for (const u of [this.updates, this.updatesTotal]) { u.sum += ms; u.count++; u.max = Math.max(u.max, ms); }
     if (this.ticked && !this.called && this.cars.length >= budget) this.bump('atBudget');
     this.ticked = this.called = false;
     const civilians = this.civilians();
@@ -154,8 +158,9 @@ export class DensityProbe {
   log(seconds: number, budget: number, rush: number, final = false): string {
     const tally = final ? this.total : this.interval;
     const keys = Object.keys(tally).sort().map(k => `${k}=${tally[k]}`).join(' ');
-    const line = `t=${seconds.toFixed(0)}s${final ? ' TOTAL' : ''} hour=${this.opts.hour.toFixed(2)} rush=${rush.toFixed(2)} heat=${this.opts.heat} police=${this.cops.length} budget=${budget} civ=${this.civilians()} near120=${this.near(120)} bound=${this.civilians() + this.cops.length} | ${keys}`;
-    if (!final) this.interval = {};
+    const u = final ? this.updatesTotal : this.updates;
+    const line = `t=${seconds.toFixed(0)}s${final ? ' TOTAL' : ''} hour=${this.opts.hour.toFixed(2)} rush=${rush.toFixed(2)} heat=${this.opts.heat} police=${this.cops.length} budget=${budget} civ=${this.civilians()} near120=${this.near(120)} bound=${this.civilians() + this.cops.length} updMs=${(u.sum / Math.max(1, u.count)).toFixed(3)}/${u.max.toFixed(2)} | ${keys}`;
+    if (!final) { this.interval = {}; this.updates = { sum: 0, count: 0, max: 0 }; }
     return line;
   }
 

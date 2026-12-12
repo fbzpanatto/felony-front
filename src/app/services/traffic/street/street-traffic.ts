@@ -84,6 +84,8 @@ const APPROACH_HALF_WIDTH = 32;
 const EXIT_MARGIN = 6;
 const INITIAL_FILL_RANGE = 90;
 const JUNCTION_MARGIN = 3;
+
+export const junctionMargin = (length: number, front: number, rear: number): number => Math.min(JUNCTION_MARGIN, (length - front - rear) / 4);
 const ADMISSION_NEIGHBORS = 60;
 const STOPPED = 0.3;
 const QUEUE_GAP = 9;
@@ -1100,7 +1102,8 @@ export class StreetTraffic {
     const spec = CONFIG.VEHICLES[c.type];
     const front = spec.len * 0.5;
     const rear = c.type === 'semi' ? SEMI_TRAIN_LEN - front : front;
-    if (c.s < rear + JUNCTION_MARGIN || path.length - c.s < front + JUNCTION_MARGIN) return false;
+    const margin = junctionMargin(path.length, front, rear);
+    if (margin < 0 || c.s < rear + margin || path.length - c.s < front + Math.min(margin, STOP_MARGIN)) return false;
     if (c.type === 'semi' && path.deadBound) return false;
     const fx = Math.sin(c.angle), fz = Math.cos(c.angle);
     const halfWidth = spec.wid * 0.5;
