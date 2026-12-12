@@ -122,6 +122,7 @@ export class GameStateService {
   public homeChunkY = signal(0);
   
   public speed = signal(0);
+  private indicatedSpeed = signal<number | undefined>(undefined);
   public units = signal<'metric' | 'imperial'>('metric');
   public distance = signal(0);
   public gear = signal('D');
@@ -222,7 +223,7 @@ export class GameStateService {
 
   
   public speedForDisplay(speed: number): number { return Math.round(speed * (this.units() === 'imperial' ? 2.236936 : 3.6)); }
-  public displaySpeed = computed(() => this.speedForDisplay(this.speed()));
+  public displaySpeed = computed(() => this.speedForDisplay(this.indicatedSpeed() ?? this.speed()));
   public displayUnit = computed(() => this.units() === 'imperial' ? 'mph' : 'km/h');
   
   public hpPercentage = computed(() => (this.hp() / this.maxHp()) * 100);
@@ -323,7 +324,7 @@ export class GameStateService {
 
   update(state: Partial<{
     cash: number, banked: number, wave: number, waveProgress: number,
-    speed: number, gear: string, heat: number,
+    speed: number, indicatedSpeed: number, gear: string, heat: number,
     copState: PoliceState | null, boost: number, boostExhausted: boolean,
     hp: number, maxHp: number, busted: number, limiter: boolean,
     overLimit: boolean, fireTimer: number, playerCx: number,
@@ -342,7 +343,10 @@ export class GameStateService {
     if (state.banked !== undefined) this.banked.set(state.banked);
     if (state.wave !== undefined) this.wave.set(state.wave);
     if (state.waveProgress !== undefined) this.waveProgress.set(state.waveProgress);
-    if (state.speed !== undefined) this.speed.set(state.speed);
+    if (state.speed !== undefined) {
+      this.speed.set(state.speed);
+      this.indicatedSpeed.set(state.indicatedSpeed);
+    }
     if (state.gear !== undefined) this.gear.set(state.gear);
     if (state.heat !== undefined) this.heat.set(state.heat);
     if (state.copState !== undefined) this.copState.set(state.copState);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { kaidoDialSpeed } from './kaido-dial-speed';
 import { Vehicle } from '../../models/vehicle';
 import { CONFIG } from '../../models/constants';
 import { PoliceState, VehicleType } from '../../models/types';
@@ -26,6 +27,7 @@ const MINIMAP_STEP_S = 1 / 30;
 
 export class HudPublisher {
   private hudAccum = 0;
+  private dialVehicle: Vehicle | null = null;
   private mapAccum = 0;
   private streetGpsGraph: StreetLaneGraph | null = null;
   private streetGps: StreetGps | null = null;
@@ -61,6 +63,7 @@ export class HudPublisher {
     wave: 1,
     waveProgress: 0,
     speed: 0,
+    indicatedSpeed: 0,
     gear: 'D',
     heat: 0,
     copState: null as PoliceState | null,
@@ -125,6 +128,7 @@ export class HudPublisher {
   tick(dt: number, px: number, pz: number): void {
     this.hudAccum += dt;
     if (this.hudAccum < 0.05) return;
+    const hudDt = this.hudAccum;
     this.hudAccum = 0;
     this.gameState.distance.set(this.host.distance);
     this.gameState.cash.set(this.wallet.cash);
@@ -143,7 +147,7 @@ export class HudPublisher {
     // Distâncias do HUD a partir de quem o jogador É agora: a pé, a pessoa (px/pz do topo do
     // quadro), não o carro estacionado — o E em casa (garagem) lê nearestHomeDist daqui.
     this.updateHudDistances(px, pz);
-    this.fillHudState(px, pz, pCx, pCy);
+    this.fillHudState(px, pz, pCx, pCy, hudDt);
     this.gameState.update(this._hudState);
   }
 
@@ -154,7 +158,7 @@ export class HudPublisher {
     this.mapAccum = 0;
   }
 
-  private fillHudState(hx: number, hz: number, pCx: number, pCy: number): void {
+  private fillHudState(hx: number, hz: number, pCx: number, pCy: number, dt: number): void {
     const { onFoot, player, stealthMode } = this.host;
     const hs = this._hudState;
     const speed = onFoot ? Math.hypot(this.foot.footVel.x, this.foot.footVel.y) : player.groundSpeed();
@@ -163,6 +167,11 @@ export class HudPublisher {
     hs.banked = this.wallet.banked;
     hs.wave = this.waves.wave;
     hs.waveProgress = this.waves.waveProgress;
+    const dialVehicle = this.city.streetWorld && !onFoot && player.type === 'kaido' ? player : null;
+    hs.indicatedSpeed = dialVehicle && dialVehicle === this.dialVehicle
+      ? kaidoDialSpeed(hs.indicatedSpeed, hs.speed, speed, dt)
+      : speed;
+    this.dialVehicle = dialVehicle;
     hs.speed = speed;
     hs.gear = onFoot
       ? 'PÉ'
