@@ -1,3 +1,5 @@
+import type { VehicleSpec, VehicleType } from './types';
+
 export const POLICE_CONFIG = {
 
   COP_RESPAWN: 11.0,
@@ -257,4 +259,57 @@ export const POLICE_CONFIG = {
   COP_BOX_PIN_UNITS: 2,
   COP_BOX_HOLD_DIST: 8,
   COP_IMPACT_MULT: [0.5, 0.65, 0.8, 0.9, 1],
+};
+
+export type CopClassId = 'medium' | 'heavy' | 'fast';
+
+export interface CopClassTuning {
+  readonly type: VehicleType;
+  readonly capMin: number;
+  readonly capMax: number;
+  readonly trailMin: number;
+  readonly trailMax: number;
+  readonly driftMin: number;
+  readonly driftMax: number;
+  readonly pit: boolean;
+  readonly boxPull: number;
+  readonly spec: Partial<VehicleSpec>;
+}
+
+export const COP_CLASSES: Readonly<Record<CopClassId, CopClassTuning>> = {
+  medium: {
+    type: 'interceptor',
+    capMin: POLICE_CONFIG.COP_CHASE_SPEED_MIN, capMax: POLICE_CONFIG.COP_CHASE_SPEED_MAX,
+    trailMin: POLICE_CONFIG.COP_TRAIL_MIN_M, trailMax: POLICE_CONFIG.COP_TRAIL_MAX_M,
+    driftMin: POLICE_CONFIG.COP_TRAIL_DRIFT_MIN, driftMax: POLICE_CONFIG.COP_TRAIL_DRIFT_MAX,
+    pit: true, boxPull: 0, spec: {},
+  },
+  heavy: {
+    type: 'swat',
+    capMin: 0.85, capMax: 0.95,
+    trailMin: 4, trailMax: 12,
+    driftMin: 0.15, driftMax: 0.3,
+    pit: false, boxPull: 14, spec: { maxSpeed: 48, accel: 5, hp: 520, mass: 8 },
+  },
+  fast: {
+    type: 'interceptor-c5',
+    capMin: 1.08, capMax: 1.15,
+    trailMin: 14, trailMax: 34,
+    driftMin: 0.3, driftMax: 0.6,
+    pit: true, boxPull: 0, spec: { maxSpeed: 60, hp: 70, mass: 1 },
+  },
+};
+
+export const COP_CLASS_ORDER: readonly CopClassId[] = ['medium', 'heavy', 'fast'];
+
+interface CopClassWeight { readonly base: number; readonly speed: number; readonly heat: number }
+
+export const COP_CLASS_MIX: { readonly slowTop: number; readonly fastTop: number; readonly weights: Readonly<Record<CopClassId, CopClassWeight>> } = {
+  slowTop: 38,
+  fastTop: 52,
+  weights: {
+    medium: { base: 1, speed: 0, heat: 0 },
+    heavy: { base: 0.5, speed: -0.4, heat: 0.6 },
+    fast: { base: 0.1, speed: 0.9, heat: 0.5 },
+  },
 };

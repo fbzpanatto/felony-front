@@ -1,6 +1,7 @@
 import { attachTrailer } from '../traffic/trailer';
 import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
+import { buildCopClasses, type CopClass } from '../police/street/street-cop-class';
 import { copDamageTaken, playerHitZoneMult, VehicleCollisions } from './vehicle-collisions';
 
 describe('playerHitZoneMult', () => {
@@ -142,6 +143,24 @@ describe('vehicle contact response', () => {
     player.vel.set(0, 20);
     collide(player, cop);
     expect(Math.abs(cop.spinRate)).toBeGreaterThan(0);
+  });
+
+  it('spins and shoves a fast cop but barely moves a heavy one when the player rams it off-centre', () => {
+    const classes = buildCopClasses();
+    const ram = (cls: CopClass): { player: Vehicle; cop: Vehicle } => {
+      const player = new Vehicle('player', 'sedan', 0);
+      const cop = new Vehicle('police', cls.type, 0, { customSpec: cls.patrolSpec });
+      cop.pos.set(0.8, player.halfLen + cop.halfLen - 0.1);
+      player.speed = 20;
+      player.vel.set(0, 20);
+      collide(player, cop);
+      return { player, cop };
+    };
+    const fast = ram(classes.fast), heavy = ram(classes.heavy);
+    expect(Math.abs(fast.cop.spinRate)).toBeGreaterThan(Math.abs(heavy.cop.spinRate));
+    expect(fast.cop.vel.y).toBeGreaterThan(heavy.cop.vel.y);
+    expect(heavy.player.vel.y).toBeLessThan(fast.player.vel.y);
+    expect(Math.abs(heavy.player.spinRate)).toBeGreaterThan(Math.abs(fast.player.spinRate));
   });
 
   it('absorbs lateral closing speed once and interrupts drift rotation', () => {

@@ -23,7 +23,7 @@ const vehicles = new WeakMap<Vehicle, { parts: LodPart[]; distant: boolean }>();
 const wheelLodTypes = new Set<VehicleType>([
   'shogun', 'dmc', 'kaido', 'apex', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
   'charger69', 'esprit', 'bavarian', 'escort', 'kanjo', 'delta',
-  'fuoco', 'ronin', 'countach', 'kansainx', 'interceptor', 'swat',
+  'fuoco', 'ronin', 'countach', 'kansainx', 'interceptor', 'interceptor-c5', 'swat',
 ]);
 
 function wheelsOnlyTrafficLod(type: VehicleType): boolean {
@@ -132,7 +132,7 @@ export function updateTrafficLod(vehicle: Vehicle, distanceSquared: number): voi
   const lod = vehicles.get(vehicle);
   if (!lod) return;
   const traffic = vehicle.role === 'traffic' && (!vehicle.tractor || vehicle.tractor.role === 'traffic');
-  const police = vehicle.role === 'police' && (vehicle.type === 'interceptor' || vehicle.type === 'swat');
+  const police = vehicle.role === 'police' && (vehicle.type === 'interceptor' || vehicle.type === 'interceptor-c5' || vehicle.type === 'swat');
   const distant = (traffic || police) && distanceSquared >= (lod.distant ? NEAR_DISTANCE_SQUARED : TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
   if (distant === lod.distant) return;
   lod.distant = distant;

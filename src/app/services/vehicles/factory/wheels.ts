@@ -68,6 +68,11 @@ const INTERCEPTOR_REAR_Z = -1.409;
 const INTERCEPTOR_HUB_X = 0.906;
 const INTERCEPTOR_WHEEL_R = 0.413;
 const INTERCEPTOR_WHEEL_W = 0.340;
+const C5_FRONT_Z = 1.307;
+const C5_REAR_Z = -1.405;
+const C5_HUB_X = 0.898;
+const C5_WHEEL_R = 0.36;
+const C5_WHEEL_W = 0.3;
 const KANJO_FRONT_AXLE = 0.270;
 const HATCH_FRONT_AXLE = 0.2875;
 const HATCH_REAR_AXLE = 0.330;
@@ -280,6 +285,11 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
     for (const side of [1, -1]) {
       addSlot(side * INTERCEPTOR_HUB_X, INTERCEPTOR_WHEEL_R, INTERCEPTOR_FRONT_Z, INTERCEPTOR_WHEEL_R, INTERCEPTOR_WHEEL_W, true);
       addSlot(side * INTERCEPTOR_HUB_X, INTERCEPTOR_WHEEL_R, INTERCEPTOR_REAR_Z, INTERCEPTOR_WHEEL_R, INTERCEPTOR_WHEEL_W, false);
+    }
+  } else if (type === 'interceptor-c5') {
+    for (const side of [1, -1]) {
+      addSlot(side * C5_HUB_X, C5_WHEEL_R, C5_FRONT_Z, C5_WHEEL_R, C5_WHEEL_W, true);
+      addSlot(side * C5_HUB_X, C5_WHEEL_R, C5_REAR_Z, C5_WHEEL_R, C5_WHEEL_W, false);
     }
   } else if (type === 'fuoco') {
     for (const side of [1, -1]) {

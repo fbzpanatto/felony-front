@@ -44,6 +44,7 @@ class Rig {
   readonly player = new Vehicle('player', 'sedan', 0x888888, {} as never);
   readonly police: StreetPolice;
   readonly ctx: PoliceContext;
+  roll = 0;
   private path = 0;
   private s = 0;
 
@@ -67,7 +68,7 @@ class Rig {
       audio: { explosion: () => undefined },
       vehicleFactory: { createMesh: (t: Vehicle) => { t.mesh = new THREE.Group(); }, lampMatTail: null, lampMatBrake: null } as never,
       hidden: (x, z) => hide && (x - this.player.pos.x) ** 2 + (z - this.player.pos.y) ** 2 > VIEW_M * VIEW_M,
-      scene: new THREE.Scene(), esc: () => escalationFor(1),
+      scene: new THREE.Scene(), esc: () => escalationFor(1), classRoll: () => this.roll,
     });
   }
 
@@ -722,7 +723,7 @@ describe('street police', () => {
   it('tracks the current position during drift and spin, then resumes leading', () => {
     const rig = new Rig(2);
     const car = new Vehicle('police', 'interceptor', 0);
-    const unit = { car, direct: true, onRail: false, mode: 'chase', passing: false, offset: 0, capScale: 1, trailPhase: 0, close: true };
+    const unit = { car, direct: true, onRail: false, mode: 'chase', passing: false, offset: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
     const police = rig.police as unknown as {
       plan(sc: typeof unit, dt: number, ctx: PoliceContext, dist: number): void;
       aim: { x: number; z: number };
@@ -761,7 +762,7 @@ describe('street police', () => {
     leader.angle = 0;
     rig.player.pos.set(0, 65);
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(queued, leader, rig.player); };
-    const sc = { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false, passAngle: NaN, passLine: 0, capScale: 1, trailPhase: 0, close: true };
+    const sc = { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false, passAngle: NaN, passLine: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
     const police = rig.police as unknown as {
       plan(cop: typeof sc, dt: number, ctx: PoliceContext, dist: number): void;
       move(cop: typeof sc, dt: number): void;
@@ -826,7 +827,7 @@ describe('street police', () => {
     rig.player.pos.set(0, 65);
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(bus); };
     const unit = { car, mode: 'chase', direct: true, onRail: false, passing: true,
-      passAngle: 0, passLine: 0, offset: 3.5, want: 0, capScale: 1, trailPhase: 0, close: true };
+      passAngle: 0, passLine: 0, offset: 3.5, want: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
     const police = rig.police as unknown as {
       plan(sc: typeof unit, dt: number, ctx: PoliceContext, dist: number): void;
       scan: { blocker: Vehicle | null; gap: number };
@@ -854,7 +855,7 @@ describe('street police', () => {
         car.speed = 9;
         car.vel.set(0, car.speed);
         return { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false,
-          passAngle: NaN, passLine: 0, want: 0, capScale: 1, trailPhase: 0, close: true };
+          passAngle: NaN, passLine: 0, want: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
       });
       const police = rig.police as unknown as {
         plan(cop: typeof squad[number], dt: number, ctx: PoliceContext, dist: number): void;
@@ -1002,6 +1003,42 @@ describe('street police', () => {
     rig.run(30, false);
     expect(rig.cops.length).toBeGreaterThan(0);
     expect(rig.pool.length).toBeLessThan(stocked);
+  });
+
+  it('reuses pooled cops only within their own class', () => {
+    const rig = new Rig(3);
+    rig.run(40, false);
+    const home = rig.player.pos.clone();
+    rig.player.pos.x += FAR_M;
+    rig.run(1, false);
+    const stocked = rig.pool.length;
+    expect(stocked).toBeGreaterThan(0);
+    expect(rig.pool.every(c => c.type === 'interceptor')).toBeTrue();
+    rig.roll = 0.999;
+    rig.player.pos.copy(home);
+    rig.run(30, false);
+    expect(rig.cops.length).toBeGreaterThan(0);
+    expect(rig.cops.every(c => c.type === 'interceptor-c5')).toBeTrue();
+    expect(rig.pool.length).toBe(stocked);
+    expect(rig.pool.every(c => !c.mesh.visible)).toBeTrue();
+  });
+
+  it('caps each class by the player top speed and by its own top speed', () => {
+    const rig = new Rig(3);
+    for (const cls of Object.values(rig.police.classes)) {
+      const car = new Vehicle('police', cls.type, 0, { customSpec: cls.pursuitSpec });
+      const unit = { car, capScale: cls.capMax };
+      for (const top of [0, 20, PLAYER_TOP, 50, 90]) {
+        rig.police['playerTop'] = top;
+        const own = cls.pursuitSpec.maxSpeed;
+        expect(rig.police['chaseCap'](unit as never)).toBeCloseTo(top > 0 ? Math.min(own, top * cls.capMax) : own, 6);
+      }
+    }
+    rig.police['playerTop'] = PLAYER_TOP;
+    const [heavy, fast] = [rig.police.classes.heavy, rig.police.classes.fast];
+    const capOf = (cls: typeof heavy): number => rig.police['chaseCap']({ car: new Vehicle('police', cls.type, 0, { customSpec: cls.pursuitSpec }), capScale: cls.capMax } as never);
+    expect(capOf(heavy)).toBeLessThan(PLAYER_TOP);
+    expect(capOf(fast)).toBeGreaterThan(PLAYER_TOP);
   });
 
   it('replaces a destroyed cop', () => {

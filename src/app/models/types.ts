@@ -7,7 +7,7 @@ export type VehicleType =
   | 'sedan' | 'hatch' | 'muscle' | 'taxi' | 'pickup' | 'kaido' | 'fuoco' | 'ronin'
   | 'shogun' | 'charger69' | 'tofu86' | 'countach' | 'dmc' | 'esprit' | 'kanjo' | 'apex' | 'bavarian' | 'kansainx' | 'gol' | 'escort' | 'delta'
   | 'van' | 'truck' | 'semi' | 'bus'
-  | 'interceptor' | 'swat'
+  | 'interceptor' | 'interceptor-c5' | 'swat'
   | 'moto';
 
 export type VehicleRole = 'player' | 'traffic' | 'police';

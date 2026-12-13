@@ -3,6 +3,7 @@ import type { VehicleSpec, VehicleType } from './types';
 export const ORGANIC_LATERAL_G: Readonly<Record<VehicleType, number>> = {
   kaido: 0.89,
   interceptor: 2.55,
+  'interceptor-c5': 2.55,
   kanjo: 0.88,
   fuoco: 1.01,
   countach: 0.95,
@@ -35,6 +36,7 @@ export const ORGANIC_LATERAL_G: Readonly<Record<VehicleType, number>> = {
 // Unladen mass in tonnes. Semi acceleration and braking calibrated with the 12 t trailer.
 export const ORGANIC_FACTORY_SPECS: Readonly<Partial<Record<VehicleType, Partial<Pick<VehicleSpec, 'mass' | 'accel' | 'brake' | 'maxSpeed' | 'grip'>>>>> = {
   interceptor: { accel: 7.8125, brake: 25.74, maxSpeed: 54, grip: 33 },
+  'interceptor-c5': { accel: 7.8125, brake: 25.74, maxSpeed: 54, grip: 33 },
   sedan: { accel: 5.4 },
   tofu86: { accel: 5.6 },
   hatch: { mass: 1.15, accel: 4.6, brake: 8.116 },

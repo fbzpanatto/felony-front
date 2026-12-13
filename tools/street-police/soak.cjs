@@ -49,14 +49,26 @@ async function main() {
     console.log('heat car  trail mean/std  close mean/max/%>2  speed/ghost  max/top  cone spawns');
     for (const heat of HEATS) {
       for (const [car, { playerTop, ghostSpeed }] of Object.entries(CARS)) {
+        const classes = {};
         const t = { trailN: 0, trailSum: 0, trailSq: 0, frames: 0, closeSum: 0, closeMax: 0, closeOver2: 0, speedRatioN: 0, speedRatioSum: 0, topRatioMax: 0, spawns: 0, coneSpawns: 0 };
         for (const seed of H.MAIN_SEEDS) {
           const m = H.policeSoakRun(seed, SECONDS, undefined, REGION, { heat, ghostSpeed, playerTop }).metrics;
           for (const k of Object.keys(t)) t[k] = k.endsWith('Max') ? Math.max(t[k], m[k]) : t[k] + m[k];
+          for (const [type, cm] of Object.entries(m.classes)) {
+            const sum = classes[type] ??= { spawns: 0, trailN: 0, trailSum: 0, topN: 0, topSum: 0, topMax: 0, stuns: 0, kills: 0, bustedN: 0, bustedSum: 0 };
+            for (const k of Object.keys(sum)) sum[k] = k.endsWith('Max') ? Math.max(sum[k], cm[k]) : sum[k] + cm[k];
+          }
         }
         const mean = t.trailSum / t.trailN;
         const std = Math.sqrt(Math.max(0, t.trailSq / t.trailN - mean * mean));
         console.log(`${heat}    ${car.padEnd(4)} ${mean.toFixed(1)}/${std.toFixed(1)}  ${(t.closeSum / t.frames).toFixed(2)}/${t.closeMax}/${(100 * t.closeOver2 / t.frames).toFixed(1)}%  ${(t.speedRatioSum / t.speedRatioN).toFixed(2)}  ${t.topRatioMax.toFixed(2)}  ${t.coneSpawns}/${t.spawns}  (n ${t.trailN}, frames ${t.frames})`);
+        for (const [type, c] of Object.entries(classes).sort(([a], [b]) => a.localeCompare(b))) {
+          const share = t.spawns ? (100 * c.spawns / t.spawns).toFixed(0) : '-';
+          const trail = c.trailN ? (c.trailSum / c.trailN).toFixed(1) : '-';
+          const top = c.topN ? `${(c.topSum / c.topN).toFixed(2)}/${c.topMax.toFixed(2)}` : '-';
+          const busted = c.bustedN ? `${(c.bustedSum / c.bustedN).toFixed(0)}s x${c.bustedN}` : '-';
+          console.log(`         ${type.padEnd(15)} share ${share}%  trail ${trail}  speed/top mean/max ${top}  stuns ${c.stuns}  kills ${c.kills}  first busted ${busted}`);
+        }
       }
     }
     process.exit(0);

@@ -2,10 +2,11 @@ import { FootPursuit } from '../foot-pursuit';
 import type { SightLines } from '../../graphics/sight-lines';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
+import { variantFor } from '../../vehicles/factory/vehicle-mix';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import type { WaveEscalation } from '../../../models/escalation';
 import { stopProfile, turnSpeedFor } from '../../../models/drive-math';
-import type { PoliceState, VehicleSpec } from '../../../models/types';
+import type { PoliceState } from '../../../models/types';
 import { checkOBBCollision, clamp, lerp, TAU, wrapAngle } from '../../../models/utils';
 import { terrainGrip, terrainSpeedScale } from '../../../models/vehicle-physics';
 import { Vehicle } from '../../../models/vehicle';
@@ -31,6 +32,7 @@ import type { StreetHeli } from './street-heli';
 import type { PitCop, StreetPit } from './street-pit';
 import { StreetSense, type Watcher } from './street-sense';
 import { StreetContainment } from './street-containment';
+import { buildCopClasses, pickCopClass, type CopClass, type CopClasses } from './street-cop-class';
 import { inSpawnCone, isHeadOn } from './street-head-on';
 import { StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
 
@@ -55,6 +57,7 @@ export interface StreetPoliceDeps {
   readonly esc: () => WaveEscalation;
   readonly pit?: StreetPit;
   readonly air?: StreetHeli;
+  readonly classRoll?: () => number;
 }
 
 const SEEN_AGE = 0.25;
@@ -186,6 +189,8 @@ class StreetCop implements Watcher, PitCop {
   boxing = false;
   warnT = 0;
   warnHorn = false;
+  cls!: CopClass;
+  boxPull = 0;
   capScale = 1;
   trailPhase = 0;
   trailRate = 0;
@@ -197,11 +202,10 @@ export class StreetPolice {
   readonly stats: StreetPoliceStats = { spawned: 0, despawned: 0, recycled: 0, reverses: 0, destroyed: 0 };
   readonly sense: StreetSense;
   readonly headOn: Vehicle[] = [];
+  readonly classes: CopClasses;
   get topCap(): number { return CONFIG.VEHICLES.interceptor.maxSpeed; }
 
   private readonly paths: readonly StreetPath[];
-  private readonly patrolSpec: VehicleSpec;
-  private readonly pursuitSpec: VehicleSpec;
   private readonly field: StreetRouteField;
   private readonly hitWorld: WorldHit;
   private readonly walls: StreetWallSight;
@@ -241,9 +245,8 @@ export class StreetPolice {
   constructor(private readonly deps: StreetPoliceDeps) {
     this.foot = new FootPursuit(deps.city);
     this.paths = deps.graph.paths;
-    const base = this.patrolSpec = CONFIG.VEHICLES.interceptor;
-    this.pursuitSpec = { ...base, steerRate: base.steerRate * 1.2, steerMax: base.steerMax * 1.06 };
-    this.field = new StreetRouteField(deps.graph, this.pursuitSpec);
+    this.classes = buildCopClasses();
+    this.field = new StreetRouteField(deps.graph, this.classes.medium.pursuitSpec);
     this.hitWorld = new WorldHit(deps.city, true);
     this.walls = new StreetWallSight(deps.city);
     this.turnaround = new StreetTurnaround(deps.city);
@@ -457,10 +460,11 @@ export class StreetPolice {
 
   private makeCop(x: number, z: number, lane: StreetPath, s: number, seg: number, heat: number): void {
     const { pool, scene, vehicleFactory } = this.deps;
-    const spec = heat >= 1 ? this.pursuitSpec : this.patrolSpec;
+    const cls = heat >= 1 ? pickCopClass(this.classes, (this.deps.classRoll ?? Math.random)(), this.playerTop, heat) : this.classes.medium;
+    const spec = heat >= 1 ? cls.pursuitSpec : cls.patrolSpec;
     let car: Vehicle;
     let at = pool.length - 1;
-    while (at >= 0 && pool[at]!.type !== 'interceptor') at--;
+    while (at >= 0 && pool[at]!.type !== cls.type) at--;
     if (at >= 0) {
       car = pool[at]!;
       pool[at] = pool[pool.length - 1]!;
@@ -468,7 +472,7 @@ export class StreetPolice {
       car.spec = spec;
       car.respawn();
     } else {
-      car = new Vehicle('police', 'interceptor', COP_COLOR, { customSpec: spec, police: true });
+      car = new Vehicle('police', cls.type, COP_COLOR, { customSpec: spec, police: true, variant: variantFor(cls.type) });
       vehicleFactory.createMesh(car, scene);
     }
     car.kind = 'patrol';
@@ -497,9 +501,11 @@ export class StreetPolice {
     sc.seenAge = Infinity;
     sc.stuckT = 0; sc.jamT = 0; sc.reverseT = 0; sc.rebindT = 0; sc.offset = 0; sc.passing = false; sc.passAngle = NaN;
     sc.pitCd = 0; sc.pitRoll = 0; sc.pitWind = 0; sc.pitArmed = false; sc.warnT = 0; sc.warnHorn = false;
-    sc.capScale = lerp(CONFIG.COP_CHASE_SPEED_MIN, CONFIG.COP_CHASE_SPEED_MAX, Math.random());
+    sc.cls = cls;
+    sc.boxPull = cls.boxPull;
+    sc.capScale = lerp(cls.capMin, cls.capMax, Math.random());
     sc.trailPhase = Math.random() * TAU;
-    sc.trailRate = lerp(CONFIG.COP_TRAIL_DRIFT_MIN, CONFIG.COP_TRAIL_DRIFT_MAX, Math.random());
+    sc.trailRate = lerp(cls.driftMin, cls.driftMax, Math.random());
     sc.close = true;
     this.list.push(sc);
     this.states.set(car, sc);
@@ -588,11 +594,12 @@ export class StreetPolice {
   }
 
   private chaseCap(sc: StreetCop): number {
-    return this.playerTop > 0 ? Math.min(this.topCap, this.playerTop * sc.capScale) : this.topCap;
+    const top = sc.car.spec.maxSpeed;
+    return this.playerTop > 0 ? Math.min(top, this.playerTop * sc.capScale) : top;
   }
 
   private trail(sc: StreetCop, vPlayer: number): number {
-    const base = lerp(CONFIG.COP_TRAIL_MIN_M, CONFIG.COP_TRAIL_MAX_M, 0.5 + 0.5 * Math.sin(sc.trailPhase));
+    const base = lerp(sc.cls.trailMin, sc.cls.trailMax, 0.5 + 0.5 * Math.sin(sc.trailPhase));
     const scaled = HOLD_M + (base - HOLD_M) * clamp(vPlayer / CONFIG.COP_TRAIL_FULL_SPEED, 0, 1);
     return sc.close ? scaled : Math.max(scaled, CONFIG.COP_CLOSE_M + CONFIG.COP_CLOSE_PAD_M);
   }
@@ -602,7 +609,7 @@ export class StreetPolice {
     sc.trailPhase += dt * sc.trailRate;
     if (c.stun > 0) c.stun -= dt;
     this.pickMode(sc, dt, heat);
-    c.spec = sc.mode === 'patrol' ? this.patrolSpec : this.pursuitSpec;
+    c.spec = sc.mode === 'patrol' ? sc.cls.patrolSpec : sc.cls.pursuitSpec;
     sc.escapeT = Math.max(0, sc.escapeT - dt);
     c.pursuing = sc.mode === 'chase';
     this.trackRearContact(sc, dt, ctx);
@@ -920,7 +927,7 @@ export class StreetPolice {
       }
     } else {
       const pit = this.deps.pit;
-      if (!pit || !sc.close || this.containment.front || (this.scan.blocker && this.scan.blocker !== player)) return;
+      if (!pit || !sc.cls.pit || !sc.close || this.containment.front || (this.scan.blocker && this.scan.blocker !== player)) return;
       const side = (c.pos.x - player.pos.x) * fz - (c.pos.y - player.pos.y) * fx >= 0 ? 1 : -1;
       let speed = pit.approach(sc, player, ctx.heat, aim, side);
       if (speed === undefined) return;
@@ -929,7 +936,7 @@ export class StreetPolice {
         speed = pit.approach(sc, player, ctx.heat, aim, -side);
         if (speed === undefined || !this.tacticPathClear(c, aim)) return;
       }
-      sc.want = clamp(speed, 0, this.topCap);
+      sc.want = clamp(speed, 0, c.spec.maxSpeed);
       sc.pitReady = true;
     }
     this.aim.x = aim.x;
@@ -979,7 +986,7 @@ export class StreetPolice {
   private railSpeed(sc: StreetCop): number {
     const c = sc.car;
     const path = this.paths[sc.path]!;
-    const cap = sc.mode === 'chase' ? this.chaseCap(sc) : sc.mode === 'search' ? Math.min(SEARCH_SPEED, this.topCap) : Math.min(path.speedLimit * PATROL_SHARE, c.spec.maxSpeed);
+    const cap = sc.mode === 'chase' ? this.chaseCap(sc) : sc.mode === 'search' ? Math.min(SEARCH_SPEED, c.spec.maxSpeed) : Math.min(path.speedLimit * PATROL_SHARE, c.spec.maxSpeed);
     const g = c.spec.maxLateralG;
     const brake = 2 * c.spec.brake * (sc.mode === 'chase' ? 0.82 : CORNER_BRAKE_SHARE);
     const reach = sc.mode === 'chase' ? cap * cap / brake : Math.min(CORNER_REACH_M, cap * cap / brake);

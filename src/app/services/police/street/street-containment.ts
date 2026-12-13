@@ -31,8 +31,9 @@ export class StreetContainment {
       const along = dx * fx + dz * fz;
       if (along < -2 && along > -BOX_RANGE) rear = true;
       if (along < (unit === previous ? 3 : 9) || along > BOX_RANGE) continue;
-      if (unit !== previous && along >= nearest) continue;
-      nearest = unit === previous ? 0 : along;
+      const rank = along - (unit.boxPull ?? 0);
+      if (unit !== previous && rank >= nearest) continue;
+      nearest = unit === previous ? -Infinity : rank;
       this.front = unit;
     }
     if (!rear) this.front = undefined;

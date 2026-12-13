@@ -258,6 +258,22 @@ export const INTERCEPTOR_GLB: GlbConfig = {
   rim: 'five',
 };
 
+export const C5_GLB: GlbConfig = {
+  url: 'assets/cars/interceptor-c5/model.glb',
+  lenses: false,
+  textureLamps: true,
+  lampMaps: {
+    head: 'assets/cars/interceptor-c5/head-lamp-mask.png', tail: 'assets/cars/interceptor-c5/tail-lamp-mask.png',
+    blinkL: 'assets/cars/interceptor-c5/left-lamp-mask.png', blinkR: 'assets/cars/interceptor-c5/right-lamp-mask.png',
+  },
+  paint: true,
+  glass: true,
+  glassLuma: 90,
+  glassTexture: true,
+  sirens: { red: 'siren_red', blue: 'siren_blue' },
+  rim: 'five',
+};
+
 // The rear amber lens wraps the body corner: sphere centres are 7 mm cells of its texels, measured on the installed GLB.
 const COUNTACH_REAR_AMBER: readonly (readonly [number, number])[] = [
   [0.1798, -0.4814], [0.18, -0.4728], [0.1845, -0.4682], [0.1846, -0.4707], [0.1855, -0.4809], [0.1925, -0.4797], [0.1925, -0.4703], [0.193, -0.468], [0.1978, -0.4708], [0.1993, -0.4781], [0.2003, -0.4664], [0.202, -0.4117], [0.2021, -0.4147], [0.2028, -0.4616], [0.2037, -0.4764], [0.2047, -0.4585], [0.2062, -0.4516], [0.2064, -0.4149], [0.2064, -0.4117], [0.2067, -0.4727], [0.2068, -0.4655], [0.2073, -0.4447], [0.2083, -0.4377], [0.2091, -0.4307], [0.2095, -0.4246], [0.2102, -0.4288], [0.2103, -0.4695], [0.2107, -0.4231], [0.2118, -0.4652], [0.2127, -0.4156], [0.2137, -0.4118], [0.214, -0.4585], [0.2156, -0.4522], [0.2164, -0.4465], [0.2178, -0.4508], [0.219, -0.4443], [0.2199, -0.4147], [0.2201, -0.4115], [0.221, -0.4376], [0.2225, -0.4314], [0.2232, -0.4244], [0.2245, -0.4297], [0.2254, -0.4237], [0.226, -0.4165], [0.2265, -0.4102], [0.2316, -0.4082], [0.2324, -0.4035],

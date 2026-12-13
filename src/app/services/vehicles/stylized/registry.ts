@@ -23,7 +23,7 @@ import { KANJO_GLB } from './kanjo-glb';
 import { STYLIZED_TAXI_TYPES, TAXI_RIG } from '../stylized-taxi-car';
 import { DMC_RIG, STYLIZED_DMC_TYPES } from '../stylized-dmc-car';
 import { passengerRigModule } from './passenger/rig';
-import { glbRigModule, KAIDO_GLB, INTERCEPTOR_GLB, SHOGUN_GLB, CHARGER_GLB, SEDAN_GLB, TAXI_GLB, KANSAINX_GLB, RONIN_GLB, ESPRIT_GLB, PICKUP_GLB, HATCH_GLB, APEX_GLB, TOFU_GLB, MUSCLE_GLB, DMC_GLB, BAVARIAN_GLB, ESCORT_GLB, FUOCO_GLB, COUNTACH_GLB, wheelsOnlyModule } from './kaido/glb';
+import { glbRigModule, KAIDO_GLB, INTERCEPTOR_GLB, C5_GLB, SHOGUN_GLB, CHARGER_GLB, SEDAN_GLB, TAXI_GLB, KANSAINX_GLB, RONIN_GLB, ESPRIT_GLB, PICKUP_GLB, HATCH_GLB, APEX_GLB, TOFU_GLB, MUSCLE_GLB, DMC_GLB, BAVARIAN_GLB, ESCORT_GLB, FUOCO_GLB, COUNTACH_GLB, wheelsOnlyModule } from './kaido/glb';
 import { SHOGUN_MATERIALS } from './shogun/materials';
 import { WHEEL_TUCK as SHOGUN_TUCK } from './shogun/shape';
 import { StylizedRig, StylizedRigContext, StylizedRigModule } from './types';
@@ -118,7 +118,9 @@ const POLICE_STYLES = { legacy: policeModule, facet: FACET_POLICE_RIG, glb: glbR
 const POLICE_STYLE: keyof typeof POLICE_STYLES = 'glb';
 
 
-const RIG_MODULES: readonly StylizedRigModule[] = [POLICE_STYLES[POLICE_STYLE], pickupModule, fuocoModule, motoModule, busModule, truckModule, SEMI_MODULE, vanModule, kanjoModule, hatchModule, sedanModule, taxiModule, bavarianModule, apexModule, espritModule, kaidoModule, roninModule, tofuModule, shogunModule, chargerModule, countachModule, dmcModule, muscleModule, kansainxModule, escortModule, deltaModule, golModule];
+const c5Module = glbRigModule(glbKitModule(['interceptor-c5'], 0), C5_GLB);
+
+const RIG_MODULES: readonly StylizedRigModule[] = [POLICE_STYLES[POLICE_STYLE], c5Module, pickupModule, fuocoModule, motoModule, busModule, truckModule, SEMI_MODULE, vanModule, kanjoModule, hatchModule, sedanModule, taxiModule, bavarianModule, apexModule, espritModule, kaidoModule, roninModule, tofuModule, shogunModule, chargerModule, countachModule, dmcModule, muscleModule, kansainxModule, escortModule, deltaModule, golModule];
 
 const MODULES_BY_TYPE = new Map<VehicleType, StylizedRigModule>();
 for (const module of RIG_MODULES) {

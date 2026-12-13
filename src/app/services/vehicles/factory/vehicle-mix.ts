@@ -61,6 +61,8 @@ export const LIVERY_TYPES: Readonly<Partial<Record<VehicleType, number>>> = {
 
 export const POLICE_PREWARM: ReadonlyArray<readonly [VehicleType, number]> = [
   ['interceptor', 0x161b2e],
+  ['interceptor-c5', 0x161b2e],
+  ['swat', 0x161b2e],
 ];
 
 

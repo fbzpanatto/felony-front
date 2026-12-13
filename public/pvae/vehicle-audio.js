@@ -377,6 +377,19 @@ export const vehicleAudio = /** @type {const} */ ({
       pulseBalance: 0.93, exhaustBalance: 0.9, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
+  'interceptor-c5': {
+    voice: 'v8-modern',
+    transmission: {
+      idleRpm: 725, redlineRpm: 6400, gearRedlineSpeedsMps: [15, 23, 32, 42, 50, 58],
+      reverseRedlineSpeedMps: 16.2, upshiftRpm: [3750, 6050],
+      downshiftRpm: 2050, shiftSeconds: 0.115, shiftLoadCut: 0.5,
+    },
+    timbre: {
+      softWidth: 0.019, hardWidth: 0.007, events: crossplaneEvents,
+      delays: [0.0018, 0.0029], pipes: [98, 143, 270], intake: [500, 1430],
+      pulseBalance: 0.93, exhaustBalance: 0.9, turbo: 0, supercharger: 0, blowerCycles: 0,
+    },
+  },
   fuoco: {
     voice: 'v8-flatplane-tt',
     transmission: {

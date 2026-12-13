@@ -28,6 +28,19 @@ export interface PoliceSoakRow {
   traffic: SoakRow;
 }
 
+export interface ClassMetrics {
+  spawns: number;
+  trailN: number;
+  trailSum: number;
+  topN: number;
+  topSum: number;
+  topMax: number;
+  stuns: number;
+  kills: number;
+  bustedN: number;
+  bustedSum: number;
+}
+
 export interface PursuitMetrics {
   trailN: number;
   trailSum: number;
@@ -41,6 +54,7 @@ export interface PursuitMetrics {
   topRatioMax: number;
   spawns: number;
   coneSpawns: number;
+  classes: Record<string, ClassMetrics>;
 }
 
 export interface PoliceSoakOpts { heat: number; ghostSpeed: number; playerTop: number }
@@ -55,6 +69,20 @@ const CLOSE_LIMIT = 2;
 const CONE_COS = 0.5;
 const CONE_FAR_M = 200;
 
+function bucket(m: PursuitMetrics, type: string): ClassMetrics {
+  return m.classes[type] ??= { spawns: 0, trailN: 0, trailSum: 0, topN: 0, topSum: 0, topMax: 0, stuns: 0, kills: 0, bustedN: 0, bustedSum: 0 };
+}
+
+function nearestCop(cops: readonly Vehicle[], player: Vehicle): Vehicle | undefined {
+  let best: Vehicle | undefined, bestD = Infinity;
+  for (const c of cops) {
+    if (!c.alive) continue;
+    const d = Math.hypot(c.pos.x - player.pos.x, c.pos.y - player.pos.y);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
+
 function measurePursuit(m: PursuitMetrics, cops: readonly Vehicle[], player: Vehicle, opts: PoliceSoakOpts, spawnedNow: number): void {
   const speed = player.vel.length();
   if (speed < 1) return;
@@ -64,18 +92,26 @@ function measurePursuit(m: PursuitMetrics, cops: readonly Vehicle[], player: Veh
     const dx = c.pos.x - player.pos.x, dz = c.pos.y - player.pos.y;
     const d = Math.hypot(dx, dz);
     m.spawns++;
+    bucket(m, c.type).spawns++;
     if (d > 0 && d < CONE_FAR_M && (dx * hx + dz * hz) / d > CONE_COS) m.coneSpawns++;
   }
   let chasing = 0, close = 0;
   for (const c of cops) {
     if (!c.alive || !c.pursuing) continue;
     chasing++;
-    m.topRatioMax = Math.max(m.topRatioMax, Math.abs(c.speed) / opts.playerTop);
+    const top = Math.abs(c.speed) / opts.playerTop;
+    const cm = bucket(m, c.type);
+    m.topRatioMax = Math.max(m.topRatioMax, top);
+    cm.topN++;
+    cm.topSum += top;
+    cm.topMax = Math.max(cm.topMax, top);
     const dx = c.pos.x - player.pos.x, dz = c.pos.y - player.pos.y;
     const d = Math.hypot(dx, dz);
     if (dx * hx + dz * hz >= 0 || d > TRAIL_WINDOW_M) continue;
     m.trailN++;
     m.trailSum += d;
+    cm.trailN++;
+    cm.trailSum += d;
     m.trailSq += d * d;
     m.speedRatioN++;
     m.speedRatioSum += Math.abs(c.speed) / speed;
@@ -97,8 +133,11 @@ export function policeSoakRun(seed: string, seconds: number, trace?: PoliceTrace
   };
   const metrics: PursuitMetrics = {
     trailN: 0, trailSum: 0, trailSq: 0, frames: 0, closeSum: 0, closeMax: 0, closeOver2: 0,
-    speedRatioN: 0, speedRatioSum: 0, topRatioMax: 0, spawns: 0, coneSpawns: 0,
+    speedRatioN: 0, speedRatioSum: 0, topRatioMax: 0, spawns: 0, coneSpawns: 0, classes: {},
   };
+  const stunned = new WeakSet<Vehicle>();
+  const dead = new WeakSet<Vehicle>();
+  let bustedAt = false;
   let lastSpawned = 0;
   const build = StreetRouteField.prototype.build;
   const pump = StreetRouteField.prototype.pump;
@@ -157,8 +196,24 @@ export function policeSoakRun(seed: string, seconds: number, trace?: PoliceTrace
       if (sees && !saw) row.sightings++;
       saw = sees;
       const p = ctx.player;
-      if (police.bustPressure(p.pos.x, p.pos.y, CONFIG.BUSTED_DIST) > 0) row.bustedSeconds += CONFIG.FIXED_DT;
-      for (const c of cops) if (!Number.isFinite(c.pos.x + c.pos.y + c.speed + c.angle)) row.nan++;
+      const busting = police.bustPressure(p.pos.x, p.pos.y, CONFIG.BUSTED_DIST) > 0;
+      if (busting) row.bustedSeconds += CONFIG.FIXED_DT;
+      if (busting && !bustedAt) {
+        bustedAt = true;
+        const near = nearestCop(cops, p);
+        if (near) {
+          const cm = bucket(metrics, near.type);
+          cm.bustedN++;
+          cm.bustedSum += ctx.time;
+        }
+      }
+      for (const c of cops) {
+        if (!Number.isFinite(c.pos.x + c.pos.y + c.speed + c.angle)) row.nan++;
+        const cm = bucket(metrics, c.type);
+        if (c.stun > 0 && !stunned.has(c)) { stunned.add(c); cm.stuns++; }
+        else if (c.stun <= 0) stunned.delete(c);
+        if (!c.alive && !dead.has(c)) { dead.add(c); cm.kills++; }
+      }
       measurePursuit(metrics, cops, p, opts, police.stats.spawned - lastSpawned);
       lastSpawned = police.stats.spawned;
       trace?.(police, p, frame);
