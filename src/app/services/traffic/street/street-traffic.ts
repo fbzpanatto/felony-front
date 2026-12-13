@@ -72,6 +72,10 @@ const RING_WINDOW_MIN = 12;
 const RING_HOPS = 16;
 const FIRST_COME_MARGIN = 0.3;
 const LOOKAHEAD = 70;
+const LEADER_HOPS = 4;
+const LANE_SCAN_MAX_M = 180;
+const BOX_SCAN_MAX_M = 60;
+const CITY_SCAN_MAX_M = 60;
 const OFFSET_RETURN = 2;
 const DETACH_M = 3;
 const KNOCK_PUSH_SQ = CONFIG.TRAFFIC_KNOCK_PUSH * CONFIG.TRAFFIC_KNOCK_PUSH;
@@ -176,6 +180,10 @@ function slotOf(list: Int32Array, value: number): number {
 function has(list: Int32Array, value: number): boolean {
   for (let i = 0; i < list.length; i++) if (list[i] === value) return true;
   return false;
+}
+
+function decelCapOf(t: Vehicle): number {
+  return (t.spec.brake || CONFIG.BRAKE_DECEL) * 0.75;
 }
 
 function safeSpeed(gap: number, leader: number, brake: number, tau: number): number {
@@ -455,7 +463,8 @@ export class StreetTraffic {
   private accelerate(t: Vehicle, state: CarState, dt: number, ctx: StreetTrafficContext): void {
     const path = this.paths[state.path]!;
     const remaining = path.length - state.s;
-    const brake = Math.max(4, t.spec.brake) * COMFORT;
+    const decelCap = decelCapOf(t);
+    const brake = Math.min(Math.max(4, t.spec.brake) * COMFORT, decelCap);
     const tau = Math.max(MIN_REACTION, t.reaction * 0.6);
     const next = state.next >= 0 ? this.paths[state.next]! : null;
     let target = Math.min(t.cruise, path.speedLimit);
@@ -487,7 +496,7 @@ export class StreetTraffic {
       t.push.x += Math.sin(t.angle) * reverse;
       t.push.y += Math.cos(t.angle) * reverse;
     }
-    const decel = t.receivingShove ? CONFIG.ROLLING_RESIST : (t.spec.brake || CONFIG.BRAKE_DECEL) * 0.75;
+    const decel = t.receivingShove ? CONFIG.ROLLING_RESIST : decelCap;
     const diff = target - t.speed;
     const previousSpeed = t.speed;
     t.speed = Math.max(0, t.speed + clamp(diff, -decel * dt, t.accelCap * dt));
@@ -536,7 +545,7 @@ export class StreetTraffic {
     if (urgent || ctx.time >= state.nextRoadScan || (previous && !scan.blocker)) {
       scan.gap = Infinity;
       scan.blocker = null;
-      this.deps.sensors.fillNeighbors(t.pos.x, t.pos.y, Math.min(60, scan.reach + 20), ctx);
+      this.deps.sensors.fillNeighbors(t.pos.x, t.pos.y, Math.min(inBox ? BOX_SCAN_MAX_M : placePath(path) ? LANE_SCAN_MAX_M : CITY_SCAN_MAX_M, scan.reach + 20), ctx);
       for (const other of this.deps.sensors.neighbors) this.checkFront(t, state, other, fx, fz, inBox);
       state.nextRoadScan = ctx.time + ROAD_SCAN_SECONDS;
     }
@@ -653,17 +662,25 @@ export class StreetTraffic {
     state.queued = false;
     const second = state.next >= 0 && this.paths[state.next]!.succ.length === 1 ? this.paths[state.next]!.succ[0]! : -1;
     const beyond = state.next >= 0 ? remaining + this.paths[state.next]!.length : 0;
-    let limit = this.pathLeaderLimit(state, state.path, -state.s, t.halfLen, brake, tau);
+    const look = Math.max(LOOKAHEAD, t.speed * tau + t.speed * t.speed / (2 * brake) + QUEUE_GAP);
+    let limit = this.pathLeaderLimit(state, state.path, -state.s, t.halfLen, brake, tau, look);
     if (state.next >= 0 && state.next !== state.path) {
-      limit = Math.min(limit, this.pathLeaderLimit(state, state.next, remaining, t.halfLen, brake, tau));
+      limit = Math.min(limit, this.pathLeaderLimit(state, state.next, remaining, t.halfLen, brake, tau, look));
     }
-    if (second >= 0 && second !== state.next && second !== state.path) {
-      limit = Math.min(limit, this.pathLeaderLimit(state, second, beyond, t.halfLen, brake, tau));
+    if (second < 0 || second === state.next || second === state.path) return limit;
+    limit = Math.min(limit, this.pathLeaderLimit(state, second, beyond, t.halfLen, brake, tau, look));
+    let tail = second, offset = beyond;
+    for (let hop = 0; hop < LEADER_HOPS; hop++) {
+      const tailPath = this.paths[tail]!;
+      offset += tailPath.length;
+      if (offset >= look || tailPath.succ.length !== 1) break;
+      tail = tailPath.succ[0]!;
+      limit = Math.min(limit, this.pathLeaderLimit(state, tail, offset, t.halfLen, brake, tau, look));
     }
     return limit;
   }
 
-  private pathLeaderLimit(state: CarState, path: number, offset: number, halfLen: number, brake: number, tau: number): number {
+  private pathLeaderLimit(state: CarState, path: number, offset: number, halfLen: number, brake: number, tau: number, look: number): number {
     const occupants = this.byPath.get(path);
     if (!occupants) return Infinity;
     let limit = Infinity;
@@ -671,7 +688,7 @@ export class StreetTraffic {
       const ahead = other.s + offset;
       if (other === state || (path === state.path && ahead <= 0)) continue;
       const gap = ahead - halfLen - other.rear - MIN_GAP;
-      if (gap > LOOKAHEAD) continue;
+      if (gap > look) continue;
       if (gap < QUEUE_GAP) state.queued = true;
       limit = Math.min(limit, safeSpeed(gap, Math.max(0, other.car.speed), brake, tau));
     }
@@ -685,8 +702,9 @@ export class StreetTraffic {
     const claimed = state.claimed === state.next;
     const atStop = remaining - margin;
     const color = this.deps.signals?.color(state.path) ?? 'green';
-    const clearOnYellow = claimed && color === 'yellow' && atStop < t.speed * t.speed / (2 * brake);
-    if (color !== 'green' && !clearOnYellow && (!claimed || atStop >= -0.00001)) {
+    const stopBrake = color === 'yellow' ? signalApproachBrake(t.spec.brake) : decelCapOf(t);
+    const commits = claimed && atStop < t.speed * t.speed / (2 * stopBrake);
+    if (color !== 'green' && !commits && (!claimed || atStop >= -0.00001)) {
       state.red = true;
       state.claimed = -1;
       state.waitT = 0;

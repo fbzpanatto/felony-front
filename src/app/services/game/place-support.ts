@@ -40,6 +40,11 @@ export function placeRoadCollide(v: Vehicle, out: THREE.Vector2, contact?: { str
   return out.set(nx, nz).normalize();
 }
 
+/** Rails stop a walker from either side: a person behind a rail must not be thrown onto the asphalt. */
+export function placeRoadPush(pos: THREE.Vector2, radius: number, out: THREE.Vector2): boolean {
+  return !!placeRoad?.covers(pos.x, pos.y) && placeRoad.collide(pos, radius, out, true);
+}
+
 /** Ground height of the place road area at a point, or null outside it. */
 export function placeGroundY(x: number, z: number): number | null {
   return placeRoad?.groundY(x, z) ?? null;

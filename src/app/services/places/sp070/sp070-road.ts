@@ -42,7 +42,7 @@ export interface Sp070Road {
   covers(x: number, z: number): boolean;
   groundY(x: number, z: number): number | null;
   support(v: Vehicle): void;
-  collide(pos: Plan, radius: number, out: Vector2): boolean;
+  collide(pos: Plan, radius: number, out: Vector2, twoSided?: boolean): boolean;
 }
 
 export function sp070ExitX(seed: string): number {
@@ -247,7 +247,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
       else nearer(v.pos.x, v.pos.y).road.support(v, true);
       v.roadCurv = 0;
     },
-    collide: (pos, radius, out) => {
+    collide: (pos, radius, out, twoSided = false) => {
       const blocked = sites.pushOut(pos, radius, out);
       const list = cells.get(cellKey(pos.x, pos.y));
       if (!list) return blocked;
@@ -258,11 +258,13 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
         const t = (rx * s.dx + rz * s.dz) / s.lengthSq;
         if (t < 0 || t > 1) continue;
         const signed = rx * s.nx + rz * s.nz;
-        if (signed <= -RAIL_BEHIND_M || signed >= radius) continue;
-        pos.x += s.nx * (radius - signed);
-        pos.y += s.nz * (radius - signed);
-        nx += s.nx;
-        nz += s.nz;
+        if (twoSided ? Math.abs(signed) >= radius : signed <= -RAIL_BEHIND_M || signed >= radius) continue;
+        const side = twoSided && signed < 0 ? -1 : 1;
+        const push = side * radius - signed;
+        pos.x += s.nx * push;
+        pos.y += s.nz * push;
+        nx += side * s.nx;
+        nz += side * s.nz;
       }
       if (!nx && !nz) return blocked;
       out.set(nx, nz).normalize();

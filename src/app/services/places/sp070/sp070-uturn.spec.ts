@@ -3,6 +3,7 @@ import { DEFAULT_STREET_SEED } from '../../city/street-world';
 import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX, type Sp070Road } from './sp070-road';
+import { placeRoadPush, setPlaceRoad } from '../../game/place-support';
 import type { UTurnEnd, UTurnPath } from './sp070-uturn';
 
 const CAR_RADIUS = 1.3;
@@ -84,6 +85,38 @@ describe('SP-070 far-end U-turn bulb', () => {
     expect(road.collide(past(outerEdge), CAR_RADIUS, out)).withContext('outer rail').toBeTrue();
     expect(road.collide(past(noseEdge), CAR_RADIUS, out)).withContext('nose rail').toBeTrue();
     expect(Math.hypot(mid.x - outerEdge.x, mid.z - outerEdge.z)).toBeGreaterThan(RAIL_OFFSET);
+  });
+
+  it('leaves every straight lane continuation free of rails', () => {
+    const { uturn } = road;
+    const E = east.sections[east.sections.length - 1]!, W = west.sections[0]!;
+    const bad: string[] = [];
+    const probe = (x: number, z: number, label: string): void => {
+      if (road.collide({ x, y: z }, CAR_RADIUS, out)) bad.push(label);
+    };
+    for (const [lane, { from, to }] of laneEnds().entries()) {
+      for (let a = 0; a <= uturn.length; a += 2) {
+        probe(from.x + E.tx * a, from.z + E.tz * a, `E lane ${lane} a ${a}`);
+        probe(to.x - W.tx * a, to.z - W.tz * a, `W lane ${lane} a ${a}`);
+      }
+    }
+    expect(bad).withContext(`mouth ${(uturn.mouthAngle * 180 / Math.PI).toFixed(2)} deg`).toEqual([]);
+  });
+
+  it('keeps a walker on the side of the rail it stands on', () => {
+    const i = Math.floor(east.rails.length / 2), a = east.sections[i]!, rail = east.rails[i]![1]!;
+    const nx = -a.tz, nz = a.tx, mx = rail.x + rail.dx / 2, mz = rail.z + rail.dz / 2;
+    setPlaceRoad(road);
+    try {
+      for (const side of [1, -1]) {
+        const pos = { x: mx + nx * 0.3 * side, y: mz + nz * 0.3 * side };
+        expect(placeRoadPush(pos as THREE.Vector2, 0.6, out)).withContext(`side ${side}`).toBeTrue();
+        const signed = (pos.x - mx) * nx + (pos.y - mz) * nz;
+        expect(signed * side).withContext(`side ${side} signed`).toBeGreaterThanOrEqual(0.59);
+      }
+    } finally {
+      setPlaceRoad(null);
+    }
   });
 
   it('answers a finite, road-structure sample on the bulb and none beyond it', () => {

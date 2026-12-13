@@ -230,6 +230,62 @@ describe('StreetTraffic signal gate', () => {
     expect(car.speed).toBeLessThan(0.01);
   });
 
+  it('stops a 31 m/s highway car behind a stopped leader within the braking cap', () => {
+    const car = new Vehicle('traffic', 'sedan', 0);
+    const leader = new Vehicle('traffic', 'sedan', 0);
+    car.cruise = car.speed = 31;
+    car.reaction = 0.6;
+    const lane = { ...path(0, 3, 0, 400, 'lane', 0), speedLimit: 31 };
+    const traffic = new StreetTraffic({
+      graph: { paths: [lane], junctions: [] }, inView: () => false,
+      sensors: { fillNeighbors: () => undefined, neighbors: [] },
+    } as unknown as StreetTrafficDeps) as unknown as {
+      register(v: Vehicle): { s: number };
+      bind(v: Vehicle, state: { s: number }, path: number, s: number, seg: number, next: number): void;
+      accelerate(t: Vehicle, s: { s: number }, dt: number, ctx: StreetTrafficContext): void;
+    };
+    const state = traffic.register(car), rival = traffic.register(leader);
+    traffic.bind(car, state, 0, 0, 0, -1);
+    traffic.bind(leader, rival, 0, 250, 0, -1);
+    const ctx = { heat: 0, player: car, time: 0, isActiveVehicle: () => true, forEachVehicle: () => undefined, forEachVehicleInto: () => 0 } as unknown as StreetTrafficContext;
+    const cap = car.spec.brake * 0.75, dt = 1 / 60;
+    for (let i = 0; i < 1800; i++) {
+      const before = car.speed;
+      traffic.accelerate(car, state, dt, ctx);
+      expect(before - car.speed).withContext(`frame ${i}`).toBeLessThanOrEqual(cap * dt + 1e-9);
+      state.s += car.speed * dt;
+    }
+    expect(car.speed).toBeLessThan(0.01);
+    expect(250 - leader.halfLen - (state.s + car.halfLen)).toBeGreaterThanOrEqual(0.99);
+  });
+
+  for (const approachSpeed of [17, 25]) {
+    it(`brakes within the cap for a red light met at ${approachSpeed} m/s`, () => {
+      const car = new Vehicle('traffic', 'sedan', 0);
+      car.cruise = car.speed = approachSpeed;
+      car.reaction = 0.6;
+      const state = { path: 0, next: 1, s: 0, seg: 0, claimed: -1, held: -1 };
+      const approach = path(0, 3, 0, 150 + car.halfLen + STREET_STOP_MARGIN, 'lane', 1);
+      const traffic = new StreetTraffic({
+        graph: { paths: [approach, path(1, 3, approach.length, 15, 'connector')], junctions: [] },
+        signals: { demand: () => undefined, color: () => 'red' },
+        sensors: { fillNeighbors: () => undefined, neighbors: [] },
+      } as unknown as StreetTrafficDeps) as unknown as {
+        accelerate(t: Vehicle, s: typeof state, dt: number, ctx: StreetTrafficContext): void;
+      };
+      const ctx = { heat: 0, player: car, time: 0, isActiveVehicle: () => true, forEachVehicle: () => undefined, forEachVehicleInto: () => 0 };
+      const cap = car.spec.brake * 0.75, dt = 1 / 60, stop = approach.length - car.halfLen - STREET_STOP_MARGIN;
+      for (let i = 0; i < 2400; i++) {
+        const before = car.speed;
+        traffic.accelerate(car, state, dt, ctx);
+        expect(before - car.speed).withContext(`frame ${i}`).toBeLessThanOrEqual(cap * dt + 1e-9);
+        state.s += car.speed * dt;
+      }
+      expect(car.speed).toBeLessThan(0.01);
+      expect(state.s).toBeLessThanOrEqual(stop + 0.01);
+    });
+  }
+
   it('waits for a pedestrian without treating the stop as gridlock', () => {
     const car = new Vehicle('traffic', 'sedan', 0);
     const walker = new Vehicle('player', 'sedan', 0);
@@ -285,6 +341,7 @@ describe('StreetTraffic signal gate', () => {
     color = 'red';
     expect(traffic.gate(car, state, connector, 0.25, 4, 1 / 60)).toBe(Infinity);
     expect(state.claimed).toBe(1);
+    car.speed = 1;
     expect(traffic.gate(car, state, connector, car.halfLen + STREET_STOP_MARGIN + 1, 4, 1 / 60)).toBeCloseTo(1);
     expect(state.claimed).toBe(-1);
   });

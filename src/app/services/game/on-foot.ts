@@ -19,6 +19,7 @@ import { installPlayerGlb } from './player-glb';
 import { advancePersonPhase } from './person-rig';
 import { streetOverpassBlocks } from './street-overpass-support';
 import { streetDeckY } from './vehicle-support';
+import { placeRoadPush } from './place-support';
 
 const JACKING_SECONDS = 1.2;
 const BAR_WIDTH = 1.65;
@@ -257,6 +258,11 @@ export class OnFoot {
       this.footVel.y -= vn * this._n.y;
     }
     if (deckY <= 1.2 && this.city.collideSignals(this._tmp, 0.6, this._n)) {
+      const vn = this.footVel.x * this._n.x + this.footVel.y * this._n.y;
+      this.footVel.x -= vn * this._n.x;
+      this.footVel.y -= vn * this._n.y;
+    }
+    if (deckY <= 1.2 && placeRoadPush(this._tmp, 0.6, this._n)) {
       const vn = this.footVel.x * this._n.x + this.footVel.y * this._n.y;
       this.footVel.x -= vn * this._n.x;
       this.footVel.y -= vn * this._n.y;
