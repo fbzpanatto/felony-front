@@ -331,7 +331,6 @@ export const MUSCLE_GLB: GlbConfig = {
   variants: [0xc02a2a, 0x1f5fbf, 0x1a1d22, 0xd9661f, 0x2f6b45, 0xe2b52a],
   keepZones: MUSCLE_HEADS,
   paintZones: [...MUSCLE_SPOILER_FEET, ...MUSCLE_MIRROR_BASES],
-  variantSize: 2048,
   shaderPaint: true,
   rim: 'five',
 };
@@ -455,7 +454,6 @@ export const HATCH_GLB: GlbConfig = {
   paintIslands: 1,
   variants: [0xc02a2a, 0x1f5fbf, 0x1a1d22, 0x2f7a45],
   keepZones: HATCH_HEADS,
-  variantSize: 2048,
   paintMap: 'assets/cars/hatch/paint-mask.png',
   lampMaps: {
     head: 'assets/cars/hatch/head-lamp-mask.png', tail: 'assets/cars/hatch/tail-lamp-mask.png',
@@ -536,7 +534,6 @@ export const TOFU_GLB: GlbConfig = {
   baseColor: 0xf2f4f7,
   neutralPaint: 0xccc7c1,
   paintIslands: 1,
-  variantSize: 2048,
   variants: [0xc02a2a, 0x1f5fbf, 0x1a1d22],
   keepZones: [...TOFU_HEADS, [0.132, 0.074, 0.46, 0.03], [-0.132, 0.074, 0.46, 0.03]],
   rim: 'eight',

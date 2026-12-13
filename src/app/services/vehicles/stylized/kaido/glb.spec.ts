@@ -10,7 +10,7 @@ describe('GLB car surfaces', () => {
     const glass = scene.getObjectByName('glb_glass') as THREE.Mesh;
     const body = scene.getObjectByName('body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     expect(body.material.map!.anisotropy).toBeGreaterThan(1);
-    expect((body.material.map!.image as ImageData).width).toBe(2048);
+    expect((body.material.map!.image as ImageData).width).toBe(1024);
     expect((body.material.roughnessMap!.image as ImageBitmap).width).toBe(1024);
     expect(body.material.customProgramCacheKey()).toBe('glbPaint');
     expect(glass.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
