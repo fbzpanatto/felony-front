@@ -15,7 +15,7 @@ import { TrafficSpawner } from './traffic/spawn';
 import { TrafficSensors } from './traffic/sensors';
 import { nearestDir, removeCarAt } from './traffic/grid-dir';
 import type { TrafficObservation } from './traffic/street/traffic-identity';
-import { StreetTraffic } from './traffic/street/street-traffic';
+import { civilBudget, StreetTraffic } from './traffic/street/street-traffic';
 import type { StreetLaneGraph } from './traffic/street/lane-graph';
 import { TRAFFIC_LOD_FAR_DISTANCE_SQUARED, updateTrafficLod } from './vehicles/traffic-lod';
 import { updateTextureLampVisibility } from './vehicles/stylized/kaido/glb-texture-lamps';
@@ -100,8 +100,7 @@ export class TrafficService {
   update(dt: number, ctx: TrafficContext): void {
     if (!this.street || !this.enabled) return;
     const rush = rushFactor(ctx.hour);
-    const policeSlots = Math.max(CONFIG.COP_PATROL_UNITS, ctx.policeCount);
-    const carBudget = Math.max(0, Math.round(lerp(CONFIG.MIN_TRAFFIC, CONFIG.MAX_TRAFFIC, rush)) - policeSlots);
+    const carBudget = civilBudget(rush, ctx.policeCount);
     const spawnRate = CONFIG.TRAFFIC_SPAWN_RATE * lerp(CONFIG.RUSH_SPAWN_FLOOR, 1, rush);
     const start = perfBegin();
     this.street.update(dt, ctx, carBudget, spawnRate);

@@ -33,6 +33,7 @@ import { StreetContainment } from './street-containment';
 import { StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
 
 import { StreetWallSight, WALL_SCAN_PERIOD } from './street-wall-sight';
+import { stepSpin } from '../../traffic/crash-react';
 
 type CopMode = Extract<PoliceState, 'patrol' | 'chase' | 'search' | 'reverse'>;
 
@@ -115,6 +116,7 @@ const SCAN_REACH_BASE = 6;
 const SCAN_REACH_PER_MPS = 1.6;
 const SCAN_PAD = 20;
 const SCAN_MAX = 80;
+const DISTANT_SUSPENSION_M = 42;
 const ROUTE_LOOK_S = 0.25;
 const ROUTE_EVERY_S = 0.5;
 const ROUTE_BUDGET_MS = 2;
@@ -211,6 +213,7 @@ export class StreetPolice {
   private spawnTimer = 0;
   private routeAge = 0;
   private routeLook = 0;
+  private routeFrame?: number;
   private hot = false;
   private searchSplit: { unit: StreetCop; approach: number; exit: number } | null = null;
   private railAimDistance = 0;
@@ -285,6 +288,7 @@ export class StreetPolice {
     this.spawnTimer = 0;
     this.routeAge = 0;
     this.routeLook = 0;
+    this.routeFrame = undefined;
     this.hot = false;
     this.searchSplit = null;
     this.field.invalidate();
@@ -312,7 +316,7 @@ export class StreetPolice {
     if (this.foot.seesPlayer) this.sense.report(ctx.player.pos.x, ctx.player.pos.y);
     this.deps.air?.tick(dt, ctx, heat, this.sense, this.deps.esc());
     this.deps.pit?.tick(dt, ctx.player);
-    this.route(dt, heat);
+    this.route(dt, heat, ctx.frameTime);
     this.spawnTick(dt, ctx, heat);
     this.containment.update(this.list, ctx, this.deps.esc());
     this.splitSearch(heat);
@@ -350,15 +354,21 @@ export class StreetPolice {
     }
   }
 
-  private route(dt: number, heat: number): void {
+  private route(dt: number, heat: number, frameTime?: number): void {
     if (heat < 1 || this.sense.trailCold()) {
       this.field.invalidate();
       return;
     }
-    this.field.pump(ROUTE_BUDGET_MS);
     this.routeAge += dt;
     this.routeLook -= dt;
-    if (this.routeLook > 0 || this.field.pending) return;
+    if (frameTime !== undefined && this.routeFrame === frameTime) return;
+    const pending = this.field.pending;
+    this.field.pump(ROUTE_BUDGET_MS);
+    if (pending) {
+      this.routeFrame = frameTime;
+      return;
+    }
+    if (this.routeLook > 0) return;
     this.routeLook = ROUTE_LOOK_S;
     const { anchor } = this.sense;
     const velocity = this.sense.observedVelocity;
@@ -372,6 +382,7 @@ export class StreetPolice {
       this.interceptPath = this.hit.path;
     } else if (!nearestOnPaths(graph, anchor.x, anchor.y, true, ROUTE_SNAP_M, hx, hz, this.hit, y)) return;
     if (this.field.valid && this.hit.path === this.field.target && this.routeAge < ROUTE_EVERY_S) return;
+    this.routeFrame = frameTime;
     this.field.build(this.hit.path, this.hit.s, ROUTE_BUDGET_MS);
     this.routeAge = 0;
   }
@@ -1167,6 +1178,7 @@ export class StreetPolice {
     c.push.set(0, 0);
     this.terrain.offroad = offroad;
     c.step(dt, this.controls, onRoad, c.roadGrade, this.terrain);
+    stepSpin(c, dt);
     if (target === 0 && Math.abs(c.speed) < 0.4 && c.groundSpeed() < 0.4) {
       c.speed = 0;
       c.vel.set(0, 0);
@@ -1183,7 +1195,7 @@ export class StreetPolice {
       c.fireTimer -= dt;
       if (c.fireTimer <= 0) c.alive = false;
     }
-    c.syncMesh(vehicleFactory.lampMatTail, vehicleFactory.lampMatBrake, dt);
+    c.syncMesh(vehicleFactory.lampMatTail, vehicleFactory.lampMatBrake, dt, dist >= DISTANT_SUSPENSION_M);
     if (sc.warnT > 0) sc.warnT -= dt;
     flashSiren(c, ctx.time, heat >= 1, sc.warnT > 0);
     if (sc.warnHorn) {

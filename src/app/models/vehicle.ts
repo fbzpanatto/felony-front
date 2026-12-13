@@ -425,8 +425,8 @@ export class Vehicle {
     this.visuals.rigSuspension(this);
   }
 
-  public syncMesh(lampMatTail: THREE.Material, lampMatBrake: THREE.Material, dt: number = 0.016): void {
-    this.visuals.syncMesh(this, lampMatTail, lampMatBrake, dt);
+  public syncMesh(lampMatTail: THREE.Material, lampMatBrake: THREE.Material, dt: number = 0.016, distantSuspension = false): void {
+    this.visuals.syncMesh(this, lampMatTail, lampMatBrake, dt, distantSuspension);
   }
 
   public drawEffects(graphics: VehicleEngineEffects): void {

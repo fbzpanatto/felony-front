@@ -4,6 +4,7 @@
  * counters per seed. A dedicated sedan exercises a dead-end approach on maps with a U-turn. Exits 1 on NaN, evicted/spawned > 5%, or no U-turn / ring entry where the seed has one.
  *
  * Usage: node tools/street-traffic/soak.cjs [seconds] [--region] [--baseline] [--distribution [--max-zoom]] [--stream]
+ * --density runs one ghost stream pass with DENSITY_HOUR (off|peak|<hour>), DENSITY_HEAT, DENSITY_WAVE env and logs the traffic budget/promotion funnel every 5 s.
  * --stream drives a 5x5 tile atlas (lane-atlas.ts) with tiles added and removed along the way, StreetPolice included.
  */
 const crypto = require('crypto');
@@ -17,7 +18,8 @@ const SECONDS = Number(args.find(arg => !arg.startsWith('--'))) || 600;
 const BASELINE = args.includes('--baseline');
 const REGION = args.includes('--region');
 const DISTRIBUTION = args.includes('--distribution');
-const STREAM = args.includes('--stream');
+const STREAM = args.includes('--stream') || args.includes('--density');
+const DENSITY = args.includes('--density');
 const MAX_EVICTED_SHARE = 0.05;
 
 const STUB = [
@@ -56,6 +58,14 @@ async function main() {
     fs.mkdirSync(dir, { recursive: true });
     for (const old of fs.readdirSync(dir)) if (old.startsWith(prefix) && old !== name) fs.unlinkSync(path.join(dir, old));
     const cache = path.join(dir, name);
+    if (DENSITY) {
+      const { offPeak, peak } = H.hoursOfRush();
+      const raw = process.env.DENSITY_HOUR ?? 'off';
+      const hour = raw === 'off' ? offPeak : raw === 'peak' ? peak : Number(raw);
+      const opts = { hour, heat: Number(process.env.DENSITY_HEAT ?? 0), wave: Number(process.env.DENSITY_WAVE ?? 13) };
+      H.streamSoak(H.STREAM_SEED, SECONDS, true, cache, opts);
+      process.exit(0);
+    }
     let bad = 0;
     for (const moving of [true, false]) {
       const r = H.streamSoak(H.STREAM_SEED, SECONDS, moving, cache);

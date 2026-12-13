@@ -28,6 +28,31 @@ function targetOf(graph: StreetLaneGraph): number {
 }
 
 describe('street route field', () => {
+  it('refreshes pursuit times when a streamed lane reuses a path id', () => {
+    const source = graphOf(MAIN_SEEDS[0]!);
+    const lane = (length: number) => ({
+      ...source.paths[0]!, id: 0, length, xs: Float64Array.of(0, length),
+      cum: Float64Array.of(0, length), curv: Float64Array.of(0), angle: Float64Array.of(0, 0),
+      succ: Int32Array.of(1),
+    });
+    const target = { ...lane(10), id: 1, succ: new Int32Array(0) };
+    const graph = { ...source, paths: [lane(20), target], version: 1 };
+    const field = new StreetRouteField(graph, CONFIG.VEHICLES.interceptor);
+    field.build(1, 0);
+    const before = field.cost[0]!;
+    expect(before).toBeGreaterThan(0);
+    field.build(1, 0);
+    expect(field.cost[0]).toBe(before);
+    graph.paths[0] = lane(40);
+    graph.version++;
+    field.build(1, 0);
+    expect(field.cost[0]).toBeCloseTo(before * 2);
+    field.invalidate();
+    field.build(1, 0);
+    expect(field.next(0)).toBe(1);
+    expect(field.cost[0]).toBeCloseTo(before * 2);
+  });
+
   it('releases the bend limit on the straight portion of a lane', () => {
     const graph = graphOf(MAIN_SEEDS[0]!);
     const lane = { ...graph.paths[0]!, id: 0, kind: 'lane' as const,

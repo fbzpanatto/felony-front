@@ -8,6 +8,8 @@ import type { StreetPath } from './lane-graph';
 import { firstTrafficStation, populationSpacing, trafficAppearance } from './traffic-identity';
 
 interface Identity { source: string; type: VehicleType; livery?: number }
+// Route odds per road rank; independent of populationSpacing (id density).
+const ROUTE_SPACING = [180, 100, 50, 30] as const;
 const GROUPS = 4;
 const TICK = 0.05;
 const MAX_GHOSTS = 50;
@@ -282,7 +284,7 @@ export class StreetPopulation {
 
   private weight(path: StreetPath): number {
     const exit = path.kind === 'lane' ? path : this.paths[path.succ[0]!];
-    return 1 / populationSpacing(exit?.rank ?? path.rank);
+    return 1 / (ROUTE_SPACING[exit?.rank ?? path.rank] ?? 30);
   }
 
   private cruise(type: VehicleType, path: StreetPath): number {

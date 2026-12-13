@@ -4,7 +4,7 @@ import { clamp, lerp } from '../../models/utils';
 
 export type SpinState = 'none' | 'spinning' | 'ended';
 
-export function crashReact(t: Vehicle, other: Vehicle, ix: number, iz: number, approach: number): void {
+export function spinKick(t: Vehicle, other: Vehicle, ix: number, iz: number, gain: number): void {
   const fx = Math.sin(t.angle), fz = Math.cos(t.angle);
   const rx = fz, rz = -fx;
   const dx = other.pos.x - t.pos.x, dz = other.pos.y - t.pos.y;
@@ -13,9 +13,14 @@ export function crashReact(t: Vehicle, other: Vehicle, ix: number, iz: number, a
   const side = clamp(dx * rx + dz * rz, -hw, hw);
   const jAlong = ix * fx + iz * fz, jSide = ix * rx + iz * rz;
   const inertia = t.mass * (4 * t.halfLen * t.halfLen + t.spec.wid * t.spec.wid) / 12;
-  const dw = CONFIG.TRAFFIC_SPIN_GAIN * (along * jSide - side * jAlong) / inertia;
+  const dw = gain * (along * jSide - side * jAlong) / inertia;
   t.spinRate = clamp(t.spinRate + dw, -CONFIG.TRAFFIC_SPIN_MAX, CONFIG.TRAFFIC_SPIN_MAX);
-  if (Math.abs(t.spinRate) > CONFIG.TRAFFIC_SPIN_SLIDE) {
+}
+
+export function crashReact(t: Vehicle, other: Vehicle, ix: number, iz: number, approach: number): void {
+  spinKick(t, other, ix, iz, CONFIG.TRAFFIC_SPIN_GAIN);
+  if (Math.abs(t.spinRate) > CONFIG.TRAFFIC_SPIN_SLIDE || Math.hypot(ix, iz) / t.mass > CONFIG.TRAFFIC_KNOCK_PUSH) {
+    const fx = Math.sin(t.angle), fz = Math.cos(t.angle);
     t.push.x += fx * t.speed;
     t.push.y += fz * t.speed;
     t.speed = 0;

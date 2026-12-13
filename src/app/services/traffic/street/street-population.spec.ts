@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { CONFIG } from '../../../models/constants';
+import { rushFactor } from '../../../models/daytime';
 import { Vehicle } from '../../../models/vehicle';
 import { STREET_STOP_MARGIN, type StreetSignals } from '../../city/street-signals';
 import type { StreetPath, StreetPathKind } from './lane-graph';
 import { type PopulationCar, StreetPopulation } from './street-population';
 import { firstTrafficStation, trafficAppearance } from './traffic-identity';
-import { StreetTraffic, type StreetTrafficContext, type StreetTrafficDeps } from './street-traffic';
+import { civilBudget, StreetTraffic, type StreetTrafficContext, type StreetTrafficDeps } from './street-traffic';
 
 function path(id: number, rank: number, x: number, length: number, kind: StreetPathKind = 'lane', ...next: number[]): StreetPath {
   return {
@@ -364,5 +366,17 @@ describe('StreetTraffic population admission', () => {
     const { traffic, ctx, cars } = setup('semi');
     traffic.update(0.05, ctx, 1, 20);
     expect(cars.length).toBe(0);
+  });
+});
+
+describe('civilBudget', () => {
+  it('keeps the civilian floor and bounds civilians plus police across hours and police counts', () => {
+    for (let hour = 0; hour <= 24; hour += 0.25) {
+      for (let police = 0; police <= 16; police++) {
+        const civilians = civilBudget(rushFactor(hour), police);
+        expect(civilians).toBeGreaterThanOrEqual(CONFIG.TRAFFIC_CIVIL_FLOOR);
+        expect(civilians + police).toBeLessThanOrEqual(CONFIG.MAX_TRAFFIC + CONFIG.COP_PATROL_UNITS);
+      }
+    }
   });
 });

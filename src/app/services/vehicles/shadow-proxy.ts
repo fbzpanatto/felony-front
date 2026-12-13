@@ -22,6 +22,15 @@ interface ProxyState {
   build: number;
 }
 
+const vehicleProxies = new WeakMap<THREE.Object3D, ProxyState>();
+
+export function setShadowProxiesVisible(root: THREE.Object3D, visible: boolean): void {
+  const state = vehicleProxies.get(root);
+  if (!state) return;
+  if (state.body) state.body.visible = visible;
+  for (const wheel of state.wheels) wheel.visible = visible;
+}
+
 function shadowOnly(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = true;
@@ -177,6 +186,7 @@ function rebuild(v: Vehicle, st: ProxyState): void {
 export function attachShadowProxy(v: Vehicle): void {
   if (!MeshoptSimplifier.supported) return;
   const st: ProxyState = { body: null, wheels: [], sources: new Set(), build: 0 };
+  vehicleProxies.set(v.mesh, st);
   let queued = false;
   const schedule = (): void => {
     if (queued) return;

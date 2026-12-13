@@ -1197,6 +1197,7 @@ export class GameLoopService {
     }
 
     const _pp = perfBegin();
+    ctx.frameTime = this.clock.lastNow;
     this.police.update(dt, ctx);
     perfEnd('police.update', _pp);
     const _pt = perfBegin();

@@ -9,7 +9,7 @@ import { GraphicsService } from '../graphics.service';
 import { PoliceService } from '../police.service';
 import { RunService } from '../run.service';
 import { TrafficService } from '../traffic.service';
-import { crashReact } from '../traffic/crash-react';
+import { crashReact, spinKick } from '../traffic/crash-react';
 import { primeMultiplierAt } from './economy';
 import { LoopHost } from './loop-host';
 import { Carteira } from './wallet';
@@ -77,6 +77,12 @@ export class VehicleCollisions {
 
     const load = target.mass + (target.trailer?.mass ?? target.tractor?.mass ?? 0);
     return Math.max(0, 1 - SHOVE_RESISTANCE * load / thrust) * target.mass / load;
+  }
+
+  private spinOnHit(t: Vehicle, other: Vehicle, ix: number, iz: number): void {
+    const player = this.host.player;
+    if (t === player && other.mass > player.mass) spinKick(t, other, ix, iz, CONFIG.PLAYER_SPIN_GAIN);
+    else if (t.role === 'police' && other === player) spinKick(t, other, ix, iz, CONFIG.TRAFFIC_SPIN_GAIN);
   }
 
   /** Grade com o jogador (vivo ou em chamas), o trânsito e a polícia; era repetida duas vezes no `fixedUpdate`. */
@@ -214,16 +220,24 @@ export class VehicleCollisions {
           const jn = approach / invSum;
           v.applyImpulse(-nx * jn * (vMobility ?? 1), -nz * jn * (vMobility ?? 1));
           o.applyImpulse(nx * jn * (oMobility ?? 1), nz * jn * (oMobility ?? 1));
-          if (vMobility !== null && vMobility > 0 && v.role === 'traffic') v.receivingShove = true;
-          if (oMobility !== null && oMobility > 0 && o.role === 'traffic') o.receivingShove = true;
+          if (vMobility !== null && vMobility > 0 && v.role === 'traffic') {
+            v.receivingShove = true;
+            spinKick(v, o, -nx * jn * vMobility, -nz * jn * vMobility, CONFIG.TRAFFIC_SHOVE_SPIN_GAIN);
+          }
+          if (oMobility !== null && oMobility > 0 && o.role === 'traffic') {
+            o.receivingShove = true;
+            spinKick(o, v, nx * jn * oMobility, nz * jn * oMobility, CONFIG.TRAFFIC_SHOVE_SPIN_GAIN);
+          }
           return;
         }
 
         const playerRam = (v === this.host.player && o.role !== 'police' && this.playerRams(o))
           || (o === this.host.player && v.role !== 'police' && this.playerRams(v));
-        const jn = approach / invSum;
+        const jn = (1 + CONFIG.VEHICLE_RESTITUTION) * approach / invSum;
         v.applyImpulse(-nx * jn, -nz * jn, approach);
         o.applyImpulse(nx * jn, nz * jn, approach);
+        this.spinOnHit(v, o, -nx * jn, -nz * jn);
+        this.spinOnHit(o, v, nx * jn, nz * jn);
         if (v.role === 'traffic' && o.role !== 'traffic') crashReact(v, o, -nx * jn, -nz * jn, approach);
         if (o.role === 'traffic' && v.role !== 'traffic') crashReact(o, v, nx * jn, nz * jn, approach);
 

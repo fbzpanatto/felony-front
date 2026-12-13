@@ -149,7 +149,7 @@ export class VehicleVisuals {
    * Independent suspension over curbs: each wheel rides its own patch of ground (a round tire
    * meets the curb edge before its center does) and the chassis takes the plane of the four hubs.
    */
-  private followGround(vehicle: Vehicle, dt: number): void {
+  private followGround(vehicle: Vehicle, dt: number, distant: boolean): void {
     const ground = vehicle.groundAt;
     if (!ground || this.wheelRest.length === 0) return;
     const sin = Math.sin(vehicle.angle), cos = Math.cos(vehicle.angle);
@@ -165,7 +165,7 @@ export class VehicleVisuals {
       const fx = w.z > 0 ? steerSin : sin, fz = w.z > 0 ? steerCos : cos;
       const half = w.r * 0.38;
       let support = 0;
-      for (let k = -3; k <= 3; k++) {
+      for (let k = distant ? -2 : -3; k <= 3; k += distant ? 2 : 1) {
         const s = (k / 3) * w.r * 0.95;
         for (let j = -1; j <= 1; j++) {
           const h = ground(wx + fx * s + fz * half * j, wz + fz * s - fx * half * j);
@@ -188,7 +188,7 @@ export class VehicleVisuals {
     this.groundLift = Math.max(this.groundLift + (lift - this.groundLift) * follow, lift - 0.06);
   }
 
-  public syncMesh(vehicle: Vehicle, lampMatTail: THREE.Material, lampMatBrake: THREE.Material, dt: number): void {
+  public syncMesh(vehicle: Vehicle, lampMatTail: THREE.Material, lampMatBrake: THREE.Material, dt: number, distantSuspension = false): void {
     if (!vehicle.mesh) return;
     vehicle.mesh.position.set(vehicle.pos.x, vehicle.roadY, vehicle.pos.y);
     // Raiz segue o perfil da via (as rodas acompanham a rampa); o chassi continua
@@ -207,7 +207,7 @@ export class VehicleVisuals {
       // O chassi gira sobre as rodas. O `lift` é o limite de curso: quando
       // pitch e roll somam (freada forte dentro de curva), o chassi sobe o
       // mínimo para nenhum canto furar o asfalto.
-      this.followGround(vehicle, dt);
+      this.followGround(vehicle, dt, distantSuspension);
       vehicle.chassisPivot.rotation.x = vehicle.pitch + this.groundPitch;
       vehicle.chassisPivot.rotation.z = vehicle.roll + this.groundRoll;
       const dip = Math.abs(Math.sin(vehicle.pitch)) * vehicle.spec.len * 0.5
@@ -215,7 +215,7 @@ export class VehicleVisuals {
       vehicle.chassisPivot.position.y = this.chassisPivotY + this.groundLift + Math.max(0, dip - this.chassisClearance);
     } else if (vehicle.body) {
       // Moto (inclina inteira) e veículos montados fora da fábrica.
-      this.followGround(vehicle, dt);
+      this.followGround(vehicle, dt, distantSuspension);
       vehicle.body.rotation.x = vehicle.pitch + this.groundPitch;
       vehicle.body.rotation.z = vehicle.roll;
       if (this.wheelRest.length) vehicle.body.position.y = this.bikeBodyY + this.groundLift;
