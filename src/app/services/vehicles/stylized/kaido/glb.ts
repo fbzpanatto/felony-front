@@ -346,7 +346,16 @@ export const ESCORT_GLB: GlbConfig = { url: 'assets/cars/escort/model.glb', lens
   paint: true, glass: true, glassTexture: true, glassLuma: 90, glassZ: [-0.36, 0.2],
   baseColor: 0xd8dadd, neutralPaint: 0xe5e8eb, paintIslands: 1, keepZones: ESCORT_HEADS, variants: [0xc02a2a, 0x1f5fbf, 0x1a1d22, 0x2f6b45], shaderPaint: true,
 };
-export const TAXI_GLB: GlbConfig = { url: 'assets/cars/taxi/model.glb', lenses: false, paint: true, glass: true, glassLuma: 90 };
+export const TAXI_GLB: GlbConfig = {
+  url: 'assets/cars/taxi/model.glb',
+  lenses: false, paint: true, glass: true, rim: 'ten', rimRatio: 0.68,
+  textureLamps: true, distantLamp: 'head',
+  lampMaps: {
+    head: 'assets/cars/taxi/head-lamp-mask.png', tail: 'assets/cars/taxi/tail-lamp-mask.png',
+    blinkL: 'assets/cars/taxi/left-lamp-mask.png', blinkR: 'assets/cars/taxi/right-lamp-mask.png',
+    reverse: 'assets/cars/taxi/reverse-lamp-mask.png',
+  },
+};
 export const DMC_GLB: GlbConfig = { url: 'assets/cars/dmc/model.glb', lenses: false, paint: true, glass: true, glassTexture: true, glassLuma: 90, glassZ: [-0.2, 0.25],
   textureLamps: true,
   rearPanelZ: -0.455,
