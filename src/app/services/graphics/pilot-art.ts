@@ -81,11 +81,11 @@ const asphaltPaint: Painter = (c, w, h) => {
 };
 
 const pavingPaint: Painter = (c, w, h) => {
-  c.fillStyle = '#a59b8a';
+  c.fillStyle = '#ab9d86';
   c.fillRect(0, 0, w, h);
   for (let j = 0; j < 8; j++) for (let i = 0; i < 9; i++) {
     const y = j * 64, x = i * 64 - (j % 2) * 32;
-    c.fillStyle = pick(['#baad99', '#b8ac9c', '#bfb29e', '#b4a999', '#b0a493', '#c3b5a1']);
+    c.fillStyle = pick(['#c4b296', '#bfae98', '#c9b59a', '#b9a890', '#b5a28a', '#cdb99c']);
     c.fillRect(x + 1, y + 1, 62, 62);
     c.fillStyle = '#f5e4c141';
     c.fillRect(x + 1, y + 1, 61, 1);
@@ -192,7 +192,7 @@ export const PILOT_PAINT: readonly (readonly [string, number])[] = [
   ['pilotPaintWhite', 0xdddaca], ['pilotPaintLane', 0xc5c4bf], ['pilotPaintYellow', 0xbda155],
 ];
 
-export const PILOT_LEAF_TONES: readonly number[] = [0x859543, 0xa5ad49, 0x7d9239, 0x74883a, 0xe6a0ba, 0xc683ac, 0xeab3c4];
+export const PILOT_LEAF_TONES: readonly number[] = [0x7fa23a, 0xa9bb3f, 0x5f9433, 0x3f7a35, 0xec92b4, 0xc874ac, 0xf0a8c2];
 
 /** Materials keyed like the city batches; `cast` is whether the batch throws a sun shadow. */
 export const PILOT_KEYS: Readonly<Record<string, boolean>> = {
@@ -215,7 +215,7 @@ export function registerPilotMaterials(mat: Record<string, THREE.Material>): voi
   const saved = seed;
   seed = 71129;
   mat['pilotPave'] = std(0xffffff, { map: texture(512, 512, pavingPaint) });
-  mat['pilotGrass'] = std(0xffffff, { map: texture(192, 192, groundPaint('#677944')), roughness: 0.95 });
+  mat['pilotGrass'] = std(0xffffff, { map: texture(192, 192, groundPaint('#5f8a3c')), roughness: 0.95 });
   mat['pilotRoof'] = std(0xffffff, { map: texture(512, 512, gravelPaint) });
   mat['pilotCurb'] = std(0xd3c4ad, { map: texture(192, 96, curbPaint), roughness: 0.92 });
   mat['pilotTactile'] = std(0xffffff, { map: texture(128, 48, tactilePaint, false) });
@@ -225,7 +225,7 @@ export function registerPilotMaterials(mat: Record<string, THREE.Material>): voi
   PILOT_LEAF_TONES.forEach((tone, i) => {
     mat['pilotLeaf' + i] = std(tone, { map: foliage, alphaTest: 0.35, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   });
-  mat['pilotBark'] = std(0x6f6050, { flatShading: true });
+  mat['pilotBark'] = std(0x6a5442, { flatShading: true });
   mat['pilotAsphaltTile'] = std(0xffffff, { map: texture(512, 512, asphaltPaint), roughness: 0.99 });
   mat['pilotWear'] = std(0xffffff, { map: texture(256, 512, wearPaint), roughness: 0.89 });
   const paint = texture(192, 96, markPaint, false);

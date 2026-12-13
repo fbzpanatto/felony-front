@@ -40,7 +40,7 @@ export interface FacadeLookupSource {
 
 /** Porto Norte palette (pilot `city.js`): brick themes, plaster facade mains, cornice/trim tones, gravel roof. */
 const PILOT_BRICKS = [0x8e5f4b, 0x7d4f3f, 0x9b6a50];
-const PILOT_PLASTERS = [0xb7a797, 0x9d9b8e, 0xaa8972, 0xb3ada0];
+const PILOT_PLASTERS = [0xc9a585, 0xa7b59a, 0xc98f74, 0xd2bf8a];
 const PILOT_TRIMS = [0xb3a48e, 0xc3b7a4, 0xa89f8f, 0xd0c4ae, 0xd8cdb8];
 const PILOT_ROOF = 0x7a756e;
 /** Pilot `houseTile` terracotta and its tinted variants (`roofTiles`). */

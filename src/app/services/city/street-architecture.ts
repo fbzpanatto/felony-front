@@ -84,8 +84,8 @@ export function streetArchitecturePart<T extends { readonly key: string; readonl
   const { key } = part;
   const { profile, wall, trim, option } = look;
   if (/^(facade_\d+|paint_)/.test(key)) {
-    const tint = profile === 'modern' ? [0xeaf4fa, 0xf2f5f5, 0xdce9ee] : profile === 'industrial' ? [0xf2e2d4, 0xe3e9e9, 0xddcfbd]
-      : [0xfff3df, 0xf5e9da, 0xf9e1ce];
+    const tint = profile === 'modern' ? [0xd8ecf6, 0xeef2ea, 0xc8e2ea] : profile === 'industrial' ? [0xf6d6bc, 0xdfe8e0, 0xe8c9a6]
+      : [0xffe8c8, 0xf8dccb, 0xfbd2b4];
     return { ...part, color: tint[option] };
   }
   const surface = WALL_SURFACES[key];
