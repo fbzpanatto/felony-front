@@ -3,7 +3,8 @@ import { bankSoilWeight, EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad, typ
 import { roadLandscape, type RoadRect } from './road-landscape';
 
 const STEP = 4;
-const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+// The city exit arm overlaps the first metres of the lead at the same height: the highway asphalt must win.
+const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
 
 export type EdgeSkip = (section: RoadSection, side: -1 | 1) => boolean;
 

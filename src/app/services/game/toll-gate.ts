@@ -113,7 +113,7 @@ export class TollGate {
       state.repair[lane] = Math.max(0, state.repair[lane]! - dt);
       state.hold[lane] = open[lane] ? CLOSE_AFTER_S : Math.max(0, state.hold[lane]! - dt);
       const wanted: ArmState = state.repair[lane]! > 0 ? 'broken' : state.hold[lane]! > 0 ? 'up' : 'down';
-      arms.setArm(lane, wanted);
+      arms.setArm(lane, wanted, dt);
     }
   }
 

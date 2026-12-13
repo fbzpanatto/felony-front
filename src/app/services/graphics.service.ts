@@ -410,7 +410,7 @@ export class GraphicsService implements OnDestroy {
     this.renderer.info.autoReset = !probe;
     if (probe) this.renderer.info.reset();
     const cullStart = perfBegin();
-    this.batchCull.tick(this.renderer, this.activeCamera, this.sun.shadow.camera, this.shadowViewMoved, this.shadowFocus);
+    this.batchCull.tick(this.renderer, this.activeCamera, this.sun.shadow.camera, renderOrigin, this.shadowViewMoved, this.shadowFocus);
     perfEnd('gfx.cull', cullStart);
     this.shadowViewMoved = false;
     const drawStart = perfBegin();
@@ -426,7 +426,7 @@ export class GraphicsService implements OnDestroy {
 
   /** Ground point (x, z) in the last frame's camera view, grown by `margin` metres. */
   inView(x: number, z: number, margin: number): boolean {
-    return this.batchCull.inView(x - renderOrigin.x, 1, z - renderOrigin.z, margin);
+    return this.batchCull.inView(x, 1, z, margin);
   }
 
   ngOnDestroy(): void {}

@@ -4,6 +4,7 @@ import { LAYER } from './geometry';
 
 const VIEW_HALF = 50;
 const SHADOW_HALF = 150;
+const HOME = { x: 0, z: 0 };
 
 function makeBatch(xs: readonly number[], castShadow: boolean, height = 2): THREE.BatchedMesh {
   const geo = new THREE.BoxGeometry(1, height, 1);
@@ -52,7 +53,7 @@ function fakeRenderer(shadows: boolean): { renderer: THREE.WebGLRenderer; upload
 }
 
 function settle(culler: BatchCuller, renderer: THREE.WebGLRenderer, camera: THREE.Camera, shadowCamera: THREE.Camera): void {
-  for (let i = 0; i < 9; i++) culler.tick(renderer, camera, shadowCamera);
+  for (let i = 0; i < 9; i++) culler.tick(renderer, camera, shadowCamera, HOME);
 }
 
 function drawCount(mesh: THREE.BatchedMesh, pass: 'main' | 'shadow'): number {
@@ -73,6 +74,20 @@ function drawnInstances(mesh: THREE.BatchedMesh, count: number): number[] {
 }
 
 describe('BatchCuller', () => {
+  it('keeps world-placed batches visible after the render origin moves away from home', () => {
+    const far = { x: 12000, z: 0 };
+    const mesh = makeBatch([far.x], false);
+    inScene(mesh);
+    const culler = new BatchCuller();
+    culler.attach(mesh);
+    const { renderer } = fakeRenderer(false);
+    for (let i = 0; i < 9; i++) culler.tick(renderer, ortho(VIEW_HALF), ortho(SHADOW_HALF), far);
+    expect(drawCount(mesh, 'main')).toBe(1);
+    expect(culler.inView(far.x, 1, 0, 0)).toBeTrue();
+    for (let i = 0; i < 9; i++) culler.tick(renderer, ortho(VIEW_HALF), ortho(SHADOW_HALF), HOME);
+    expect(drawCount(mesh, 'main')).toBe(0);
+  });
+
   it('requests a hidden material once its batch enters the camera view', () => {
     const mesh = makeBatch([120], false);
     (mesh.material as THREE.Material).visible = false;
@@ -128,13 +143,13 @@ describe('BatchCuller', () => {
     const focus = new THREE.Vector2();
     const counts = (mesh as unknown as { _multiDrawCounts: Int32Array })._multiDrawCounts;
 
-    culler.tick(renderer, camera, shadow, true, focus);
+    culler.tick(renderer, camera, shadow, HOME, true, focus);
     expect(drawnInstances(mesh, drawCount(mesh, 'shadow'))).toEqual([0, 3]);
     expect(drawnInstances(mesh, drawCount(mesh, 'main'))).toEqual([0, 1, 2, 3]);
     expect(Array.from(counts.slice(0, 4))).toEqual([36, 36, 36, 36]);
 
     focus.x = 60;
-    culler.tick(renderer, camera, shadow, true, focus);
+    culler.tick(renderer, camera, shadow, HOME, true, focus);
     expect(drawnInstances(mesh, drawCount(mesh, 'shadow'))).toEqual([1, 2, 3]);
     expect(drawnInstances(mesh, drawCount(mesh, 'main'))).toEqual([0, 1, 2, 3]);
   });
@@ -167,9 +182,9 @@ describe('BatchCuller', () => {
     culler.attach(mesh);
     const { renderer } = fakeRenderer(true);
     const cam = ortho(VIEW_HALF), sh = ortho(SHADOW_HALF);
-    culler.tick(renderer, cam, sh);
+    culler.tick(renderer, cam, sh, HOME);
     mesh.setVisibleAt(1, false);
-    culler.tick(renderer, cam, sh);
+    culler.tick(renderer, cam, sh, HOME);
 
     expect(drawnInstances(mesh, drawCount(mesh, 'main'))).toEqual([0]);
   });
@@ -186,7 +201,7 @@ describe('BatchCuller', () => {
 
     sh.position.x = 12;
     sh.updateMatrixWorld();
-    culler.tick(renderer, cam, sh, true);
+    culler.tick(renderer, cam, sh, HOME, true);
     expect(drawnInstances(mesh, drawCount(mesh, 'shadow'))).toEqual([0, 1]);
   });
 
@@ -197,7 +212,7 @@ describe('BatchCuller', () => {
     culler.attach(mesh);
     const { renderer, uploads } = fakeRenderer(true);
     const cam = ortho(VIEW_HALF), sh = ortho(SHADOW_HALF);
-    for (let i = 0; i < 24; i++) culler.tick(renderer, cam, sh);
+    for (let i = 0; i < 24; i++) culler.tick(renderer, cam, sh, HOME);
 
     expect(uploads()).toBe(1);
   });
@@ -229,20 +244,20 @@ describe('BatchCuller', () => {
     const { renderer } = fakeRenderer(true);
     const cam = ortho(VIEW_HALF), sh = ortho(SHADOW_HALF);
     group.visible = false;
-    culler.tick(renderer, cam, sh);
+    culler.tick(renderer, cam, sh, HOME);
     expect(drawCount(mesh, 'main')).toBe(0);
     group.visible = true;
-    culler.tick(renderer, cam, sh);
+    culler.tick(renderer, cam, sh, HOME);
     expect(drawCount(mesh, 'main')).toBe(1);
 
     mesh.dispose();
-    expect(() => culler.tick(renderer, cam, sh)).not.toThrow();
+    expect(() => culler.tick(renderer, cam, sh, HOME)).not.toThrow();
   });
 
   it('inView answers true before the first frame, then follows the camera', () => {
     const culler = new BatchCuller();
     expect(culler.inView(1e4, 0, 0, 0)).toBeTrue();
-    culler.tick(fakeRenderer(false).renderer, ortho(VIEW_HALF), ortho(SHADOW_HALF));
+    culler.tick(fakeRenderer(false).renderer, ortho(VIEW_HALF), ortho(SHADOW_HALF), HOME);
     expect(culler.inView(10, 0, 0, 0)).toBeTrue();
     expect(culler.inView(60, 0, 0, 0)).toBeFalse();
     expect(culler.inView(60, 0, 0, 20)).toBeTrue();
@@ -252,11 +267,11 @@ describe('BatchCuller', () => {
     const culler = new BatchCuller();
     const { renderer } = fakeRenderer(false);
     const cam = ortho(VIEW_HALF), sh = ortho(SHADOW_HALF);
-    culler.tick(renderer, cam, sh);
+    culler.tick(renderer, cam, sh, HOME);
     expect(culler.inView(200, 0, 0, 0)).toBeFalse();
     culler.releaseView();
     expect(culler.inView(200, 0, 0, 0)).toBeTrue();
-    culler.tick(renderer, cam, sh);
+    culler.tick(renderer, cam, sh, HOME);
     expect(culler.inView(200, 0, 0, 0)).toBeFalse();
   });
 });

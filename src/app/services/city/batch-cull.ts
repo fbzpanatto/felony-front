@@ -38,7 +38,8 @@ function distanceSq(b: Float32Array, o: number, focus: THREE.Vector2): number {
   return dx * dx + dz * dz;
 }
 
-function readPlanes(camera: THREE.Camera, out: Float32Array): void {
+// Batch AABBs are world coordinates (chunks attach before joining the offset scene), so planes move back by the render origin.
+function readPlanes(camera: THREE.Camera, out: Float32Array, origin: { readonly x: number; readonly z: number }): void {
   _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   _frustum.setFromProjectionMatrix(_vp, camera.coordinateSystem);
   for (let i = 0; i < 6; i++) {
@@ -46,7 +47,7 @@ function readPlanes(camera: THREE.Camera, out: Float32Array): void {
     out[i * 4] = p.normal.x;
     out[i * 4 + 1] = p.normal.y;
     out[i * 4 + 2] = p.normal.z;
-    out[i * 4 + 3] = p.constant;
+    out[i * 4 + 3] = p.constant - p.normal.x * origin.x - p.normal.z * origin.z;
   }
 }
 
@@ -197,10 +198,11 @@ export class BatchCuller {
     this.view.fill(0);
   }
 
-  tick(renderer: THREE.WebGLRenderer, camera: THREE.Camera, shadowCamera: THREE.Camera, shadowMoved = false, focus?: THREE.Vector2): void {
+  tick(renderer: THREE.WebGLRenderer, camera: THREE.Camera, shadowCamera: THREE.Camera, origin: { readonly x: number; readonly z: number },
+    shadowMoved = false, focus?: THREE.Vector2): void {
     this.frame++;
     camera.updateMatrixWorld();
-    readPlanes(camera, this.view);
+    readPlanes(camera, this.view, origin);
     const halfWidth = (camera as THREE.OrthographicCamera).right ?? 0;
     const drift = camera.position.distanceTo(this.lastPosition) + Math.abs(halfWidth - this.lastHalfWidth);
     this.lastPosition.copy(camera.position);
@@ -208,7 +210,7 @@ export class BatchCuller {
 
     const perspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
     const shadows = renderer.shadowMap.enabled;
-    if (shadows) readPlanes(shadowCamera, this.shadow);
+    if (shadows) readPlanes(shadowCamera, this.shadow, origin);
     const force = drift > MAX_DRIFT || perspective !== this.lastPerspective || shadows !== this.lastShadows;
     this.lastPerspective = perspective;
     this.lastShadows = shadows;
