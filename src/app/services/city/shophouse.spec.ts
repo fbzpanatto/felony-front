@@ -174,7 +174,7 @@ describe('shophouse', () => {
         const skip = Array.from({ length: 5 }, (_, col) => col).find(col => rear.includes(framePanel(kind, 5, 1, col)));
         expect(skip).withContext(type).toBeDefined();
         if (skip === undefined) continue;
-        expect(rear).toContain(wallPanel(kind, 5, 1, skip));
+        expect(rear).toContain(wallPanel(kind, 5, 1, skip, type === 'bank'));
         expect(rear).not.toContain(framePanel(kind, 5, 1));
         if (kind === 'arched') expect(rear).toContain(archHeadPanel(kind, 5, 1, skip));
         expect(doors).toEqual([(onZ ? -dir : dir) * windowBox(kind, skip, 5, 0, 1).u * 16]);

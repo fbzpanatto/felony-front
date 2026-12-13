@@ -2,9 +2,22 @@ import * as THREE from 'three';
 import { Faces, cached, merged } from './geometry';
 
 export function onionDome(): THREE.BufferGeometry {
-  return cached('onion-dome', () => new THREE.LatheGeometry([
-    [0.28, 0], [0.32, 0.12], [0.48, 0.35], [0.5, 0.5], [0.4, 0.68], [0.22, 0.83], [0.08, 0.94], [0, 1],
-  ].map(([r, y]) => new THREE.Vector2(r, y)), 12));
+  return cached('onion-dome', () => {
+    const profile = [
+      [0.28, 0], [0.32, 0.12], [0.48, 0.35], [0.5, 0.5], [0.4, 0.68], [0.22, 0.83], [0.08, 0.94], [0, 1],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const dome = new THREE.LatheGeometry(profile, 12);
+    const index = dome.getIndex()!;
+    const positions = dome.getAttribute('position');
+    const triangles: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+      if (Number(positions.getY(a) === 1) + Number(positions.getY(b) === 1) + Number(positions.getY(c) === 1) < 2) {
+        triangles.push(a, b, c);
+      }
+    }
+    return dome.setIndex(triangles);
+  });
 }
 
 export function sweptHipRoof(): THREE.BufferGeometry {
@@ -21,7 +34,9 @@ export function sweptHipRoof(): THREE.BufferGeometry {
     };
     for (let side = 0; side < 4; side++) for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
       const a = row / 4, b = (row + 1) / 4, lo = -1 + col / 2, hi = lo + 0.5;
-      f.poly([at(side, a, lo), at(side, a, hi), at(side, b, hi), at(side, b, lo)]);
+      const face = [at(side, a, lo), at(side, a, hi), at(side, b, hi)];
+      if (b < 1 || side % 2 === 0) face.push(at(side, b, lo));
+      f.poly(face);
     }
     return f.build();
   });

@@ -1,4 +1,4 @@
-import { Faces, SignWord, WALL_T, block, cached, signIndex, signWord, colonnadeGeo, gablePrism, gableRoof, merged, shutterGeo } from './building-kit';
+import { Faces, SignWord, WALL_T, block, cached, signIndex, signWord, colonnadeGeo, gableEnds, gablePrism, gableRoof, merged, shutterGeo } from './building-kit';
 import { GROUND_H, Job, awning, band, entryShell, face, flatRoof, frontPlate, industrialStreetFront, roofCap, shellFaces, shopWord, vitrine } from './facade-parts';
 import { cinemaBillboard, cinemaFacade, cinemaFront, cinemaSideWalls } from './cinema-front';
 import { approvedRetailSign, outlinedSign, retailSign } from './market-vila-sign';
@@ -12,7 +12,7 @@ export function supermarket(job: Job): void {
   const base = { ...job, h: h - 1.2, floors: 2 };
   const market = signIndex('MERCADO');
   vitrine(shellFaces(base, 'ribbon', 5, market), p.w, GROUND_H, 0, market);
-  p.piece(job.wall, gablePrism(), 0, base.h, 0, p.w, 1.2, p.d, 0, 1);
+  p.piece(job.wall, gableEnds(), 0, base.h, 0, p.w, 1.2, p.d, 0, 1);
   p.piece(p.pick(job.style.shedRoofs, 540), gableRoof(), 0, base.h, 0, p.w, 1.2, p.d, 0, 1);
   const width = p.w * 0.82;
   p.box(job.trim, 0, 3.15, p.d / 2 + 0.6, width, 0.24, 1.2);
@@ -84,7 +84,7 @@ export function cornerRestaurant(job: Job): void {
   const word = signIndex(p.pick(FOOD_WORDS, 561));
   const door = vitrine(shellFaces(base, 'wide', 3.5, word), p.w, GROUND_H, 0, word);
   awning(base, p.w - 1.1, 2.94, door);
-  p.piece(job.wall, gablePrism(), 0, base.h, 0, p.w, 1.2, p.d, 0, 1);
+  p.piece(job.wall, gableEnds(), 0, base.h, 0, p.w, 1.2, p.d, 0, 1);
   p.piece(p.pick(job.style.tileRoofs, 560), gableRoof(), 0, base.h, 0, p.w, 1.2, p.d, 0, 1);
   p.box('houseChimney', -p.w * 0.3, h - 0.2, 0, 0.7, 1.4, 0.7);
 }
@@ -110,7 +110,7 @@ export function workshop(job: Job): void {
   const { p, h } = job;
   const base = { ...job, h: h - 1.5, floors: 2, openCorners: !job.reservationGeometry };
   shellFaces(base, 'ribbon', 5);
-  p.piece(job.wall, gablePrism(), 0, base.h, 0, p.w, 1.5, p.d, 0, 1);
+  p.piece(job.wall, gableEnds(), 0, base.h, 0, p.w, 1.5, p.d, 0, 1);
   p.piece(p.pick(job.style.shedRoofs, 580), gableRoof(), 0, base.h, 0, p.w, 1.5, p.d, 0, 1);
   for (const side of [-1, 1]) p.piece('shopShutter', shutterGeo(), side * p.w * 0.24, 0, p.d / 2 + 0.04, p.w * 0.36, 3.1, 1, 0, 1);
   if (job.reservationGeometry) {

@@ -1,6 +1,6 @@
 import { SIDEWALK_H } from '../../models/city-levels';
 import { recessedCore, residentialFront, streetDoor } from './styles/street-front';
-import { BALCONY_DEPTH, FLOOR_H, balconyPanel, doorSurround, gablePrism, gableRoof, hipRoof } from './building-kit';
+import { BALCONY_DEPTH, FLOOR_H, balconyPanel, doorSurround, gableEnds, gableRoof, hipRoof } from './building-kit';
 import { apartmentRailings } from './apartment-railings';
 import { GROUND_H, Job, entrance, entryShell, face, flatRoof, roofCap, shellFaces, tier, groundFaces, upperFaces } from './facade-parts';
 
@@ -13,7 +13,7 @@ export function rowHomes(job: Job): void {
   const span = p.w / count;
   const roof = p.pick(job.style.tileRoofs, 510);
   const front = p.d / 2;
-  p.piece(job.wall, gablePrism(), 0, body.h, 0, p.w, rise, p.d, 0, 1);
+  p.piece(job.wall, gableEnds(), 0, body.h, 0, p.w, rise, p.d, 0, 1);
   const over = 0.28, pitch = 2 * rise / p.d;
   p.piece(roof, gableRoof(), 0, body.h - over * pitch, 0, p.w, rise + over * pitch, p.d + 2 * over, 0, 1);
   for (let i = 0; i < count; i++) {

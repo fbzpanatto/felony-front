@@ -239,7 +239,7 @@ export function buildOpenLot(bk: Buckets, lot: Lot, gfx: GraphicsService, ctx: H
     case 'ibirapuera': lawn(park); ibirapuera(site()); break;
     case 'formal': lawn(park); formalGarden(site()); break;
     case 'football': lot.kind = 'park'; football(site(0)); break;
-    case 'court': lawn(park); sportsCourt(site(), roll); forest(park, TREE_STEP, 0.5, (a, b) => Math.abs(a) < 13 && Math.abs(b) < 8); break;
+    case 'court': lot.kind = 'park'; sportsCourt(site(), roll); forest(park, TREE_STEP, 0.5, (a, b) => Math.abs(a) < 13 && Math.abs(b) < 8); break;
     case 'grove': grove(park); break;
     case 'garden': garden(park); break;
     case 'playground': playground(park); break;

@@ -119,11 +119,11 @@ function fluffy(g: THREE.BufferGeometry, cy: number, squash: number): THREE.Buff
 }
 
 function broadCrown(look: number): THREE.BufferGeometry {
-  return fluffy(merged(cluster(look, 0.33, 0.27, 0.02, 14, 0.15)), 0.02, 1.15);
+  return fluffy(merged(cluster(look, 0.33, 0.27, 0.02, 11, 0.16)), 0.02, 1.15);
 }
 
 function roundCrown(look: number): THREE.BufferGeometry {
-  return fluffy(merged(cluster(look + 5, 0.3, 0.3, 0, 12, 0.16)), 0, 1);
+  return fluffy(merged(cluster(look + 5, 0.3, 0.3, 0, 10, 0.17)), 0, 1);
 }
 
 function columnCrown(look: number): THREE.BufferGeometry {

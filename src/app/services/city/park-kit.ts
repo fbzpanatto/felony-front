@@ -154,10 +154,11 @@ export function bridgeGeo(): THREE.BufferGeometry {
 
 export function fountainGeo(): THREE.BufferGeometry {
   return cached('fountain', () => merged([
-    new THREE.CylinderGeometry(1, 1.04, 0.5, 18).translate(0, 0.25, 0),
-    new THREE.CylinderGeometry(0.1, 0.14, 1.5, 8).translate(0, 1.1, 0),
+    new THREE.CylinderGeometry(1, 1.04, 0.5, 18, 1, true).translate(0, 0.25, 0),
+    disc(1, 0.5, 0, 0, 18),
+    new THREE.CylinderGeometry(0.1, 0.14, 1.25, 8, 1, true).translate(0, 0.975, 0),
     new THREE.CylinderGeometry(0.42, 0.18, 0.24, 12).translate(0, 1.6, 0),
-    new THREE.CylinderGeometry(0.05, 0.08, 0.8, 6).translate(0, 2.0, 0),
+    new THREE.CylinderGeometry(0.05, 0.08, 0.8, 6, 1, true).translate(0, 2.0, 0),
     new THREE.CylinderGeometry(0.2, 0.08, 0.14, 10).translate(0, 2.36, 0),
   ]));
 }
@@ -173,11 +174,11 @@ export function statueGeo(): THREE.BufferGeometry {
       const axis = end.clone().sub(start);
       const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize());
       const center = start.lerp(end, 0.5);
-      return new THREE.CylinderGeometry(tip, base, axis.length(), 8).applyQuaternion(rotation)
+      return new THREE.CylinderGeometry(tip, base, axis.length(), 6).applyQuaternion(rotation)
         .translate(center.x, center.y, center.z);
     };
     const coat = new THREE.CylinderGeometry(0.53, 0.45, 1.19, 10).scale(1, 1, 0.65).translate(0, 2.32, 0);
-    const head = new THREE.SphereGeometry(0.34, 10, 8).scale(0.84, 1.17, 0.91).translate(0.03, 3.27, 0.08);
+    const head = new THREE.SphereGeometry(0.34, 10, 6).scale(0.84, 1.17, 0.91).translate(0.03, 3.27, 0.08);
     return merged([
       block(0, 0.06, 0, 1.21, 0.12, 0.72),
       block(-0.28, 0.25, 0.06, 0.39, 0.28, 0.66),
@@ -243,7 +244,8 @@ export function fenceRing(): THREE.BufferGeometry {
       parts.push(block(0, 0.98, s, 1, 0.04, rail), block(s, 0.98, 0, rail, 0.04, 1), block(0, 0.5, s, 1, 0.02, rail), block(s, 0.5, 0, rail, 0.02, 1));
       for (let i = 0; i <= 8; i++) {
         const t = -0.5 + i / 8;
-        parts.push(block(t, 0.5, s, 0.02, 1, rail), block(s, 0.5, t, rail, 1, 0.02));
+        parts.push(block(t, 0.5, s, 0.02, 1, rail));
+        if (i > 0 && i < 8) parts.push(block(s, 0.5, t, rail, 1, 0.02));
       }
     }
     return merged(parts);
@@ -292,7 +294,7 @@ export function goalGeo(net: boolean): THREE.BufferGeometry {
   });
 }
 
-const SEAT_BLOCKS = 5;
+const SEAT_BLOCKS = 4;
 const AISLE = 0.025;
 
 /** Open box (top, front, both ends) between x0..x1, y0..y1, back z1 to front z0; its back and bottom are never seen. */
@@ -341,7 +343,7 @@ export function standGeo(rows: number, seats: boolean): THREE.BufferGeometry {
 }
 
 export function floodBank(): THREE.BufferGeometry {
-  return cached('floodBank', () => merged(Array.from({ length: 12 }, (_, i) => block(((i % 4) - 1.5) * 0.48, 0.44 * Math.floor(i / 4), 0.06, 0.4, 0.36, 0.05))));
+  return cached('floodBank', () => merged(Array.from({ length: 9 }, (_, i) => block((i % 3 - 1) * 0.64, 0.44 * Math.floor(i / 3), 0.06, 0.56, 0.36, 0.05))));
 }
 
 export function marqueeGeo(path: readonly Pt[], width: number): THREE.BufferGeometry {

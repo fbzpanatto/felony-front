@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FLOOR_H, Faces, Placer, WALL_T, WindowKind, AWNING_DROP, storefrontAwningGeo, deckPanel, gablePrism, gableRoof, mullionGeo, interiorGeo, SignWord, letterRow, signIndex, signWord, shedPrism, shedRoof, shutterGeo, cached, merged } from './building-kit';
+import { FLOOR_H, Faces, Placer, WALL_T, WindowKind, AWNING_DROP, storefrontAwningGeo, deckPanel, gableEnds, gableRoof, mullionGeo, interiorGeo, SignWord, letterRow, signIndex, signWord, shedPrism, shedRoof, shutterGeo, cached, merged } from './building-kit';
 import { recessedEntrance, recessedLobby, recessedVitrine, retailInterior } from './storefront';
 import { rooftopTank } from './rooftop-tank';
 import { SIDEWALK_H, SIDEWALK_PAINT_Y } from '../../models/city-levels';
@@ -178,7 +178,7 @@ export function penthouse(job: Job): void {
 export function buildShop(job: Job): void {
   const { p, h, floors } = job;
   const retail = retailGlazing(job);
-  upperFaces(job, p.pick(job.style.faceWindows, 2), BAY_M);
+  upperFaces({ ...job, exteriorWallOnly: true }, p.pick(job.style.faceWindows, 2), BAY_M);
   groundFaces(job);
   shopfront(retail);
   corners(job);
@@ -193,7 +193,7 @@ export function buildPencil(job: Job): void {
   const { muralSide } = job;
   const facade = muralSide ? { ...job, left: job.left && muralSide !== -1, right: job.right && muralSide !== 1 } : job;
   const retail = retailGlazing(job);
-  upperFaces(facade, 'tall', 2.6);
+  upperFaces({ ...facade, exteriorWallOnly: true }, 'tall', 2.6);
   groundFaces(facade);
   shopfront(retail);
   corners(facade);
@@ -213,8 +213,9 @@ export function entryShell(job: Job, kind: WindowKind, bay: number, canopyDepth?
     entrance(job, canopyDepth);
     return;
   }
-  upperFaces({ ...job, exteriorWallOnly: true }, kind, bay);
-  groundFaces(job);
+  const exterior = { ...job, exteriorWallOnly: true };
+  upperFaces(exterior, kind, bay);
+  groundFaces(exterior);
   recessedLobby(job, job.lobbyFinish, lobbyDepth);
 }
 
@@ -223,7 +224,7 @@ export function buildApartment(job: Job): void {
   const shop = p.roll(79) < 0.4;
   const retail = shop ? recessedShopCore(job, shopWord(p, 9)) : undefined;
   if (!retail) p.box('shopGlass', 0, h / 2, 0, p.w - 2 * WALL_T, h, p.d - 2 * WALL_T);
-  upperFaces(job, 'wide', 3.6);
+  upperFaces({ ...job, exteriorWallOnly: true }, 'wide', 3.6);
   groundFaces(job);
   if (shop) shopfront(retail ?? job, floors > 4 ? 'none' : 'auto');
   else {
@@ -273,7 +274,7 @@ export function sawtooth(job: Job, roof: string): void {
     p.piece(roof, shedRoof(), u, h, 0, p.d + 0.3, rise, tooth, 1, 0);
     const glassU = u - tooth / 2 - 0.025, glassW = p.d - 1.2;
     p.box('shopSkylight', glassU, h + rise * 0.55, 0, 0.04, rise * 0.8, glassW);
-    p.piece('shopFrame', mullionGeo(bayCols(glassW, 2.6)), glassU - 0.04, h + rise * 0.15, 0, glassW, rise * 0.8 - (job.reservationGeometry ? 0 : 0.065), 1, -1, 0);
+    p.piece('shopFrame', mullionGeo(bayCols(glassW, 2.6), true), glassU - 0.04, h + rise * 0.15, 0, glassW, rise * 0.8 - (job.reservationGeometry ? 0 : 0.065), 1, -1, 0);
   }
 }
 
@@ -311,7 +312,7 @@ export function pitchedTop(job: Job, roof: string, along: boolean, overhang: num
   const nv = along ? 1 : 0;
   const ridgeU = along ? u : 0;
   const ridgeV = along ? 0 : v;
-  p.piece(wall, gablePrism(), 0, h, 0, along ? p.w : p.d, rise - drop, span, nu, nv);
+  p.piece(wall, gableEnds(), 0, h, 0, along ? p.w : p.d, rise - drop, span, nu, nv);
   p.piece(roof, gableRoof(), ridgeU, h - drop, ridgeV, len, rise, outer, nu, nv);
   const ridgeLength = len + 0.02 - 2 * ridgeEndInset;
   if (along) p.box(job.trim, ridgeU, h - drop + rise + 0.02, 0, ridgeLength, 0.12, 0.34);
@@ -489,7 +490,7 @@ export function shellFaces(job: Job, kind: WindowKind, bay: number, retailWord?:
   const { p, h } = job;
   const retail = retailWord === undefined ? undefined : recessedShopCore(job, retailWord);
   if (!retail) p.box(job.windowSurface ?? 'shopGlass', 0, h / 2, 0, p.w - 2 * WALL_T, h, p.d - 2 * WALL_T);
-  upperFaces(job, kind, bay);
+  upperFaces({ ...job, exteriorWallOnly: true }, kind, bay);
   groundFaces(job);
   return retail ?? job;
 }
@@ -497,7 +498,7 @@ export function shellFaces(job: Job, kind: WindowKind, bay: number, retailWord?:
 export function tier(job: Job, w: number, d: number, y0: number, y1: number, kind: WindowKind, bay: number, u = 0, v = 0): void {
   const { p } = job;
   const rows = Math.max(1, Math.round((y1 - y0) / FLOOR_H));
-  const inner: Job = { ...job, h: y1 };
+  const inner: Job = { ...job, h: y1, exteriorWallOnly: true };
   const h = y1 - y0;
   p.box('shopGlass', u, y0 + h / 2, v, w - 2 * WALL_T, h, d - 2 * WALL_T);
   face(inner, kind, bay, w, u, v + d / 2, 0, 1, y0, h, rows, true);

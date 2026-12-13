@@ -19,6 +19,7 @@ import type { StreetPointCm } from '../../models/organic-street-network';
 import type { RegionCoord } from '../../models/regional-plan';
 import type { GraphicsService } from '../graphics.service';
 import { Buckets } from './buckets';
+import { MEDIAN_MARGIN, MEDIAN_WALL_WIDTH, MedianFaces, medianJoint, type MedianJoint } from './median-wall';
 import { Lot } from './lot';
 import { buildOpenLot } from './parks';
 import { PILOT_REMAP } from './pilot-remap';
@@ -62,11 +63,12 @@ const OPEN_STYLE: Style = { kind: 'parcel', finish: 'grass', y: SIDEWALK_H };
 // Stub medians below this length render as asphalt, not a raised boulevard.
 export const MEDIAN_MIN_LENGTH_M = 8;
 const CURB_PROBE_M = 0.05;
-const MEDIAN_WALL_HEIGHT = 0.46;
-const MEDIAN_WALL_WIDTH = 0.28;
-const MEDIAN_WALL_CAP = 0.07;
 
 interface MedianWall {
+  readonly start: MedianJoint;
+  readonly end: MedianJoint;
+  readonly before: DistrictPoint;
+  readonly after: DistrictPoint;
   readonly x: number;
   readonly z: number;
   readonly length: number;
@@ -274,17 +276,24 @@ function push<V>(map: Map<string, V[]>, key: string, value: V): void {
 }
 
 function medianWallsOf({ outer }: StreetSurface, claim: (at: DistrictPoint, box: DistrictBounds) => string, walls: Map<string, MedianWall[]>): void {
-  const ring = ringOf(outer).map(({ x, y }) => ({ x, z: y }));
+  const ring = ringOf(outer).filter((p, i, points) => !p.equals(points[(i + 1) % points.length])).map(({ x, y }) => ({ x, z: y }));
   const inward = Math.sign(districtPolygonArea(ring));
-  for (const [index, a] of ring.entries()) {
+  if (!inward) return;
+  const joints = ring.map((a, i) => medianJoint(ring[(i + ring.length - 1) % ring.length], a, ring[(i + 1) % ring.length], inward));
+  const segments = ring.map((a, index) => {
     const b = ring[(index + 1) % ring.length];
     const dx = b.x - a.x, dz = b.z - a.z;
     const length = Math.hypot(dx, dz);
-    if (length < 1e-6) continue;
-    const inset = (MEDIAN_WALL_WIDTH / 2 + 0.02) * inward / length;
+    const inset = (MEDIAN_WALL_WIDTH / 2 + MEDIAN_MARGIN) * inward / length;
     const x = (a.x + b.x) / 2 - dz * inset, z = (a.z + b.z) / 2 + dx * inset;
-    const ex = Math.abs(dx) / 2 + MEDIAN_WALL_WIDTH, ez = Math.abs(dz) / 2 + MEDIAN_WALL_WIDTH;
-    push(walls, claim({ x, z }, { minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez }), { x, z, length, yaw: Math.atan2(-dz, dx) });
+    return { x, z, length, yaw: Math.atan2(-dz, dx) };
+  });
+  for (const [index, segment] of segments.entries()) {
+    const next = (index + 1) % segments.length, prev = (index + segments.length - 1) % segments.length;
+    const start = joints[inward > 0 ? index : next], end = joints[inward > 0 ? next : index];
+    const before = segments[inward > 0 ? prev : next], after = segments[inward > 0 ? next : prev];
+    const bounds = districtPolygonBounds([start.outer, start.inner, end.outer, end.inner]);
+    push(walls, claim(segment, bounds), { ...segment, start, end, before, after });
   }
 }
 
@@ -726,13 +735,17 @@ export class StreetCityChunkSource {
         if (due()) yield;
       }
       yield;
+      let median: MedianFaces | undefined;
       for (const wall of tiles.flatMap(tile => tile.medianWalls.get(key) ?? [])) {
         if (!offDeck(wall.x, wall.z)) continue;
         const x = wall.x - origin.x, z = wall.z - origin.z;
-        const bodyHeight = MEDIAN_WALL_HEIGHT - MEDIAN_WALL_CAP - SIDEWALK_H;
-        bk.box('parkRock', x, SIDEWALK_H + bodyHeight / 2, z, wall.length, bodyHeight, MEDIAN_WALL_WIDTH, wall.yaw);
-        bk.box('parkGravel', x, MEDIAN_WALL_HEIGHT - MEDIAN_WALL_CAP / 2, z, wall.length, MEDIAN_WALL_CAP, MEDIAN_WALL_WIDTH, wall.yaw);
+        median ??= new MedianFaces(origin);
+        median.add(wall.start, wall.end, !offDeck(wall.before.x, wall.before.z), !offDeck(wall.after.x, wall.after.z));
         bk.solids.push({ x, z, hw: wall.length / 2, hd: MEDIAN_WALL_WIDTH / 2, yaw: wall.yaw });
+      }
+      for (const [material, geometry] of median?.build() ?? []) {
+        ownedGeos.push(geometry);
+        bk.add(material, geometry, identity);
       }
       yield;
       for (const bed of beds) {

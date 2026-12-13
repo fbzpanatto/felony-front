@@ -4,7 +4,7 @@ export { windowBox, wallPanel, framePanel, curtainPanel, doorSurround, doorFrame
 export type { WindowKind } from './building-kit/openings';
 export { BALCONY_DEPTH, balconyPanel, deckPanel, shutterGeo, latticeGeo, awningGeo, storefrontAwningGeo, AWNING_DROP, ringGeo, copingGeo, mullionGeo, interiorGeo, pilasterPanel, finPanel } from './building-kit/facade-details';
 export type { InteriorKind, Rect4 } from './building-kit/facade-details';
-export { pagodaRoof, gableRoof, shedRoof, gablePrism, shedPrism, hipRoof, mansardGeo, dormerRow, barrelRoof, domeGeo, pyramidGeo } from './building-kit/roofs';
+export { pagodaRoof, gableRoof, shedRoof, gableEnds, gablePrism, shedPrism, hipRoof, mansardGeo, dormerRow, barrelRoof, domeGeo, pyramidGeo } from './building-kit/roofs';
 export { AC_REACH, acLayoutCount, acBodies, acFans, fanDisc, tankGeo, solarGeo, planterRow, ventRun, padRow, chimneyPots, laundryFrame, laundryCloths, pergolaGeo, chimneyGeo, siloGeo, containerGeo, drumGeo, discFaceGeo, clockHandsGeo, belfryGeo, colonnadeGeo, pondGeo, parkedCar } from './building-kit/props';
 export { glyphRow, SIGN_VARIANTS, PORTO_SIGN, letterRow, blockGlyphRow, signIndex, signWord } from './building-kit/signs';
 export type { SignWord } from './building-kit/signs';

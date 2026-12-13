@@ -101,12 +101,14 @@ mat3 wallAxes = mat3( modelMatrix );
   wallAxes = wallAxes * mat3( batchingMatrix );
 #endif
 vWallPos = ( modelMatrix * wallWorld ).xyz + uWorldOrigin.xyz;
-vWallNor = wallAxes * objectNormal;
 vKitUv = uv;
 vWallKind = ${(fixed / NO_SURFACE).toFixed(4)};
 #ifdef USE_BATCHING_COLOR
   vWallKind = getBatchingColor( getIndirectIndex( gl_DrawID ) ).a;
 #endif
+float surfaceKind = floor( vWallKind * ${NO_SURFACE.toFixed(1)} + 0.5 );
+bool roofSurface = surfaceKind == ${ROOF_TILE.toFixed(1)} || surfaceKind == ${HAUSSMANN_ROOF.toFixed(1)} || surfaceKind == ${FACADE_SLATE.toFixed(1)};
+vWallNor = roofSurface ? transformedNormal * mat3( viewMatrix ) : wallAxes * objectNormal;
 ${HAUSSMANN_WINDOW_VERTEX}
 `;
 
@@ -201,13 +203,6 @@ vec3 waterShade( vec3 base, vec2 q, float px ) {
   return base * ( 0.86 + 0.3 * swell ) + vec3( 0.1, 0.13, 0.14 ) * glint;
 }
 
-float lawnHeight( vec2 q ) {
-  float px = max( max( fwidth( q.x ), fwidth( q.y ) ), 0.001 );
-  float tuft = smoothstep( 0.25, 0.75, wallNoise( q * 1.25 ) );
-  float fine = 1.0 - smoothstep( 0.025, 0.06, px );
-  return tuft * 0.8 + wallNoise( q * 3.4 + 7.0 ) * 0.2 * fine;
-}
-
 bool lawnGreen( vec3 c ) {
   return c.g > c.r * 1.1 && c.g > c.b * 1.15;
 }
@@ -278,8 +273,7 @@ bool slateHere() {
 
 vec2 slateUv( out bool sloped ) {
   vec3 p = vWallPos;
-  // vWallNor skips the inverse transpose, so a stretched roof piece reports a tilted normal
-  vec3 n = normalize( cross( dFdx( p ), dFdy( p ) ) );
+  vec3 n = normalize( vWallNor );
   n *= sign( n.y );
   float run = length( n.xz );
   sloped = n.y > 0.2 && run > 0.08;
@@ -404,12 +398,6 @@ vec3 wallShade( vec3 base ) {
 `;
 
 const STYLE_PARS = /* glsl */`
-bool lawnHere( vec3 col ) {
-  float kind = floor( vWallKind * ${NO_SURFACE.toFixed(1)} + 0.5 );
-  bool lawn = abs( kind - ${LAWN.toFixed(1)} ) < 0.5 || ( abs( kind - ${GROUND.toFixed(1)} ) < 0.5 && lawnGreen( col ) );
-  return lawn && vWallNor.y > 0.5;
-}
-
 vec3 bumpNormal( float h, float k, vec3 n, vec3 viewPos, float faceDirection ) {
   vec2 dh = vec2( dFdx( h ), dFdy( h ) ) * k;
   vec3 sx = normalize( dFdx( viewPos ) );
@@ -426,31 +414,6 @@ bool masonryHere() {
   return kind >= ${WALL_BRICK.toFixed(1)} && kind <= ${WALL_PLASTER.toFixed(1)} && abs( normalize( vWallNor ).y ) < 0.5 && uFacadeReady > 0.5;
 }
 
-bool leafHere() {
-  float kind = floor( vWallKind * ${NO_SURFACE.toFixed(1)} + 0.5 );
-  return abs( kind - ${LEAF.toFixed(1)} ) < 0.5;
-}
-
-vec3 leafBumpNormal( vec3 n, vec3 viewPos, float faceDirection ) {
-  float fine = 1.0 - smoothstep( 0.12, 0.4, max( length( fwidth( vWallPos ) ), 0.001 ) );
-  return bumpNormal( leafClumps( vWallPos ), 1.2 * fine, n, viewPos, faceDirection );
-}
-
-vec3 lawnBumpNormal( vec3 n, vec3 viewPos, float faceDirection ) {
-  float px = max( max( fwidth( vWallPos.x ), fwidth( vWallPos.z ) ), 0.001 );
-  float fine = 1.0 - smoothstep( 0.08, 0.24, px );
-  // Keep broad, centimetre-scale relief independent of screen resolution.
-  // Blade cards already have a 3D silhouette; perturb only horizontal ground.
-  vec3 groundNormal = normalize( cross( dFdx( vWallPos ), dFdy( vWallPos ) ) );
-  if ( abs( groundNormal.y ) < 0.8 ) return n;
-  float h = lawnHeight( vWallPos.xz ) * 0.06 * fine;
-  vec3 sx = dFdx( viewPos ), sy = dFdy( viewPos );
-  vec3 r1 = cross( sy, n ), r2 = cross( n, sx );
-  float det = dot( sx, r1 ) * faceDirection;
-  if ( abs( det ) < 1e-8 ) return n;
-  vec3 gradient = sign( det ) * ( dFdx( h ) * r1 + dFdy( h ) * r2 );
-  return normalize( abs( det ) * n - gradient );
-}
 `;
 
 export function wallSurfaceShader(material: THREE.Material, fixed: number = 0): void {
@@ -464,7 +427,7 @@ export function wallSurfaceShader(material: THREE.Material, fixed: number = 0): 
       .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = wallShade( diffuseColor.rgb );`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nif ( azulejoHere() ) roughnessFactor = 0.64;\nelse if ( tankKind() > 0.5 ) roughnessFactor = tankKind() > 36.5 ? 0.92 : 0.72;\nelse if ( urbanKind() > 0.5 ) roughnessFactor = urbanRoughness();\nelse if ( haussmannKind() > 0.5 ) roughnessFactor = haussmannRoughness();\nelse if ( trimHere() ) roughnessFactor = trimAlbedo().a;\nelse if ( slateHere() ) { bool sloped; roughnessFactor = texture2D( uSlateAlbedo, slateUv( sloped ) ).a; }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nif ( masonryHere() ) { vec2 uv = masonryUv() / 2.7; normal = uvNormal( ( texture2D( uConcreteNormal, uv ).rg * 2.0 - 1.0 ) * mix( 0.22, 0.32, nightArchitecture() ), uv, normal, - vViewPosition, faceDirection ); }\nelse if ( urbanKind() > 0.5 && ( urbanKind() < 33.5 || urbanKind() > 34.5 ) ) normal = urbanNormal( normal, - vViewPosition, faceDirection );\nelse if ( haussmannKind() > 0.5 ) normal = haussmannNormal( normal, - vViewPosition, faceDirection );\nelse if ( trimHere() ) normal = trimNormal( normal, - vViewPosition, faceDirection );\nelse if ( slateHere() ) { bool sloped; vec2 uv = slateUv( sloped ); if ( sloped ) normal = uvNormal( texture2D( uSlateNormal, uv ).rg * 2.0 - 1.0, uv, normal, - vViewPosition, faceDirection ); }\nelse if ( lawnHere( diffuseColor.rgb ) ) normal = lawnBumpNormal( normal, - vViewPosition, faceDirection );\nelse if ( leafHere() ) normal = leafBumpNormal( normal, - vViewPosition, faceDirection );`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nif ( masonryHere() ) { vec2 uv = masonryUv() / 2.7; normal = uvNormal( ( texture2D( uConcreteNormal, uv ).rg * 2.0 - 1.0 ) * mix( 0.22, 0.32, nightArchitecture() ), uv, normal, - vViewPosition, faceDirection ); }\nelse if ( urbanKind() > 0.5 && ( urbanKind() < 33.5 || urbanKind() > 34.5 ) ) normal = urbanNormal( normal, - vViewPosition, faceDirection );\nelse if ( haussmannKind() > 0.5 ) normal = haussmannNormal( normal, - vViewPosition, faceDirection );\nelse if ( trimHere() ) normal = trimNormal( normal, - vViewPosition, faceDirection );\nelse if ( slateHere() ) { bool sloped; vec2 uv = slateUv( sloped ); if ( sloped ) normal = uvNormal( texture2D( uSlateNormal, uv ).rg * 2.0 - 1.0, uv, normal, - vViewPosition, faceDirection ); }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = urbanAmbient( reflectedLight.indirectDiffuse );\nreflectedLight.indirectSpecular = urbanAmbient( reflectedLight.indirectSpecular );`);
     if (fixed === URBAN_PAVERS) {
       shader.fragmentShader = shader.fragmentShader

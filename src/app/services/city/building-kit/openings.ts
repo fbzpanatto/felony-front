@@ -229,41 +229,36 @@ export function doorLight(): THREE.BufferGeometry {
 }
 
 /** Tags a lit pane for the night shader: uv.x is its room roll, uv.y starts at 2 and carries the pane height. */
-function roomPane(g: THREE.BufferGeometry, roll: number): THREE.BufferGeometry {
-  const uv = g.attributes['uv'];
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, roll, 2 + uv.getY(i));
-  return g;
+function roomPane(f: Faces, u: number, w: number, y0: number, y1: number, roll: number): void {
+  const left = u - w / 2, right = u + w / 2, z = -WALL_T + 0.03;
+  f.poly([[left, y0, z], [right, y0, z], [right, y1, z], [left, y1, z]],
+    [[roll, 2], [roll, 2], [roll, 3], [roll, 3]]);
 }
 
 export function panePanel(kind: WindowKind, cols: number, rows: number, mask: number, share: number, skip: number = -1): THREE.BufferGeometry | null {
   return cached(`pane-${kind}-${cols}x${rows}-m${mask}-s${share}-${skip}`, () => {
-    const lit: [number, number][] = [];
+    const f = new Faces();
+    let lit = false;
     for (let c = 0; c < cols; c++) {
       for (let r = 0; r < rows; r++) {
         if (c === skip && r === 0) continue;
-        if (hash2(c * 17 + mask * 53 + 3, r * 29 + cols * 7 + rows) < share) lit.push([c, r]);
+        if (hash2(c * 17 + mask * 53 + 3, r * 29 + cols * 7 + rows) >= share) continue;
+        const { u, w, y0, y1 } = windowBox(kind, c, cols, r, rows);
+        roomPane(f, u, w, y0, y1, hash2(c * 13 + mask * 7 + 1, r * 31 + cols * 3 + 5));
+        lit = true;
       }
     }
-    if (lit.length === 0) return null;
-    return merged(lit.map(([c, r]) => {
-      const { u, w, y0, y1 } = windowBox(kind, c, cols, r, rows);
-      return roomPane(block(u, (y0 + y1) / 2, -WALL_T + 0.015, w, y1 - y0, 0.03), hash2(c * 13 + mask * 7 + 1, r * 31 + cols * 3 + 5));
-    }));
+    return lit ? f.build() : null;
   });
 }
 
-const SHUTTER_SLATS = 7;
+const SHUTTER_SLATS = 5;
 
-function louvredLeaf(parts: THREE.BufferGeometry[], f: Faces, cx: number, leaf: number, y0: number, y1: number, slats: number, upperView: boolean): void {
+function louvredLeaf(parts: BoxBatch, f: Faces, cx: number, leaf: number, y0: number, y1: number, slats: number, upperView: boolean): void {
   const stile = leaf * 0.14;
   for (const s of [-1, 1]) {
-    const frame = block(cx + s * (leaf - stile) / 2, (y0 + y1) / 2, 0.05, stile, y1 - y0, 0.06);
-    if (upperView) {
-      const normal = frame.getAttribute('normal');
-      const visible = Array.from(frame.getIndex()!.array).filter(vertex => normal.getY(vertex) >= 0 && normal.getZ(vertex) >= 0);
-      frame.setIndex(visible);
-    }
-    parts.push(frame);
+    parts.box(cx + s * (leaf - stile) / 2, (y0 + y1) / 2, 0.05, stile, y1 - y0, 0.06,
+      side => side !== 5 && (!upperView || side !== 3));
   }
   const x0 = cx - leaf / 2 + stile, x1 = cx + leaf / 2 - stile;
   f.poly([[x0, y0, 0.03], [x1, y0, 0.03], [x1, y1, 0.03], [x0, y1, 0.03]]);
@@ -277,7 +272,7 @@ function louvredLeaf(parts: THREE.BufferGeometry[], f: Faces, cx: number, leaf: 
 
 export function shutterPanel(kind: WindowKind, cols: number, rows: number, skip: number = -1, slats = SHUTTER_SLATS, upperView = false): THREE.BufferGeometry {
   return cached(`wshutter-${kind}-${cols}x${rows}-${skip}-${slats}-${upperView}`, () => {
-    const parts: THREE.BufferGeometry[] = [];
+    const parts = new BoxBatch();
     const f = new Faces();
     for (let c = 0; c < cols; c++) {
       for (let r = 0; r < rows; r++) {
@@ -287,8 +282,7 @@ export function shutterPanel(kind: WindowKind, cols: number, rows: number, skip:
         for (const s of [-1, 1]) louvredLeaf(parts, f, u + s * (w / 2 + leaf / 2), leaf, y0, y1, slats, upperView);
       }
     }
-    parts.push(f.build());
-    return merged(parts);
+    return merged([parts.build(), f.build()]);
   });
 }
 
@@ -299,7 +293,9 @@ function archFill(f: Faces, cx: number, half: number, spring: number, crown: num
     const a = Math.PI * (1 - i / steps), b = Math.PI * (1 - (i + 1) / steps);
     const ax = cx + half * Math.cos(a), bx = cx + half * Math.cos(b);
     const ay = spring + (crown - spring) * Math.sin(a), by = spring + (crown - spring) * Math.sin(b);
-    f.poly([[ax, ay, 0], [bx, by, 0], [bx, top, 0], [ax, top, 0]]);
+    if (by === top) f.poly([[ax, ay, 0], [bx, by, 0], [ax, top, 0]]);
+    else if (ay === top) f.poly([[ax, ay, 0], [bx, by, 0], [bx, top, 0]]);
+    else f.poly([[ax, ay, 0], [bx, by, 0], [bx, top, 0], [ax, top, 0]]);
     f.poly([[bx, by, -depth], [bx, by, 0], [ax, ay, 0], [ax, ay, -depth]]);
   }
 }

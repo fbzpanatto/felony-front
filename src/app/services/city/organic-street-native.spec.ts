@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { parseStreetUse, STREET_TIERS, STREET_ZONES, streetUse } from '../../models/organic-street-landuse';
 import { houseLook } from './house-body';
-import { materializeOrganicDistrictNative, measureOrganicDistrictNative, organicNativeCacheSize } from './organic-district-native';
+import { inspectOrganicArchitecture, materializeOrganicDistrictNative, measureOrganicDistrictNative, organicNativeCacheSize } from './organic-district-native';
 import { CITY_STYLES } from './styles/catalog';
 
 const SEEDS = [0, 5, 11];
@@ -97,7 +97,9 @@ describe('street native recipes', () => {
       const angle = turn * Math.PI / 180;
       const replay = materializeOrganicDistrictNative(use, seed)!;
       const streetNormal = new THREE.Vector3(-Math.sin(angle), 0, Math.cos(angle));
-      const walls = replay.parts.filter(part => part.key === wall);
+      const { original } = inspectOrganicArchitecture(use, seed)!;
+      expect(replay.parts.length).toBe(original.length);
+      const walls = replay.parts.filter((_, i) => original[i].key === wall);
       expect(walls.some(part => new THREE.Vector3(0, 0, 1).transformDirection(part.matrix).distanceTo(streetNormal) < 1e-6)).toBeTrue();
       expect(replay.frontage?.key).toBe('houseDoor');
       expect(replay.recipeId).toContain(`/corner-house-${shape}-${turn}/`);

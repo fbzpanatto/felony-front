@@ -2,11 +2,7 @@ import * as THREE from 'three';
 import { cached, block, merged, Faces } from './geometry';
 import type { Vec } from './geometry';
 
-const COURSES = 7;
-
-const COURSE_LIFT = 0.03;
-
-const HIP_RINGS = 4;
+const EAVE_THICKNESS = 0.03;
 
 const PAGODA_RINGS = 4;
 
@@ -44,36 +40,27 @@ export function pagodaRoof(): THREE.BufferGeometry {
   });
 }
 
-function courses(f: Faces, x0: number, x1: number, eave: readonly [number, number], ridge: readonly [number, number], sign: number): void {
-  for (let i = 0; i < COURSES; i++) {
-    const a = i / COURSES, b = (i + 1) / COURSES;
-    const z0 = eave[0] + (ridge[0] - eave[0]) * a, y0 = eave[1] + (ridge[1] - eave[1]) * a;
-    const z1 = eave[0] + (ridge[0] - eave[0]) * b, y1 = eave[1] + (ridge[1] - eave[1]) * b;
-    const low: Vec[] = [[x0, y0, z0], [x1, y0, z0], [x1, y0 + COURSE_LIFT, z0], [x0, y0 + COURSE_LIFT, z0]];
-    const top: Vec[] = [[x0, y0 + COURSE_LIFT, z0], [x1, y0 + COURSE_LIFT, z0], [x1, y1, z1], [x0, y1, z1]];
-    f.poly(sign > 0 ? low : [...low].reverse());
-    f.poly(sign > 0 ? top : [...top].reverse());
-  }
-  const under: Vec[] = [[x0, eave[1], eave[0]], [x1, eave[1], eave[0]], [x1, ridge[1], ridge[0]], [x0, ridge[1], ridge[0]]];
-  f.poly(sign > 0 ? [...under].reverse() : under);
-}
-
-function verge(f: Faces, x: number, side: number, eave: readonly [number, number], ridge: readonly [number, number]): void {
-  const t = 0.07;
-  const q: Vec[] = [[x, eave[1], eave[0]], [x, ridge[1], ridge[0]], [x, ridge[1] + t, ridge[0]], [x, eave[1] + t, eave[0]]];
-  const outward = eave[0] > ridge[0] ? side > 0 : side < 0;
-  f.poly(outward ? q : [...q].reverse());
+function roofSlope(f: Faces, side: 1 | -1, shed = false): void {
+  const eave = 0.5 * side;
+  const ridge = shed ? -0.5 : 0;
+  const left = -0.5 * side, right = 0.5 * side;
+  const a: Vec = [left, 0, eave], b: Vec = [right, 0, eave];
+  const c: Vec = [right, 1, ridge], d: Vec = [left, 1, ridge];
+  const frontLeft: Vec = [left, EAVE_THICKNESS, eave], frontRight: Vec = [right, EAVE_THICKNESS, eave];
+  const backLeft: Vec = [left, 1.01, ridge], backRight: Vec = [right, 1.01, ridge];
+  f.poly([frontLeft, frontRight, backRight, backLeft]);
+  f.poly([d, c, b, a]);
+  f.poly([a, b, frontRight, frontLeft]);
+  f.poly([b, c, backRight, frontRight]);
+  f.poly([d, a, frontLeft, backLeft]);
+  if (shed) f.poly([c, d, backLeft, backRight]);
 }
 
 export function gableRoof(): THREE.BufferGeometry {
   return cached('gableRoof', () => {
     const f = new Faces();
-    courses(f, -0.5, 0.5, [0.5, 0], [0, 1], 1);
-    courses(f, -0.5, 0.5, [-0.5, 0], [0, 1], -1);
-    for (const x of [-0.5, 0.5]) {
-      verge(f, x, x, [0.5, 0], [0, 1]);
-      verge(f, x, x, [-0.5, 0], [0, 1]);
-    }
+    roofSlope(f, 1);
+    roofSlope(f, -1);
     return f.build();
   });
 }
@@ -81,9 +68,20 @@ export function gableRoof(): THREE.BufferGeometry {
 export function shedRoof(): THREE.BufferGeometry {
   return cached('shedRoof', () => {
     const f = new Faces();
-    courses(f, -0.5, 0.5, [0.5, 0], [-0.5, 1], 1);
-    verge(f, -0.5, -1, [0.5, 0], [-0.5, 1]);
-    verge(f, 0.5, 1, [0.5, 0], [-0.5, 1]);
+    roofSlope(f, 1, true);
+    return f.build();
+  });
+}
+
+function addGableEnds(f: Faces): void {
+  f.poly([[0.5, 0, -0.5], [0.5, 1, 0], [0.5, 0, 0.5]]);
+  f.poly([[-0.5, 0, 0.5], [-0.5, 1, 0], [-0.5, 0, -0.5]]);
+}
+
+export function gableEnds(): THREE.BufferGeometry {
+  return cached('gableEnds', () => {
+    const f = new Faces();
+    addGableEnds(f);
     return f.build();
   });
 }
@@ -91,8 +89,7 @@ export function shedRoof(): THREE.BufferGeometry {
 export function gablePrism(): THREE.BufferGeometry {
   return cached('gablePrism', () => {
     const f = new Faces();
-    f.poly([[0.5, 0, -0.5], [0.5, 1, 0], [0.5, 0, 0.5]]);
-    f.poly([[-0.5, 0, 0.5], [-0.5, 1, 0], [-0.5, 0, -0.5]]);
+    addGableEnds(f);
     f.poly([[-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 1, 0], [-0.5, 1, 0]]);
     f.poly([[0.5, 0, -0.5], [-0.5, 0, -0.5], [-0.5, 1, 0], [0.5, 1, 0]]);
     return f.build();
@@ -112,21 +109,16 @@ export function shedPrism(): THREE.BufferGeometry {
 export function hipRoof(ridge: number): THREE.BufferGeometry {
   return cached(`hipRoof${ridge}`, () => {
     const f = new Faces();
-    const hx = (s: number): number => 0.5 - (0.5 - ridge / 2) * s;
-    const hz = (s: number): number => 0.5 * (1 - s);
-    for (let i = 0; i < HIP_RINGS; i++) {
-      const a = i / HIP_RINGS, b = (i + 1) / HIP_RINGS;
-      const ax = hx(a), az = hz(a), bx = hx(b), bz = hz(b);
-      const l = COURSE_LIFT;
-      f.poly([[-ax, a + l, az], [ax, a + l, az], [bx, b, bz], [-bx, b, bz]]);
-      f.poly([[ax, a + l, -az], [-ax, a + l, -az], [-bx, b, -bz], [bx, b, -bz]]);
-      f.poly([[ax, a + l, az], [ax, a + l, -az], [bx, b, -bz], [bx, b, bz]]);
-      f.poly([[-ax, a + l, -az], [-ax, a + l, az], [-bx, b, bz], [-bx, b, -bz]]);
-      f.poly([[-ax, a, az], [ax, a, az], [ax, a + l, az], [-ax, a + l, az]]);
-      f.poly([[ax, a, -az], [-ax, a, -az], [-ax, a + l, -az], [ax, a + l, -az]]);
-      f.poly([[ax, a, az], [ax, a, -az], [ax, a + l, -az], [ax, a + l, az]]);
-      f.poly([[-ax, a, -az], [-ax, a, az], [-ax, a + l, az], [-ax, a + l, -az]]);
-    }
+    const h = EAVE_THICKNESS;
+    const corners: Vec[] = [[-0.5, h, 0.5], [0.5, h, 0.5], [0.5, h, -0.5], [-0.5, h, -0.5]];
+    const left: Vec = [-ridge / 2, 1, 0], right: Vec = [ridge / 2, 1, 0];
+    const peaks = [left, right, right, left];
+    corners.forEach((a, i) => {
+      const next = (i + 1) % corners.length;
+      const b = corners[next], peak = peaks[next];
+      f.poly(peak[0] === peaks[i][0] ? [a, b, peak] : [a, b, peak, peaks[i]]);
+      f.poly([[a[0], 0, a[2]], [b[0], 0, b[2]], b, a]);
+    });
     return f.build();
   });
 }

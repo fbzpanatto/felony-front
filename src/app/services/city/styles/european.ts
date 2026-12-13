@@ -5,7 +5,7 @@ import {
   CORNER_SEAM, FLOOR_H, WALL_T, arcadePanel, belfryGeo, discFaceGeo, dormerRow, framePanel, hipRoof, letterRow, mansardGeo, mullionGeo, pyramidGeo, shutterPanel,
 } from '../building-kit';
 import {
-  BAY_M, GROUND_H, Job, band, bayCols, cornice, corners, eachFace, eaveRect, entrance, flatRoof, frontPlate, groundFaces, pitchedTop, recessedCore, ridgeAlongStreet, shellFaces, shopfront, upperFaces, shopWord,
+  BAY_M, GROUND_H, Job, band, bayCols, corners, eachFace, eaveRect, entrance, flatRoof, frontPlate, groundFaces, pitchedTop, recessedCore, ridgeAlongStreet, shellFaces, shopfront, upperFaces, shopWord,
 } from '../facade-parts';
 import { residentialFront } from './street-front';
 import { CYPRESS, FICUS, OAK, POPLAR } from '../flora';
@@ -41,12 +41,12 @@ function buildPalazzo(job: Job): void {
   const { p, h, floors } = job;
   const shutter = p.pick(['euShutterGreen', 'euShutterBrown'], 50);
   recessedCore(job, 1.25);
-  upperFaces(job, 'tall', 3);
+  upperFaces({ ...job, exteriorWallOnly: true }, 'tall', 3);
   groundFaces(job);
   const rows = floors - 1;
   if (rows > 0) eachFace(job, (span, u, v, nu, nv) => {
     if (nu < 0 ? !job.freeLeft : nu > 0 && !job.freeRight) return;
-    p.piece(shutter, shutterPanel('tall', bayCols(span, 3), rows, -1, 3, true), u, GROUND_H, v, span, h - GROUND_H, 1, nu, nv);
+    p.piece(shutter, shutterPanel('tall', bayCols(span, 3), rows, -1, nv === 1 ? 3 : 2, true), u, GROUND_H, v, span, h - GROUND_H, 1, nu, nv);
   });
   const bays = Math.max(2, Math.round(p.w / 3.6));
   p.piece(job.trim, arcadePanel(bays), 0, 0, p.d / 2 + 0.02, p.w - 0.04, GROUND_H - CORNER_SEAM, 1, 0, 1);
@@ -59,7 +59,7 @@ function buildPalazzo(job: Job): void {
   }
   corners(job);
   p.box(job.trim, 0, GROUND_H + 0.1, p.d / 2 + 0.05, p.w + 0.1, 0.2, 0.14);
-  cornice(job, h + 0.1, 0.5);
+  band(job, job.trim, h + 0.09, 0.22, 0.5);
   const { u, v, su, sv } = eaveRect(job, 0.6);
   const along = su >= sv;
   p.piece(p.pick(job.style.tileRoofs, 51), hipRoof(0.4), u, h + 0.2, v, along ? su : sv, Math.min(2.6, Math.min(su, sv) * 0.2), along ? sv : su, along ? 0 : 1, along ? 1 : 0);

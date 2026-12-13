@@ -2,7 +2,7 @@ import { sacredPortal, sacredRose } from '../sacred-portal';
 import { withDistrictBuildings } from './district-mix';
 import { rooftopTank } from '../rooftop-tank';
 import { HOUSE_LOOKS_LATIN, PLATES_LATIN, WALLS_LATIN } from '../../../models/palette';
-import { WALL_T, belfryGeo, discFaceGeo, domeGeo, gablePrism, gableRoof, letterRow, latticeGeo, signIndex } from '../building-kit';
+import { WALL_T, belfryGeo, discFaceGeo, domeGeo, gableEnds, gableRoof, letterRow, latticeGeo, signIndex } from '../building-kit';
 import {
   GROUND_H, Job, band, corners, eachFace, entrance, face, flatRoof, groundFaces, pitchedTop, recessedCore, recessedShopCore, retailGlazing, ridgeAlongStreet, shellFaces, shopfront, shopWord, upperFaces, vitrine,
 } from '../facade-parts';
@@ -82,9 +82,9 @@ function churchRoof(job: Job, tower: number): void {
   const frontBase = h + rise - drop - frontRise;
   const front = p.d / 2;
 
-  p.piece(wall, gablePrism(), 0, h, -tower / 2, naveDepth, rise - drop, p.w, 1, 0);
+  p.piece(wall, gableEnds(), 0, h, -tower / 2, naveDepth, rise - drop, p.w, 1, 0);
   p.piece('laClay', gableRoof(), 0, h - drop, -(tower + rearEave) / 2, naveDepth + rearEave, rise, naveWidth, 1, 0);
-  p.piece(wall, gablePrism(), 0, frontBase, front - tower / 2, tower, frontRise, frontWidth, 1, 0);
+  p.piece(wall, gableEnds(), 0, frontBase, front - tower / 2, tower, frontRise, frontWidth, 1, 0);
   p.piece('laClay', gableRoof(), 0, frontBase, front - tower / 2, tower, frontRise, frontWidth, 1, 0);
   p.box(wall, 0, (h + frontBase) / 2, front - WALL_T / 2, frontWidth, frontBase - h, WALL_T);
   const ridge = p.d + rearEave - (job.reservationGeometry ? 0 : 0.13);

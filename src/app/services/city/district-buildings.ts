@@ -60,8 +60,12 @@ export function freightDepot(job: Job): void {
     for (let i = 1; i < section.length; i++) {
       const [a, low] = section[i - 1], [b, high] = section[i];
       f.poly([[a, low, -0.5], [a, low, 0.5], [b, high, 0.5], [b, high, -0.5]]);
-      f.poly([[a, 0, 0.5], [b, 0, 0.5], [b, high, 0.5], [a, low, 0.5]]);
-      f.poly([[b, 0, -0.5], [a, 0, -0.5], [a, low, -0.5], [b, high, -0.5]]);
+      for (const z of [0.5, -0.5]) {
+        const end: [number, number, number][] = [[a, 0, z], [b, 0, z]];
+        if (high > 0) end.push([b, high, z]);
+        if (low > 0) end.push([a, low, z]);
+        f.poly(z > 0 ? end : end.reverse());
+      }
     }
     return f.build();
   });

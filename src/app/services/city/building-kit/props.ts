@@ -148,19 +148,29 @@ export function chimneyGeo(): THREE.BufferGeometry {
 
 export function siloGeo(): THREE.BufferGeometry {
   return cached('silo', () => merged([
-    new THREE.CylinderGeometry(0.5, 0.5, 0.88, 12).translate(0, 0.44, 0),
-    new THREE.ConeGeometry(0.5, 0.12, 12).translate(0, 0.94, 0),
+    new THREE.CylinderGeometry(0.5, 0.5, 0.88, 12, 1, true).translate(0, 0.44, 0),
+    new THREE.CircleGeometry(0.5, 12).rotateX(Math.PI / 2),
+    new THREE.ConeGeometry(0.5, 0.12, 12, 1, true).translate(0, 0.94, 0),
   ]));
 }
 
 export function containerGeo(): THREE.BufferGeometry {
   return cached('container', () => {
-    const parts: THREE.BufferGeometry[] = [block(0, 0.5, 0, 0.96, 1, 0.96)];
-    for (let i = 0; i < 8; i++) {
-      const u = -0.42 + i * 0.12;
-      parts.push(block(u, 0.5, 0, 0.04, 0.96, 1));
+    const ribs = new Faces();
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const x = (i - 2.5) * 0.16;
+        const l: Vec = [x - side * 0.03, 0.02, side * 0.48];
+        const r: Vec = [x + side * 0.03, 0.02, side * 0.48];
+        const tip: Vec = [x, 0.02, side * 0.5];
+        const a: Vec = [l[0], 0.98, l[2]], b: Vec = [r[0], 0.98, r[2]], c: Vec = [x, 0.98, tip[2]];
+        ribs.poly([l, tip, c, a]);
+        ribs.poly([tip, r, b, c]);
+        ribs.poly([a, c, b]);
+        ribs.poly([l, r, tip]);
+      }
     }
-    return merged(parts);
+    return merged([block(0, 0.5, 0, 0.96, 1, 0.96), ribs.build()]);
   });
 }
 

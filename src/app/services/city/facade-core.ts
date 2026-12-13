@@ -82,9 +82,10 @@ export function face(job: Job, kind: WindowKind, bay: number, span: number, u: n
   const cols = bayCols(span, bay);
   p.piece(wall, wallPanel(kind, cols, rows, skip, job.exteriorWallOnly, job.openCorners), u, y, v, job.openCorners ? span : span - 2 * CORNER_SEAM, h, 1, nu, nv);
   if (cols === 1 && rows === 1 && skip === 0) return;
-  const simple = job.simpleUpperSideWindows === true && nv !== 1 && y >= GROUND_H;
-  p.piece(job.frame ?? (kind === 'ribbon' ? 'shopFrame' : job.trim), framePanel(kind, cols, rows, skip, simple && kind === 'tall'), u, y, v, span, h, 1, nu, nv);
-  if (kind === 'arched') p.piece(wall, archHeadPanel(kind, cols, rows, skip, simple ? 4 : undefined), u, y, v, span, h, 1, nu, nv);
+  const upperSide = nv !== 1 && y >= GROUND_H;
+  const flatTrim = upperSide && kind !== 'arched' && kind !== 'ribbon';
+  p.piece(job.frame ?? (kind === 'ribbon' ? 'shopFrame' : job.trim), framePanel(kind, cols, rows, skip, flatTrim), u, y, v, span, h, 1, nu, nv);
+  if (kind === 'arched') p.piece(wall, archHeadPanel(kind, cols, rows, skip, upperSide && job.simpleUpperSideWindows ? 4 : undefined), u, y, v, span, h, 1, nu, nv);
   const mask = Math.floor(p.roll(3 + nu * 2 + nv * 3) * MASKS);
   const curtain = job.showCurtains === false ? null : curtainPanel(kind, cols, rows, mask, skip);
   if (curtain) p.piece('shopCurtain', curtain, u, y, v, span, h, 1, nu, nv);

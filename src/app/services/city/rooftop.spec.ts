@@ -1,11 +1,59 @@
 import * as THREE from 'three';
-import { tankGeo } from './building-kit';
+import { gableEnds, gablePrism, gableRoof, hipRoof, shedRoof, tankGeo } from './building-kit';
 import { buildUnit, GROUND_H, FLOOR_H } from './shophouse';
 import { AMERICAN } from './styles/american';
 import { EUROPEAN } from './styles/european';
 import { JAPANESE } from './styles/japanese';
 import { LATIN } from './styles/latin';
 import { RooftopLayout } from './rooftop-layout';
+
+describe('pitched roofs', () => {
+  it('keeps a single cornice below the palazzo roof on open and shared lots', () => {
+    for (const open of [true, false]) {
+      const tops: number[] = [];
+      const deck = GROUND_H + 2 * FLOOR_H;
+      let eave = 0;
+      buildUnit({
+        box: (_key, _x, y, _z, _w, height) => {
+          if (y + height / 2 > deck + 0.001) tops.push(y + height / 2);
+        },
+        geo: (_key, geometry, _x, y) => {
+          if (geometry === hipRoof(0.4)) eave = y;
+        },
+      }, { type: 'palazzo', floors: 3, rect: { x: 0, z: 0, sx: 14, sz: 18 } }, true, 1, 21, open, open, open, EUROPEAN);
+      expect(eave).toBeGreaterThan(deck);
+      expect(tops.length).toBe(1);
+      expect(tops[0]).toBeCloseTo(eave, 5);
+    }
+  });
+
+  it('retains both outward gable ends and reserves sloping masonry for exposed pediments', () => {
+    const ends = gableEnds();
+    expect(ends.getIndex()!.count).toBe(6);
+    expect(gablePrism().getIndex()!.count).toBe(18);
+    for (let i = 0; i < 6; i++) {
+      const x = ends.getAttribute('position').getX(i);
+      expect(ends.getAttribute('normal').getX(i)).toBe(2 * x);
+    }
+  });
+
+  it('keeps each slope continuous without tile steps or collapsed triangles', () => {
+    for (const [roof, triangles] of [[shedRoof(), 12], [gableRoof(), 20], [hipRoof(0.3), 14], [hipRoof(0), 12]] as const) {
+      const index = roof.getIndex()!;
+      const position = roof.getAttribute('position');
+      const point = (i: number) => new THREE.Vector3().fromBufferAttribute(position, index.getX(i));
+      expect(index.count).toBe(triangles * 3);
+      for (let i = 0; i < index.count; i += 3) {
+        const face = new THREE.Triangle(point(i), point(i + 1), point(i + 2));
+        expect(face.getArea()).toBeGreaterThan(0);
+        if (face.getNormal(new THREE.Vector3()).y <= 0) continue;
+        const heights = [face.a.y, face.b.y, face.c.y];
+        expect(Math.min(...heights)).toBeLessThan(0.1);
+        expect(Math.max(...heights)).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+});
 
 describe('rooftop equipment', () => {
   it('reserves space, respects roof edges and skips equipment that cannot fit', () => {

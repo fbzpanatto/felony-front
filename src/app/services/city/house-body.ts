@@ -1,6 +1,6 @@
 import { HOUSE_LOOKS } from '../../models/palette';
 import {
-  CORNER_SEAM, Faces, Placer, ShopSink, WALL_T, WindowKind, cached, curtainPanel, doorFrame, doorLeaf, doorLight, doorMetal, doorSurround, framePanel, gablePrism, gableRoof, hipRoof, latticeGeo, panePanel,
+  CORNER_SEAM, Faces, Placer, ShopSink, WALL_T, WindowKind, cached, curtainPanel, doorFrame, doorLeaf, doorLight, doorMetal, doorSurround, framePanel, gableEnds, gablePrism, gableRoof, hipRoof, latticeGeo, panePanel,
   ringGeo, shedPrism, shedRoof, shutterPanel, solarGeo, wallPanel, windowBox, sweptHipRoof, timberPanel,
 } from './building-kit';
 import type { Rect } from './geometry';
@@ -74,7 +74,7 @@ function walls(h: House, kind: WindowKind, shutters: boolean, spec: HouseSpec): 
       p.box(wall, u - nu * WALL_T / 2, HOUSE_BASE + height / 2, v, WALL_T, height, span - 2 * CORNER_SEAM);
       return;
     }
-    p.piece(wall, wallPanel(kind, n, floors, gap, false, true), u, HOUSE_BASE, v, span, height, 1, nu, nv);
+    p.piece(wall, wallPanel(kind, n, floors, gap, true, true), u, HOUSE_BASE, v, span, height, 1, nu, nv);
     p.piece(frame, framePanel(kind, n, floors, gap), u, HOUSE_BASE, v, span, height, 1, nu, nv);
     const curtain = curtainPanel(kind, n, floors, i, gap);
     if (curtain) p.piece('shopCurtain', curtain, u, HOUSE_BASE, v, span, height, 1, nu, nv);
@@ -153,9 +153,8 @@ function chimney(h: House, base: number, top: number): void {
   p.box(h.trim, u, top + 0.05, v, 0.95, 0.1, 0.95);
 }
 
-function eaves(h: House): void {
+function eaves(h: House, y = h.h + 0.07): void {
   const { p } = h;
-  const y = h.h + 0.07;
   p.box(h.trim, 0, y, 0, p.w + 0.14, 0.16, p.d + 0.14);
 }
 
@@ -174,7 +173,7 @@ function gable(h: House, along: boolean, rise: number): number {
   const nu = along ? 0 : 1;
   const nv = along ? 1 : 0;
   const ridge = len + 2 * h.ridgeOver;
-  p.piece(h.wall, gablePrism(), 0, h.h, 0, len, rise, span, nu, nv);
+  p.piece(h.wall, gableEnds(), 0, h.h, 0, len, rise, span, nu, nv);
   p.piece(h.roof, gableRoof(), 0, h.h - drop, 0, ridge, full, outer, nu, nv);
   if (along) p.box(h.trim, 0, h.h + rise + 0.03, 0, ridge, 0.1, 0.3);
   else p.box(h.trim, 0, h.h + rise + 0.03, 0, 0.3, 0.1, ridge);
@@ -188,7 +187,7 @@ function hip(h: House, rise: number, ridge: number, swept: boolean = false): num
   const outer = Math.min(su, sv);
   const full = rise * (outer / Math.min(p.w, p.d));
   const drop = full - rise;
-  eaves(h);
+  eaves(h, swept ? undefined : h.h - 0.08 - (h.ridgeOver ? 0.04 : drop));
   p.piece(h.roof, swept ? sweptHipRoof() : hipRoof(ridge), 0, h.h - drop, 0, along ? su : sv, full, along ? sv : su, along ? 0 : 1, along ? 1 : 0);
   return h.h + rise;
 }

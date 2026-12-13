@@ -55,7 +55,7 @@ vec2 haussmannWallUv() {
 }
 
 vec2 haussmannRoofUv() {
-  vec3 n = normalize( cross( dFdx( vWallPos ), dFdy( vWallPos ) ) );
+  vec3 n = normalize( vWallNor );
   n *= sign( n.y );
   float run = length( n.xz );
   if ( run < 0.08 ) return vWallPos.xz / 1.2;
@@ -108,7 +108,7 @@ vec3 haussmannShade( vec3 base ) {
   if ( kind == 28.0 ) {
     vec2 uv = haussmannRoofUv();
     vec3 detail = uFacadeReady > 0.5 ? texture2D( uSlateAlbedo, uv ).rgb * 4.0 : vec3( 1.0 );
-    vec3 n = normalize( cross( dFdx( vWallPos ), dFdy( vWallPos ) ) );
+    vec3 n = normalize( vWallNor );
     float flatTop = smoothstep( 0.94, 0.99, abs( n.y ) );
     float px = max( max( fwidth( uv.x ), fwidth( uv.y ) ), 0.001 );
     float seam = ( 1.0 - smoothstep( 0.008, 0.008 + px, min( fract( uv.x * 2.0 ), 1.0 - fract( uv.x * 2.0 ) ) ) ) * ( 1.0 - smoothstep( 0.1, 0.3, px ) );
@@ -138,7 +138,7 @@ float haussmannRoughness() {
   if ( kind == 30.0 ) return 0.24;
   if ( kind == 31.0 ) return 0.94;
   if ( kind == 29.0 ) return 0.19;
-  if ( kind == 28.0 ) return uFacadeReady > 0.5 ? clamp( texture2D( uSlateAlbedo, haussmannRoofUv() ).a, 0.62, 0.92 ) : 0.78;
+  if ( kind == 28.0 ) return 0.78;
   float grain = wallNoise( haussmannWallUv() * 2.0 );
   float rough = kind == 27.0 ? 0.76 : kind == 25.0 ? 0.91 : 0.84;
   if ( uFacadeReady > 0.5 && ( kind == 24.0 || kind == 25.0 ) ) rough = mix( rough, texture2D( uConcreteAlbedo, haussmannWallUv() / 2.0 ).a, 0.18 );
@@ -147,12 +147,7 @@ float haussmannRoughness() {
 
 vec3 haussmannNormal( vec3 n, vec3 viewPos, float faceDirection ) {
   float kind = haussmannKind();
-  if ( kind >= 29.0 ) return n;
-  if ( kind == 28.0 ) {
-    if ( uFacadeReady < 0.5 || abs( normalize( cross( dFdx( vWallPos ), dFdy( vWallPos ) ) ).y ) > 0.94 ) return n;
-    vec2 uv = haussmannRoofUv();
-    return uvNormal( ( texture2D( uSlateNormal, uv ).rg * 2.0 - 1.0 ) * 0.3, uv, n, viewPos, faceDirection );
-  }
+  if ( kind >= 28.0 ) return n;
   vec2 q = haussmannWallUv();
   float fine = 1.0 - smoothstep( 0.08, 0.3, max( fwidth( q.x ), fwidth( q.y ) ) );
   float h = wallNoise( q * 5.0 ) * 0.08 - ( kind == 24.0 ? haussmannJoint( q ) * 0.12 : 0.0 );

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FLOOR_H, cached, block, merged } from './geometry';
+import { FLOOR_H, Faces, type Vec, cached, block, merged } from './geometry';
 
 const RIBS = 6;
 
@@ -53,7 +53,12 @@ export function deckPanel(cols: number, rows: number): THREE.BufferGeometry {
 export function shutterGeo(): THREE.BufferGeometry {
   return cached('shutter', () => {
     const parts: THREE.BufferGeometry[] = [block(0, 0.5, -0.05, 1, 1, 0.06)];
-    for (let i = 0; i < RIBS; i++) parts.push(block(0, (i + 0.5) / RIBS, 0, 1, 0.5 / RIBS, 0.05));
+    for (let i = 0; i < RIBS; i++) {
+      const rib = block(0, (i + 0.5) / RIBS, 0, 1, 0.5 / RIBS, 0.05);
+      // The backing plate hides the last BoxGeometry face (-Z).
+      rib.setIndex(Array.from(rib.getIndex()!.array).slice(0, -6));
+      parts.push(rib);
+    }
     parts.push(block(0, 1, 0.02, 1.02, 0.1, 0.16));
     return merged(parts);
   });
@@ -93,40 +98,70 @@ export function awningGeo(odd: boolean): THREE.BufferGeometry {
   });
 }
 
-export function ringGeo(fx: number, fz: number): THREE.BufferGeometry {
-  return cached(`ring-${fx}-${fz}`, () => merged([
-    block(0, 0.5, 0.5 - fz / 2, 1, 1, fz),
-    block(0, 0.5, -0.5 + fz / 2, 1, 1, fz),
-    block(-0.5 + fx / 2, 0.5, 0, fx, 1, 1 - 2 * fz),
-    block(0.5 - fx / 2, 0.5, 0, fx, 1, 1 - 2 * fz),
-  ]));
-}
-
 export type Rect4 = readonly [number, number, number, number];
 
-function frame(o: Rect4, i: Rect4, y0: number, y1: number): THREE.BufferGeometry[] {
-  const h = y1 - y0, y = (y0 + y1) / 2;
-  const [x0, x1, z0, z1] = o;
-  const [ix0, ix1, iz0, iz1] = i;
-  return [
-    block((x0 + x1) / 2, y, (iz1 + z1) / 2, x1 - x0, h, z1 - iz1),
-    block((x0 + x1) / 2, y, (z0 + iz0) / 2, x1 - x0, h, iz0 - z0),
-    block((x0 + ix0) / 2, y, (iz0 + iz1) / 2, ix0 - x0, h, iz1 - iz0),
-    block((ix1 + x1) / 2, y, (iz0 + iz1) / 2, x1 - ix1, h, iz1 - iz0),
-  ];
+const OUTER: Rect4 = [-0.5, 0.5, -0.5, 0.5];
+
+function perimeter([x0, x1, z0, z1]: Rect4, y: number): Vec[] {
+  return [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]];
+}
+
+function connect(f: Faces, from: Vec[], to: Vec[]): void {
+  for (let i = 0; i < 4; i++) {
+    const next = (i + 1) % 4;
+    const a = from[i], b = from[next], c = to[next], d = to[i];
+    const axis = i % 2 === 0 ? 2 : 0;
+    if (a[1] === d[1] && a[axis] === d[axis]) continue;
+    f.poly([a, b, c, d], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  }
+}
+
+function rim(inner: Rect4, lower: Rect4 = OUTER, split = 0): THREE.BufferGeometry {
+  const f = new Faces();
+  const base = perimeter(lower, 0), top = perimeter(OUTER, 1);
+  const insideBase = perimeter(inner, 0), insideTop = perimeter(inner, 1);
+  connect(f, insideBase, base);
+  connect(f, insideTop, insideBase);
+  connect(f, top, insideTop);
+  if (split > 0) {
+    const step = perimeter(lower, split), lip = perimeter(OUTER, split);
+    connect(f, base, step);
+    connect(f, step, lip);
+    connect(f, lip, top);
+  } else {
+    connect(f, base, top);
+  }
+  return f.build();
+}
+
+export function ringGeo(fx: number, fz: number): THREE.BufferGeometry {
+  return cached(`ring-${fx}-${fz}`, () => rim([fx - 0.5, 0.5 - fx, fz - 0.5, 0.5 - fz]));
 }
 
 /** Cap ring over a stepped bed mould, in a unit box; `lower` and `inner` are fractions of that box. */
 export function copingGeo(lower: Rect4, inner: Rect4, split: number): THREE.BufferGeometry {
-  return cached(`coping-${lower.join()}-${inner.join()}-${split}`, () => merged([
-    ...frame([-0.5, 0.5, -0.5, 0.5], inner, split, 1),
-    ...frame(lower, inner, 0, split),
-  ]));
+  return cached(`coping-${lower.join()}-${inner.join()}-${split}`, () => rim(inner, lower, split));
 }
 
-export function mullionGeo(n: number): THREE.BufferGeometry {
-  return cached(`mullion-${n}`, () => {
+export function mullionGeo(n: number, skylight = false): THREE.BufferGeometry {
+  return cached(`mullion-${n}-${skylight}`, () => {
     const bar = 0.08 / (n * 1.5);
+    if (skylight) {
+      const f = new Faces();
+      const strip = (l: number, r: number, y: number, top: number): void => {
+        f.poly([[l, y, 0.04], [r, y, 0.04], [r, top, 0.04], [l, top, 0.04]]);
+        f.poly([[l, y, -0.04], [l, y, 0.04], [l, top, 0.04], [l, top, -0.04]]);
+        f.poly([[r, y, 0.04], [r, y, -0.04], [r, top, -0.04], [r, top, 0.04]]);
+      };
+      const edge = 0.5 + bar / 2;
+      strip(-edge, edge, 0.97, 1);
+      f.poly([[-edge, 1, 0.04], [edge, 1, 0.04], [edge, 1, -0.04], [-edge, 1, -0.04]]);
+      for (let i = 0; i <= n; i++) {
+        const x = i / n - 0.5;
+        strip(x - bar / 2, x + bar / 2, 0, 0.97);
+      }
+      return f.build();
+    }
     const parts: THREE.BufferGeometry[] = [block(0, 0.985, 0, 1, 0.03, 0.08)];
     for (let i = 0; i <= n; i++) parts.push(block(-0.5 + i / n, 0.5, 0, bar, 1, 0.08));
     return merged(parts);
