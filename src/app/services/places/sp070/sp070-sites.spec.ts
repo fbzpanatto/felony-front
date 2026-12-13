@@ -3,12 +3,15 @@ import type { Vehicle } from '../../../models/vehicle';
 import { DEFAULT_STREET_SEED } from '../../city/street-world';
 import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
-import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX, type Sp070Road } from './sp070-road';
-import { BOOTH_CAP_MPS, SP070_FUEL_TARGET, SP070_TOLL_POIS, sectionAt, type Sp070Plaza } from './sp070-sites';
+import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
+import { assembleSp070, buildCarriageway, HALF_TILE_D, HALF_TILE_W, runToEnd, sp070ExitX, type Sp070Road } from './sp070-road';
+import { BOOTH_CAP_MPS, PAD_RAMP_M, SEPARATOR_REACH_M, SP070_FUEL_TARGET, SP070_TOLL_POIS, sectionAt, type Sp070Plaza } from './sp070-sites';
 
 const CAR_RADIUS = 1.3;
 const SUPPORT_TOLERANCE_M = 0.05;
 const OUTLINE_GAP_M = 3.5;
+const SECTION_STRIDE = 32;
+const MEDIAN_LIMIT_M = 40;
 
 describe('SP-070 toll plazas and service station', () => {
   const exitX = sp070ExitX(DEFAULT_STREET_SEED);
@@ -78,12 +81,73 @@ describe('SP-070 toll plazas and service station', () => {
       if (next) expect(Math.hypot(next.x - point.x, next.z - point.z)).withContext(`outline ${k}`).toBeLessThan(OUTLINE_GAP_M);
     });
     const s = sectionAt(east.sections, station.meters);
-    for (const reach of [s.radius + 0.7, s.radius + 8, s.radius + 20]) {
+    for (const reach of [s.radius + 8, s.radius + 20]) {
       const probe = { x: s.p.x - s.tz * reach, y: s.p.z + s.tx * reach };
       expect(road.collide(probe, 0.9, out)).withContext(`reach ${reach}`).toBeFalse();
     }
+    for (const meters of [station.from + 25, station.to - 25]) {
+      const taper = sectionAt(east.sections, meters), reach = taper.radius + 0.7;
+      const probe = { x: taper.p.x - taper.tz * reach, y: taper.p.z + taper.tx * reach };
+      expect(road.collide(probe, 0.9, out)).withContext(`taper ${meters}`).toBeFalse();
+    }
+    const edge = { x: s.p.x - s.tz * (s.radius + 0.7), y: s.p.z + s.tx * (s.radius + 0.7) };
+    expect(road.collide(edge, 0.9, out)).toBeTrue();
     const beyond = { x: s.p.x - s.tz * (s.radius + 34 + 0.3), y: s.p.z + s.tx * (s.radius + 34 + 0.3) };
     expect(road.collide(beyond, 1.2, out)).toBeTrue();
+  });
+
+  it('keeps a guardrail separator between the tapers, with open noses at both ends', () => {
+    const { station, separator } = road.sites;
+    expect(separator.from).toBe(station.from + PAD_RAMP_M);
+    expect(separator.to).toBe(station.to - PAD_RAMP_M);
+    const s = sectionAt(east.sections, station.meters), centre = s.radius + SEPARATOR_REACH_M;
+    const reachOf = (p: { x: number; y: number }): number => -(p.x - s.p.x) * s.tz + (p.y - s.p.z) * s.tx;
+    const at = (reach: number): { x: number; y: number } => ({ x: s.p.x - s.tz * reach, y: s.p.z + s.tx * reach });
+    const road0 = at(centre - 0.3), pad0 = at(centre + 0.3);
+    expect(road.collide(road0, 0.9, out)).toBeTrue();
+    expect(reachOf(road0)).toBeLessThan(centre);
+    expect(road.collide(pad0, 0.9, out)).toBeTrue();
+    expect(reachOf(pad0)).toBeGreaterThan(centre);
+    const first = east.sections.find(section => section.meters >= separator.from)!;
+    const behind = (metres: number): { x: number; y: number } => {
+      const reach = first.radius + SEPARATOR_REACH_M;
+      return { x: first.p.x - first.tz * reach - first.tx * metres, y: first.p.z + first.tx * reach - first.tz * metres };
+    };
+    expect(road.collide(behind(0.5), 0.9, out)).toBeTrue();
+    expect(road.collide(behind(2.5), 0.9, out)).toBeFalse();
+  });
+
+  it('draws every road span in a pack tile so no stretch of asphalt is dropped', () => {
+    for (const key of road.chunks.spans.keys()) {
+      const [ix, iz] = key.split(',').map(Number) as [number, number];
+      const i = Math.round((ix + 0.5) * HALF_TILE_W / TILE_WIDTH_M), j = Math.round((iz + 0.5) * HALF_TILE_D / TILE_DEPTH_M);
+      expect(pack.hasTile(i, j)).withContext(`half tile ${key}`).toBeTrue();
+    }
+  });
+
+  it('keeps terrain below the road under the carriageways and below the road level in the median', () => {
+    const reaches = [-1, -0.5, 0, 0.5, 1];
+    let tested = 0, rawAbove = 0;
+    for (const [carriageway, own, other] of [['e', east, west], ['w', west, east]] as const) {
+      for (let i = 0; i < own.sections.length; i += SECTION_STRIDE) {
+        const s = own.sections[i]!;
+        for (const k of reaches) {
+          const lateral = k * (s.radius - 0.5), x = s.p.x + s.tz * lateral, z = s.p.z - s.tx * lateral;
+          const near = road.sample(x, z);
+          expect(road.pair.terrainHeight(x, z)).withContext(`${carriageway} ${i} under ${k}`).toBeLessThanOrEqual(near.height + 1e-6);
+        }
+        const b = other.sample(s.p.x, s.p.z);
+        if (!Number.isFinite(b.offset) || b.offset - b.radius - s.radius > MEDIAN_LIMIT_M || b.offset <= b.radius) continue;
+        const t = sectionAt(other.sections, b.along);
+        const x = (s.p.x + t.p.x) / 2, z = (s.p.z + t.p.z) / 2;
+        const ceiling = Math.max(s.p.y, t.p.y) + 1e-6;
+        tested++;
+        if (own.terrainHeight(x, z) > ceiling) rawAbove++;
+        expect(road.pair.terrainHeight(x, z)).withContext(`${carriageway} ${i} median`).toBeLessThanOrEqual(ceiling);
+      }
+    }
+    console.info(`SP-070 median probes: ${tested}, terrain above the road before the cap: ${rawAbove}`);
+    expect(tested).toBeGreaterThan(0);
   });
 
   it('widens the right side of the eastbound road only inside the station window', () => {

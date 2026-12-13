@@ -3,7 +3,7 @@ import type { VehicleType } from '../../../models/types';
 import { clamp, lerp } from '../../../models/utils';
 import type { Vehicle } from '../../../models/vehicle';
 import { signalApproachBrake, STREET_STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
-import type { StreetPath } from './lane-graph';
+import { placePath, type StreetPath } from './lane-graph';
 
 import { firstTrafficStation, populationSpacing, trafficAppearance } from './traffic-identity';
 
@@ -14,6 +14,21 @@ const GROUPS = 4;
 const TICK = 0.05;
 const MAX_GHOSTS = 50;
 export const STREET_TIER_COOLDOWN = 5;
+export const LANE_PACE_RIGHT = 0.72;
+export const LANE_PACE_LEFT = 0.97;
+
+export const laneBand = (path: StreetPath): number => {
+  const slot = path.laneSlot;
+  if (!slot) return 1;
+  const leftness = slot.count > 1 ? 1 - slot.fromLeft / (slot.count - 1) : 0.5;
+  return lerp(LANE_PACE_RIGHT, LANE_PACE_LEFT, leftness);
+};
+
+export const laneCruise = (path: StreetPath, pace: number, maxSpeed: number): number =>
+  Math.min(path.speedLimit * laneBand(path) * pace, maxSpeed * 0.9);
+
+export const heavyBarred = (path: StreetPath, type: VehicleType): boolean =>
+  !!path.laneSlot && CONFIG.VEHICLES[type].cls === 'heavy' && path.laneSlot.fromLeft < Math.floor(path.laneSlot.count / 2);
 
 interface Source { readonly path: StreetPath; readonly from: number; readonly to: number }
 
@@ -75,7 +90,7 @@ export class StreetPopulation {
         for (const id of path.succ) if (!paths[id]!.ring) exits.push(id);
         this.ringExits.set(path.junction, exits);
       }
-      if (path.kind !== 'lane' || path.portalBound || path.terminal || covered && !covered[path.id]) continue;
+      if (path.kind !== 'lane' || path.portalBound && !placePath(path) || path.terminal || covered && !covered[path.id]) continue;
       const from = this.mass;
       this.mass += path.length * this.weightOf(path.id);
       const source = { path, from, to: this.mass };
@@ -288,6 +303,7 @@ export class StreetPopulation {
   }
 
   private cruise(type: VehicleType, path: StreetPath): number {
+    if (path.laneSlot) return laneCruise(path, 1, CONFIG.VEHICLES[type].maxSpeed);
     return Math.min(path.speedLimit, CONFIG.VEHICLES[type].maxSpeed * 0.65);
   }
 

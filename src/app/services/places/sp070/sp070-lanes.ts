@@ -2,7 +2,7 @@ import { MathUtils } from 'three';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import {
-  CELL_M, cellKey, conflictZone, END_DEAD, END_FOREIGN, finish, GHOST, hermite, pathCurvature, START_FOREIGN,
+  CELL_M, cellKey, conflictZone, END_DEAD, END_FOREIGN, finish, GHOST, hermite, pathCurvature, PLACE_EDGE_PREFIX, START_FOREIGN,
   type Draft, type StreetJunctionInfo, type StreetPath, type StreetTileLanes,
 } from '../../traffic/street/lane-graph';
 import { EDGE_INSET, LANE_WIDTH, type RoadSection } from '../real-road/real-road';
@@ -60,6 +60,7 @@ interface Chain {
   endKey: string | null;
   dead: boolean;
   split?: Split;
+  readonly slot?: { readonly fromLeft: number; readonly count: number };
 }
 
 interface Piece {
@@ -241,6 +242,7 @@ function chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070P
       const chain: Chain = {
         id: `r${r}.${lane}`, c, kind: 'lane', band: -1, line, caps: capsOf(info, run), next: [],
         startKey: start?.key ?? null, endKey: end?.key ?? null, dead: c === 'e' && r === runs.length - 1,
+        slot: { fromLeft: lane, count: run.n },
       };
       rows[r]!.push(chains.length);
       chains.push(chain);
@@ -462,7 +464,7 @@ function* layoutSteps(road: Sp070Road, ports: readonly Sp070Port[]): Generator<v
 
 function draftOf(piece: Piece, line: Line, junction: number): Draft {
   return {
-    kind: piece.chain.kind, edgeId: `sp070|${piece.chain.c}|${piece.chain.id}`, junction, rank: LANE_RANK, speedCap: piece.cap, ring: null, level: 0,
+    kind: piece.chain.kind, edgeId: `${PLACE_EDGE_PREFIX}${piece.chain.c}|${piece.chain.id}`, junction, rank: LANE_RANK, speedCap: piece.cap, ring: null, level: 0,
     xs: line.xs, zs: line.zs, tx: line.tx, tz: line.tz,
   };
 }
@@ -549,6 +551,7 @@ function* tileSteps(layout: Layout, i: number, j: number): Generator<void, Stree
     path.succ = Int32Array.from(piece.succ.filter(next => local.has(next)).map(next => local.get(next)!));
     path.prefer = path.succ;
     path.terminal = path.succ.length === 0;
+    if (piece.chain.slot) path.laneSlot = piece.chain.slot;
     paths.push(path);
     keys.push(piece.key);
     flags.push((foreign || piece.endsAtPort ? END_FOREIGN : 0) | (piece.startsAtPort ? START_FOREIGN : 0) | (piece.chain.dead && piece.final ? END_DEAD : 0));

@@ -11,6 +11,8 @@ export type StreetPathKind = 'lane' | 'connector' | 'uturn';
 export const RING_RANK = 9;
 export const CELL_M = 20;
 
+export const PLACE_EDGE_PREFIX = 'sp070|';
+
 export interface StreetRing { readonly theta0: number; readonly sweep: number; readonly r: number }
 
 export interface StreetPath {
@@ -42,7 +44,10 @@ export interface StreetPath {
   merge: number;
   ringPrev: number;
   curv?: Float64Array;
+  laneSlot?: { readonly fromLeft: number; readonly count: number };
 }
+
+export const placePath = (p: StreetPath): boolean => p.edgeId.startsWith(PLACE_EDGE_PREFIX);
 
 export interface StreetJunctionInfo {
   readonly id: string;

@@ -426,7 +426,7 @@ export class GraphicsService implements OnDestroy {
 
   /** Ground point (x, z) in the last frame's camera view, grown by `margin` metres. */
   inView(x: number, z: number, margin: number): boolean {
-    return this.batchCull.inView(x, 1, z, margin);
+    return this.batchCull.inView(x, this.camFocus.y, z, margin);
   }
 
   ngOnDestroy(): void {}

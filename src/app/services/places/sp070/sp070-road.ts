@@ -2,9 +2,9 @@ import { MathUtils, type Vector2 } from 'three';
 import { streetTileContract } from '../../../models/organic-street-region';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import type { Vehicle } from '../../../models/vehicle';
-import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoadSteps, roadChunks, type RealRoad, type RoadPoint } from '../real-road/real-road';
+import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoadSteps, ROAD_BED_M, roadChunks, type RealRoad, type RoadPoint } from '../real-road/real-road';
 import type { Sp070Carriageway, Sp070Pack, Sp070Section } from './sp070-pack';
-import { sp070Sites, type Sp070Sites } from './sp070-sites';
+import { sectionAt, sp070Sites, type Sp070Sites } from './sp070-sites';
 import { sp070UTurn, type Sp070UTurn } from './sp070-uturn';
 
 export const SP070_LABEL = 'SP-070';
@@ -19,6 +19,7 @@ const LEAD_OFFSET = LANE_WIDTH + EDGE_INSET + RAIL_OFFSET + LEAD_HALF_GAP;
 const RAIL_CELL = 32;
 const RAIL_REACH_M = 8;
 const RAIL_BEHIND_M = 2.5;
+const MEDIAN_MAX_M = 40;
 
 type Plan = { x: number; y: number };
 
@@ -200,12 +201,22 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
     v.roadY = (front + rear) / 2;
     v.roadGrade = (front - rear) / (2 * v.halfLen);
   };
+  const leftOf = (road: RealRoad, near: ReturnType<RealRoad['sample']>, x: number, z: number): boolean => {
+    const s = sectionAt(road.sections, near.along);
+    return (x - s.p.x) * s.tz - (z - s.p.z) * s.tx > 0;
+  };
+  const medianCap = (x: number, z: number, y: number): number => {
+    const a = e.sample(x, z), b = w.sample(x, z);
+    const ca = Math.max(0, a.offset - a.radius), cb = Math.max(0, b.offset - b.radius);
+    if (!(ca + cb <= MEDIAN_MAX_M) || !leftOf(e, a, x, z) || !leftOf(w, b, x, z)) return y;
+    return Math.min(y, MathUtils.lerp(a.height, b.height, ca / (ca + cb || 1)) - ROAD_BED_M);
+  };
   const pair: RealRoad = {
     ...e,
     points: [...e.points, ...w.points], heights: [...e.heights, ...w.heights], layout: [...e.layout, ...w.layout],
     sections: [...e.sections, ...w.sections], rails: [...e.rails, ...w.rails],
     sample: (x, z) => nearer(x, z).near,
-    terrainHeight: (x, z, near = nearer(x, z).near) => e.terrainHeight(x, z, near),
+    terrainHeight: (x, z, near = nearer(x, z).near) => medianCap(x, z, e.terrainHeight(x, z, near)),
   };
   const segments = yield* railSegments(e, w, sites, uturn);
   yield;
@@ -229,7 +240,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
       if (!covers(x, z)) return null;
       const { near, bulb } = nearer(x, z);
       if (near.offset <= near.radius + 0.7) return near.height;
-      return bulb ? e.terrainHeight(x, z, near) : e.terrainHeight(x, z);
+      return medianCap(x, z, bulb ? e.terrainHeight(x, z, near) : e.terrainHeight(x, z));
     },
     support: v => {
       if (sites.onPad(v.pos.x, v.pos.y) || uturn.onBulb(v.pos.x, v.pos.y)) padSupport(v);

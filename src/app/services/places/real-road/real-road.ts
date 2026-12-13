@@ -8,6 +8,7 @@ import { laneTapers } from './road-taper';
 export const RAIL_OFFSET = 0.7;
 export const LANE_WIDTH = ROAD_PROFILES[STREET_CLASS_PROFILES.P1].laneWidth;
 export const EDGE_INSET = 0.3;
+export const ROAD_BED_M = 0.32;
 const SAMPLE_CELL = 32;
 
 export type RoadPoint = readonly [x: number, z: number];
@@ -233,7 +234,7 @@ function* build(input: RealRoadInput) {
   function terrainHeight(x: number, z: number, road = sample(x, z)) {
     const natural = heightAt(x, z);
     if (!Number.isFinite(road.offset)) return natural;
-    const bed = road.structure === 'road' ? road.height - 0.32
+    const bed = road.structure === 'road' ? road.height - ROAD_BED_M
       : road.structure === 'bridge' ? Math.min(natural, road.height - 1.8) : road.height - 1.8;
     const clearance = road.offset - road.radius;
     const sightline = road.height + Math.max(0, clearance - 3) * 0.65;

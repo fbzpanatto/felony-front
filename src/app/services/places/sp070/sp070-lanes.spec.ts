@@ -5,7 +5,8 @@ import { StreetSignals } from '../../city/street-signals';
 import { measure } from '../../city/street-measure';
 import { DEFAULT_STREET_SEED } from '../../city/street-world';
 import { LaneAtlas } from '../../traffic/street/lane-atlas';
-import { buildStreetTileLanes, END_DEAD, END_FOREIGN, GHOST, nearestOnPaths, START_FOREIGN, type PathHit, type StreetTileLanes } from '../../traffic/street/lane-graph';
+import { buildStreetTileLanes, END_DEAD, END_FOREIGN, GHOST, nearestOnPaths, placePath, START_FOREIGN, type PathHit, type StreetPath, type StreetTileLanes } from '../../traffic/street/lane-graph';
+import { heavyBarred, laneBand, laneCruise, StreetPopulation } from '../../traffic/street/street-population';
 import { LANE_WIDTH } from '../real-road/real-road';
 import { SP070_LANE_IDENTITY } from './sp070-lane-identity.fixture';
 import { sp070LanesSteps, sp070Ports, type Sp070Lanes, type Sp070Port } from './sp070-lanes';
@@ -148,6 +149,35 @@ describe('SP-070 lanes', () => {
       expect(reached).withContext(turn.edgeId).toBeTrue();
     }
   }, TIMEOUT);
+
+  it('keeps cars on the highway lanes after the city exit tile is evicted', () => {
+    const atlas = new LaneAtlas();
+    for (const { key, lanes: tile } of sp) run(atlas.add(key, tile));
+    const middle = sp[Math.floor(sp.length / 2)]!.key.split(',').map(Number) as [number, number];
+    const population = new StreetPopulation(atlas.paths, { seed: 'sp070', laneKey: id => `${id}:0:0` });
+    population.sync(atlas.coverage(middle[0], middle[1], 1));
+    const anchor = atlas.paths.find(path => placePath(path) && path.edgeId.startsWith('sp070|e|r') && path.kind === 'lane' && atlas.coverage(middle[0], middle[1], 1)[path.id])!;
+    population.seed(() => 'sedan', anchor.xs[0]!, anchor.zs[0]!);
+    const edges = new Set(population.cars.map(c => atlas.paths[c.path]!.edgeId.slice(0, 7)));
+    expect(edges.has('sp070|e')).withContext('eastbound ghosts').toBeTrue();
+    expect(edges.has('sp070|w')).withContext('westbound ghosts').toBeTrue();
+  }, TIMEOUT);
+
+  it('paces lanes from right to left and keeps heavies off the left half', () => {
+    const slotted = sp.flatMap(({ lanes: tile }) => tile.graph.paths.filter(path => path.laneSlot));
+    expect(slotted.length).toBeGreaterThan(0);
+    const probe = (fromLeft: number, count: number): StreetPath => ({ speedLimit: 30, laneSlot: { fromLeft, count } } as StreetPath);
+    for (const count of new Set(slotted.map(path => path.laneSlot!.count))) {
+      for (let lane = 1; lane < count; lane++) {
+        expect(laneCruise(probe(lane - 1, count), 1, 100)).withContext(`${count} lanes, lane ${lane - 1}`).toBeGreaterThan(laneCruise(probe(lane, count), 1, 100));
+      }
+      expect(heavyBarred(probe(count - 1, count), 'truck')).toBeFalse();
+      expect(heavyBarred(probe(0, count), 'truck')).toBe(count >= 2);
+      expect(heavyBarred(probe(0, count), 'sedan')).toBeFalse();
+    }
+    expect(laneBand({ laneSlot: undefined } as StreetPath)).toBe(1);
+    expect(laneCruise(probe(0, 2), 1, 20)).toBeCloseTo(18);
+  });
 
   it('keeps the port lane within a lane of the natural highway lane', () => {
     const { e, w } = road.frames;

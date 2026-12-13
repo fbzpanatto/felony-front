@@ -9,7 +9,7 @@ import { Lot } from '../../city/lot';
 import { LATIN } from '../../city/styles/latin';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { surface } from '../real-road/road-mesh';
-import type { Sp070Obb, Sp070Plaza, Sp070Sites, Sp070Station } from './sp070-sites';
+import { SEPARATOR_REACH_M, type Sp070Obb, type Sp070Plaza, type Sp070Sites, type Sp070Station } from './sp070-sites';
 import type { Sp070UTurn, UTurnRow } from './sp070-uturn';
 
 export interface SitePlacement { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch: number }
@@ -30,6 +30,9 @@ const ARM_BROKEN = 0.2;
 const ARM_TURN_RAD_S = 2.4;
 const PAD_DROP_M = 0.03;
 const PAD_SKIRT_M = 0.45;
+const BARRIER_H_M = 0.98;
+const BARRIER_HALF_W_M = 0.14;
+const NOSE_M = 6;
 const SIGN_POST_H = 4.4;
 const LOT_ACROSS_M = 24;
 const LOT_ALONG_M = 40;
@@ -130,6 +133,32 @@ export function drawStation(bk: Buckets, at: Sp070Station): Sp070Obb[] {
   ];
 }
 
+type Vec3 = readonly [number, number, number];
+interface BarrierPoint { readonly x: number; readonly y: number; readonly z: number; readonly nx: number; readonly nz: number; readonly h: number }
+
+function quad(vertices: number[], colors: number[], indices: number[], tone: THREE.Color, a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3, want: Vec3): void {
+  const k = vertices.length / 3;
+  for (const v of [a0, a1, b0, b1]) {
+    vertices.push(v[0], v[1], v[2]);
+    tone.toArray(colors, colors.length);
+  }
+  const ux = b0[0] - a0[0], uy = b0[1] - a0[1], uz = b0[2] - a0[2], vx = a1[0] - a0[0], vy = a1[1] - a0[1], vz = a1[2] - a0[2];
+  const facing = (uy * vz - uz * vy) * want[0] + (uz * vx - ux * vz) * want[1] + (ux * vy - uy * vx) * want[2];
+  if (facing >= 0) indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+  else indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+}
+
+function barrier(vertices: number[], colors: number[], indices: number[], points: readonly BarrierPoint[]): void {
+  const tone = new THREE.Color(0xb0aaa0);
+  const corner = (p: BarrierPoint, side: number, top: boolean): Vec3 =>
+    [p.x + side * p.nx * BARRIER_HALF_W_M, p.y + (top ? p.h : 0), p.z + side * p.nz * BARRIER_HALF_W_M];
+  points.slice(1).forEach((b, k) => {
+    const a = points[k]!;
+    for (const side of [-1, 1]) quad(vertices, colors, indices, tone, corner(a, side, false), corner(a, side, true), corner(b, side, false), corner(b, side, true), [side * a.nx, 0, side * a.nz]);
+    quad(vertices, colors, indices, tone, corner(a, 1, true), corner(a, -1, true), corner(b, 1, true), corner(b, -1, true), [0, 1, 0]);
+  });
+}
+
 export function padMesh(road: RealRoad, sites: Sp070Sites): THREE.Mesh {
   const { from, to } = sites.station;
   const rows = road.sections.filter(s => s.meters >= from && s.meters <= to);
@@ -153,6 +182,13 @@ export function padMesh(road: RealRoad, sites: Sp070Sites): THREE.Mesh {
     const a = k * 2, b = a + 2, c = skirt + k * 2, d = c + 2;
     indices.push(a, a + 1, b, a + 1, b + 1, b, c, d, c + 1, c + 1, d, d + 1);
   }
+  const { separator, outline } = sites;
+  const smooth = THREE.MathUtils.smoothstep;
+  barrier(vertices, colors, indices, rows.filter(s => s.meters >= separator.from && s.meters <= separator.to).map((s): BarrierPoint => ({
+    x: s.p.x - s.tz * (s.radius + SEPARATOR_REACH_M), y: s.p.y - PAD_DROP_M, z: s.p.z + s.tx * (s.radius + SEPARATOR_REACH_M), nx: s.tz, nz: -s.tx,
+    h: BARRIER_H_M * smooth(s.meters, separator.from, separator.from + NOSE_M) * (1 - smooth(s.meters, separator.to - NOSE_M, separator.to)),
+  })));
+  barrier(vertices, colors, indices, outline.map((o): BarrierPoint => ({ x: o.x, y: road.sample(o.x, o.z).height - PAD_DROP_M, z: o.z, nx: o.hx, nz: o.hz, h: BARRIER_H_M })));
   return surface(vertices, indices, colors);
 }
 

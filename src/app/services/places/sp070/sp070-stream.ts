@@ -339,7 +339,7 @@ export class Sp070Stream {
     if (!best) return false;
     const key = halfKey(best.ix, best.iz);
     const rect = { ix: best.ix, iz: best.iz, sizeX: HALF_TILE_W, sizeZ: HALF_TILE_D };
-    this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials, SP070_LABEL) };
+    this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials, SP070_LABEL, road.sites.skipEdge) };
     return this.pumpTile(here);
   }
 }

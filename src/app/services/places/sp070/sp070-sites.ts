@@ -16,7 +16,7 @@ export const SP070_TOLL_POIS = Object.freeze({
 
 const STATION_HALF_M = 110;
 const PAD_W = 34;
-const PAD_RAMP_M = 50;
+export const PAD_RAMP_M = 50;
 const PAD_LIFT_M = 0.03;
 const SITE_SETBACK_M = 20;
 const FORECOURT_LATERAL_M = 4;
@@ -25,6 +25,9 @@ const ISLAND_EDGE_WIDTH_M = 1.3;
 const ISLAND_WIDTH_M = 1.6;
 const ISLAND_EDGE_SHIFT_M = 0.35;
 const OUTLINE_EVERY = 2;
+const SEPARATOR_EVERY = 6;
+const SEPARATOR_HALF_W_M = 0.2;
+export const SEPARATOR_REACH_M = RAIL_OFFSET + 0.14;
 const PITCH_SPAN_M = 20;
 const SETTLED_EPS_M = 1e-6;
 
@@ -70,6 +73,7 @@ export interface Sp070Sites {
   readonly plazas: readonly Sp070Plaza[];
   readonly station: Sp070Station;
   readonly outline: readonly OutlinePoint[];
+  readonly separator: { readonly from: number; readonly to: number };
   capAt(c: Sp070Carriageway, meters: number): number | null;
   padAt(meters: number): number;
   widen(sample: Sample, x: number, z: number): Sample;
@@ -173,6 +177,16 @@ export function sp070Sites(pack: Sp070Pack, e: RealRoad, w: RealRoad): Sp070Site
     const reach = s.radius + RAIL_OFFSET + padAt(s.meters);
     return { x: s.p.x - s.tz * reach, z: s.p.z + s.tx * reach, hx: s.tz, hz: -s.tx };
   });
+  const separator = { from: station.from + PAD_RAMP_M, to: station.to - PAD_RAMP_M };
+  const picks = inWindow.filter(s => s.meters >= separator.from && s.meters <= separator.to)
+    .filter((_, k, list) => k % SEPARATOR_EVERY === 0 || k === list.length - 1);
+  const reachOf = (s: RoadSection): { x: number; z: number } => ({ x: s.p.x - s.tz * (s.radius + SEPARATOR_REACH_M), z: s.p.z + s.tx * (s.radius + SEPARATOR_REACH_M) });
+  picks.slice(1).forEach((s, k) => {
+    const a = reachOf(picks[k]!), b = reachOf(s);
+    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+    if (length < 1e-6) return;
+    boxes.push({ cx: (a.x + b.x) / 2, cz: (a.z + b.z) / 2, hx: SEPARATOR_HALF_W_M, hz: length / 2 + 0.05, cos: dz / length, sin: -dx / length });
+  });
   const rightOf = (sample: Sample, x: number, z: number): boolean => {
     const s = sectionAt(e.sections, sample.along);
     return (x - s.p.x) * s.tz - (z - s.p.z) * s.tx < 0;
@@ -182,7 +196,7 @@ export function sp070Sites(pack: Sp070Pack, e: RealRoad, w: RealRoad): Sp070Site
     return pad > 0 && rightOf(sample, x, z) ? { ...sample, radius: sample.radius + pad } : sample;
   };
   return {
-    plazas, station, outline, padAt, widen,
+    plazas, station, outline, separator, padAt, widen,
     capAt: (c, meters) => plazas.some(plaza => plaza.c === c && Math.abs(meters - plaza.meters) <= BOOTH_SLOW_HALF_M) ? BOOTH_CAP_MPS : null,
     onPad: (x, z) => {
       const sample = e.sample(x, z), pad = padAt(sample.along);

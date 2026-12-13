@@ -22,9 +22,9 @@ import { detachTrailer, followTrailer, trailerCenter } from '../trailer';
 import type { VehiclePool } from '../vehicle-pool';
 import { SEMI_TRAIN_LEN, SEMI_TRAILER_LEN } from '../../vehicles/stylized/semi/rig';
 import { LaneAtlas } from './lane-atlas';
-import { nearestOnPaths, RING_RANK, type PathHit, type StreetLaneGraph, type StreetPath } from './lane-graph';
+import { nearestOnPaths, placePath, RING_RANK, type PathHit, type StreetLaneGraph, type StreetPath } from './lane-graph';
 
-import { StreetPopulation, type PopulationCar } from './street-population';
+import { heavyBarred, laneCruise, StreetPopulation, type PopulationCar } from './street-population';
 
 export interface StreetTrafficStats { spawned: number; promoted: number; demoted: number; evicted: number; gridlocks: number; redStops: number; uTurns: number; ringIn: number; ringOut: number }
 
@@ -123,6 +123,7 @@ const YIELD_RATE = 1.5;
 const YIELD_LANE_HALF = 1.9;
 const YIELD_MARGIN = 0.4;
 const YIELD_FLOOR_SHARE = 0.45;
+const LANE_PACE_JITTER = 0.06;
 
 /** Lateral aim axis is (-fz, fx), the left of travel; traffic drives on the right, so the curb is negative. */
 export const YIELD_SIDE = -DRIVE_SIDE;
@@ -160,6 +161,7 @@ class CarState {
   nextRoadScan = 0;
   knocked = false;
   yawErr = 0;
+  pace = 1;
 }
 
 function rage(base: number): number {
@@ -842,6 +844,7 @@ export class StreetTraffic {
     state.s -= from.length;
     state.nextRoadScan = 0;
     this.assignPath(state, to.id);
+    if (to.laneSlot) t.cruise = laneCruise(to, state.pace, t.spec.maxSpeed);
     state.seg = 0;
     state.boxT = 0;
     this.chooseNext(state);
@@ -1014,6 +1017,7 @@ export class StreetTraffic {
     state.rear = t.trailer ? Math.hypot(t.trailer.pos.x - t.pos.x, t.trailer.pos.y - t.pos.y) + t.trailer.halfLen : t.halfLen;
     state.slot = this.list.length;
     this.list.push(state);
+    state.pace = 1;
     this.states.set(t, state);
     return state;
   }
@@ -1119,7 +1123,7 @@ export class StreetTraffic {
     for (const c of this.population.cars) {
       if (c.car || !this.population.switchable(c)) continue;
       const path = this.paths[c.path]!;
-      if (path.kind !== 'lane' || path.terminal || path.portalBound) continue;
+      if (path.kind !== 'lane' || path.terminal || path.portalBound && !placePath(path) || heavyBarred(path, c.type)) continue;
       const d2 = (c.x - player.pos.x) ** 2 + (c.z - player.pos.y) ** 2;
       if (d2 > BUBBLE_SEARCH_RANGE ** 2) continue;
       if (waitingForCamera) {
@@ -1155,7 +1159,7 @@ export class StreetTraffic {
     const rear = c.type === 'semi' ? SEMI_TRAIN_LEN - front : front;
     const margin = junctionMargin(path.length, front, rear);
     if (margin < 0 || c.s < rear + margin || path.length - c.s < front + Math.min(margin, STOP_MARGIN)) return false;
-    if (c.type === 'semi' && path.deadBound) return false;
+    if (c.type === 'semi' && path.deadBound && !placePath(path)) return false;
     const fx = Math.sin(c.angle), fz = Math.cos(c.angle);
     const halfWidth = spec.wid * 0.5;
     const tr = c.type === 'semi' ? trailerCenter(c.x, c.z, c.angle) : null;
@@ -1171,9 +1175,12 @@ export class StreetTraffic {
     const t = spawner.makeCar(c.x, c.z, nearestDir(fx, fz), visible, c.angle, c.type, c.identity?.livery);
     if (!t) return false;
     t.streetId = c.identity?.source;
+    const pace = path.laneSlot ? 1 + (Math.random() * 2 - 1) * LANE_PACE_JITTER : 1;
+    if (path.laneSlot) t.cruise = laneCruise(path, pace, spec.maxSpeed);
     t.speed = Math.min(c.speed, t.cruise, path.speedLimit);
     t.vel.set(fx * t.speed, fz * t.speed);
     const state = this.register(t);
+    state.pace = pace;
     this.bind(t, state, c.path, c.s, c.seg, c.next);
     state.population = c;
     this.population.promote(c, t);
