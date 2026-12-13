@@ -8,9 +8,9 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | --- | --- | --- | --- |
 | `sedan` | Installed GLB | Black Civic EG coupe with smoked glass and large, thin five-point star rims, awaiting review | [Installed model](../../public/assets/cars/sedan/model.glb) |
 | `hatch` | Finished vehicle | In progress | [Status](vehicles/hatch.md) |
-| `delta` | Installed GLB | Blue Lancia Delta Integrale with original wheels, awaiting review | [Installed model](../../public/assets/cars/delta/model.glb) |
+| `delta` | Installed GLB | Lancia Delta Integrale with fixed REPSOLTO rally livery and original wheels, awaiting review | [Installed model](../../public/assets/cars/delta/model.glb) |
 | `gol` | Installed GLB | Blue two-door street hatch, awaiting review | [Installed model](../../public/assets/cars/gol/model.glb) |
-| `escort` | — | Tripo GLB ("Vau Rally RS", 2026-11-23) | — (see instalar-glb) |
+| `escort` | Installed GLB | Vau Rally RS with fixed MARTINHO rally livery, awaiting review | [Installed model](../../public/assets/cars/escort/model.glb) |
 | `muscle` | — | Unassessed | — |
 | `taxi` | — | Unassessed | — |
 | `pickup` | — | Unassessed | — |
@@ -24,7 +24,7 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | `dmc` | — | Unassessed | — |
 | `esprit` | Installed GLB | S15 coupe with the blue and orange Mona Lisa livery, procedural five-spoke wheels and smoked glass, awaiting review | [Installed model](../../public/assets/cars/esprit/model.glb) |
 | `kanjo` | — | Green Z33 GT-wing coupe with purple and silver dragon graphics, bronze wheels and smoked glass | [Installed model](../../public/assets/cars/kanjo/model.glb) |
-| `apex` | — | Unassessed | — |
+| `apex` | Installed GLB, bench-only tail lamp study | Awaiting review | [Status](vehicles/apex.md) |
 | `bavarian` | — | Unassessed | — |
 | `kansainx` | — | White and red tuner coupe, procedural five-spoke wheels | [Installed model](../../public/assets/cars/kansainx/model.glb) |
 | `van` | 3 — APPROVED | IN PRODUCTION | [Status](vehicles/van.md) |

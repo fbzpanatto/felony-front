@@ -1,3 +1,4 @@
+import { VEHICLE_PAINTS } from '../../../../models/vehicle-paints';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PAINT_FINISH } from '../finish';
@@ -8,7 +9,7 @@ import { StylizedRig, StylizedRigContext, StylizedRigModule } from '../types';
 import { motoLayout, steerPivot } from './layout';
 
 const URL = 'assets/cars/moto/model.glb';
-export const MOTO_GLB: GlbConfig = { url: URL, lenses: false, baseColor: 0xeca812, variants: [0xd01f2f, 0x1f5fe0, 0x2f9a45], shaderPaint: true };
+export const MOTO_GLB: GlbConfig = { url: URL, lenses: false, baseColor: 0xeca812, variants: VEHICLE_PAINTS.moto, shaderPaint: true };
 export const MOTO_EXHAUST_NAME = 'exhaustOutlet';
 const PARTS = ['moto_body', 'moto_steer', 'moto_front', 'moto_rear'] as const;
 type Part = (typeof PARTS)[number];
@@ -107,8 +108,8 @@ function rootSpace(root: THREE.Object3D, o: THREE.Object3D): THREE.Matrix4 {
 }
 
 function paint(src: THREE.Material | THREE.Material[], hex: number): THREE.Material | THREE.Material[] {
-  if (!MOTO_GLB.variants!.includes(hex) || !(src instanceof THREE.MeshStandardMaterial) || !src.map) return src;
-  return paintMaterial(src, paintMask(src, MOTO_GLB), MOTO_GLB, hex);
+  if (!(src instanceof THREE.MeshStandardMaterial) || !src.map) return src;
+  return paintMaterial(src, paintMask(src, MOTO_GLB), MOTO_GLB, MOTO_GLB.variants!.includes(hex) ? hex : VEHICLE_PAINTS.moto[0]);
 }
 
 function skinPart(t: MotoTemplate, part: Part, local: THREE.Matrix4, hex: number): THREE.Mesh {

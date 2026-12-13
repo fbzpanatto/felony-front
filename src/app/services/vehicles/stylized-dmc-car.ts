@@ -16,7 +16,7 @@ export type { StylizedWheelSlot } from './stylized/types';
 export type StylizedDmcRig = PassengerRig;
 export const STYLIZED_DMC_TYPES: readonly VehicleType[] = ['dmc'];
 
-const DEFAULT_COLOR = 0xc2c7cc;
+const DEFAULT_COLOR = 0xa8b0b8;
 const materials = passengerMaterials('dmc', drawDmcWheel);
 
 function buildAssets(spec: StylizedRigSpec, slots: readonly StylizedWheelSlot[]): PassengerAssets {

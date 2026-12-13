@@ -182,7 +182,7 @@ function inZones(zones: readonly Zone[], q: THREE.Vector3, grow: number): boolea
   return zones.some(([x, y, z, r]) => Math.hypot(q.x - x, q.y - y, q.z - z) < r * grow);
 }
 
-export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, zones: LampZones = {}, masks: LampMaps<THREE.DataTexture> = {}, rearPanelZ?: number): TextureLamps {
+export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, zones: LampZones = {}, masks: LampMaps<THREE.DataTexture> = {}, rearPanelZ?: number, mapZones: LampZones = {}): TextureLamps {
   const index = geo.getIndex()!;
   const pos = geo.getAttribute('position');
   const uv = geo.getAttribute('uv');
@@ -194,6 +194,8 @@ export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, 
   const c = new THREE.Vector3();
   const panelFace = new THREE.Triangle();
   const faceNormal = new THREE.Vector3();
+  const lensCenter = new THREE.Vector3();
+  const nearest = new THREE.Vector3();
   const zoned = (Object.keys(zones) as Role[]).filter(role => !masks[role]);
   const apertures = (Object.keys(masks) as Role[]).map(role => ({ role, covers: apertureCoverage(masks[role]!) }));
   for (let t = 0; t < index.count / 3; t++) {
@@ -210,10 +212,25 @@ export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, 
       const onRearPanel = rearPanelZ === undefined || (z <= rearPanelZ &&
         panelFace.setFromAttributeAndIndices(pos, ids[0], ids[1], ids[2]).getNormal(faceNormal).z < -0.65);
       for (const { role, covers } of apertures) {
-        if ((role === 'head' || onRearPanel) && covers(u0, v0, u1, v1)) tris[role].push(t);
+        if (role !== 'head' && !onRearPanel) continue;
+        if (!covers(u0, v0, u1, v1)) continue;
+        // Packed UV islands can share lamp texels with distant body panels.
+        const bounds = mapZones[role];
+        if (!bounds || inZones(bounds, c, 1)) tris[role].push(t);
       }
     }
-    for (const role of zoned) if (inZones(zones[role]!, c, 3)) tris[role].push(t);
+    for (const role of zoned) {
+      const lenses = zones[role]!;
+      if (!inZones(lenses, c, 3)) continue;
+      panelFace.setFromAttributeAndIndices(pos, ids[0], ids[1], ids[2]);
+      for (const [cx, cy, cz, radius] of lenses) {
+        lensCenter.set(cx, cy, cz);
+        panelFace.closestPointToPoint(lensCenter, nearest);
+        if (nearest.distanceToSquared(lensCenter) > radius * radius) continue;
+        tris[role].push(t);
+        break;
+      }
+    }
     for (const kind of kinds) {
       const role = kind && roleOf(kind, x, z, front, rear);
       if (role && !zones[role] && !masks[role]) tris[role].push(t);

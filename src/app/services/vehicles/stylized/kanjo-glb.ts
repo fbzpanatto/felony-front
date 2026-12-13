@@ -1,3 +1,4 @@
+import { LAMP_MAP_ZONES } from './kaido/glb-lamp-map-zones';
 import type { GlbConfig } from './kaido/glb';
 import { WHEEL_MATERIALS } from './kaido/glb-wheel';
 
@@ -17,6 +18,7 @@ export const KANJO_GLB: GlbConfig = {
   baseColor: 0x62b123,
   variants: [0x1f5fbf, 0xc02a2a, 0x1a1d22],
   textureLamps: true,
+  lampMapZones: LAMP_MAP_ZONES.kanjo,
   lampMaps: {
     head: 'assets/cars/kanjo/head-lamp-mask.png',
     tail: 'assets/cars/kanjo/tail-lamp-mask.png',

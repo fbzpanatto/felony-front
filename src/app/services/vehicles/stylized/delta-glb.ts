@@ -12,7 +12,7 @@ export const DELTA_GLB: GlbConfig = {
   },
   paint: true,
   baseColor: 0x21508f,
-  variants: [0xb52e31, 0xcacbd0],
+  liveries: { 0x21508f: 'assets/cars/delta/livery.jpg' },
   shaderPaint: true,
   glass: true,
   glassLuma: 90,

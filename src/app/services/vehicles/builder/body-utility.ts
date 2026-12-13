@@ -1,5 +1,4 @@
 import { VehicleType } from '../../../models/types';
-import { VAN_ORANGE } from '../../../models/vehicle-liveries';
 import { BodyCtx } from './body-context';
 import { BodyStreetCars } from './body-street';
 
@@ -10,7 +9,7 @@ export class BodyUtilityVehicles extends BodyStreetCars {
 
       case 'van':
       case 'swat': {
-        const bodyColor = type === 'van' ? VAN_ORANGE : 0x111318;
+        const bodyColor = type === 'van' ? color : 0x111318;
 
         this.buildVanBodyBezier(g, type, bodyColor, ground, L, W, H, wy, wr, ww, opt);
 

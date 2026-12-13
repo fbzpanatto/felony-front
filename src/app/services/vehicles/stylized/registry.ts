@@ -1,3 +1,4 @@
+import { BOLO_WHEEL_MATERIALS } from './kaido/glb-wheel';
 import { VehicleType } from '../../../models/types';
 import {
   STYLIZED_POLICE_TYPES,
@@ -20,7 +21,6 @@ import { MOTO_KIT, motoGlbModule } from './moto/glb';
 import { glbKitModule } from './glb-kit';
 import { FACET_POLICE_RIG } from '../stylized-facet-police-car';
 import { KANJO_GLB } from './kanjo-glb';
-import { STYLIZED_TAXI_TYPES, TAXI_RIG } from '../stylized-taxi-car';
 import { DMC_RIG, STYLIZED_DMC_TYPES } from '../stylized-dmc-car';
 import { passengerRigModule } from './passenger/rig';
 import { glbRigModule, KAIDO_GLB, INTERCEPTOR_GLB, C5_GLB, SHOGUN_GLB, CHARGER_GLB, SEDAN_GLB, TAXI_GLB, KANSAINX_GLB, RONIN_GLB, ESPRIT_GLB, PICKUP_GLB, HATCH_GLB, APEX_GLB, TOFU_GLB, MUSCLE_GLB, DMC_GLB, BAVARIAN_GLB, ESCORT_GLB, FUOCO_GLB, COUNTACH_GLB, wheelsOnlyModule } from './kaido/glb';
@@ -94,7 +94,7 @@ const vanModule = glbRigModule(glbKitModule(['van'], 0), VAN_GLB);
 const kanjoModule = glbRigModule(glbKitModule(['kanjo'], 0), KANJO_GLB);
 const hatchModule = glbRigModule(glbKitModule(['hatch'], 0.14), HATCH_GLB);
 const sedanModule = glbRigModule(glbKitModule(['sedan'], 0.13), SEDAN_GLB);
-const taxiModule = glbRigModule(passengerRigModule(STYLIZED_TAXI_TYPES, TAXI_RIG), TAXI_GLB);
+const taxiModule = glbRigModule(glbKitModule(['taxi'], 0.13), TAXI_GLB);
 const bavarianModule = glbRigModule(glbKitModule(['bavarian'], 0), BAVARIAN_GLB);
 const apexModule = glbRigModule(glbKitModule(['apex'], 0.195), APEX_GLB);
 const espritModule = glbRigModule(glbKitModule(['esprit'], 0.21), ESPRIT_GLB);
@@ -114,13 +114,21 @@ const muscleModule = glbRigModule(glbKitModule(['muscle'], 0.19), MUSCLE_GLB);
 const kansainxModule = glbRigModule(glbKitModule(['kansainx'], 0), KANSAINX_GLB);
 const motoModule = motoGlbModule(MOTO_KIT);
 
-const POLICE_STYLES = { legacy: policeModule, facet: FACET_POLICE_RIG, glb: glbRigModule(glbKitModule(['interceptor'], 0), INTERCEPTOR_GLB) };
+const patrolModule = glbRigModule(glbKitModule(['interceptor'], 0), {
+  ...INTERCEPTOR_GLB, bodyOffsetY: -0.04, rim: 'ten', rimRatio: 0.77,
+});
+const POLICE_STYLES = { legacy: policeModule, facet: FACET_POLICE_RIG, glb: patrolModule };
 const POLICE_STYLE: keyof typeof POLICE_STYLES = 'glb';
 
 
+const swatModule = glbRigModule(glbKitModule(['swat'], 0), {
+  ...INTERCEPTOR_GLB, carFinish: true, fixedLivery: 0x111318,
+  bodyLivery: 'assets/cars/interceptor/swat-livery.jpg',
+  rim: 'bolo', rimMaterials: BOLO_WHEEL_MATERIALS,
+});
 const c5Module = glbRigModule(glbKitModule(['interceptor-c5'], 0), C5_GLB);
 
-const RIG_MODULES: readonly StylizedRigModule[] = [POLICE_STYLES[POLICE_STYLE], c5Module, pickupModule, fuocoModule, motoModule, busModule, truckModule, SEMI_MODULE, vanModule, kanjoModule, hatchModule, sedanModule, taxiModule, bavarianModule, apexModule, espritModule, kaidoModule, roninModule, tofuModule, shogunModule, chargerModule, countachModule, dmcModule, muscleModule, kansainxModule, escortModule, deltaModule, golModule];
+const RIG_MODULES: readonly StylizedRigModule[] = [POLICE_STYLES[POLICE_STYLE], c5Module, swatModule, pickupModule, fuocoModule, motoModule, busModule, truckModule, SEMI_MODULE, vanModule, kanjoModule, hatchModule, sedanModule, taxiModule, bavarianModule, apexModule, espritModule, kaidoModule, roninModule, tofuModule, shogunModule, chargerModule, countachModule, dmcModule, muscleModule, kansainxModule, escortModule, deltaModule, golModule];
 
 const MODULES_BY_TYPE = new Map<VehicleType, StylizedRigModule>();
 for (const module of RIG_MODULES) {

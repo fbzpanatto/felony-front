@@ -1,3 +1,5 @@
+import { VAN_PALETTE } from '../../../models/vehicle-liveries';
+import { LAMP_MAP_ZONES } from './kaido/glb-lamp-map-zones';
 import type { GlbConfig } from './kaido/glb';
 import { WHEEL_MATERIALS } from './kaido/glb-wheel';
 
@@ -13,8 +15,15 @@ export const VAN_GLB: GlbConfig = {
   rimRatio: 0.56,
   rimMaterials: [rubber, rim, cap],
   paint: true,
+  carFinish: true,
+  shaderPaint: true,
+  baseColor: 0xe74401,
+  factoryPaint: VAN_PALETTE[0],
+  variants: VAN_PALETTE,
+  variantSpan: 13,
   glass: true,
   textureLamps: true,
+  lampMapZones: LAMP_MAP_ZONES.van,
   lampMaps: {
     head: 'assets/cars/van/head-lamp-mask.png',
     tail: 'assets/cars/van/tail-lamp-mask.png',

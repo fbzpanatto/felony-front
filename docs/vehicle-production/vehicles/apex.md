@@ -4,6 +4,12 @@ Evidence rules: [handoff](../handoff.md#preserve-visual-evidence).
 
 ## Current handoff
 
+- 2026-12-13 — Awaiting review of the bench-only rear lamp study. The installed GLB and prior stage approvals are unchanged. Next action is visual review.
+- Base `30d1d2e86fbf94cd88016c3c9664c75eed26519a`, dirty workspace. Local captures and source hashes in `docs/vehicle-production/evidence/apex/2026-12-13-rings/SHA256SUMS`. Fixed red livery. Strict TypeScript check passed for `tools/glb-bench/apex-tails.ts`. No in-game test. Handoff validation blocked by the missing `docs/art-direction.md` link in `visual-standard.md`.
+- Reproduce with `bash tools/glb-bench/shot.sh apex-depois 'type=apex&view=rear&az=180&el=4&half=0.73&ty=0.76&w=960&h=480&tails=rings'`. Omit `tails` for baseline, add `lamps=brake` for braking. For running lights and combined indicators/reverse use az 160, el 9, half 1.12 and lamps night or blinkreverse. Three.js r185 WebGL, orthographic, default bench daylight and shadows, ACES exposure 1.02.
+
+## Archived silhouette study
+
 - Updated 2026-11-16, base `e0c9fd0` (apex files clean; other sessions have unrelated dirty paths).
 - Reference model/version: user-supplied imagegen sheet `output/veiculos-glb/rotor93/historico/rx7-fd-tripo-2026-11-15/` (front, rear, left, right PNG, manifest hashes there; unbranded early RX-7 FD-inspired yellow coupe, generated imagery, not exact geometry). Published numbers used: 4,285 mm length, 2,425 mm wheelbase, 255/45R16, overhang split 863:934 from the left view; game envelope stays 4.58 × 2.06 × 1.32. Previously: not set. `apex` is an unbranded pop-up-headlamp GT coupe with a rear wing; no user photos recorded yet. Project type `apex`, rig `stylized-apex-car.ts` + `stylized/apex/`, already on the passenger kit (`passengerRigModule`).
 - Current stage and approval: 1 — AWAITING REVIEW. 2026-11-23: `apex` runs on its Tripo GLB; the unregistered `stylized/apexfd/` prototype and the orphan `stylized/apex/*` parts were deleted as dead code (recover from git history). Production `apex` rig untouched; the new bare-body prototype is `stylized/apexfd/` (copy of the compact89 technique retuned: `dims`, `surface`, `body`, `fenders`, `cabin`, `wheel`, `prototype`), reachable only via `npm run car:preview -- apexfd` (one additive patch in `tools/car-preview/preview.ts`, which has other sessions' dirty edits).

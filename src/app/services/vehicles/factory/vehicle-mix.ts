@@ -1,8 +1,8 @@
-import { VAN_ORANGE } from '../../../models/vehicle-liveries';
+import { VEHICLE_PAINTS } from '../../../models/vehicle-paints';
 import { VehicleType } from '../../../models/types';
 
 export const MUSCLE_COBRA_PAINT = 0x1846a6;
-export const SEDAN_PALETTE = [0x1a1d22, 0xbcc0d3, 0x8b9096, 0xc02a2a] as const;
+export const SEDAN_PALETTE = VEHICLE_PAINTS.sedan;
 
 export interface PrewarmTarget {
   type: VehicleType;
@@ -23,34 +23,25 @@ export const CIVIL_COLOR_MIX: ReadonlyArray<readonly [number, number]> = [
 ];
 
 export const FIXED_COLORS: Readonly<Partial<Record<VehicleType, readonly number[]>>> = {
-  tofu86:    [0xf2f4f7, 0xc02a2a, 0x1f5fbf, 0x1a1d22],
-  sedan:     SEDAN_PALETTE,
-  hatch:     [0xcbcbce, 0xc02a2a, 0x1f5fbf, 0x1a1d22, 0x2f7a45],
-  pickup:    [0x1f57db, 0xc02a2a, 0x1a1d22, 0xe07a1f],
+  ...VEHICLE_PAINTS,
   shogun:    [0x0634b4],
-  dmc:       [0xc2c7cc, 0xc02a2a, 0x1f5fbf, 0x2f7a45, 0x1a1d22],
-  moto:      [0xeca812, 0xd01f2f, 0x1f5fe0, 0x2f9a45],
-  countach:  [0xf8c701, 0xc02a2a, 0x1f5fbf, 0x2f9a45],
-  charger69: [0xf05204, 0x1f5fbf, 0x2f9a45, 0x7a1fa8],
-  fuoco:     [0xe80810, 0x7a1fa8, 0x1f5fbf, 0x2f9a45],
+  dmc:       [0xa8b0b8],
   ronin:     [0xfa6106],
   kansainx:  [0xe6e6e8],
   esprit:    [0x1537ab],
   taxi:      [0xffd23f],
-  van: [VAN_ORANGE],
   muscle:    [MUSCLE_COBRA_PAINT],
   kanjo:     [0x62b123],
   kaido:     [0xc4cbd6],
   apex:      [0xc2382f],
   bavarian:  [0xb8bcc4],
-  delta:     [0x21508f, 0xb52e31, 0xcacbd0],
-  gol:       [0x255ac2, 0xc02a2a, 0x1a1d22],
+  delta:     [0x21508f],
   escort:    [0xd8dadd],
 };
 
 export function fixedCarPaint(type: VehicleType): number | undefined {
   const palette = FIXED_COLORS[type];
-  return palette?.length === 1 && type !== 'taxi' && type !== 'van' ? palette[0] : undefined;
+  return palette?.length === 1 && type !== 'van' ? palette[0] : undefined;
 }
 
 export const LIVERY_TYPES: Readonly<Partial<Record<VehicleType, number>>> = {

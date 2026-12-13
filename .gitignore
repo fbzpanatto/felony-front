@@ -123,6 +123,7 @@ Thumbs.db
 !/public/assets/cars/gol/model.glb
 !/public/assets/cars/escort/
 !/public/assets/cars/escort/model.glb
+!/public/assets/cars/escort/livery.jpg
 !/public/assets/cars/charger/
 !/public/assets/cars/charger/model.glb
 !/public/assets/cars/dmc/
@@ -132,6 +133,7 @@ Thumbs.db
 !/public/assets/cars/bavarian/
 !/public/assets/cars/bavarian/model.glb
 !/public/assets/cars/bavarian/livery.jpg
+!/public/assets/cars/delta/livery.jpg
 !/public/assets/cars/kanjo/
 !/public/assets/cars/kanjo/model.glb
 !/public/assets/cars/kaido/

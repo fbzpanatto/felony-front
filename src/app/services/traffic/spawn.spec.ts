@@ -26,21 +26,22 @@ describe('TrafficSpawner', () => {
     spawner.setScene(scene);
   });
 
-  it('repaints a pooled hatch with the missing traffic colour', () => {
-    const red = 0xc02a2a;
-    for (const hex of FIXED_COLORS.hatch!) {
-      if (hex !== red) cars.push(new Vehicle('traffic', 'hatch', hex));
-    }
-    const hatch = new Vehicle('traffic', 'hatch', 0x1f5fbf);
-    hatch.mesh = new THREE.Group();
-    hatch.body = new THREE.Group();
-    const repaint = jasmine.createSpy('repaint');
-    registerRepaint(hatch.body, repaint);
-    pool.push(hatch);
+  for (const [type, missing] of [['hatch', 0xe80810], ['van', 0xf2f4f7]] as const) {
+    it(`repaints a pooled ${type} with the missing traffic colour`, () => {
+      for (const hex of FIXED_COLORS[type]!) {
+        if (hex !== missing) cars.push(new Vehicle('traffic', type, hex));
+      }
+      const vehicle = new Vehicle('traffic', type, 0x1f5fbf);
+      vehicle.mesh = new THREE.Group();
+      vehicle.body = new THREE.Group();
+      const repaint = jasmine.createSpy('repaint');
+      registerRepaint(vehicle.body, repaint);
+      pool.push(vehicle);
 
-    expect(spawner.makeCar(0, 0, DIRS[0], () => false, 0, 'hatch')).toBe(hatch);
-    expect(repaint).toHaveBeenCalledOnceWith(red);
-    expect(hatch.color).toBe(red);
-  });
+      expect(spawner.makeCar(0, 0, DIRS[0], () => false, 0, type)).toBe(vehicle);
+      expect(repaint).toHaveBeenCalledOnceWith(missing);
+      expect(vehicle.color).toBe(missing);
+    });
+  }
 
 });

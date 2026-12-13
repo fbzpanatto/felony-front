@@ -6,6 +6,10 @@ export const GOL_GLB: GlbConfig = {
   lenses: false,
   textureLamps: true,
   lampZones: {
+    head: [
+      [0.138, 0.18, 0.472, 0.064], [-0.138, 0.18, 0.472, 0.064],
+      [0.172, 0.119, 0.493, 0.025], [-0.172, 0.119, 0.493, 0.025],
+    ],
     tail: [[0.165, 0.178, -0.475, 0.051], [-0.165, 0.178, -0.475, 0.051]],
     reverse: [[0.101, 0.178, -0.480, 0.022], [-0.101, 0.178, -0.480, 0.022]],
     blinkL: [[0.205, 0.182, 0.457, 0.040], [0.228, 0.178, -0.434, 0.034, 'red']],
@@ -13,6 +17,7 @@ export const GOL_GLB: GlbConfig = {
   },
   paint: true,
   baseColor: 0x255ac2,
+  factoryPaint: FIXED_COLORS.gol![0],
   variants: FIXED_COLORS.gol,
   shaderPaint: true,
   glass: true,

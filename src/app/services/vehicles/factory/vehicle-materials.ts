@@ -20,8 +20,6 @@ export interface LiveryMaterialSet {
   busLiveryMats: THREE.MeshStandardMaterial[];
   tofuDecalMat: THREE.MeshStandardMaterial;
   shogunDecalMat: THREE.MeshStandardMaterial;
-  bopeMatL: THREE.MeshStandardMaterial;
-  bopeMatR: THREE.MeshStandardMaterial;
 }
 
 export function createBaseMaterials(): BaseMaterials {
@@ -86,5 +84,4 @@ export function disposeLiveryMaterials(set: LiveryMaterialSet): void {
   set.busLiveryMats.forEach(killMat);
   killMat(set.tofuDecalMat);
   killMat(set.shogunDecalMat);
-  killMat(set.bopeMatL);  killMat(set.bopeMatR);
 }
