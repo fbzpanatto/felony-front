@@ -16,5 +16,7 @@ export const DELTA_GLB: GlbConfig = {
   shaderPaint: true,
   glass: true,
   glassLuma: 90,
-  glassZ: [-0.38, 0.22],
+  glassZ: [-0.38, 0.23],
+  glassRegion: (x, y, z) => y > 0.25 && y < 0.38 && Math.abs(x) < 0.24 - 0.27 * y
+    && Math.abs(z - (1.38 * y - 0.818)) < 0.018,
 };

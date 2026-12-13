@@ -40,14 +40,17 @@ const ROLE_KIND: Record<Role, Kind> = { head: 'white', tail: 'red', reverse: 're
 const GLOW: Record<Role, number> = { head: 0xfff1d6, tail: 0xff2626, reverse: 0xffffff, blinkL: 0xff8a00, blinkR: 0xff8a00 };
 const APERTURE_GRID = 256;
 
-export async function loadLampMask(url: string): Promise<THREE.DataTexture> {
+export async function loadLampMask(url: string, maxSize = Infinity): Promise<THREE.DataTexture> {
   const { image } = await new THREE.TextureLoader().loadAsync(url);
   const canvas = document.createElement('canvas');
-  const { width, height } = image as HTMLImageElement;
+  const source = image as HTMLImageElement;
+  const scale = Math.min(1, maxSize / Math.max(source.width, source.height));
+  const width = Math.round(source.width * scale);
+  const height = Math.round(source.height * scale);
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(image as HTMLImageElement, 0, 0);
+  ctx.drawImage(source, 0, 0, width, height);
   const { data } = ctx.getImageData(0, 0, width, height);
   const pixels = new Uint8Array(width * height);
   for (let i = 0; i < pixels.length; i++) pixels[i] = data[i * 4];

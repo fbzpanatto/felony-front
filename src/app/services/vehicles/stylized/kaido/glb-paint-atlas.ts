@@ -25,6 +25,19 @@ export function packPaintAtlas(base: Uint8ClampedArray, weights: Uint8ClampedArr
   return pixels;
 }
 
+export function factoryTint(pixels: Uint8ClampedArray, weights: Uint8ClampedArray): THREE.Color | null {
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < pixels.length; i += 4 * 61) {
+    if (weights[i] < 245) continue;
+    r += linear[pixels[i]];
+    g += linear[pixels[i + 1]];
+    b += linear[pixels[i + 2]];
+  }
+  const sum = r + g + b;
+  return sum > 0 ? new THREE.Color(r / sum, g / sum, b / sum) : null;
+}
+
+export const factoryTints = new WeakMap<THREE.Texture, THREE.Color>();
 const atlases = new WeakMap<THREE.Texture, THREE.DataTexture>();
 
 export function paintAtlas(map: THREE.Texture, mask: THREE.Texture): THREE.DataTexture {
@@ -57,7 +70,10 @@ export function paintAtlas(map: THREE.Texture, mask: THREE.Texture): THREE.DataT
     ctx.drawImage(weight, 0, 0, width, height);
   }
   // Pack the retained colour and paint luminance before filtering so a lens cannot pick up the old paint.
-  const tex = new THREE.DataTexture(packPaintAtlas(pixels, ctx.getImageData(0, 0, width, height).data), width, height);
+  const weights = ctx.getImageData(0, 0, width, height).data;
+  const tex = new THREE.DataTexture(packPaintAtlas(pixels, weights), width, height);
+  const tint = factoryTint(pixels, weights);
+  if (tint) factoryTints.set(tex, tint);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = map.wrapS;
   tex.wrapT = map.wrapT;

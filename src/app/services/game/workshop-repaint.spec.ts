@@ -6,11 +6,11 @@ import { registerRepaint } from '../vehicles/stylized/kaido/glb';
 import { workshopRepaint } from './player-spawn';
 
 describe('workshopRepaint', () => {
-  const palette = FIXED_COLORS.muscle!;
+  const palette = FIXED_COLORS.pickup!;
 
   function car(color: number, live: boolean): { v: Vehicle; painted: number[] } {
     const v = Object.create(Vehicle.prototype) as Vehicle;
-    v.type = 'muscle';
+    v.type = 'pickup';
     v.color = color;
     v.instanceId = 'car-1';
     v.body = new THREE.Group();
@@ -30,6 +30,19 @@ describe('workshopRepaint', () => {
       expect(painted[0]).toBe(v.color);
       expect(garage.salvarPintura).toHaveBeenCalledWith('car-1', v.color);
     }
+  });
+
+  it('preserves stored colours on cars with a fixed livery', () => {
+    const garage = jasmine.createSpyObj<GarageService>('GarageService', ['salvarPintura']);
+    for (const type of ['muscle', 'apex', 'kaido', 'bavarian', 'shogun', 'kanjo', 'kansainx', 'escort', 'esprit', 'ronin'] as const) {
+      const { v, painted } = car(0x112233, true);
+      v.type = type;
+      expect(FIXED_COLORS[type]?.length).toBe(1);
+      workshopRepaint(garage, v);
+      expect(painted).toEqual([]);
+      expect(v.color).toBe(0x112233);
+    }
+    expect(garage.salvarPintura).not.toHaveBeenCalled();
   });
 
   it('leaves a car that cannot repaint live untouched', () => {

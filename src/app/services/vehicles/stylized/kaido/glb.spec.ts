@@ -1,5 +1,30 @@
 import * as THREE from 'three';
-import { paintMask, RONIN_GLB, roundTire, variantMaterial } from './glb';
+import { DELTA_GLB } from '../delta-glb';
+import { getStylizedRigModule } from '../registry';
+import { loadTemplate, paintMask, RONIN_GLB, roundTire, variantMaterial } from './glb';
+
+describe('GLB car surfaces', () => {
+  it('keeps the Delta rear pane continuous under the wing and clear of the pillars', async () => {
+    await getStylizedRigModule('delta')!.ready!();
+    const { scene } = await loadTemplate(DELTA_GLB);
+    const glass = scene.getObjectByName('glb_glass') as THREE.Mesh;
+    const body = scene.getObjectByName('body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    expect(body.material.map!.anisotropy).toBeGreaterThan(1);
+    expect((body.material.map!.image as ImageData).width).toBe(2048);
+    expect((body.material.roughnessMap!.image as ImageBitmap).width).toBe(1024);
+    expect(body.material.customProgramCacheKey()).toBe('glbPaint');
+    expect(glass.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
+    scene.updateMatrixWorld(true);
+    const throughRear = (x: number, y: number): boolean => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, y, -0.6), new THREE.Vector3(0, 0, 1), 0, 0.3);
+      return ray.intersectObject(glass, false).length > 0;
+    };
+    for (const y of [0.27, 0.30, 0.34]) {
+      for (const x of [-0.1, 0, 0.1]) expect(throughRear(x, y)).withContext(`${x}, ${y}`).toBeTrue();
+      expect(throughRear(0.195, y)).toBeFalse();
+    }
+  });
+});
 
 describe('GLB repaint mask', () => {
   it('selects the Ronin orange without selecting a red tail lamp', () => {

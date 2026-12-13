@@ -26,27 +26,32 @@ export const FIXED_COLORS: Readonly<Partial<Record<VehicleType, readonly number[
   tofu86:    [0xf2f4f7, 0xc02a2a, 0x1f5fbf, 0x1a1d22],
   sedan:     SEDAN_PALETTE,
   hatch:     [0xcbcbce, 0xc02a2a, 0x1f5fbf, 0x1a1d22, 0x2f7a45],
-  pickup:    [0x1f57db, 0xc02a2a, 0x1a1d22, 0xe07a1f, 0x2f9a45],
-  shogun:    [0x0634b4, 0x0b8a9e, 0x4a2bb8, 0x7a1fa8],
+  pickup:    [0x1f57db, 0xc02a2a, 0x1a1d22, 0xe07a1f],
+  shogun:    [0x0634b4],
   dmc:       [0xc2c7cc, 0xc02a2a, 0x1f5fbf, 0x2f7a45, 0x1a1d22],
   moto:      [0xeca812, 0xd01f2f, 0x1f5fe0, 0x2f9a45],
   countach:  [0xf8c701, 0xc02a2a, 0x1f5fbf, 0x2f9a45],
-  charger69: [0xf05204, 0x1f5fbf, 0x2f9a45, 0x7a1fa8, 0xf2c200],
+  charger69: [0xf05204, 0x1f5fbf, 0x2f9a45, 0x7a1fa8],
   fuoco:     [0xe80810, 0x7a1fa8, 0x1f5fbf, 0x2f9a45],
-  ronin:     [0xd52029, 0xf07a10, 0x1f5fbf, 0x2f9a45],
-  kansainx:  [0xe6e6e8, 0x1b3f8f, 0xe07a1f, 0x2f7a45],
-  esprit:    [0x1537ab, 0x4f7a1f, 0x1f5c50, 0x1d5a66, 0x1f5c34],
+  ronin:     [0xfa6106],
+  kansainx:  [0xe6e6e8],
+  esprit:    [0x1537ab],
   taxi:      [0xffd23f],
   van: [VAN_ORANGE],
-  muscle:    [MUSCLE_COBRA_PAINT, 0xd1d1d1, 0xc02a2a, 0x1f5fbf, 0x1a1d22, 0xd9661f, 0x2f6b45, 0xe2b52a],
-  kanjo:     [0x62b123, 0x1f5fbf, 0xc02a2a, 0x1a1d22],
-  kaido:     [0xb6070c, 0x1f5fe0, 0x0b8a9e, 0x7a1fa8, 0xc4cbd6],
-  apex:      [0xc2382f, 0xc4cbd6, 0xd32f2f, 0x1f5fbf, 0xf2c200, 0x2f7a45],
-  bavarian:  [0x246caa, 0xb8bcc4, 0xc02a2a, 0x1a1d22, 0xf2c200],
+  muscle:    [MUSCLE_COBRA_PAINT],
+  kanjo:     [0x62b123],
+  kaido:     [0xc4cbd6],
+  apex:      [0xc2382f],
+  bavarian:  [0xb8bcc4],
   delta:     [0x21508f, 0xb52e31, 0xcacbd0],
   gol:       [0x255ac2, 0xc02a2a, 0x1a1d22],
-  escort:    [0xd8dadd, 0xc02a2a, 0x1f5fbf, 0x1a1d22, 0x2f6b45],
+  escort:    [0xd8dadd],
 };
+
+export function fixedCarPaint(type: VehicleType): number | undefined {
+  const palette = FIXED_COLORS[type];
+  return palette?.length === 1 && type !== 'taxi' && type !== 'van' ? palette[0] : undefined;
+}
 
 export const LIVERY_TYPES: Readonly<Partial<Record<VehicleType, number>>> = {
   truck: 10,
@@ -95,7 +100,6 @@ export function randomCivilColor(): number {
 }
 
 export function colorFor(type: VehicleType): number {
-  if (type === 'muscle') return MUSCLE_COBRA_PAINT;
   const fixas = FIXED_COLORS[type];
   if (fixas && fixas.length > 0) {
     return fixas.length === 1 ? fixas[0] : fixas[Math.floor(Math.random() * fixas.length)];

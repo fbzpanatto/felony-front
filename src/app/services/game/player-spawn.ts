@@ -5,7 +5,7 @@ import { Vehicle } from '../../models/vehicle';
 import { GameStateService } from '../game-state.service';
 import { GarageService } from '../garage.service';
 import { homeMarkerSpot } from '../city/service-markers';
-import { FIXED_COLORS, MUSCLE_COBRA_PAINT } from '../vehicles/factory/vehicle-mix';
+import { FIXED_COLORS, fixedCarPaint } from '../vehicles/factory/vehicle-mix';
 import { repaintRig } from '../vehicles/stylized/kaido/glb';
 
 export function createPlayerVehicle(
@@ -16,8 +16,8 @@ export function createPlayerVehicle(
   instanceId: string,
   vehicleInstanceId: string | undefined,
 ): Vehicle {
-  const factoryPaint = vehicleType === 'muscle' ? MUSCLE_COBRA_PAINT : color;
-  return new Vehicle('player', vehicleType, garage.getStoredCar(instanceId)?.paint ?? factoryPaint, {
+  const paint = fixedCarPaint(vehicleType) ?? garage.getStoredCar(instanceId)?.paint ?? color;
+  return new Vehicle('player', vehicleType, paint, {
     player: true,
     customSpec: garage.getModifiedVehicleSpec(instanceId) || garage.getBaseVehicleSpec(vehicleType),
     instanceId: vehicleInstanceId,
@@ -26,6 +26,7 @@ export function createPlayerVehicle(
 
 /** Workshop escape: a palette colour other than the current one, painted live and kept on the garage car. */
 export function workshopRepaint(garage: GarageService, player: Vehicle, rand: () => number = Math.random): void {
+  if (fixedCarPaint(player.type) !== undefined) return;
   const palette = (FIXED_COLORS[player.type] ?? []).filter(c => c !== player.color);
   if (!palette.length) return;
   const hex = palette[Math.floor(rand() * palette.length)];

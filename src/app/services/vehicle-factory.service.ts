@@ -1,9 +1,4 @@
 import { preloadTruckCab } from './vehicles/stylized/truck/glb';
-import { BUS_GLB } from './vehicles/stylized/bus-glb';
-import { VAN_GLB } from './vehicles/stylized/van-glb';
-import { KANJO_GLB } from './vehicles/stylized/kanjo-glb';
-import { DELTA_GLB } from './vehicles/stylized/delta-glb';
-import { BAVARIAN_GLB, ESCORT_GLB, ESPRIT_GLB, HATCH_GLB, KAIDO_GLB, PICKUP_GLB, preloadGlb, SEDAN_GLB, TAXI_GLB, TOFU_GLB } from './vehicles/stylized/kaido/glb';
 import { attachShadowProxy } from './vehicles/shadow-proxy';
 import { prepareSwatWheelLod, prepareTrafficLod, supportsTrafficLod } from './vehicles/traffic-lod';
 import { preloadMotoGlb } from './vehicles/stylized/moto/glb';
@@ -120,7 +115,8 @@ export class VehicleFactoryService implements OnDestroy {
     onProgresso?: (feito: number, total: number) => void,
     msPorQuadro = 12,
   ): Promise<void> {
-    await Promise.all([KANJO_GLB, BUS_GLB, VAN_GLB, TOFU_GLB, SEDAN_GLB, TAXI_GLB, PICKUP_GLB, HATCH_GLB, ESCORT_GLB, DELTA_GLB, BAVARIAN_GLB, KAIDO_GLB, ESPRIT_GLB].map(preloadGlb).concat(preloadMotoGlb(), preloadTruckCab()));
+    const types: VehicleType[] = ['kanjo', 'bus', 'van', 'tofu86', 'sedan', 'taxi', 'pickup', 'hatch', 'escort', 'delta', 'bavarian', 'kaido', 'esprit'];
+    await Promise.all([...types.map(type => getStylizedRigModule(type)?.ready?.()), preloadMotoGlb(), preloadTruckCab()]);
     const alvos = this.alvosDePrewarm();
     const warmGroup = new THREE.Group();
     const warmVehicles: Vehicle[] = [];

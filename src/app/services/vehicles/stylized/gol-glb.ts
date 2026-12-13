@@ -17,5 +17,5 @@ export const GOL_GLB: GlbConfig = {
   shaderPaint: true,
   glass: true,
   glassLuma: 105,
-  glassZ: [-0.40, 0.28],
+  glassZ: [-0.465, 0.28],
 };

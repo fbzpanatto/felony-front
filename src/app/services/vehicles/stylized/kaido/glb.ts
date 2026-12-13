@@ -2,14 +2,16 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { VehicleType } from '../../../../models/types';
+import { VEHICLE_SPECS } from '../../../../models/constants';
 import { addWheelSet, makeMesh } from '../kit';
 import { LoftMaterials } from '../loft/materials';
 import { CLEARCOAT_ROUGHNESS_MIN, GLASS_COLOR, GLASS_FINISH, PAINT_FINISH } from '../finish';
 import { StylizedRig, StylizedRigContext, StylizedRigModule } from '../types';
-import { FIXED_COLORS, MUSCLE_COBRA_PAINT, SEDAN_PALETTE } from '../../factory/vehicle-mix';
+import { FIXED_COLORS, fixedCarPaint, MUSCLE_COBRA_PAINT, SEDAN_PALETTE } from '../../factory/vehicle-mix';
 import { proceduralWheel, RimStyle, WHEEL_MATERIALS } from './glb-wheel';
 import { attachPopups, buildPopups, PopupLid, PopupOutline } from './glb-popups';
-import { paintAtlas } from './glb-paint-atlas';
+import { CAR_DETAIL_SIZE, prepareCarFinish } from './glb-car-finish';
+import { factoryTints, paintAtlas } from './glb-paint-atlas';
 import { attachTextureLamps, buildTextureLamps, LampMaps, LampZones, loadLampMask, TextureLamps, Zone, zoneMask } from './glb-texture-lamps';
 
 interface WheelFrame {
@@ -44,6 +46,8 @@ type SirenColor = 'red' | 'blue';
 
 export interface GlbConfig {
   url: string;
+  carFinish?: boolean;
+  fixedLivery?: number;
   lenses: boolean;
   rects?: LampRects;
   sirens?: Record<SirenColor, string>;
@@ -54,6 +58,7 @@ export interface GlbConfig {
   /** Glass texel brightness limit (0-255, default 40) and the z range (model units, +z front) where glass may sit. */
   glassLuma?: number;
   glassZ?: readonly [number, number];
+  glassRegion?: (x: number, y: number, z: number) => boolean;
   // Glass keeps the texture (tinted) so frames and pillars painted across one low-poly pane stay visible.
   glassTexture?: boolean;
   // With glassTexture: the grey glass shading becomes GLASS_COLOR, keeping only frames, pillars and paint (Tripo shading read as dents).
@@ -327,7 +332,6 @@ export const MUSCLE_GLB: GlbConfig = {
   keepZones: MUSCLE_HEADS,
   paintZones: [...MUSCLE_SPOILER_FEET, ...MUSCLE_MIRROR_BASES],
   variantSize: 2048,
-  paintMap: 'assets/cars/muscle/paint-mask.png',
   shaderPaint: true,
   rim: 'five',
 };
@@ -342,7 +346,7 @@ export const ESCORT_GLB: GlbConfig = { url: 'assets/cars/escort/model.glb', lens
   lampMaps: { head: 'assets/cars/escort/head-lamp-mask.png', tail: 'assets/cars/escort/tail-lamp-mask.png' },
   paint: true, glass: true, glassTexture: true, glassLuma: 90, glassZ: [-0.36, 0.2],
   baseColor: 0xd8dadd, neutralPaint: 0xe5e8eb, paintIslands: 1, keepZones: ESCORT_HEADS, variants: [0xc02a2a, 0x1f5fbf, 0x1a1d22, 0x2f6b45], shaderPaint: true,
-  paintMap: 'assets/cars/escort/paint-mask.png' };
+};
 export const TAXI_GLB: GlbConfig = { url: 'assets/cars/taxi/model.glb', lenses: false, paint: true, glass: true, glassLuma: 90 };
 export const DMC_GLB: GlbConfig = { url: 'assets/cars/dmc/model.glb', lenses: false, paint: true, glass: true, glassTexture: true, glassLuma: 90, glassZ: [-0.2, 0.25],
   textureLamps: true,
@@ -365,7 +369,6 @@ export const BAVARIAN_GLB: GlbConfig = { url: 'assets/cars/bavarian/model.glb', 
     head: 'assets/cars/bavarian/head-lamp-mask.png', tail: 'assets/cars/bavarian/tail-lamp-mask.png',
     blinkL: 'assets/cars/bavarian/left-lamp-mask.png', blinkR: 'assets/cars/bavarian/right-lamp-mask.png',
   },
-  paintMap: 'assets/cars/bavarian/paint-mask.png',
   baseColor: 0x246caa, liveries: { 0xcccccc: BAVARIAN_LIVERY, 0xb8bcc4: BAVARIAN_LIVERY }, variants: [0xc02a2a, 0x1a1d22, 0xf2c200], shaderPaint: true };
 export const SEDAN_GLB: GlbConfig = {
   url: 'assets/cars/sedan/model.glb',
@@ -433,7 +436,6 @@ export const KANSAINX_GLB: GlbConfig = {
   baseColor: 0xe6e6e8,
   neutralPaint: 0xe6e6e8,
   shaderPaint: true,
-  paintMap: 'assets/cars/kansainx/paint-mask.png',
   variants: [0x1b3f8f, 0xe07a1f, 0x2f7a45],
   rim: 'five',
   rimRatio: 0.71,
@@ -507,7 +509,7 @@ export const APEX_GLB: GlbConfig = {
   glassTexture: true,
   glassFlatten: true,
   glassLuma: 115,
-  glassZ: [-0.33, 0.16],
+  glassZ: [-0.425, 0.16],
   shaderPaint: true,
   neutralPaint: 0xc9c9d0,
   paintIslands: 1,
@@ -558,7 +560,6 @@ export const ESPRIT_GLB: GlbConfig = {
   },
   paint: true,
   baseColor: 0x1537ab,
-  paintMap: 'assets/cars/esprit/paint-mask.png',
   variants: FIXED_COLORS.esprit,
   shaderPaint: true,
 };
@@ -761,12 +762,15 @@ function flattenGlassTexels(glass: THREE.BufferGeometry, map: THREE.Texture, pix
 }
 
 function paneMaterial(src: THREE.MeshStandardMaterial, cfg: GlbConfig): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+  const finish = {
     ...GLASS_FINISH,
     side: src.side,
     map: cfg.glassTexture ? src.map : null,
     color: cfg.glassFlatten ? 0xffffff : cfg.glassTexture ? GLASS_TEXTURE_TINT : GLASS_COLOR,
-  });
+  };
+  return cfg.carFinish
+    ? new THREE.MeshPhysicalMaterial({ ...finish, specularIntensity: 0.32, roughness: 0.34 })
+    : new THREE.MeshStandardMaterial(finish);
 }
 
 function splitGlass(mesh: THREE.Mesh, pixels: ImageData, cfg: GlbConfig): void {
@@ -815,6 +819,7 @@ function splitGlass(mesh: THREE.Mesh, pixels: ImageData, cfg: GlbConfig): void {
     // Textured glass draws its own frame, so an edge triangle only half on the pane stays body (no glossy slivers on the roof).
     const edgeHit = !cfg.glassTexture && ids.some(i => isDark((uv.getX(i) + cu) / 2, (uv.getY(i) + cv) / 2));
     isGlass[t] = y > beltY && inZ && (isDark(cu, cv) || edgeHit) ? 1 : 0;
+    if (cfg.glassRegion && cfg.glassRegion((pos.getX(ids[0]) + pos.getX(ids[1]) + pos.getX(ids[2])) / 3, y, z)) isGlass[t] = 1;
     paint[t] = isPaint(cu, cv) ? 1 : 0;
     const keys = ids.map(vertexKey);
     for (let k = 0; k < 3; k++) {
@@ -1224,17 +1229,24 @@ function hueWeights(data: Uint8ClampedArray, baseHue: number, span: number, keep
 const paintMaterials = new Map<string, THREE.MeshStandardMaterial>();
 
 export function paintMaterial(src: THREE.MeshStandardMaterial, mask: THREE.Texture, cfg: GlbConfig, hex: number): THREE.MeshStandardMaterial {
+  return atlasMaterial(src, paintAtlas(src.map!, mask), cfg, hex);
+}
+
+function atlasMaterial(src: THREE.MeshStandardMaterial, atlas: THREE.Texture, cfg: GlbConfig, hex?: number): THREE.MeshStandardMaterial {
   const key = `${src.uuid}:${hex}`;
   let mat = paintMaterials.get(key);
   if (mat) return mat;
   const ref = new THREE.Color(cfg.neutralPaint ?? cfg.baseColor!);
-  const uniforms = { paintAtlas: { value: paintAtlas(src.map!, mask) }, paintColor: { value: new THREE.Color(hex) }, paintRef: { value: (ref.r + ref.g + ref.b) / 3 } };
+  const factory = hex === undefined ? factoryTints.get(atlas) : undefined;
+  const color = factory ?? (hex === undefined ? ref : new THREE.Color(hex));
+  const uniforms = { paintColor: { value: color }, paintRef: { value: factory ? 1 / 3 : (ref.r + ref.g + ref.b) / 3 } };
   mat = src.clone();
+  mat.map = atlas;
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D paintAtlas;\nuniform vec3 paintColor;\nuniform float paintRef;')
-      .replace('#include <map_fragment>', `vec4 paintSample = texture2D(paintAtlas, vMapUv);
+      .replace('#include <common>', '#include <common>\nuniform vec3 paintColor;\nuniform float paintRef;')
+      .replace('#include <map_fragment>', `vec4 paintSample = texture2D(map, vMapUv);
   diffuseColor.rgb *= min(paintSample.rgb + paintColor * paintSample.a / paintRef, vec3(1.0));`);
   };
   mat.customProgramCacheKey = () => 'glbPaint';
@@ -1256,6 +1268,36 @@ export function repaintRig(root: THREE.Object3D, hex: number): boolean {
   return !!repaint;
 }
 
+const carAtlases = new WeakSet<THREE.Texture>();
+
+function prepareCarPaint(shell: THREE.Mesh[], scene: THREE.Object3D, cfg: GlbConfig, tires: Tire[]): void {
+  const maps = new Map<THREE.Texture, THREE.Texture>();
+  for (const mesh of shell) {
+    const src = mesh.material;
+    if (!(src instanceof THREE.MeshStandardMaterial) || !src.map || maps.has(src.map)) continue;
+    const mask = paintMask(src, cfg, mesh.geometry);
+    const atlas = paintAtlas(src.map, mask);
+    carAtlases.add(atlas);
+    maps.set(src.map, atlas);
+    paintMasks.delete(src.map.uuid);
+  }
+  const original = new Map<THREE.Material, THREE.Material>();
+  scene.traverse(mesh => {
+    if (!(mesh instanceof THREE.Mesh)) return;
+    const src = mesh.material;
+    if (!(src instanceof THREE.MeshStandardMaterial) || !src.map) return;
+    const atlas = maps.get(src.map);
+    if (!atlas) return;
+    mesh.material = atlasMaterial(src, atlas, cfg, cfg.factoryPaint);
+    original.set(src, mesh.material);
+  });
+  for (const tire of tires) tire.material = original.get(tire.material) ?? tire.material;
+  if (cfg.paintMap) {
+    loadedPaintMaps.delete(cfg.paintMap);
+    paintMaps.delete(cfg.paintMap);
+  }
+}
+
 function applySkinPaint(skin: THREE.Object3D, cfg: GlbConfig, hex: number): void {
   if (cfg.liveryMorph) {
     const body = skin.getObjectByName('body');
@@ -1265,6 +1307,7 @@ function applySkinPaint(skin: THREE.Object3D, cfg: GlbConfig, hex: number): void
     }
   }
   const paint = cfg.liveries?.[hex] || cfg.variants?.includes(hex) ? hex : cfg.factoryPaint;
+  if (cfg.carFinish && cfg.shaderPaint && !cfg.liveries?.[hex] && paint === cfg.factoryPaint) return;
   if (paint !== undefined && (cfg.liveries?.[paint] || paint !== cfg.baseColor)) recolorSkin(skin, cfg, paint);
 }
 
@@ -1281,7 +1324,14 @@ function recolorSkin(skin: THREE.Object3D, cfg: GlbConfig, hex: number): void {
   skin.traverse(o => {
     if (o instanceof THREE.Mesh && o.name !== 'glb_popup_lid' && o.material instanceof THREE.MeshStandardMaterial && o.material.map) meshes.push(o);
   });
-  for (const o of meshes) if (!srcMaterials.has(o)) srcMaterials.set(o, o.material);
+  for (const o of meshes) if (cfg.fixedLivery === undefined && !srcMaterials.has(o)) srcMaterials.set(o, o.material);
+  if (cfg.carFinish && cfg.shaderPaint && !livery) {
+    for (const mesh of meshes) {
+      const atlas = mesh.material.map!;
+      if (carAtlases.has(atlas)) mesh.material = atlasMaterial(mesh.material, atlas, cfg, hex);
+    }
+    return;
+  }
   if (cfg.shaderPaint && !livery) {
     for (const o of meshes.filter(m => m.name !== 'glb_glass')) o.material = paintMaterial(o.material, paintMask(o.material, cfg, o.geometry), cfg, hex);
     // Glass panes share the body map, so the body's mask fits them; they are non-indexed and can't build their own.
@@ -1393,7 +1443,7 @@ function sirenSet(scene: THREE.Object3D, names: Record<SirenColor, string>): Rec
 export function loadTemplate(cfg: GlbConfig): Promise<GlbTemplate> {
   let template = templates.get(cfg.url);
   if (template) return template;
-  const lampMasks = Promise.all(Object.entries(cfg.lampMaps ?? {}).map(async ([role, url]) => [role, await loadLampMask(url)] as const));
+  const lampMasks = Promise.all(Object.entries(cfg.lampMaps ?? {}).map(async ([role, url]) => [role, await loadLampMask(url, cfg.carFinish ? CAR_DETAIL_SIZE : undefined)] as const));
   const liveries = Promise.all(Array.from(new Set(Object.values(cfg.liveries ?? {})), loadLivery));
   template = Promise.all([new GLTFLoader().loadAsync(cfg.url), cfg.paintMap ? loadPaintMap(cfg.paintMap) : null, lampMasks, liveries]).then(([gltf, , entries]) => {
     const masks: LampMaps<THREE.DataTexture> = Object.fromEntries(entries);
@@ -1402,6 +1452,11 @@ export function loadTemplate(cfg: GlbConfig): Promise<GlbTemplate> {
       if (o instanceof THREE.Mesh) meshes.push(o);
     });
     if (!meshes.length) throw new Error('glb: no mesh');
+    if (cfg.carFinish) {
+      for (const { material } of meshes) {
+        if (material instanceof THREE.MeshStandardMaterial) prepareCarFinish(material);
+      }
+    }
     if (cfg === TAXI_GLB && meshes.length === 1) meshes[0].name = 'body';
     for (const m of meshes) m.castShadow = m.receiveShadow = true;
     if (cfg.paint) {
@@ -1445,6 +1500,11 @@ export function loadTemplate(cfg: GlbConfig): Promise<GlbTemplate> {
     }
     const hood = shell.find(m => m.name === 'body') ?? shell[0];
     const popups = cfg.popups ? { body: hood.name, lids: buildPopups(hood, cfg.popups) } : null;
+    if (cfg.fixedLivery !== undefined) {
+      if (cfg.liveries?.[cfg.fixedLivery]) applySkinPaint(gltf.scene, cfg, cfg.fixedLivery);
+    } else if (cfg.carFinish && cfg.shaderPaint) {
+      prepareCarPaint(shell, gltf.scene, cfg, tires);
+    }
     return { scene: gltf.scene, wheels, tires, lamps, sirens: cfg.sirens ? sirenSet(gltf.scene, cfg.sirens) : null, texLamps, popups };
   });
   templates.set(cfg.url, template);
@@ -1646,7 +1706,7 @@ function apply(rig: LiveRig): void {
   void loadTemplate(rig.cfg).then(t => {
     if (rig.skin) return;
     rig.skin = t.scene.clone();
-    applySkinPaint(rig.skin, rig.cfg, rig.bodyColor);
+    if (rig.cfg.fixedLivery === undefined) applySkinPaint(rig.skin, rig.cfg, rig.bodyColor);
     fitArches(rig.skin, t.wheels, rig.wheels);
     rig.root.add(rig.skin);
     dress(rig, t);
@@ -1661,7 +1721,12 @@ function blinkerRole(root: THREE.Group, group: THREE.Group): LampRole {
 }
 
 // Wheels stay from the loft rig (they spin and steer); the GLB only replaces the body, its own wheels cut out at load.
-export function glbRigModule(base: StylizedRigModule, cfg: GlbConfig): StylizedRigModule {
+export function glbRigModule(base: StylizedRigModule, config: GlbConfig): StylizedRigModule {
+  const type = base.types[0];
+  const fixedLivery = fixedCarPaint(type);
+  const cfg: GlbConfig = config !== TAXI_GLB && VEHICLE_SPECS[type]?.cls === 'car'
+    ? { ...config, carFinish: true, fixedLivery, paintMap: fixedLivery === undefined ? config.paintMap : undefined }
+    : config;
   return {
     ...base,
     ready: () => preloadGlb(cfg),
@@ -1685,6 +1750,7 @@ export function glbRigModule(base: StylizedRigModule, cfg: GlbConfig): StylizedR
         blinkerGroups: { L: blinkerL, R: blinkerR },
       };
       apply(entry);
+      if (cfg.fixedLivery !== undefined) return rig;
       registerRepaint(rig.root, hex => {
         entry.bodyColor = hex;
         if (!entry.skin) return;

@@ -14,7 +14,6 @@ export const KANJO_GLB: GlbConfig = {
   paint: true,
   glass: true,
   shaderPaint: true,
-  paintMap: 'assets/cars/kanjo/paint-mask.png',
   baseColor: 0x62b123,
   variants: [0x1f5fbf, 0xc02a2a, 0x1a1d22],
   textureLamps: true,
