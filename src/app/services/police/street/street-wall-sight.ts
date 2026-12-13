@@ -15,13 +15,13 @@ export class StreetWallSight {
 
   constructor(private readonly city: Pick<CityService, 'collideBuildings'>) {}
 
-  clearPath(x: number, z: number, toX: number, toZ: number, radius: number): boolean {
+  clearPath(x: number, z: number, toX: number, toZ: number, radius: number, lots = false): boolean {
     const dx = toX - x, dz = toZ - z;
     const distance = Math.hypot(dx, dz);
-    if (this.city.collideBuildings(this.probe.set(x + dx / 2, z + dz / 2), distance / 2 + radius, this.normal, true) === null) return true;
+    if (this.city.collideBuildings(this.probe.set(x + dx / 2, z + dz / 2), distance / 2 + radius, this.normal, lots) === null) return true;
     const steps = Math.ceil(distance / radius);
     for (let i = 1; i <= steps; i++) {
-      if (this.city.collideBuildings(this.probe.set(x + dx * i / steps, z + dz * i / steps), radius, this.normal, true)) return false;
+      if (this.city.collideBuildings(this.probe.set(x + dx * i / steps, z + dz * i / steps), radius, this.normal, lots)) return false;
     }
     return true;
   }
@@ -37,7 +37,7 @@ export class StreetWallSight {
     let x = car.pos.x, z = car.pos.y, angle = car.angle;
     const drift = Math.hypot(car.push.x, car.push.y);
     const searchRadius = car.halfLen + horizon * (1 + drift / speed) + radius;
-    if (!this.city.collideBuildings(this.probe.set(x, z), searchRadius, this.normal, true)) return Infinity;
+    if (!this.city.collideBuildings(this.probe.set(x, z), searchRadius, this.normal)) return Infinity;
     const stride = Math.min(2 * radius, speed * 0.1);
     const dt = stride / speed;
     let push = 1;
@@ -73,7 +73,7 @@ export class StreetWallSight {
   }
 
   private dangerAt(x: number, z: number, radius: number, vx: number, vz: number): boolean {
-    if (!this.city.collideBuildings(this.probe.set(x, z), radius, this.normal, true)) return false;
+    if (!this.city.collideBuildings(this.probe.set(x, z), radius, this.normal)) return false;
     return -(vx * this.normal.x + vz * this.normal.y) > WALL_IMPACT_MIN;
   }
 }

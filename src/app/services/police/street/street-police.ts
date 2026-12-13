@@ -849,7 +849,7 @@ export class StreetPolice {
       const look = LOOK_BASE + LOOK_PER_MPS * Math.abs(c.speed);
       this.aimRail(sc, look);
       if (!c.onViaduct && sc.next >= 0 && this.railAimDistance > this.paths[sc.path]!.length - sc.s &&
-        !this.walls.clearPath(c.pos.x, c.pos.y, this.aim.x, this.aim.z, c.spec.wid / 2)) this.aimRail(sc, Math.min(look, LOOK_BASE));
+        !this.walls.clearPath(c.pos.x, c.pos.y, this.aim.x, this.aim.z, c.spec.wid / 2, true)) this.aimRail(sc, Math.min(look, LOOK_BASE));
     } else {
       sc.predicting = false;
       this.offRailAim(sc);
@@ -956,7 +956,7 @@ export class StreetPolice {
     for (let d = 0.5; d <= free; d += 0.5) {
       const back = c.halfLen - radius + d;
       const px = c.pos.x - fx * back, pz = c.pos.y - fz * back;
-      if (!c.onViaduct && (this.deps.city.collideBuildings(this.probe.set(px, pz), radius, this.probeN, true) !== null ||
+      if (!c.onViaduct && (this.deps.city.collideBuildings(this.probe.set(px, pz), radius, this.probeN) !== null ||
         this.deps.city.collideSignals(this.probe.set(px, pz), radius, this.probeN) !== null)) { free = d - 0.5; break; }
     }
     if (sc.queueRecovery) {
@@ -1175,7 +1175,7 @@ export class StreetPolice {
     else if (c.speed > FOLLOW_SPEED) { sc.jamT = 0; sc.escapeSide = 0; }
     const noseBlocked = blocked && sc.stuckT >= 0.35 && (wallStop || (!c.onViaduct &&
       this.deps.city.collideBuildings(this.probe.set(c.pos.x + Math.sin(c.angle) * c.halfLen,
-        c.pos.y + Math.cos(c.angle) * c.halfLen), c.spec.wid / 2, this.probeN, !c.onViaduct) !== null));
+        c.pos.y + Math.cos(c.angle) * c.halfLen), c.spec.wid / 2, this.probeN) !== null));
     const queueBlocked = blocked && sc.stuckT >= 0.65 && !!this.scan.blocker && this.scan.blocker.groundSpeed() < STUCK_SPEED;
     if (noseBlocked || queueBlocked || sc.stuckT > STUCK_S) {
       const lastSide = sc.escapeSide;

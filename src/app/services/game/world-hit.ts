@@ -73,7 +73,7 @@ export class WorldHit {
     for (let k = -1; k <= 1; k++) {
       const px = v.pos.x + fx * reach * k, pz = v.pos.y + fz * reach * k;
       this.probe.set(px, pz);
-      if (this.city.collideBuildings(this.probe, radius, this.m, true) !== null) { nx += this.m.x; nz += this.m.y; }
+      if (this.city.collideBuildings(this.probe, radius, this.m) !== null) { nx += this.m.x; nz += this.m.y; }
       if (this.city.collideSignals(this.probe, v.radius, this.m) !== null) { nx += this.m.x; nz += this.m.y; }
       v.pos.x += this.probe.x - px;
       v.pos.y += this.probe.y - pz;

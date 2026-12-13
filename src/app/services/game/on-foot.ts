@@ -251,7 +251,7 @@ export class OnFoot {
     const deckY = this.viaS < 0 ? 0 : sup ? sup.y : this.groundY;
 
     this._tmp.set(this.person.position.x, this.person.position.z);
-    if (deckY <= 1.2 && this.city.collideBuildings(this._tmp, 0.6, this._n, true)) {
+    if (deckY <= 1.2 && this.city.collideBuildings(this._tmp, 0.6, this._n)) {
       const vn = this.footVel.x * this._n.x + this.footVel.y * this._n.y;
       this.footVel.x -= vn * this._n.x;
       this.footVel.y -= vn * this._n.y;

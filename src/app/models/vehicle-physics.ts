@@ -12,11 +12,16 @@ export interface VehicleControls {
   handbrake: boolean;
 }
 
-const OFFROAD_BY_SURFACE = { asphalt: 0, paving: 0.35, grass: 1 } as const;
+export type WheelFinish = 'asphalt' | 'paving' | 'grass';
+
+function finishOffroad(finish: WheelFinish): number {
+  if (finish === 'asphalt') return 0;
+  return finish === 'paving' ? CONFIG.OFFROAD_PAVING : CONFIG.OFFROAD_GRASS;
+}
 
 export interface VehicleDriveAdapter {
   readonly canMove?: (x: number, z: number, angle: number) => boolean;
-  readonly surfaceAt?: (x: number, z: number) => keyof typeof OFFROAD_BY_SURFACE;
+  readonly surfaceAt?: (x: number, z: number) => WheelFinish;
   readonly offroad?: number;
 }
 
@@ -174,13 +179,13 @@ export class VehiclePhysics {
     surfaceAt?: VehicleDriveAdapter['surfaceAt']): number {
     const ground = vehicle.groundAt;
     if (!wheels.length || (!ground && !surfaceAt)) {
-      return surfaceAt ? OFFROAD_BY_SURFACE[surfaceAt(vehicle.pos.x, vehicle.pos.y)] : isOnRoad ? 0 : 1;
+      return surfaceAt ? finishOffroad(surfaceAt(vehicle.pos.x, vehicle.pos.y)) : isOnRoad ? 0 : 1;
     }
     const sin = Math.sin(vehicle.angle), cos = Math.cos(vehicle.angle);
     let offroad = 0;
     for (const { x, z } of wheels) {
       const wx = vehicle.pos.x + cos * x + sin * z, wz = vehicle.pos.y - sin * x + cos * z;
-      offroad += surfaceAt ? OFFROAD_BY_SURFACE[surfaceAt(wx, wz)] : Number(ground!(wx, wz) > 0);
+      offroad += surfaceAt ? finishOffroad(surfaceAt(wx, wz)) : Number(ground!(wx, wz) > 0);
     }
     return offroad / wheels.length;
   }

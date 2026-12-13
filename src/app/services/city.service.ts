@@ -10,7 +10,9 @@ import { CONFIG } from '../models/constants';
 import { GuestWorldRun } from '../models/guest-world';
 import { Signals } from './city/signals';
 import { selectBreakableRun } from './city/breakables';
+import { Buckets } from './city/buckets';
 import { ChunkMesh, Chunk } from './city/chunk-mesh';
+import { PILOT_REMAP } from './city/pilot-remap';
 import { ChunkStreaming } from './city/streaming';
 import { CityCollision } from './city/city-collision';
 import { organicSurfaceContains, organicSurfaceY, type DistrictSurface } from '../models/organic-district-surfaces';
@@ -20,7 +22,10 @@ import { StreetStreamWorld } from './city/street-stream-world';
 import { OpenGround } from './city/open-ground';
 import { sp070Ports, type Sp070Port } from './places/sp070/sp070-lanes';
 import { Sp070Stream } from './places/sp070/sp070-stream';
+import type { Sp070Sites } from './places/sp070/sp070-sites';
+import type { TollArms } from './places/sp070/sp070-sites-mesh';
 import { sp070ExitX } from './places/sp070/sp070-road';
+import { placeBuckets } from './places/sp070/sp070-sites-mesh';
 import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../models/world-descriptor';
 import type { StreamCounters } from './city/street-tile-stream';
 
@@ -97,6 +102,13 @@ export class CityService {
       ports: () => ports ??= host.exitLanes ? sp070Ports(host.exitLanes) : null,
       add: (key, lanes) => host.addPlaceLanes(key, lanes),
       drop: key => host.dropPlaceLanes(key),
+      site: (draw, at) => {
+        const bk = new Buckets(this.graphics, true, { x: 0, z: 0 });
+        bk.remap = PILOT_REMAP;
+        draw(bk);
+        placeBuckets(bk, at);
+        return this.mesh.montarChunk({ key: 'sp070-site', cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [], chunkStops: [] });
+      },
     });
     host.opening = (x, z) => this.place?.place?.onRoad(x, z) ?? false;
     this.openGround = new OpenGround(sc, this.place.covered);
@@ -154,7 +166,12 @@ export class CityService {
 
   setNight(isNight: boolean): void {
     this.streaming.setNight(isNight);
+    this.place?.setNight(isNight);
   }
+
+  get placeSites(): Sp070Sites | null { return this.place?.sites ?? null; }
+
+  placeTollArms(plazaId: string): TollArms | undefined { return this.place?.tollArms(plazaId); }
 
   // shortcut: the street ground ignores the margin; nothing in the street world reads it.
   isOnRoad(x: number, z: number, _margin: number = 0): boolean {

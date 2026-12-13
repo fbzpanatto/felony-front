@@ -6,9 +6,14 @@ const GAME = process.argv[2] || 'http://localhost:4311/';
 const PORT = Number(process.env.CDP_PORT || 9421);
 const ANGLES = (process.env.ANGLE || 'vulkan,swiftshader').split(',');
 const PROFILE = `/tmp/claude-1000/sp070-probe-${PORT}`;
-const OUT_METERS = Number(process.env.OUT_METERS || 5000);
+const TOLL = process.env.TOLL === '1';
+const LOGIN = process.env.LOGIN || '';
+const API = process.env.API || 'http://localhost:5000';
+const OUT_METERS = Number(process.env.OUT_METERS || (TOLL ? 1e9 : 5000));
+const PAY_MPS = 4.5;
 const SPEED = Number(process.env.SPEED || 30);
-const PASSES = Number(process.env.PASSES || 2);
+const PASSES = TOLL ? 0 : Number(process.env.PASSES || 2);
+const TOLL_WATCH_S = Number(process.env.TOLL_WATCH_S || 90);
 const PROFILE_ON = process.env.PROFILE === '1';
 const PASS_TIMEOUT_MS = Number(process.env.PASS_TIMEOUT_MS || 420000);
 const WATCH_S = Number(process.env.WATCH_S || 120);
@@ -48,6 +53,35 @@ const PAGE_HOOK = `(() => {
       if (held >= ${STUCK_S}) W.stuck.add(id);
     }
   };
+  const TW = S.toll = { on: false, last: 0, ids: new Map(), queued: new Set(), maxQueued: 0, still: new Map(), stuck: new Set(), worst: 0, calls: [], samples: 0 };
+  const tollTick = now => {
+    if (!TW.on || now - TW.last < 500) return;
+    TW.last = now;
+    const road = pl.place;
+    if (!road) return;
+    const { plazas, station } = road.sites, plaza = plazas.find(c => c.c === 'e');
+    TW.samples++;
+    let queued = 0;
+    for (const t of nh.traffic.list()) {
+      if (!TW.ids.has(t)) TW.ids.set(t, TW.ids.size + 1);
+      const id = TW.ids.get(t), dx = t.pos.x - plaza.x, dz = t.pos.y - plaza.z;
+      const along = dx * plaza.tx + dz * plaza.tz, lateral = dx * plaza.tz - dz * plaza.tx;
+      if (Math.abs(along) < 40 && Math.abs(lateral) < 20 && Math.abs(t.speed) < 1) { queued++; TW.queued.add(id); }
+      const e = road.frames.e.road.sample(t.pos.x, t.pos.y);
+      if (e.offset > e.radius + 40 || e.along < station.to - 70 || e.along > station.to + 30 || Math.abs(t.speed) >= 0.3) { TW.still.delete(id); continue; }
+      const since = TW.still.get(id) ?? now;
+      TW.still.set(id, since);
+      TW.worst = Math.max(TW.worst, (now - since) / 1000);
+      if ((now - since) / 1000 >= ${STUCK_S}) TW.stuck.add(id);
+    }
+    TW.maxQueued = Math.max(TW.maxQueued, queued);
+    TW.heatMax = Math.max(TW.heatMax || 0, nh.heat);
+  };
+  const au = nh.streetAuthority;
+  if (au && au.toll) {
+    const call = au.toll.bind(au);
+    au.toll = async (plaza, pass, intent) => { const r = await call(plaza, pass, intent); TW.calls.push({ plaza, intent, outcome: r && r.outcome, cashCents: r && r.cashCents }); return r; };
+  }
   const fresh = () => ({ city: 0, place: 0, phase: '', built: 0, evicted: 0, buildMs: 0, dmg: 0, rail: 0, wall: 0 });
   S.cur = fresh();
   const raf = window.requestAnimationFrame.bind(window);
@@ -105,8 +139,9 @@ const PAGE_HOOK = `(() => {
     const left = err > 0.025, right = err < -0.025;
     keys.KeyA = S.sign > 0 ? left : right;
     keys.KeyD = S.sign > 0 ? right : left;
-    keys.KeyW = p.speed < ${SPEED};
-    keys.KeyS = p.speed > ${SPEED} + 4;
+    const target = S.limit ? Math.min(${SPEED}, S.limit()) : ${SPEED};
+    keys.KeyW = p.speed < target;
+    keys.KeyS = p.speed > target + (target < 10 ? 0.5 : 4);
     if (i >= n - 3) { S.done = true; S.path = null; keys.KeyW = keys.KeyA = keys.KeyD = false; keys.KeyS = true; }
   };
   const fu = nh.fixedUpdate.bind(nh);
@@ -118,6 +153,7 @@ const PAGE_HOOK = `(() => {
     const t1 = performance.now();
     hookRoad();
     watchTick(t0);
+    tollTick(t0);
     S.dmg += Math.max(0, S.hp0 - p.hp);
     if (p.hp < S.hp0) {
       S.dmgEvents++; S.cur.dmg = S.hp0 - p.hp;
@@ -158,7 +194,14 @@ const PAGE_HOOK = `(() => {
 const PAGE_PATHS = `(() => {
   const nh = window.__nh, pl = nh.city.place, road = pl.place;
   const sections = road.pair.sections, nw = pl.west.sections.length, ne = sections.length - nw;
-  const lane = s => { const off = (s.radius - 0.3) * (1 - 1 / s.layout.lanes); return [s.p.x - s.tz * off, s.p.z + s.tx * off]; };
+  const eSections = new Set(sections.slice(0, ne));
+  const st = road.sites.station;
+  const bump = m => Math.max(0, Math.min(1, (m - st.from) / 40, (st.to - m) / 40));
+  const lane = s => {
+    let off = (s.radius - 0.3) * (1 - 1 / s.layout.lanes);
+    if (${TOLL ? 'true' : 'false'} && eSections.has(s)) off += (st.lateral - off) * bump(s.meters);
+    return [s.p.x - s.tz * off, s.p.z + s.tx * off];
+  };
   const dense = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.25)); const o = []; for (let k = 0; k < n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); return o; };
   const flat = pts => Float64Array.from(pts.flat());
   const blockedE = new Uint8Array(ne), blockedW = new Uint8Array(nw);
@@ -197,7 +240,8 @@ const PAGE_PATHS = `(() => {
     overlapRuns: runs(dE.map(v => (v ? 0 : 1)), 0, ne).length,
     blockedE: dE.reduce((a, v) => a + v, 0), blockedW: dW.reduce((a, v) => a + v, 0),
     out(from) {
-      const limit = sections.findIndex((s, i) => i < ne && s.meters >= ${OUT_METERS});
+      const found = sections.findIndex((s, i) => i < ne && s.meters >= ${OUT_METERS});
+      const limit = found < 0 ? ne : found;
       window.__spLegs = runs(dE, 0, limit).map(([a, b], k) => {
         const l = leg(range(a, b), 'e');
         if (k === 0 && a === 0) {
@@ -308,6 +352,11 @@ async function boot(angle) {
   await send('Page.navigate', { url: GAME });
   await sleep(5000);
   await ev(`localStorage.setItem('game_quality','low'); 1`);
+  if (TOLL && LOGIN) {
+    const at = LOGIN.indexOf(':');
+    rssh.login = await ev(`fetch(${JSON.stringify(API + '/auth/login')}, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: ${JSON.stringify(LOGIN.slice(0, at))}, password: ${JSON.stringify(LOGIN.slice(at + 1))} }) }).then(r => r.status).catch(() => 0)`);
+    await ev(`localStorage.setItem('felony_sess', '1'); 1`);
+  }
   await send('Page.reload');
   let started = false;
   for (let k = 0; k < 150 && !started; k++) {
@@ -455,6 +504,94 @@ async function boot(angle) {
       await stopCar();
       out.push(`${label}: max distance from lane path ${f(await ev(`window.__sp.maxLat`))} m`);
       await ev(`window.__sp.mode = 'idle'; 1`);
+    }
+
+
+    if (TOLL) {
+      out.push(`toll run: login status ${rssh.login ?? 'not attempted'}, LOGIN ${LOGIN ? 'set' : 'missing (guest: slow pass is free, fast pass only heats)'}`);
+      await ev(`window.__nh.heat = 0; 1`);
+      const exitAt = await ev(`window.__nh.city.place.exitX`);
+      await place(exitAt, -1500, Math.PI, 0);
+      for (let k = 0; k < 240; k++) {
+        const ready = await ev(`(() => { const c = window.__nh.city; return !c.holdsAt(${exitAt}, -1500) && c.stream.isActive(0, -4); })()`);
+        if (ready) break;
+        await sleep(500);
+      }
+      const spot = await ev(`(() => { const c = window.__nh.city; let best = null; for (let z = -1560; z <= -1480; z += 2) for (let x = ${exitAt} - 30; x <= ${exitAt} + 30; x += 1) { if (!c.isOnRoad(x, z)) continue; const d = Math.abs(x - ${exitAt}) + Math.abs(z + 1560) * 0.01; if (!best || d < best.d) best = { x, z, d }; } return best; })()`);
+      const sx = spot ? spot.x : exitAt, sz = spot ? spot.z : -1500;
+      await place(sx, sz, Math.PI, 0);
+      for (let k = 0; k < 240; k++) { if ((await ev(`window.__nh.city.place.phase`)) === 'ready') break; await sleep(250); }
+      await sleep(2500);
+      await ev(PAGE_PATHS);
+      await ev(`(() => {
+        const nh = window.__nh, road = nh.city.place.place, { plazas, station } = road.sites, plaza = plazas.find(c => c.c === 'e'), er = road.frames.e.road;
+        window.__spLimits = {
+          out: () => {
+            const p = nh.player, dx = p.pos.x - plaza.x, dz = p.pos.y - plaza.z, d = Math.hypot(dx, dz), along = dx * plaza.tx + dz * plaza.tz;
+            let v = Infinity;
+            if (d < 400 && along < 8) v = Math.min(v, ${PAY_MPS} + Math.max(0, d - 12) * 0.3);
+            const m = er.sample(p.pos.x, p.pos.y).along;
+            if (m > station.from - 120 && m < station.to) v = Math.min(v, ${PAY_MPS} + Math.max(0, station.from - m) * 0.3);
+            return v;
+          },
+          back: () => Infinity,
+        };
+        return 1;
+      })()`);
+      const plaza = await ev(`(() => { const r = window.__nh.city.place.place; const q = r.sites.plazas.find(c => c.c === 'e'); return { x: q.x, z: q.z, tx: q.tx, tz: q.tz, radius: q.radius, lanes: q.lanes }; })()`);
+      await place(plaza.x - plaza.tz * (plaza.radius + 12) * -1, plaza.z + plaza.tx * (plaza.radius + 12) * -1, Math.atan2(plaza.tx, plaza.tz), 0);
+      await ev(`window.__sp.toll.on = true; 1`);
+      await sleep(TOLL_WATCH_S * 1000);
+      const watched = await ev(`(({ ids, queued, maxQueued, stuck, worst, samples }) => ({ seen: ids.size, queued: queued.size, maxQueued, stuck: stuck.size, worst, samples }))(window.__sp.toll)`);
+      out.push(`parked watch ${TOLL_WATCH_S}s beside the e plaza: cars seen ${watched.seen}, queued (|along|<40 m, v<1) distinct ${watched.queued}, max at once ${watched.maxQueued} over ${watched.samples} samples`);
+      const cashAt = () => ev(`({ ui: window.__nh.gameState.cash(), wallet: window.__nh.wallet.cash, heat: window.__nh.heat })`);
+      const walletApi = () => ev(`fetch(${JSON.stringify(API + '/wallet')}, { credentials: 'include', headers: { Authorization: 'Bearer ' + (window.__nh.auth.accessToken || '') } }).then(async r => ({ status: r.status, body: r.ok ? await r.json() : null })).catch(() => ({ status: 0, body: null }))`);
+      const driveLegs = async (mode, legs) => {
+        for (let k = 0; k < legs.length; k++) {
+          await place(legs[k][0], legs[k][1], legs[k][2], mode === 'out' && k === 0 ? 0 : 20);
+          await ev(`(() => { const S = window.__sp; S.pass = 1; S.limit = window.__spLimits.${mode}; S.path = window.__spLegs[${k}].path; S.idx = 0; S.done = false; S.mode = '${mode}'; S.sinceTp = 0; return 1; })()`);
+          const startedAt = Date.now();
+          while (Date.now() - startedAt < PASS_TIMEOUT_MS) {
+            await sleep(300);
+            if ((await ev(`window.__sp.done`))) break;
+          }
+          const state = await ev(`({ x: window.__nh.player.pos.x, z: window.__nh.player.pos.y, done: window.__sp.done, v: window.__nh.player.speed })`);
+          out.push(`toll ${mode} leg ${k + 1}/${legs.length} ${state.done ? 'done' : 'TIMEOUT'} at (${f(state.x)}, ${f(state.z)}) v=${f(state.v)}`);
+          if (!state.done) { await stopCar(); break; }
+        }
+      };
+      await ev(`window.__sp.mode = 'park'; window.__nh.heat = 0; 1`);
+      const before = await cashAt();
+      const walletBefore = await walletApi();
+      out.push(`cash before: ui ${before.ui}, wallet ${before.wallet}, API ${walletBefore.status}${walletBefore.body ? ' ' + JSON.stringify(walletBefore.body).slice(0, 120) : ''}`);
+      const outLegs = await ev(`window.__spPlan.out([${sx}, ${sz}])`);
+      await driveLegs('out', outLegs);
+      await stopCar();
+      const paid = await cashAt();
+      const walletPaid = await walletApi();
+      const tollCalls = await ev(`window.__sp.toll.calls`);
+      out.push(`after the e plaza and the station: ui ${paid.ui}, wallet ${paid.wallet}, heat ${f(paid.heat)}, API ${walletPaid.status}${walletPaid.body ? ' ' + JSON.stringify(walletPaid.body).slice(0, 120) : ''}; toll calls ${JSON.stringify(tollCalls)}`);
+      await ev(`window.__nh.heat = 0; window.__sp.toll.calls.length = 0; window.__sp.toll.heatMax = 0; 1`);
+      const back = await ev(`(() => { const p = window.__nh.player; return window.__spPlan.back({ x: p.pos.x, z: p.pos.y }); })()`);
+      out.push(`back plan: ${back.legs.length} legs, w-to-e distance at switch ${f(back.gap)} m`);
+      await driveLegs('back', back.legs);
+      await stopCar();
+      const ran = await cashAt();
+      const runInfo = await ev(`({ calls: window.__sp.toll.calls, heatMax: window.__sp.toll.heatMax })`);
+      out.push(`after running the w plaza at SPEED ${SPEED}: ui ${ran.ui}, heat max ${f(runInfo.heatMax)}, heat now ${f(ran.heat)}; toll calls ${JSON.stringify(runInfo.calls)}`);
+      const t = await ev(`(({ stuck, worst, ids }) => ({ stuck: stuck.size, worst, seen: ids.size }))(window.__sp.toll)`);
+      out.push(`station merge: cars stationary >= ${STUCK_S}s within 70 m before to 30 m after the exit: ${t.stuck} (worst ${f(t.worst)}s) of ${t.seen} cars seen`);
+      const all = await ev(`window.__sp.rec`);
+      for (const mode of ['out', 'back']) {
+        const r = all.filter(x => x.mode === mode);
+        out.push(`toll ${mode}: frames=${r.length} holds=${r.filter(x => x.holds).length} rail=${r.reduce((a, x) => a + x.rail, 0)} wall=${r.reduce((a, x) => a + x.wall, 0)} hpHits=${r.filter(x => x.dmg > 0).length}`);
+      }
+      out.push(...summarize(all.filter(x => x.mode === 'out' || x.mode === 'back'), 'toll'));
+      out.push(`console errors: ${rssh.errors.length ? rssh.errors.slice(0, 3).join(' | ') : 'none'}`);
+      for (const l of out) console.log(l);
+      try { ws.close(); } catch {}
+      stop();
+      process.exit(0);
     }
 
     if (warmStop) await warmStop;

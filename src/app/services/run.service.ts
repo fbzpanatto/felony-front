@@ -180,12 +180,28 @@ export class RunService {
    */
   enfileirar(ev: ApiRunEvent): void {
     const intent = this.ownedIntent;
-    if (!intent?.runId || intent.street) return;
+    if (!intent?.runId) return;
     this.fila.push(ev);
     switch (ev.type) {
       case 'drift': case 'wrong_way': case 'near_miss': case 'speed': case 'escape': case 'takedown': case 'provoke':
         this.pendCash += ev.amount; break;
     }
+  }
+
+  get temEventosDeRua(): boolean { return this.fila.length > 0 && this.streetRunIdAtual !== null; }
+
+  private get streetRunIdAtual(): string | null {
+    const intent = this.ownedIntent;
+    return intent?.street && intent.runId ? intent.runId : null;
+  }
+
+  retirarLoteDeRua(): ApiRunEvent[] {
+    return this.streetRunIdAtual ? this.fila.splice(0, 50) : [];
+  }
+
+  confirmarLoteDeRua(lote: readonly ApiRunEvent[]): void {
+    if (!this.streetRunIdAtual) return;
+    this.baixarPendentes(lote);
   }
 
   /**
@@ -335,7 +351,7 @@ export class RunService {
   }
 
   /** Desconta do pendente o lote que o servidor acabou de confirmar. */
-  private baixarPendentes(lote: ApiRunEvent[]): void {
+  private baixarPendentes(lote: readonly ApiRunEvent[]): void {
     for (const ev of lote) {
       switch (ev.type) {
         case 'drift': case 'wrong_way': case 'near_miss': case 'speed': case 'escape': case 'takedown': case 'provoke':

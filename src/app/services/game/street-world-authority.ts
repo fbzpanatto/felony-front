@@ -1,4 +1,4 @@
-import type { ApiFrontier } from '../api/api.types';
+import type { ApiFrontier, ApiRunEvent, ApiWallet } from '../api/api.types';
 import type { TrafficObservation } from '../traffic/street/traffic-identity';
 import { firstValueFrom, timeout } from 'rxjs';
 import type { CollectibleItem } from '../../models/collectibles';
@@ -19,13 +19,29 @@ export interface StreetGarageReceipt extends StreetEventReceipt {
 
 type StreetAction =
   | { readonly kind: 'progress' }
+  | { readonly kind: 'deposit' }
   | { readonly kind: 'withdraw'; readonly instanceId: string }
   | { readonly kind: 'enter'; readonly source: string }
-  | { readonly kind: 'pick'; readonly origin: StreetPoint; readonly direction: StreetPoint };
+  | { readonly kind: 'pick'; readonly origin: StreetPoint; readonly direction: StreetPoint }
+  | { readonly kind: 'toll'; readonly plaza: 'sp070-e' | 'sp070-w'; readonly pass: string; readonly intent: 'pay' | 'run' };
+
+export interface StreetToll {
+  readonly outcome: 'paid' | 'ran';
+  readonly cashCents: number;
+  readonly priceCents: number;
+}
+
+export interface StreetEconomy {
+  take(): readonly ApiRunEvent[];
+  settle(batch: readonly ApiRunEvent[]): void;
+  pending(): boolean;
+  apply(wallet: ApiWallet): void;
+}
 
 export interface StreetRequest {
   readonly traffic?: readonly TrafficObservation[];
   readonly action: StreetAction;
+  readonly events?: readonly ApiRunEvent[];
   readonly trail: readonly StreetTrailSample[];
 }
 
@@ -33,6 +49,8 @@ export interface StreetResponse {
   readonly frontier?: ApiFrontier | null;
   readonly receipt: StreetEventReceipt | null;
   readonly collected: CollectibleItem | null;
+  readonly toll?: StreetToll | null;
+  readonly wallet?: ApiWallet;
 }
 
 interface StreetSession {
@@ -43,6 +61,7 @@ interface StreetSession {
   lastProgressAttempt?: StreetTrailSample;
   lastProgress: number;
   entering: boolean;
+  depositing: boolean;
   nextProgress: number;
   reporting: boolean;
   nextSample: number;
@@ -61,12 +80,13 @@ export class StreetWorldAuthority {
     private readonly pose: () => StreetPose,
     private readonly traffic: () => TrafficObservation[],
     private readonly applyFrontier: (result: ApiFrontier) => void,
+    private readonly economy: StreetEconomy,
   ) {}
 
   start(runId: string, clockStart: number): void {
     this.session = {
       runId, clockStart,
-      lastProgress: -Infinity, entering: false, nextProgress: 0, reporting: false, nextSample: 0, jobs: Promise.resolve(), trail: [],
+      lastProgress: -Infinity, entering: false, depositing: false, nextProgress: 0, reporting: false, nextSample: 0, jobs: Promise.resolve(), trail: [],
     };
     this.update();
   }
@@ -81,8 +101,8 @@ export class StreetWorldAuthority {
     const now = performance.now();
     const pose = this.pose();
     this.record(session, pose, now);
-    if (!session.reporting && now >= session.nextProgress && session.trail.length
-        && session.lastSample !== session.lastProgressAttempt) {
+    if (!session.reporting && now >= session.nextProgress && session.lastSample
+        && (session.lastSample !== session.lastProgressAttempt || this.economy.pending())) {
       session.reporting = true;
       session.nextProgress = now + 2000;
       void this.send({ kind: 'progress' }).finally(() => { session.reporting = false; });
@@ -125,6 +145,21 @@ export class StreetWorldAuthority {
     }
   }
 
+  get depositing(): boolean {
+    return this.session?.depositing === true;
+  }
+
+  async deposit(): Promise<boolean> {
+    const session = this.session;
+    if (!session || session.entering || session.depositing) return false;
+    session.depositing = true;
+    try {
+      return !!await this.send({ kind: 'deposit' });
+    } finally {
+      session.depositing = false;
+    }
+  }
+
   garageReceipt(runId: string | null, vehicle: Vehicle): StreetGarageReceipt | null {
     const proof = this.thefts.get(vehicle);
     const session = this.session;
@@ -142,6 +177,11 @@ export class StreetWorldAuthority {
       origin: { x: origin.x, y: origin.y, z: origin.z },
       direction: { x: direction.x, y: direction.y, z: direction.z },
     });
+  }
+
+  async toll(plaza: 'sp070-e' | 'sp070-w', pass: string, intent: 'pay' | 'run'): Promise<StreetToll | null> {
+    const result = await this.send({ kind: 'toll', plaza, pass, intent });
+    return result?.toll ?? null;
   }
 
   private async prepareTraffic(session: StreetSession): Promise<boolean> {
@@ -179,15 +219,19 @@ export class StreetWorldAuthority {
       const trail = session.trail.slice();
       if (!pending && session.lastSample) trail.push(session.lastSample);
       if (action.kind === 'progress') session.lastProgressAttempt = session.lastSample;
+      const events = action.kind === 'enter' || action.kind === 'pick' ? [] : this.economy.take();
       try {
-        const request = { action, trail, traffic: this.traffic() };
+        const request: StreetRequest = { action, trail, traffic: this.traffic(), ...(events.length ? { events } : {}) };
         const result = await firstValueFrom(this.api.playStreet(session.runId, request).pipe(timeout(12000)));
         if (this.session !== session) return null;
+        this.economy.settle(events);
+        if (result.wallet) this.economy.apply(result.wallet);
         if (result.frontier) this.applyFrontier(result.frontier);
         session.trail.splice(0, pending);
         if (action.kind === 'progress') session.lastProgress = performance.now();
         return result;
       } catch {
+        if (this.session === session) this.economy.settle(events);
         return null;
       }
     });

@@ -53,7 +53,7 @@ export class StreetTurnaround {
       if (car.onViaduct) {
         if (!streetDeckContains(x, z, radius)) return false;
       } else if (streetOverpassBlocks(x, z, radius) ||
-        this.city.collideBuildings(this.probe.set(x, z), radius, this.normal, true) !== null ||
+        this.city.collideBuildings(this.probe.set(x, z), radius, this.normal) !== null ||
         this.city.collideSignals(this.probe.set(x, z), radius, this.normal) !== null) return false;
     }
     for (const other of neighbors) {

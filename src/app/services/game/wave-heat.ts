@@ -1,4 +1,4 @@
-import { CONFIG, ESCAPE_BOUNTY_REASON_MULT } from '../../models/constants';
+import { CONFIG, ESCAPE_BOUNTY_REASON_MULT, TOLL_RUN_HEAT } from '../../models/constants';
 import { coolHeat } from '../../models/escalation';
 import { EvasionReason } from '../../models/types';
 import { clamp } from '../../models/utils';
@@ -138,6 +138,17 @@ export class WaveHeat {
     this.police.report(px, pz);
     if (this.payProvoke()) return;
     this.gameState.provoked(0);
+    this.audio.blip('busted');
+  }
+
+  runToll(px: number, pz: number): void {
+    if (this.host.onFoot) return;
+    this.heat = Math.max(this.heat, TOLL_RUN_HEAT);
+    this.unseen = 0;
+    this.heatWhenSeen = this.heat;
+    this.calm = false;
+    this.police.report(px, pz);
+    this.graphics.addPopupOverlay(px, 4.5, pz, 'PEDÁGIO FURADO!', '#ff2b2b');
     this.audio.blip('busted');
   }
 

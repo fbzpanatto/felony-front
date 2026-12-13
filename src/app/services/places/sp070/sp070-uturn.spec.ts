@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+import { DEFAULT_STREET_SEED } from '../../city/street-world';
+import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
+import { loadSp070, type Sp070Pack } from './sp070-pack';
+import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX, type Sp070Road } from './sp070-road';
+import type { UTurnEnd, UTurnPath } from './sp070-uturn';
+
+const CAR_RADIUS = 1.3;
+const MAX_STEP_GRADE = 0.08;
+const MAX_GRADE = 0.08;
+const MIN_TURN_RADIUS_M = 7.1;
+const CURVE_STEP_M = 1;
+
+describe('SP-070 far-end U-turn bulb', () => {
+  const exitX = sp070ExitX(DEFAULT_STREET_SEED);
+  let west: RealRoad, east: RealRoad, road: Sp070Road;
+  const out = new THREE.Vector2();
+
+  beforeAll(async () => {
+    const pack: Sp070Pack = await loadSp070();
+    west = runToEnd(buildCarriageway(pack, 'w', exitX, pack.heightAt));
+    east = runToEnd(buildCarriageway(pack, 'e', exitX, (x, z) => west.terrainHeight(x, z)));
+    road = runToEnd(assembleSp070(pack, east, west, exitX));
+  }, 120000);
+
+  const laneEnds = (): { from: UTurnEnd; to: UTurnEnd }[] => {
+    const E = east.sections[east.sections.length - 1]!, W = west.sections[0]!;
+    const ne = E.layout.lanes, nw = W.layout.lanes;
+    return Array.from({ length: ne }, (_, lane) => {
+      const oe = (ne / 2 - lane - 0.5) * LANE_WIDTH, ow = (nw / 2 - Math.min(lane, nw - 1) - 0.5) * LANE_WIDTH;
+      return {
+        from: { x: E.p.x + E.tz * oe, y: E.p.y, z: E.p.z - E.tx * oe },
+        to: { x: W.p.x + W.tz * ow, y: W.p.y, z: W.p.z - W.tx * ow },
+      };
+    });
+  };
+
+  const walk = (xs: readonly number[], zs: readonly number[], ys: readonly number[], label: string): number => {
+    let length = 0, minRadius = Infinity;
+    for (let k = 1; k < xs.length; k++) {
+      const step = Math.hypot(xs[k]! - xs[k - 1]!, zs[k]! - zs[k - 1]!);
+      length += step;
+      expect(Math.abs(ys[k]! - ys[k - 1]!)).withContext(`${label} step ${k}`).toBeLessThanOrEqual(MAX_STEP_GRADE * Math.max(step, CURVE_STEP_M) + 1e-9);
+      expect(road.onRoad(xs[k]!, zs[k]!)).withContext(`${label} onRoad ${k}`).toBeTrue();
+      expect(road.collide({ x: xs[k]!, y: zs[k]! }, CAR_RADIUS, out)).withContext(`${label} collide ${k}`).toBeFalse();
+    }
+    for (let k = 1; k + 1 < xs.length; k++) {
+      const ax = xs[k]! - xs[k - 1]!, az = zs[k]! - zs[k - 1]!, bx = xs[k + 1]! - xs[k]!, bz = zs[k + 1]! - zs[k]!;
+      const cross = Math.abs(ax * bz - az * bx);
+      if (cross < 1e-9) continue;
+      minRadius = Math.min(minRadius, Math.hypot(ax, az) * Math.hypot(bx, bz) * Math.hypot(xs[k + 1]! - xs[k - 1]!, zs[k + 1]! - zs[k - 1]!) / (2 * cross));
+    }
+    console.info(`SP-070 bulb ${label} length ${length.toFixed(1)} m min radius ${minRadius.toFixed(2)} m`);
+    return minRadius;
+  };
+
+  it('keeps the centreline and every connector on pavement, free of rails and gentler than 8%', () => {
+    const { uturn } = road;
+    const E = east.sections[east.sections.length - 1]!, W = west.sections[0]!;
+    console.info(`SP-070 bulb d ${uturn.d.toFixed(2)} nose ${uturn.noseRadius.toFixed(2)} ramp ${uturn.ramp.toFixed(1)} length ${uturn.length.toFixed(1)} mouth ${(uturn.mouthAngle * 180 / Math.PI).toFixed(2)} deg dy ${(E.p.y - W.p.y).toFixed(2)}`);
+    walk(uturn.centre.map(r => r.x), uturn.centre.map(r => r.z), uturn.centre.map(r => r.y), 'centre');
+    for (const [lane, { from, to }] of laneEnds().entries()) {
+      const path: UTurnPath = uturn.lanePath(from, to);
+      expect(path.xs[0]).toBe(from.x);
+      expect(path.zs[path.zs.length - 1]).toBe(to.z);
+      const radius = walk(path.xs, path.zs, path.ys, `u${lane}`);
+      expect(radius).withContext(`u${lane} radius`).toBeGreaterThanOrEqual(MIN_TURN_RADIUS_M);
+      for (let k = 0; k < path.xs.length; k++) {
+        expect(uturn.onBulb(path.xs[k]!, path.zs[k]!) || road.onRoad(path.xs[k]!, path.zs[k]!)).withContext(`u${lane} inside ${k}`).toBeTrue();
+      }
+    }
+    const grades = uturn.centre.slice(1).map((r, k) => Math.abs(r.y - uturn.centre[k]!.y) / Math.max(CURVE_STEP_M, Math.hypot(r.x - uturn.centre[k]!.x, r.z - uturn.centre[k]!.z)));
+    expect(Math.max(...grades)).toBeLessThanOrEqual(MAX_GRADE);
+    console.info(`SP-070 bulb max centre grade ${(Math.max(...grades) * 100).toFixed(1)} %`);
+  });
+
+  it('starts its rails at the carriageway rail ends and blocks cars past the outer and nose rails', () => {
+    const { uturn } = road;
+    const mid = uturn.centre[Math.floor(uturn.centre.length / 2)]!;
+    expect(uturn.inner.length).toBeGreaterThan(2);
+    expect(uturn.outer.length).toBeGreaterThan(2);
+    const outerEdge = uturn.outer[Math.floor(uturn.outer.length / 2)]!, noseEdge = uturn.inner[Math.floor(uturn.inner.length / 2)]!;
+    const past = (edge: { x: number; z: number; hx: number; hz: number }): { x: number; y: number } => ({ x: edge.x - edge.hx * 0.3, y: edge.z - edge.hz * 0.3 });
+    expect(road.collide(past(outerEdge), CAR_RADIUS, out)).withContext('outer rail').toBeTrue();
+    expect(road.collide(past(noseEdge), CAR_RADIUS, out)).withContext('nose rail').toBeTrue();
+    expect(Math.hypot(mid.x - outerEdge.x, mid.z - outerEdge.z)).toBeGreaterThan(RAIL_OFFSET);
+  });
+
+  it('answers a finite, road-structure sample on the bulb and none beyond it', () => {
+    const { uturn } = road;
+    const mid = uturn.centre[Math.floor(uturn.centre.length / 2)]!;
+    const hit = uturn.sample(mid.x, mid.z);
+    expect(hit.offset).toBeLessThan(0.01);
+    expect(hit.structure).toBe('road');
+    const far = uturn.sample(mid.x + 4000, mid.z + 4000);
+    expect(far.offset).toBe(Infinity);
+    expect(Number.isNaN(far.offset - far.radius)).toBeFalse();
+  });
+});

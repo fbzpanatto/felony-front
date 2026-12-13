@@ -17,6 +17,9 @@ type Clear = (u: number, v: number) => boolean;
 
 const TURN = Math.PI / 2;
 const TREE_GAP = 6.4;
+const WATER_STRIP = 1.2;
+const WATER_SCAN = 0.5;
+const WATER_MAX_RADIUS = 1.3;
 const GLADE = 3;
 const GLADE_SHARE = 0.22;
 const S_TURN = 1400, S_SCATTER = 1500, S_LOOK = 1700;
@@ -104,6 +107,31 @@ function water(s: Site, cu: number, cv: number, r: number, seed: number): void {
   s.geo('parkWaterDeep', blobGeo(seed), cu, deck(3), cv, r * 0.66, 1, r * 0.66);
   const hit = r * 0.74;
   s.bk.solid(s.x(cu, cv), s.z(cu, cv), hit, hit);
+}
+
+function waterReach(cu: number, cv: number, r: number, seed: number, v: number, dir: number): number {
+  let d = 0;
+  while (inBlob(cu + dir * (d + WATER_SCAN), v, cu, cv, r, seed)) d += WATER_SCAN;
+  return d;
+}
+
+/** Strips inscribed in the water blob: the shore stays drivable, the water does not. */
+function waterSolids(s: Site, cu: number, cv: number, r: number, seed: number): void {
+  const half = r * WATER_MAX_RADIUS;
+  const strips = Math.ceil((2 * half) / WATER_STRIP);
+  const h = (2 * half) / strips;
+  for (let i = 0; i < strips; i++) {
+    const v0 = cv - half + i * h, vMid = v0 + h / 2, v1 = v0 + h;
+    if (!inBlob(cu, v0, cu, cv, r, seed) || !inBlob(cu, v1, cu, cv, r, seed)) continue;
+    let left = Infinity, right = Infinity;
+    for (const v of [v0, vMid, v1]) {
+      left = Math.min(left, waterReach(cu, cv, r, seed, v, -1));
+      right = Math.min(right, waterReach(cu, cv, r, seed, v, 1));
+    }
+    if (left + right < WATER_SCAN) continue;
+    const box = s.rect(cu + (right - left) / 2, vMid, left + right, h);
+    s.bk.solid(box.x, box.z, box.sx / 2, box.sz / 2);
+  }
 }
 
 function shoreLife(s: Site, cu: number, cv: number, r: number, seed: number): void {

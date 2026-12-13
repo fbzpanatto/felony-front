@@ -85,7 +85,7 @@ describe('vehicle contact response', () => {
   });
 
   it('resolves landing gear and raised roofs in both contact passes', () => {
-    const player = new Vehicle('player', 'esprit', 0);
+    const player = new Vehicle('player', 'dmc', 0);
     const tractor = new Vehicle('traffic', 'semi', 0);
     tractor.angle = 0;
     const trailer = attachTrailer(tractor);

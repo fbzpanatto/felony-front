@@ -4,6 +4,8 @@ import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import type { Vehicle } from '../../../models/vehicle';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoadSteps, roadChunks, type RealRoad, type RoadPoint } from '../real-road/real-road';
 import type { Sp070Carriageway, Sp070Pack, Sp070Section } from './sp070-pack';
+import { sp070Sites, type Sp070Sites } from './sp070-sites';
+import { sp070UTurn, type Sp070UTurn } from './sp070-uturn';
 
 export const SP070_LABEL = 'SP-070';
 export const HALF_TILE_W = TILE_WIDTH_M / 2;
@@ -17,13 +19,10 @@ const LEAD_OFFSET = LANE_WIDTH + EDGE_INSET + RAIL_OFFSET + LEAD_HALF_GAP;
 const RAIL_CELL = 32;
 const RAIL_REACH_M = 8;
 const RAIL_BEHIND_M = 2.5;
-const END_BARRIER_DEPTH_M = 0.6;
 
 type Plan = { x: number; y: number };
 
 interface RailSegment { x: number; z: number; dx: number; dz: number; lengthSq: number; nx: number; nz: number }
-
-export interface Sp070EndCap { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly width: number }
 
 export interface Sp070Frame {
   readonly road: RealRoad;
@@ -35,7 +34,8 @@ export interface Sp070Road {
   readonly pair: RealRoad;
   readonly frames: Readonly<Record<Sp070Carriageway, Sp070Frame>>;
   readonly chunks: ReturnType<typeof roadChunks>;
-  readonly endCaps: readonly Sp070EndCap[];
+  readonly uturn: Sp070UTurn;
+  readonly sites: Sp070Sites;
   sample(x: number, z: number): ReturnType<RealRoad['sample']>;
   onRoad(x: number, z: number): boolean;
   covers(x: number, z: number): boolean;
@@ -119,14 +119,14 @@ export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: n
   });
 }
 
-function* railSegments(e: RealRoad, w: RealRoad): Generator<void, RailSegment[], void> {
+function* railSegments(e: RealRoad, w: RealRoad, sites: Sp070Sites, uturn: Sp070UTurn): Generator<void, RailSegment[], void> {
   const segments: RailSegment[] = [];
   for (const road of [e, w]) {
     road.rails.forEach((pair, i) => {
       const a = road.sections[i]!;
       [-1, 1].forEach((side, k) => {
         const rail = pair[k]!;
-        if (rail.lengthSq > 1e-9) segments.push({ ...rail, nx: -side * a.tz, nz: side * a.tx });
+        if (rail.lengthSq > 1e-9 && !sites.skipEdge(a, side as -1 | 1)) segments.push({ ...rail, nx: -side * a.tz, nz: side * a.tx });
       });
     });
     yield;
@@ -141,11 +141,14 @@ function* railSegments(e: RealRoad, w: RealRoad): Generator<void, RailSegment[],
     const length = Math.sqrt(lengthSq), flip = -dz * hx + dx * hz < 0 ? -1 : 1;
     segments.push({ x: a[0], z: a[1], dx, dz, lengthSq, nx: flip * -dz / length, nz: flip * dx / length });
   };
-  const eFirst = e.sections[0]!, eLast = e.sections[e.sections.length - 1]!, wFirst = w.sections[0]!;
+  const eFirst = e.sections[0]!;
   cap(end(e, 1, false), end(w, 1, true), -eFirst.tx, -eFirst.tz);
-  cap(end(e, 0, true), end(e, 1, true), -eLast.tx, -eLast.tz);
-  cap(end(w, 0, false), end(w, 1, false), wFirst.tx, wFirst.tz);
-  cap(end(e, 1, true), end(w, 1, false), -eLast.tx, -eLast.tz);
+  for (const line of [sites.outline, uturn.inner, uturn.outer]) {
+    line.forEach((a, k) => {
+      const b = line[k + 1];
+      if (b) cap([a.x, a.z], [b.x, b.z], a.hx, a.hz);
+    });
+  }
   return segments;
 }
 
@@ -183,15 +186,19 @@ function* mergeChunks(e: RealRoad, w: RealRoad): Generator<void, ReturnType<type
   return { spans, signs };
 }
 
-function endCap(road: RealRoad, last: boolean): Sp070EndCap {
-  const s = road.sections[last ? road.sections.length - 1 : 0]!;
-  return { x: s.p.x, y: s.p.y, z: s.p.z, yaw: Math.atan2(s.tx, s.tz), width: 2 * (s.radius + RAIL_OFFSET) + END_BARRIER_DEPTH_M };
-}
-
 export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX: number): Generator<void, Sp070Road, void> {
-  const nearer = (x: number, z: number): { road: RealRoad; near: ReturnType<RealRoad['sample']> } => {
-    const a = e.sample(x, z), b = w.sample(x, z);
-    return b.offset - b.radius < a.offset - a.radius ? { road: w, near: b } : { road: e, near: a };
+  const sites = sp070Sites(pack, e, w);
+  const uturn = sp070UTurn(e, w);
+  const nearer = (x: number, z: number): { road: RealRoad; near: ReturnType<RealRoad['sample']>; bulb: boolean } => {
+    const a = sites.widen(e.sample(x, z), x, z), b = w.sample(x, z), c = uturn.sample(x, z);
+    const best = b.offset - b.radius < a.offset - a.radius ? { road: w, near: b } : { road: e, near: a };
+    return c.offset - c.radius < best.near.offset - best.near.radius ? { road: e, near: c, bulb: true } : { ...best, bulb: false };
+  };
+  const padSupport = (v: Vehicle): void => {
+    const dx = Math.sin(v.angle) * v.halfLen, dz = Math.cos(v.angle) * v.halfLen;
+    const front = nearer(v.pos.x + dx, v.pos.y + dz).near.height, rear = nearer(v.pos.x - dx, v.pos.y - dz).near.height;
+    v.roadY = (front + rear) / 2;
+    v.roadGrade = (front - rear) / (2 * v.halfLen);
   };
   const pair: RealRoad = {
     ...e,
@@ -200,7 +207,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
     sample: (x, z) => nearer(x, z).near,
     terrainHeight: (x, z, near = nearer(x, z).near) => e.terrainHeight(x, z, near),
   };
-  const segments = yield* railSegments(e, w);
+  const segments = yield* railSegments(e, w, sites, uturn);
   yield;
   const cells = yield* railHash(segments);
   yield;
@@ -211,7 +218,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
     return { road, stations, sections };
   };
   return {
-    pair, frames: { e: frame(e, 'e'), w: frame(w, 'w') }, chunks, endCaps: [endCap(e, true), endCap(w, false)],
+    pair, frames: { e: frame(e, 'e'), w: frame(w, 'w') }, chunks, uturn, sites,
     sample: pair.sample,
     onRoad: (x, z) => {
       const { offset, radius } = nearer(x, z).near;
@@ -220,17 +227,20 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
     covers,
     groundY: (x, z) => {
       if (!covers(x, z)) return null;
-      const { near } = nearer(x, z);
-      return near.offset <= near.radius + 0.7 ? near.height : e.terrainHeight(x, z);
+      const { near, bulb } = nearer(x, z);
+      if (near.offset <= near.radius + 0.7) return near.height;
+      return bulb ? e.terrainHeight(x, z, near) : e.terrainHeight(x, z);
     },
     support: v => {
-      nearer(v.pos.x, v.pos.y).road.support(v, true);
+      if (sites.onPad(v.pos.x, v.pos.y) || uturn.onBulb(v.pos.x, v.pos.y)) padSupport(v);
+      else nearer(v.pos.x, v.pos.y).road.support(v, true);
       v.roadCurv = 0;
     },
     collide: (pos, radius, out) => {
+      const blocked = sites.pushOut(pos, radius, out);
       const list = cells.get(cellKey(pos.x, pos.y));
-      if (!list) return false;
-      let nx = 0, nz = 0;
+      if (!list) return blocked;
+      let nx = blocked ? out.x : 0, nz = blocked ? out.y : 0;
       for (const index of list) {
         const s = segments[index]!;
         const rx = pos.x - s.x, rz = pos.y - s.z;
@@ -243,7 +253,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
         nx += s.nx;
         nz += s.nz;
       }
-      if (!nx && !nz) return false;
+      if (!nx && !nz) return blocked;
       out.set(nx, nz).normalize();
       return true;
     },

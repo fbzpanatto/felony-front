@@ -588,8 +588,8 @@ describe('street police', () => {
     const paving = approach('paving');
     const grass = approach('grass');
     expect(asphalt.offroad).toBe(0);
-    expect(paving.offroad).toBeCloseTo(0.35 * 0.75);
-    expect(grass.offroad).toBeCloseTo(0.75);
+    expect(paving.offroad).toBeCloseTo(CONFIG.OFFROAD_PAVING * 0.75);
+    expect(grass.offroad).toBeCloseTo(CONFIG.OFFROAD_GRASS * 0.75);
     expect(paving.car.speed).toBeLessThan(asphalt.car.speed);
     expect(grass.car.speed).toBeLessThan(paving.car.speed);
     expect(grass.maxImpact).toBe(0);
