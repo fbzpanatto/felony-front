@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { perfBegin, perfEnd } from '../../models/perf-probe';
-import { SHADOW_PROXY } from '../vehicles/shadow-proxy';
+import { setShadowProxiesVisible } from '../vehicles/shadow-proxy';
 import type { ChunkViewCull } from './chunk-view-cull';
 
 /** Scene children flagged with this userData key hold only geometry that never moves (city chunks). */
@@ -116,12 +116,7 @@ export class ShadowCache {
   }
 
   private showProxies(scene: THREE.Object3D, on: boolean): void {
-    for (const c of scene.children) {
-      if (this.isStatic(c)) continue;
-      c.traverse(o => {
-        if (o.name === SHADOW_PROXY) o.visible = on;
-      });
-    }
+    for (const child of scene.children) setShadowProxiesVisible(child, on);
   }
 
   private storeStatic(renderer: THREE.WebGLRenderer, map: THREE.WebGLRenderTarget): void {

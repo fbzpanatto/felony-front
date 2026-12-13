@@ -100,6 +100,21 @@ class Rig {
 }
 
 describe('street police', () => {
+  it('shares one route slice across fixed steps and resumes on the next frame', () => {
+    const rig = new Rig(2);
+    const police = rig.police;
+    police.report(rig.player.pos.x, rig.player.pos.y);
+    const field = police['field'];
+    spyOnProperty(field, 'pending', 'get').and.returnValue(true);
+    const pump = spyOn(field, 'pump');
+    const build = spyOn(field, 'build');
+    for (let i = 0; i < CONFIG.MAX_SUBSTEPS; i++) police['route'](DT, 2, 100);
+    expect(pump).toHaveBeenCalledTimes(1);
+    expect(build).not.toHaveBeenCalled();
+    police['route'](DT, 2, 116);
+    expect(pump).toHaveBeenCalledTimes(2);
+  });
+
   beforeEach(() => {
     realRandom = Math.random;
     Math.random = mulberry32(0x5eed);

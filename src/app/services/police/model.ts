@@ -13,6 +13,7 @@ export interface PoliceContext {
   player: Vehicle;
   heat: number;
   time: number;
+  frameTime?: number;
   onFoot?: boolean;
   onFootHit?: () => void;
   forEachVehicle?: (x: number, z: number, cb: (v: Vehicle) => void, radius?: number) => void;

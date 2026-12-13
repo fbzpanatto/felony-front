@@ -29,21 +29,26 @@ function* linkSteps(graph: StreetLaneGraph): Generator<void, Links, void> {
   const { paths } = graph;
   const n = paths.length;
   const start = new Int32Array(n + 1);
+  const segStart = new Int32Array(n + 1);
   for (let i = 0; i < n; i++) {
-    for (const q of paths[i]!.succ) start[q + 1]++;
+    const path = paths[i]!;
+    const succ = path.succ;
+    for (let k = 0; k < succ.length; k++) start[succ[k]! + 1]++;
+    segStart[path.id + 1] = path.xs.length - 1;
     if (i % LINK_SLICE === LINK_SLICE - 1) yield;
   }
-  for (let i = 0; i < n; i++) start[i + 1] += start[i];
+  for (let i = 0; i < n; i++) {
+    start[i + 1] += start[i];
+    segStart[i + 1] += segStart[i];
+  }
   const from = new Int32Array(start[n]!);
   const fill = start.slice(0, n);
   for (let i = 0; i < n; i++) {
     const path = paths[i]!;
-    for (const q of path.succ) from[fill[q]++] = path.id;
+    const succ = path.succ;
+    for (let k = 0; k < succ.length; k++) from[fill[succ[k]!]++] = path.id;
     if (i % LINK_SLICE === LINK_SLICE - 1) yield;
   }
-  const segStart = new Int32Array(n + 1);
-  for (const path of paths) segStart[path.id + 1] = path.xs.length - 1;
-  for (let i = 0; i < n; i++) segStart[i + 1] += segStart[i];
   const segCurv = new Float64Array(segStart[n]!);
   for (let i = 0; i < n; i++) {
     const path = paths[i]!;
@@ -70,6 +75,8 @@ export class StreetRouteField {
   private jobS = 0;
   private jobVersion = -1;
 
+  private readonly indexedPaths: StreetPath[] = [];
+  private indexedSeconds = new Float64Array(0);
   private readonly travelTime = new WeakMap<StreetPath, number>();
 
   constructor(private readonly graph: StreetLaneGraph, private readonly pursuitSpec?: VehicleSpec) {
@@ -97,11 +104,17 @@ export class StreetRouteField {
     return Math.min(bend, local);
   }
 
-  private pathCost(path: StreetPath): number {
+  private pathCost(id: number, path: StreetPath): number {
     const spec = this.pursuitSpec;
     if (!spec) return path.length;
-    const cached = this.travelTime.get(path);
-    if (cached !== undefined) return cached;
+    if (this.indexedPaths[id] === path) return this.indexedSeconds[id]!;
+    const seconds = this.travelTime.get(path) ?? this.computeTravelTime(path, spec);
+    this.indexedPaths[id] = path;
+    this.indexedSeconds[id] = seconds;
+    return seconds;
+  }
+
+  private computeTravelTime(path: StreetPath, spec: VehicleSpec): number {
     let seconds = 0;
     for (let k = 0; k < path.xs.length - 1; k++) {
       const curvature = this.pursuitCurvature(path, k);
@@ -116,6 +129,7 @@ export class StreetRouteField {
     this.valid = false;
     this.target = -1;
     this.job = null;
+    if (this.indexedPaths.length) this.indexedPaths.length = 0;
   }
 
   build(target: number, targetS: number, budgetMs = Infinity): void {
@@ -133,6 +147,7 @@ export class StreetRouteField {
     const version = this.graph.version ?? 0;
     if (version !== this.version) {
       this.version = version;
+      if (this.indexedPaths.length) this.indexedPaths.length = 0;
       this.valid = false;
       this.target = -1;
     }
@@ -155,6 +170,10 @@ export class StreetRouteField {
   private *solve(target: number, targetS: number, version: number): Generator<void, void, void> {
     const links = yield* linkSteps(this.graph);
     const n = this.graph.paths.length;
+    if (this.pursuitSpec && !this.indexedPaths.length) {
+      this.indexedPaths.length = n;
+      if (this.indexedSeconds.length !== n) this.indexedSeconds = new Float64Array(n);
+    }
     if (this.work.length !== n) this.work = new Float64Array(n);
     if (this.keys.length !== links.from.length + 1) {
       this.keys = new Float64Array(links.from.length + 1);
@@ -175,7 +194,7 @@ export class StreetRouteField {
       if (key > cost[id]!) continue;
       for (let k = start[id]!; k < start[id + 1]!; k++) {
         const q = from[k]!;
-        const c = key + this.pathCost(paths[q]!);
+        const c = key + this.pathCost(q, paths[q]!);
         if (c >= cost[q]!) continue;
         cost[q] = c;
         this.push(c, q);

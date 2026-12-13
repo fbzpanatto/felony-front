@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
-import { attachShadowProxy, SHADOW_PROXY } from './shadow-proxy';
+import { attachShadowProxy, setShadowProxiesVisible, SHADOW_PROXY } from './shadow-proxy';
 
 describe('Vehicle shadow proxy', () => {
   async function settle(): Promise<void> {
@@ -17,7 +17,9 @@ describe('Vehicle shadow proxy', () => {
     body.add(shell, lamp);
     const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 48).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial());
     wheel.castShadow = true;
-    const v = { body, wheels: [wheel], headLamp: lamp } as unknown as Vehicle;
+    const mesh = new THREE.Group();
+    mesh.add(body, wheel);
+    const v = { mesh, body, wheels: [wheel], headLamp: lamp } as unknown as Vehicle;
     return { v, shell, lamp, wheel };
   }
 
@@ -43,6 +45,14 @@ describe('Vehicle shadow proxy', () => {
     const wheelProxy = wheel.children.find(c => c.name === SHADOW_PROXY) as THREE.Mesh | undefined;
     expect(wheelProxy).toBeDefined();
     expect(wheel.castShadow).toBeFalse();
+    const visit = spyOn(v.mesh, 'traverse').and.callThrough();
+    setShadowProxiesVisible(v.mesh, true);
+    expect(proxy!.visible).toBeTrue();
+    expect(wheelProxy!.visible).toBeTrue();
+    setShadowProxiesVisible(v.mesh, false);
+    expect(proxy!.visible).toBeFalse();
+    expect(wheelProxy!.visible).toBeFalse();
+    expect(visit).not.toHaveBeenCalled();
     wheelProxy!.geometry.computeBoundingBox();
     const ws = wheelProxy!.geometry.boundingBox!.getSize(new THREE.Vector3());
     expect(ws.x).toBeCloseTo(0.22, 2);
@@ -65,5 +75,10 @@ describe('Vehicle shadow proxy', () => {
     expect(proxies[0]).not.toBe(first);
     expect(proxies[0].geometry.boundingBox!.max.y).toBeGreaterThan(1.25);
     expect(roof.castShadow).toBeFalse();
+    setShadowProxiesVisible(v.mesh, true);
+    expect(first.visible).toBeFalse();
+    expect(proxies[0].visible).toBeTrue();
+    setShadowProxiesVisible(v.mesh, false);
+    expect(proxies[0].visible).toBeFalse();
   });
 });

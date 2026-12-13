@@ -66,6 +66,25 @@ function emCursoMaximo(v: Vehicle): void {
 }
 
 describe('Vehicle.rigSuspension', () => {
+  it('reduces distant suspension sampling without changing tire contact and restores full detail', () => {
+    const car = carroSintetico();
+    car.rigSuspension();
+    const ground = jasmine.createSpy('ground').and.callFake((x: number) => x > 0 ? 0.2 : 0);
+    car.groundAt = ground;
+    const lamp = new THREE.MeshStandardMaterial();
+    car.syncMesh(lamp, lamp, 1 / 60, true);
+    expect(ground.calls.count()).toBe(18);
+    expect(car.offroadFraction(true)).toBe(0.5);
+    const heights = alturaMundialDasRodas(car);
+    expect(heights[0]).toBeGreaterThan(heights[1]);
+    ground.calls.reset();
+    car.syncMesh(lamp, lamp, 1 / 60);
+    expect(ground.calls.count()).toBe(42);
+    expect(alturaMundialDasRodas(car)).toEqual(heights);
+    expect(car.offroadFraction(true)).toBe(0.5);
+    lamp.dispose();
+  });
+
   it('tira as rodas do chassi para elas não acompanharem o balanço', () => {
     const v = carroSintetico();
     v.rigSuspension();
