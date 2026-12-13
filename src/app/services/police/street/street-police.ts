@@ -65,6 +65,8 @@ const LOOK_BASE = 6;
 const LOOK_PER_MPS = 0.5;
 const DIRECT_ENTER = 70;
 const DIRECT_EXIT = 90;
+const LOST_ROAD_M = 40;
+const LOST_RECYCLE_S = 4;
 const LEAD_MAX_S = 0.8;
 const HOLD_M = 8;
 const HOLD_GAIN = 0.8;
@@ -154,6 +156,10 @@ class StreetCop implements Watcher, PitCop {
   direct = false;
   radioAim = false;
   grassPursuit = false;
+  lostT = 0;
+  roadOk = false;
+  roadX = 0;
+  roadZ = 0;
   seenAge = Infinity;
   stuckT = 0;
   jamT = 0;
@@ -494,6 +500,8 @@ export class StreetPolice {
     sc.escapeSide = 0;
     sc.wallScan = 0;
     sc.grassPursuit = false;
+    sc.lostT = 0;
+    sc.roadOk = false;
     sc.wallLimit = Infinity;
     sc.slot = this.list.length;
     sc.mode = heat >= 1 ? 'chase' : 'patrol';
@@ -810,6 +818,13 @@ export class StreetPolice {
     if (sc.rebindT > 0) return;
     sc.rebindT = REBIND_EVERY;
     const c = sc.car;
+    sc.roadOk = sc.lostT > 0 && nearestOnPaths(this.deps.graph, c.pos.x, c.pos.y, true, LOST_ROAD_M, 0, 0, this.hit, c.roadY);
+    if (sc.roadOk) {
+      const path = this.paths[this.hit.path]!, k = this.hit.seg;
+      const u = clamp((this.hit.s - path.cum[k]!) / (path.cum[k + 1]! - path.cum[k]! || 1), 0, 1);
+      sc.roadX = lerp(path.xs[k]!, path.xs[k + 1]!, u);
+      sc.roadZ = lerp(path.zs[k]!, path.zs[k + 1]!, u);
+    }
     if (!nearestOnPaths(this.deps.graph, c.pos.x, c.pos.y, true, REBIND_M, Math.sin(c.angle), Math.cos(c.angle), this.hit, c.roadY)) return;
     const path = this.paths[this.hit.path]!, k = this.hit.seg;
     const u = clamp((this.hit.s - path.cum[k]!) / (path.cum[k + 1]! - path.cum[k]! || 1), 0, 1);
@@ -1010,6 +1025,11 @@ export class StreetPolice {
 
   private offRailAim(sc: StreetCop): void {
     const c = sc.car;
+    if (sc.roadOk && sc.lostT > 0) {
+      this.aim.x = sc.roadX;
+      this.aim.z = sc.roadZ;
+      return;
+    }
     if (sc.mode === 'chase' || sc.mode === 'search') {
       this.aim.x = this.sense.anchor.x;
       this.aim.z = this.sense.anchor.y;
@@ -1212,7 +1232,15 @@ export class StreetPolice {
       sc.stuckT = 0;
       this.stats.reverses++;
     }
-    if (sc.jamT <= RECYCLE_S || !this.deps.hidden(c.pos.x, c.pos.y, HIDDEN_R)) return false;
+    const lost = !sc.onRail && !sc.direct && sc.mode !== 'patrol' && !c.onViaduct && !this.deps.city.isOnRoad(c.pos.x, c.pos.y, 0);
+    sc.lostT = lost ? sc.lostT + dt : 0;
+    if (!lost) sc.roadOk = false;
+    const lostDue = sc.lostT > LOST_RECYCLE_S;
+    if (sc.jamT <= RECYCLE_S && !lostDue) return false;
+    if (!this.deps.hidden(c.pos.x, c.pos.y, HIDDEN_R)) {
+      if (lostDue) sc.lostT = LOST_RECYCLE_S - REBIND_EVERY;
+      return false;
+    }
     this.stats.recycled++;
     return true;
   }

@@ -246,6 +246,46 @@ describe('street police', () => {
     expect(unit.grassPursuit).toBeFalse();
   });
 
+  it('steers a lost cop back to the nearest road instead of through the house', () => {
+    const rig = new Rig(1), p = rig.police;
+    const lane = graphOf().paths.find(path => path.kind === 'lane' && path.length > 40)!;
+    const nx = -lane.fz[0]!, nz = lane.fx[0]!;
+    const x = lane.xs[0]! + nx * 25, z = lane.zs[0]! + nz * 25;
+    p['makeCop'](x, z, lane, 0, 0, 1);
+    const unit = p['list'][0]!;
+    unit.car.pos.set(x, z);
+    unit.onRail = false;
+    unit.direct = false;
+    unit.lostT = 1;
+    p['sense'].anchor.set(x + nx * 30, z + nz * 30);
+    p['deps'].city.collideBuildings = (_pos, _r, normal) => normal.set(1, 0);
+    p['rebind'](unit, 1);
+    expect(unit.onRail).toBeFalse();
+    expect(unit.roadOk).toBeTrue();
+    p['offRailAim'](unit);
+    expect(Math.hypot(p['aim'].x - x, p['aim'].z - z)).toBeLessThanOrEqual(25.5);
+    expect(Math.hypot(p['aim'].x - unit.roadX, p['aim'].z - unit.roadZ)).toBe(0);
+  });
+
+  it('recycles a cop lost off the road only while the player cannot see it', () => {
+    const rig = new Rig(1), p = rig.police;
+    p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 1);
+    const unit = p['list'][0]!;
+    unit.car.pos.set(0, 0);
+    unit.onRail = false;
+    unit.direct = false;
+    unit.mode = 'chase';
+    unit.desire = 0;
+    p['deps'].city.isOnRoad = () => false;
+    rig.player.pos.set(10, 0);
+    let recycled = false;
+    for (let t = 0; t < 5 && !recycled; t += DT) recycled = p['track'](unit, DT);
+    expect(recycled).toBeFalse();
+    rig.player.pos.set(200, 0);
+    for (let t = 0; t < 0.5 && !recycled; t += DT) recycled = p['track'](unit, DT);
+    expect(recycled).toBeTrue();
+  });
+
   it('stays on the lane when the lead point cuts across a median', () => {
     const rig = new Rig(1);
     const p = rig.police;
