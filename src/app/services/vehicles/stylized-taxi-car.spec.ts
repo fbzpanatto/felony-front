@@ -56,6 +56,18 @@ describe('stylized taxi rig', () => {
     expect(STYLIZED_TAXI_TYPES).toEqual(['taxi']);
   });
 
+  it('uses the sedan axles with a separate 1K taxi body and roof sign', async () => {
+    const taxi = getStylizedRigModule('taxi')!;
+    const rig = taxi.build({ spec: rigSpec, slots, lamps: mats, bodyColor: TAXI_YELLOW });
+    await taxi.ready!();
+    const body = rig.root.getObjectByName('body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    const image = body.material.map!.image as ImageBitmap;
+    expect([image.width, image.height]).toEqual([1024, 1024]);
+    expect(rig.root.getObjectByName('taxi_sign')).toBeInstanceOf(THREE.Mesh);
+    expect(rig.root.getObjectByName('glb_glass')).toBeInstanceOf(THREE.Mesh);
+    expect(slots).toEqual(wheelSlotsFor('sedan', CONFIG.VEHICLES.sedan));
+  });
+
   it('builds four wheels with two steering pivots', () => {
     const rig = buildStylizedTaxiRig(rigSpec, slots, mats);
     expect(slots.length).toBe(4);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RIM_FINISH, TIRE_FINISH } from '../finish';
 
-export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel';
+export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo';
 
 // Unit wheel for a kit wheel mesh scaled (w, r, r): radius 1 in YZ, width 1 along X, spun by rotation.x.
 // Rim radius over tire radius: 0.66 is a real 18" on the game's tire; above ~0.8 the sidewall vanishes.
@@ -18,18 +18,24 @@ export const WHEEL_MATERIALS = [
 
 const cache = new Map<string, THREE.BufferGeometry>();
 
+export const BOLO_WHEEL_MATERIALS = [
+  WHEEL_MATERIALS[0],
+  new THREE.MeshStandardMaterial({ color: 0xc7bda7, roughness: 0.34, metalness: 0.38, side: THREE.DoubleSide }),
+  new THREE.MeshStandardMaterial({ color: 0x626872, roughness: 0.46, metalness: 0.32, side: THREE.DoubleSide }),
+];
+
 function tire(ri: number): THREE.BufferGeometry {
   const profile = [[ri, -0.46], [0.9, -0.5], [0.98, -0.44], [1, -0.32], [1, 0.32], [0.98, 0.44], [0.9, 0.5], [ri, 0.46]]
     .map(([r, x]) => new THREE.Vector2(r, x));
   return new THREE.LatheGeometry(profile, TIRE_SEGMENTS).rotateZ(-Math.PI / 2);
 }
 
-function disc(r0: number, r1: number, x: number, side: number): THREE.BufferGeometry {
-  return new THREE.RingGeometry(r0, r1, RIM_SEGMENTS).rotateY(side * Math.PI / 2).translate(x, 0, 0);
+function disc(r0: number, r1: number, x: number, side: number, segments = RIM_SEGMENTS): THREE.BufferGeometry {
+  return new THREE.RingGeometry(r0, r1, segments).rotateY(side * Math.PI / 2).translate(x, 0, 0);
 }
 
-function tube(r: number, x0: number, x1: number): THREE.BufferGeometry {
-  return new THREE.CylinderGeometry(r, r, Math.abs(x1 - x0), RIM_SEGMENTS, 1, true).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, 0, 0);
+function tube(r: number, x0: number, x1: number, segments = RIM_SEGMENTS): THREE.BufferGeometry {
+  return new THREE.CylinderGeometry(r, r, Math.abs(x1 - x0), segments, 1, true).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, 0, 0);
 }
 
 function hubcapWheel(ri: number, side: number): THREE.BufferGeometry {
@@ -46,6 +52,33 @@ function hubcapWheel(ri: number, side: number): THREE.BufferGeometry {
   ]);
   const cap = lathe([[ri * 0.36, 0.37], [ri * 0.30, 0.38], [0, 0.405]]);
   const wheel = mergeGeometries([rubber, rim, cap], true)!;
+  return side < 0 ? wheel.rotateY(Math.PI) : wheel;
+}
+
+function boloWheel(ri: number, side: number): THREE.BufferGeometry {
+  const plate = new THREE.Shape();
+  plate.absarc(0, 0, ri * 0.86, 0, Math.PI * 2, false);
+  const segments = 24;
+  const trim = [disc(ri * 0.93, ri, 0.45, 1, segments), disc(0.12, 0.17, 0.471, 1, 12)];
+  const origin = new THREE.Vector2();
+  const slot = [[0.46, -0.08], [0.46, 0.08], [0.67, 0.21], [0.76, 0.15], [0.76, -0.15], [0.67, -0.21]];
+  for (let i = 0; i < 6; i++) {
+    const angle = i * Math.PI / 3;
+    const points = slot.map(([x, y]) => new THREE.Vector2(x * ri, y * ri).rotateAround(origin, angle));
+    plate.holes.push(new THREE.Path(points));
+    trim.push(new THREE.CircleGeometry(0.033, 6).rotateY(Math.PI / 2).translate(0.409, 0.22, 0).rotateX(angle));
+    for (const offset of [-0.26, 0.26]) {
+      trim.push(new THREE.PlaneGeometry(0.039, 0.039).rotateY(Math.PI / 2).translate(0.453, ri * 0.88, 0).rotateX(angle + offset));
+    }
+  }
+  const face = [
+    new THREE.ShapeGeometry(plate, 16).rotateY(Math.PI / 2).translate(0.4, 0, 0),
+    disc(ri * 0.83, ri * 0.93, 0.45, 1, segments), tube(ri * 0.83, 0.4, 0.45, segments),
+    new THREE.CylinderGeometry(0.17, 0.19, 0.08, 12).rotateZ(-Math.PI / 2).translate(0.43, 0, 0),
+  ];
+  const backing = new THREE.CircleGeometry(ri, segments).rotateY(Math.PI / 2).translate(0.12, 0, 0);
+  const groups = [[tire(ri), backing, tube(ri, -0.44, 0.44, segments)], trim, face];
+  const wheel = mergeGeometries(groups.map(parts => mergeGeometries(parts)!.toNonIndexed()), true)!;
   return side < 0 ? wheel.rotateY(Math.PI) : wheel;
 }
 
@@ -109,8 +142,9 @@ export function proceduralWheel(style: RimStyle, side: number, widthScale: numbe
   const key = `${style}:${side}:${widthScale.toFixed(4)}:${ri}`;
   let geo = cache.get(key);
   if (geo) return geo;
-  if (style === 'hubcap') {
-    geo = hubcapWheel(ri, side).scale(widthScale, 1, 1);
+  if (style === 'hubcap' || style === 'bolo') {
+    const build = style === 'bolo' ? boloWheel : hubcapWheel;
+    geo = build(ri, side).scale(widthScale, 1, 1);
     cache.set(key, geo);
     return geo;
   }

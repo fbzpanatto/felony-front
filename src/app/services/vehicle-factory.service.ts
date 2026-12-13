@@ -74,15 +74,11 @@ export class VehicleFactoryService implements OnDestroy {
     this.tofuDecalMat = tex.tofuDecalMat;
     this.shogunDecalMat = tex.shogunDecalMat;
     this.busLiveryMats = tex.busLiveryMats;
-    this.bopeMatL = tex.bope.L;
-    this.bopeMatR = tex.bope.R;
   }
 
   public tofuDecalMat!: THREE.MeshStandardMaterial;
   public shogunDecalMat!: THREE.MeshStandardMaterial;
   public busLiveryMats: THREE.MeshStandardMaterial[] = [];
-  public bopeMatL!: THREE.MeshStandardMaterial;
-  public bopeMatR!: THREE.MeshStandardMaterial;
 
   randomTrafficType(): VehicleType {
     return randomTrafficType();
@@ -230,7 +226,6 @@ export class VehicleFactoryService implements OnDestroy {
       v, geoCache: this.geoCache,
       busLiveryMats: this.busLiveryMats,
       tofuDecalMat: this.tofuDecalMat, shogunDecalMat: this.shogunDecalMat,
-      bopeMatL: this.bopeMatL, bopeMatR: this.bopeMatR,
     };
   }
 
@@ -251,7 +246,7 @@ export class VehicleFactoryService implements OnDestroy {
     attachSiren(v, this.graphics, this.sirenBMat, roof ? v.body.worldToLocal(roof.point).y : undefined);
   }
 
-  private attachRigSirens(v: Vehicle, refs: StylizedRigRefs): void {
+  private attachRigSirens(v: Vehicle, refs: StylizedRigRefs, module: StylizedRigModule): void {
     if (v.role !== 'police') return;
     const { sirenR, sirenB } = refs;
     if (!sirenR || !sirenB) {
@@ -260,10 +255,15 @@ export class VehicleFactoryService implements OnDestroy {
     }
     v.sirenR = sirenR;
     v.sirenB = sirenB;
-    if (!sirenR.geometry.boundingBox) sirenR.geometry.computeBoundingBox();
-    const center = new THREE.Vector3();
-    sirenR.geometry.boundingBox?.getCenter(center);
-    attachRigSirenGlow(v, this.graphics, new THREE.Vector3(0, center.y, center.z));
+    attachRigSirenGlow(v, this.graphics, new THREE.Vector3(0, v.spec.hgt, -0.15));
+    const align = (): void => {
+      if (v.sirenR !== sirenR || !v.sirenGlow || !sirenR.geometry.hasAttribute('position')) return;
+      if (!sirenR.geometry.boundingBox) sirenR.geometry.computeBoundingBox();
+      sirenR.geometry.boundingBox?.getCenter(v.sirenGlow.position);
+      v.sirenGlow.position.x = 0;
+    };
+    if (sirenR.geometry.hasAttribute('position')) align();
+    else void module.ready?.().then(align).catch(error => console.warn('Siren alignment failed', error));
   }
 
   private createRigMesh(v: Vehicle, scene: THREE.Scene, module: StylizedRigModule): void {
@@ -286,7 +286,7 @@ export class VehicleFactoryService implements OnDestroy {
 
     this.sharedFunction(v);
 
-    this.attachRigSirens(v, refs);
+    this.attachRigSirens(v, refs, module);
 
     if (module.hideOriginalBlinkers && refs.blinkerL && refs.blinkerR) {
       v.blinkerL = refs.blinkerL;

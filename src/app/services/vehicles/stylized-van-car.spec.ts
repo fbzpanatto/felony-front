@@ -3,7 +3,7 @@ import { Vehicle } from '../../models/vehicle';
 import { CONFIG } from '../../models/constants';
 import { wheelSlotsFor } from './factory/wheels';
 import { getStylizedRigModule } from './stylized/registry';
-import { VAN_ORANGE } from '../../models/vehicle-liveries';
+import { VAN_ORANGE, VAN_PALETTE } from '../../models/vehicle-liveries';
 import { proceduralWheel } from './stylized/kaido/glb-wheel';
 import { VAN_GLB } from './stylized/van-glb';
 import {
@@ -58,6 +58,12 @@ describe('stylized van family', () => {
   it('registers the van rig', () => {
     expect(getStylizedRigModule('van')?.ready).toBeDefined();
     expect(STYLIZED_VAN_TYPES).toEqual(['van']);
+  });
+
+  it('keeps the selected van paint for players and traffic', () => {
+    for (const role of ['player', 'traffic'] as const) {
+      for (const color of VAN_PALETTE) expect(new Vehicle(role, 'van', color).color).toBe(color);
+    }
   });
 
   it('uses the orange van for player and traffic even with an old fleet livery', () => {

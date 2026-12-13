@@ -1,3 +1,4 @@
+import { previewApexTails } from './apex-tails';
 import * as THREE from 'three';
 import { CONFIG } from '../../src/app/models/constants';
 import { VehicleType } from '../../src/app/models/types';
@@ -82,6 +83,7 @@ let measured = false;
 function measure(): void {
   if (measured || rig.root.children.length === bareChildren || besideRigs.some(b => b.r.root.children.length === b.n)) return;
   measured = true;
+  if (type === 'apex' && q.get('tails') === 'rings') previewApexTails(rig.root, lampState);
   for (const [t, r] of [[type, rig] as const, ...besideRigs.map(b => [b.t, b.r] as const)]) {
     const box = new THREE.Box3();
     r.root.updateMatrixWorld(true);

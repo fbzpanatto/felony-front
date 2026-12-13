@@ -107,11 +107,6 @@ const KANSAINX_REAR_AXLE = 0.285;
 const KANSAINX_TRACK = 0.855;
 const KANSAINX_WHEEL_R = 0.356;
 const KANSAINX_WHEEL_W = 0.307;
-const TAXI_FRONT_AXLE = 0.2999;
-const TAXI_REAR_AXLE = 0.2832;
-const TAXI_TRACK = 1.07;
-const TAXI_WHEEL_R = 0.338;
-const TAXI_WHEEL_W = 0.219;
 const SEDAN_AXLE = 0.2915;
 const SEDAN_TRACK = 0.965;
 const SEDAN_WHEEL_R = 0.36;
@@ -214,7 +209,7 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
       addSlot(x, radius, front, radius, width * 0.1566, true);
       addSlot(x, radius, front - L * BUS_WHEELBASE_RATIO, radius, width * 0.1566, false);
     }
-  } else if (spec.cls === 'heavy' || type === 'swat') {
+  } else if (spec.cls === 'heavy') {
     addAxle(L * 0.32, W * 1.0, wy, wr, ww, true);
     addAxle(-L * 0.18, W * 1.0, wy, wr, ww, false);
     addAxle(-L * 0.38, W * 1.0, wy, wr, ww, false);
@@ -237,12 +232,9 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
   } else if (type === 'hatch') {
     addAxle(L * HATCH_FRONT_AXLE, W * HATCH_TRACK, HATCH_WHEEL_R, HATCH_WHEEL_R, HATCH_WHEEL_W, true);
     addAxle(-L * HATCH_REAR_AXLE, W * HATCH_TRACK, HATCH_WHEEL_R, HATCH_WHEEL_R, HATCH_WHEEL_W, false);
-  } else if (type === 'sedan') {
+  } else if (type === 'sedan' || type === 'taxi') {
     addAxle(L * SEDAN_AXLE, W * SEDAN_TRACK, SEDAN_WHEEL_R, SEDAN_WHEEL_R, SEDAN_WHEEL_W, true);
     addAxle(-L * SEDAN_AXLE, W * SEDAN_TRACK, SEDAN_WHEEL_R, SEDAN_WHEEL_R, SEDAN_WHEEL_W, false);
-  } else if (type === 'taxi') {
-    addAxle(L * TAXI_FRONT_AXLE, W * TAXI_TRACK, TAXI_WHEEL_R, TAXI_WHEEL_R, TAXI_WHEEL_W, true);
-    addAxle(-L * TAXI_REAR_AXLE, W * TAXI_TRACK, TAXI_WHEEL_R, TAXI_WHEEL_R, TAXI_WHEEL_W, false);
   } else if (type === 'apex') {
     addAxle(L * APEX_FRONT_AXLE, W * APEX_TRACK, APEX_WHEEL_R, APEX_WHEEL_R, APEX_WHEEL_W, true);
     addAxle(-L * APEX_REAR_AXLE, W * APEX_TRACK, APEX_WHEEL_R, APEX_WHEEL_R, APEX_WHEEL_W, false);
@@ -281,7 +273,7 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
   } else if (type === 'shogun') {
     addAxle(L * SHOGUN_FRONT_AXLE, W * SHOGUN_TRACK, SHOGUN_WHEEL_R, SHOGUN_WHEEL_R, SHOGUN_WHEEL_W, true);
     addAxle(-L * SHOGUN_REAR_AXLE, W * SHOGUN_TRACK, SHOGUN_WHEEL_R, SHOGUN_WHEEL_R, SHOGUN_WHEEL_W, false);
-  } else if (type === 'interceptor') {
+  } else if (type === 'interceptor' || type === 'swat') {
     for (const side of [1, -1]) {
       addSlot(side * INTERCEPTOR_HUB_X, INTERCEPTOR_WHEEL_R, INTERCEPTOR_FRONT_Z, INTERCEPTOR_WHEEL_R, INTERCEPTOR_WHEEL_W, true);
       addSlot(side * INTERCEPTOR_HUB_X, INTERCEPTOR_WHEEL_R, INTERCEPTOR_REAR_Z, INTERCEPTOR_WHEEL_R, INTERCEPTOR_WHEEL_W, false);

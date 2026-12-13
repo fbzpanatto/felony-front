@@ -4,7 +4,7 @@ import { VehiclePhysics, type VehicleControls, type VehicleDriveAdapter } from '
 import { VehicleVisuals, type VehicleEngineEffects } from './vehicle-visuals';
 import { DriverProfile, GridNode, PoliceUnitKind, VehicleRole, VehicleSpec, VehicleType } from './types';
 import {
-  BUS_LIVERY_COLORS, TRUCK_LIVERY_COLORS, VAN_ORANGE,
+  BUS_LIVERY_COLORS, TRUCK_LIVERY_COLORS, VAN_ORANGE, VAN_PALETTE,
   SEMI_LIVERY_COLORS,
 } from './vehicle-liveries';
 
@@ -265,7 +265,7 @@ export class Vehicle {
     }
 
     if (type === 'van') {
-      this.color = VAN_ORANGE;
+      this.color = VAN_PALETTE.find(color => color === colorHex) ?? VAN_ORANGE;
       liveryId = undefined;
     }
     

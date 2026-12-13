@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { LiveryTextures } from './types';
-import { generateBopeTextures } from './police';
 import { generateShogunTexture } from './shogun';
 
 export function generateLiveryTextures(): LiveryTextures {
@@ -8,7 +7,6 @@ export function generateLiveryTextures(): LiveryTextures {
       tofuDecalMat: generateTofuTexture(),
       shogunDecalMat: generateShogunTexture(),
       busLiveryMats: [],
-      bope: generateBopeTextures(),
     };
   }
 

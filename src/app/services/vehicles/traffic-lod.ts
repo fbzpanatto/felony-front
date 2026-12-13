@@ -116,13 +116,15 @@ export async function prepareTrafficLod(vehicle: Vehicle): Promise<void> {
   await MeshoptSimplifier.ready;
   if (!vehicle.mesh) return;
   const wheelsOnly = wheelsOnlyTrafficLod(vehicle.type);
+  const wheelError = wheelsOnly ? 0.012 : 0.035;
+  const bodyError = vehicle.type === 'taxi' || vehicle.type === 'sedan' ? 0.0035 : 0.012;
   const body = wheelsOnly ? undefined : vehicle.body.getObjectByName('body');
   if (!wheelsOnly && !(body instanceof THREE.Mesh)) return;
   const parts: LodPart[] = [];
   for (const mesh of body instanceof THREE.Mesh ? [body, ...vehicle.wheels] : vehicle.wheels) {
     const near = mesh.geometry;
     const wheel = mesh !== body;
-    const far = simplify(mesh, wheel, wheel && !wheelsOnly ? 0.035 : 0.012);
+    const far = simplify(mesh, wheel, wheel ? wheelError : bodyError);
     if (near !== far) parts.push({ mesh, near, far });
   }
   if (parts.length) vehicles.set(vehicle, { parts, distant: false });

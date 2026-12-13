@@ -19,8 +19,6 @@ export interface DecalContext {
   busLiveryMats: THREE.MeshStandardMaterial[];
   tofuDecalMat: THREE.MeshStandardMaterial;
   shogunDecalMat: THREE.MeshStandardMaterial;
-  bopeMatL: THREE.MeshStandardMaterial;
-  bopeMatR: THREE.MeshStandardMaterial;
 }
 
 export function buildBusLiveryGeometry(spec: StylizedRigSpec, slots: readonly StylizedWheelSlot[]): THREE.BufferGeometry {
@@ -122,34 +120,5 @@ export function attachDecals(ctx: DecalContext): void {
     const sign = new THREE.Mesh(signGeo, busSignMaterial(liveryId));
     sign.renderOrder = 2;
     v.body.add(sign);
-  }
-
-  if (v.type === 'swat' && ctx.bopeMatL && ctx.bopeMatR) {
-    const pL = v.spec.len * 0.72;
-    const pH = v.spec.hgt * 0.38;
-    const pW = (v.spec.wid * 1.008) / 2 + 0.015;
-    const wr = 0.46;
-    const ground = wr + 0.16;
-    const pY = ground + v.spec.hgt * 0.68;
-    const pZ = -v.spec.len * 0.10;
-
-    const geoKey = `bopePlane|${pL}|${pH}`;
-    let planeGeo = geoCache.get(geoKey);
-    if (!planeGeo) {
-      planeGeo = new THREE.PlaneGeometry(pL, pH);
-      geoCache.set(geoKey, planeGeo as THREE.BufferGeometry);
-    }
-
-    const decalL = new THREE.Mesh(planeGeo, ctx.bopeMatL);
-    decalL.position.set(pW, pY, pZ);
-    decalL.rotation.y = Math.PI / 2;
-    decalL.renderOrder = 2;
-
-    const decalR = new THREE.Mesh(planeGeo, ctx.bopeMatR);
-    decalR.position.set(-pW, pY, pZ);
-    decalR.rotation.y = -Math.PI / 2;
-    decalR.renderOrder = 2;
-
-    v.body.add(decalL, decalR);
   }
 }

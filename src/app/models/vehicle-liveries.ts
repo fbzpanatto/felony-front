@@ -1,3 +1,4 @@
+import { VEHICLE_PAINTS } from './vehicle-paints';
 import { appearancePools, pickAppearance } from './appearance-rarity';
 import { BUS_PARODIES } from './bus-parodies';
 import type { VehicleType } from './types';
@@ -37,7 +38,8 @@ export const BUS_LIVERY_COLORS: readonly number[] = [
   ...BUS_PARODIES.map((p) => p.body),
 ];
 
-export const VAN_ORANGE = 0xe74401;
+export const VAN_PALETTE = VEHICLE_PAINTS.van;
+export const VAN_ORANGE = VAN_PALETTE[0];
 
 export type SemiFont = 'sans' | 'serif' | 'script' | 'round';
 

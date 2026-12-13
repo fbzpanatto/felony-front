@@ -34,7 +34,7 @@ describe('workshopRepaint', () => {
 
   it('preserves stored colours on cars with a fixed livery', () => {
     const garage = jasmine.createSpyObj<GarageService>('GarageService', ['salvarPintura']);
-    for (const type of ['muscle', 'apex', 'kaido', 'bavarian', 'shogun', 'kanjo', 'kansainx', 'escort', 'esprit', 'ronin'] as const) {
+    for (const type of ['muscle', 'apex', 'kaido', 'bavarian', 'delta', 'dmc', 'shogun', 'kanjo', 'kansainx', 'escort', 'esprit', 'ronin'] as const) {
       const { v, painted } = car(0x112233, true);
       v.type = type;
       expect(FIXED_COLORS[type]?.length).toBe(1);
