@@ -40,6 +40,10 @@ async function main() {
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require);
   const lines = [];
   const seeds = process.env.PROBE_SEEDS ? process.env.PROBE_SEEDS.split(',') : mod.exports.MAIN_SEEDS;
+  if (process.env.PROBE_STEADY) {
+    for (const r of mod.exports.steadyAll()) console.log(r.type.padEnd(10), (r.paving / r.asphalt).toFixed(2), (r.grass / r.asphalt).toFixed(2));
+    return;
+  }
   if (process.env.PROBE_AUDIT) {
     console.log(JSON.stringify(mod.exports.modelledWithoutSolid(process.env.PROBE_AUDIT), null, 1));
     return;

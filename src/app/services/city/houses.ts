@@ -79,6 +79,7 @@ export interface YardSpec {
   readonly reservationGeometry?: boolean;
 }
 
+const YARD_TRUNK_HALF = 0.25;
 const NO_KIT: HouseKit = { shell: () => undefined, parapet: () => undefined };
 
 function realHouse(env: PlotEnv, f: Rect, span: Span, floors: number, type?: HouseType, party?: HouseSpec['party']): number {
@@ -301,8 +302,9 @@ function drawYardTree(
     const variant = Math.floor(roll(S_TREE + 4) * 3) % 3;
     const v = fr.vFront - fr.dir * t;
     const ry = roll(S_TREE + 6) * Math.PI * 2;
-    if (fr.onZ) bk.tree(variant, u, floorY, v, 1.6, crown, crownH, ry);
-    else bk.tree(variant, v, floorY, u, 1.6, crown, crownH, ry);
+    const x = fr.onZ ? u : v, z = fr.onZ ? v : u;
+    bk.tree(variant, x, floorY, z, 1.6, crown, crownH, ry);
+    bk.solid(x, z, YARD_TRUNK_HALF, YARD_TRUNK_HALF);
     return true;
   }
   return false;

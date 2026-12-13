@@ -134,3 +134,51 @@ describe('WorldHit on a street bridge deck', () => {
     }
   });
 });
+
+describe('WorldHit lot outline', () => {
+  const OUTLINE_X = START.x + CLEARANCE;
+
+  function outlineHit(solids: Solid[]): WorldHit {
+    const chunk = { cx: 0, cy: 0, group: new THREE.Group() };
+    chunk.group.userData['solidos'] = solids;
+    const collision = new CityCollision({ chunks: new Map([['0,0', chunk]]) } as unknown as ChunkStreaming, {} as Signals, {} as GraphicsService);
+    const city: WorldHitCity = {
+      collideBuildings: (p, r, out, lots) => {
+        if (lots === true && p.x + r > OUTLINE_X) { p.x = OUTLINE_X - r; out.set(-1, 0); return out; }
+        return collision.collideBuildings(p, r, out);
+      },
+      collideSignals: () => null,
+      smashProps: () => 0,
+      isOnRoad: () => true,
+      wheelSurface: () => ({ y: 0, grass: false, finish: 'asphalt' }),
+    };
+    return new WorldHit(city);
+  }
+
+  const drive = (hit: WorldHit, role: VehicleRole): { impact: number; x: number } => {
+    const car = launch(role, Math.PI / 2, 20);
+    let impact = 0;
+    for (let i = 0; i < 30; i++) {
+      car.step(CONFIG.FIXED_DT, COAST, true, 0);
+      impact = Math.max(impact, hit.resolve(car, CONFIG.FIXED_DT));
+    }
+    return { impact, x: car.pos.x };
+  };
+
+  it('does not stop the player or police at a boundary with no modelled solid', () => {
+    for (const role of ROLES) {
+      const { impact, x } = drive(outlineHit([]), role);
+      expect(impact).withContext(role).toBe(0);
+      expect(x).withContext(role).toBeGreaterThan(OUTLINE_X);
+    }
+  });
+
+  it('still stops the player and police at a real building solid', () => {
+    const building: Solid[] = [{ x: OUTLINE_X + 2, z: START.y, hw: 2, hd: 20 }];
+    for (const role of ROLES) {
+      const { impact, x } = drive(outlineHit(building), role);
+      expect(impact).withContext(role).toBeGreaterThan(0);
+      expect(x).withContext(role).toBeLessThan(OUTLINE_X + 1);
+    }
+  });
+});

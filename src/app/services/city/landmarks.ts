@@ -105,8 +105,7 @@ function water(s: Site, cu: number, cv: number, r: number, seed: number): void {
   s.geo('parkPath', blobGeo(seed), cu, deck(1), cv, r * 1.12, 1, r * 1.12);
   s.geo('parkWater', blobGeo(seed), cu, deck(2), cv, r, 1, r);
   s.geo('parkWaterDeep', blobGeo(seed), cu, deck(3), cv, r * 0.66, 1, r * 0.66);
-  const hit = r * 0.74;
-  s.bk.solid(s.x(cu, cv), s.z(cu, cv), hit, hit);
+  waterSolids(s, cu, cv, r, seed);
 }
 
 function waterReach(cu: number, cv: number, r: number, seed: number, v: number, dir: number): number {

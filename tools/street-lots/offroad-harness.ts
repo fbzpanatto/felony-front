@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from '../../src/app/models/constants';
+import { CONFIG, VEHICLE_SPECS } from '../../src/app/models/constants';
 import { organicSurfaceContains, sampleOrganicDistrictSurface } from '../../src/app/models/organic-district-surfaces';
 import type { StreetCity } from '../../src/app/models/organic-street-city';
 import { buildStreetRegion } from '../../src/app/models/organic-street-region';
@@ -38,6 +38,7 @@ const TRIAL_S = 5;
 const START_SPEED = 12;
 const SAMPLE_EVERY = 4;
 const MAX_TRIALS = 160;
+const CONTACT_SLACK = 0.3;
 const RAYS = 16;
 const RAY_MAX = 45;
 const RAY_STEP = 0.5;
@@ -78,7 +79,6 @@ interface World {
   readonly feed: StreetCityChunkSource;
   readonly collision: CityCollision;
   readonly water: readonly (readonly Tri[])[];
-  readonly keys: string[];
 }
 
 type Tri = readonly [number, number, number, number, number, number];
@@ -118,17 +118,15 @@ function mount(seed: string): World {
   stream.setScene(scene);
   stream.setOrganicPreview(feed);
   const water: Tri[][] = [];
-  const keys: string[] = [];
   for (const [key, { i, j }] of feed.cells) {
     const prepared = drain(feed.prepare(i, j, key));
     for (const [batch, entries] of prepared.bk.b) {
-      keys.push(batch);
       if (batch !== 'parkWater') continue;
       for (const { geo, matrix } of entries) water.push(outline(geo, matrix, i * CONFIG.CHUNK, j * CONFIG.CHUNK));
     }
     stream.chunks.set(key, mesh.montarChunk(prepared));
   }
-  return { city, feed, collision: new CityCollision(stream, new Signals(graphics), graphics), water, keys };
+  return { city, feed, collision: new CityCollision(stream, new Signals(graphics), graphics), water };
 }
 
 function worldHitCity(world: World, lots: boolean): WorldHitCity {
@@ -216,7 +214,9 @@ function runTrial(world: World, lots: boolean, t: Trial): { contact: boolean; in
     const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
     if (car.contact >= 0.12) {
       contact = true;
-      if (!solidAt(world, car.pos.x + fx * car.halfLen, car.pos.y + fz * car.halfLen, car.radius + 0.6)) invisible++;
+      const reach = Math.max(0, car.halfLen - car.radius);
+      const backed = [-1, 0, 1].some(k => solidAt(world, car.pos.x + fx * reach * k, car.pos.y + fz * reach * k, car.radius + CONTACT_SLACK));
+      if (!backed) invisible++;
     }
     const tip = car.halfLen - 0.3;
     for (const k of [-1, 0, 1]) if (solidAt(world, car.pos.x + fx * tip * k, car.pos.y + fz * tip * k, 0.02)) { penetrations++; break; }
@@ -254,7 +254,6 @@ const worlds = new Map<string, World>();
 
 export function seedReport(seed: string, mode: ProbeMode): SeedReport {
   const world = worlds.get(seed) ?? mount(seed);
-  if (process.env['PROBE_DEBUG']) console.log(seed.slice(0, 4), world.city.landmarks.map(l => l.kind).join(','), world.water.length, world.water.map(t => { const xs = t.flatMap(q => [q[0], q[2], q[4]]); return (Math.max(...xs) - Math.min(...xs)).toFixed(1); }).join(','), world.city.landmarks.map(l => l.sizeCm / 100).join(','));
   worlds.set(seed, world);
   const trials = trialsOf(world);
   let contactTrials = 0, invisibleStops = 0, penetrations = 0;
@@ -300,13 +299,19 @@ export function modelledWithoutSolid(seed: string): Record<string, Record<string
     for (const part of placed.parts) {
       if (!part.geo.boundingBox) part.geo.computeBoundingBox();
       box.copy(part.geo.boundingBox!).applyMatrix4(part.matrix);
-      if (box.max.y - box.min.y < 0.4 || box.min.y > 2.5 || box.max.x - box.min.x < 0.3 && box.max.z - box.min.z < 0.3) continue;
+      const bark = part.key === 'pilotBark';
+      const small = box.max.y - box.min.y < 0.4 || (box.max.x - box.min.x < 0.3 && box.max.z - box.min.z < 0.3);
+      if (box.min.y > 2.5 || (small && !bark)) continue;
       const covered = placed.colliders.some(c => box.max.x > c.minX && box.min.x < c.maxX && box.max.z > c.minZ && box.min.z < c.maxZ);
       if (covered) continue;
       const bucket = report[group] ?? (report[group] = {});
       bucket[part.key] = (bucket[part.key] ?? 0) + 1;
-      if (process.env['PROBE_DETAIL'] && group === 'yard' && !/Leaf/.test(part.key) && seen.size < 40) console.log(id, part.key, box.min.toArray().map(n => n.toFixed(1)).join(','), box.max.toArray().map(n => n.toFixed(1)).join(','), JSON.stringify(placed.colliders.map(c => [c.minX, c.maxX, c.minZ, c.maxZ].map(n => +n.toFixed(1)))));
     }
   }
   return report;
+}
+
+export function steadyAll(): SpeedRow[] {
+  return (Object.keys(VEHICLE_SPECS) as VehicleType[]).filter(type => VEHICLE_SPECS[type].cls === 'car')
+    .map(type => ({ type, asphalt: steady(type, 'asphalt'), paving: steady(type, 'paving'), grass: steady(type, 'grass') }));
 }

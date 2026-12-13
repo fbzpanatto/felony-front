@@ -80,4 +80,22 @@ describe('Shared driving and guarded motion', () => {
     expect(paving.speed).toBeLessThan(asphalt.speed);
     expect(grass.speed).toBeLessThan(paving.speed);
   });
+  it('maps every wheel finish to its CONFIG offroad fraction and keeps steady speed in band', () => {
+    const car = driver();
+    expect(car.offroadFraction(false, () => 'asphalt')).toBe(0);
+    expect(car.offroadFraction(false, () => 'paving')).toBe(CONFIG.OFFROAD_PAVING);
+    expect(car.offroadFraction(false, () => 'grass')).toBe(CONFIG.OFFROAD_GRASS);
+    const steady = (finish: 'asphalt' | 'paving' | 'grass'): number => {
+      const actor = new Vehicle('player', 'gol', 0, { variant: 0 });
+      for (let frame = 0; frame < 40 / dt; frame++) {
+        actor.step(dt, { throttle: 1, brake: 0, steer: 0, handbrake: false }, finish === 'asphalt', 0, { surfaceAt: () => finish });
+      }
+      return actor.speed;
+    };
+    const asphalt = steady('asphalt');
+    expect(steady('paving') / asphalt).toBeGreaterThan(0.75);
+    expect(steady('paving') / asphalt).toBeLessThan(0.85);
+    expect(steady('grass') / asphalt).toBeGreaterThan(0.38);
+    expect(steady('grass') / asphalt).toBeLessThan(0.55);
+  });
 });
