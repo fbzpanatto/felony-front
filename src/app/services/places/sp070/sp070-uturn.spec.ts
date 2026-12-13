@@ -11,9 +11,11 @@ const MAX_STEP_GRADE = 0.08;
 const MAX_GRADE = 0.08;
 const MIN_TURN_RADIUS_M = 7.1;
 const CURVE_STEP_M = 1;
+const MOUTH_REACH_M = 60;
+const MAX_RAIL_SKEW_DEG = 20;
 
-describe('SP-070 far-end U-turn bulb', () => {
-  const exitX = sp070ExitX(DEFAULT_STREET_SEED);
+for (const seed of [DEFAULT_STREET_SEED, '384acc3a']) describe(`SP-070 far-end U-turn bulb (seed ${seed.slice(0, 8)})`, () => {
+  const exitX = sp070ExitX(seed);
   let west: RealRoad, east: RealRoad, road: Sp070Road;
   const out = new THREE.Vector2();
 
@@ -101,6 +103,43 @@ describe('SP-070 far-end U-turn bulb', () => {
       }
     }
     expect(bad).withContext(`mouth ${(uturn.mouthAngle * 180 / Math.PI).toFixed(2)} deg`).toEqual([]);
+  });
+
+  it('runs every rail near the mouths along the road, in collision and in the bulb mesh', () => {
+    const { uturn } = road;
+    const E = east.sections[east.sections.length - 1]!, W = west.sections[0]!;
+    const rows = uturn.centre;
+    const nearMouth = (x: number, z: number): boolean => Math.min(Math.hypot(x - E.p.x, z - E.p.z), Math.hypot(x - W.p.x, z - W.p.z)) <= MOUTH_REACH_M;
+    const across = (s: typeof E, x: number, z: number): number => Math.abs((x - s.p.x) * s.tz - (z - s.p.z) * s.tx);
+    const leg = (x: number, z: number): typeof E | null => {
+      if ((x - E.p.x) * E.tx + (z - E.p.z) * E.tz > uturn.length) return null;
+      return across(E, x, z) <= across(W, x, z) ? E : W;
+    };
+    const bad: string[] = [];
+    const check = (x0: number, z0: number, x1: number, z1: number, t: { tx: number; tz: number }, label: string): void => {
+      const length = Math.hypot(x1 - x0, z1 - z0);
+      if (length < 1e-6 || !nearMouth((x0 + x1) / 2, (z0 + z1) / 2)) return;
+      const skew = Math.acos(Math.min(1, Math.abs((x1 - x0) * t.tx + (z1 - z0) * t.tz) / length)) * 180 / Math.PI;
+      if (skew > MAX_RAIL_SKEW_DEG) bad.push(`${label} ${skew.toFixed(0)} deg at ${x0.toFixed(1)},${z0.toFixed(1)}`);
+    };
+    for (const [name, r] of [['e', east], ['w', west]] as const) {
+      r.rails.forEach((pair, i) => pair.forEach((rail, side) => check(rail.x, rail.z, rail.x + rail.dx, rail.z + rail.dz, r.sections[i]!, `${name} rail ${i}/${side}`)));
+    }
+    for (const [name, line] of [['inner', uturn.inner], ['outer', uturn.outer]] as const) {
+      line.slice(0, -1).forEach((a, k) => {
+        const b = line[k + 1]!, t = leg((a.x + b.x) / 2, (a.z + b.z) / 2);
+        if (t) check(a.x, a.z, b.x, b.z, t, `${name} ${k}`);
+      });
+    }
+    rows.slice(0, -1).forEach((a, k) => {
+      const b = rows[k + 1]!, t = leg((a.x + b.x) / 2, (a.z + b.z) / 2);
+      if (!t) return;
+      for (const side of [-1, 1]) {
+        const oa = side * (a.hw + RAIL_OFFSET), ob = side * (b.hw + RAIL_OFFSET);
+        check(a.x + a.tz * oa, a.z - a.tx * oa, b.x + b.tz * ob, b.z - b.tx * ob, t, `mesh ${k}/${side}`);
+      }
+    });
+    expect(bad).toEqual([]);
   });
 
   it('keeps a walker on the side of the rail it stands on', () => {

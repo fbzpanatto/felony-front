@@ -97,7 +97,7 @@ export function sp070UTurn(e: RealRoad, w: RealRoad): Sp070UTurn {
   row(W.p, W.p.y, W.radius);
   const rows = centre.map((r, k): UTurnRow => {
     if (k === 0) return { ...r, tx: E.tx, tz: E.tz };
-    if (k === centre.length - 1) return { ...r, tx: -W.tx, tz: -W.tz };
+    if (k === centre.length - 1) return { ...r, tx: W.tx, tz: W.tz };
     const p = centre[k - 1]!, n = centre[k + 1]!, length = Math.hypot(n.x - p.x, n.z - p.z);
     return { ...r, tx: (n.x - p.x) / length, tz: (n.z - p.z) / length };
   });
