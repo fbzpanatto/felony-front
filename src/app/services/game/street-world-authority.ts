@@ -1,6 +1,7 @@
 import type { ApiFrontier, ApiRunEvent, ApiWallet } from '../api/api.types';
 import type { TrafficObservation } from '../traffic/street/traffic-identity';
 import { firstValueFrom, timeout } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import type { CollectibleItem } from '../../models/collectibles';
 import type { Vehicle } from '../../models/vehicle';
 import type { PlayerApiService } from '../api/player-api.service';
@@ -230,7 +231,10 @@ export class StreetWorldAuthority {
         session.trail.splice(0, pending);
         if (action.kind === 'progress') session.lastProgress = performance.now();
         return result;
-      } catch {
+      } catch (error) {
+        if (error instanceof HttpErrorResponse && error.status === 409) {
+          console.warn(`Street refused ${action.kind}: ${error.error?.codigo ?? 'unknown'}`, trail.at(-1));
+        }
         if (this.session === session) this.economy.settle(events);
         return null;
       }
