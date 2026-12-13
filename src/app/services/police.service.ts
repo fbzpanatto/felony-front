@@ -16,6 +16,8 @@ import { StreetPolice } from './police/street/street-police';
 import { StreetHeli } from './police/street/street-heli';
 import { StreetPit } from './police/street/street-pit';
 
+const NO_HEAD_ON: readonly Vehicle[] = [];
+
 export type { PoliceContext } from './police/model';
 
 @Injectable({
@@ -68,6 +70,8 @@ export class PoliceService {
   get escalation(): WaveEscalation { return this.esc; }
 
   list() { return this.cops; }
+
+  headOn(): readonly Vehicle[] { return this.street?.headOn ?? NO_HEAD_ON; }
 
   addSightLines(lines: SightLines, px: number, pz: number, y: number): void {
     this.street?.addSightLines(lines, px, pz, y);

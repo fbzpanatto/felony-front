@@ -17,6 +17,7 @@ import { WorldHit, type WorldHitCity } from '../../game/world-hit';
 import type { GraphicsService } from '../../graphics.service';
 import type { AimPoint } from '../../traffic/car-step-motion';
 import { nearestDir } from '../../traffic/grid-dir';
+import { stepSpin } from '../../traffic/crash-react';
 import { scanVehicleGaps, VERT_GATE } from '../../traffic/scan-passes';
 import type { ConsolidatedScan } from '../../traffic/sensors';
 import { nearestOnPaths, type PathHit, type StreetLaneGraph, type StreetPath } from '../../traffic/street/lane-graph';
@@ -30,10 +31,10 @@ import type { StreetHeli } from './street-heli';
 import type { PitCop, StreetPit } from './street-pit';
 import { StreetSense, type Watcher } from './street-sense';
 import { StreetContainment } from './street-containment';
+import { inSpawnCone, isHeadOn } from './street-head-on';
 import { StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
 
 import { StreetWallSight, WALL_SCAN_PERIOD } from './street-wall-sight';
-import { stepSpin } from '../../traffic/crash-react';
 
 type CopMode = Extract<PoliceState, 'patrol' | 'chase' | 'search' | 'reverse'>;
 
@@ -185,11 +186,17 @@ class StreetCop implements Watcher, PitCop {
   boxing = false;
   warnT = 0;
   warnHorn = false;
+  capScale = 1;
+  trailPhase = 0;
+  trailRate = 0;
+  close = true;
+  rankD = 0;
 }
 
 export class StreetPolice {
   readonly stats: StreetPoliceStats = { spawned: 0, despawned: 0, recycled: 0, reverses: 0, destroyed: 0 };
   readonly sense: StreetSense;
+  readonly headOn: Vehicle[] = [];
   get topCap(): number { return CONFIG.VEHICLES.interceptor.maxSpeed; }
 
   private readonly paths: readonly StreetPath[];
@@ -217,6 +224,7 @@ export class StreetPolice {
   private hot = false;
   private searchSplit: { unit: StreetCop; approach: number; exit: number } | null = null;
   private railAimDistance = 0;
+  private playerTop = 0;
   private readonly controls = { steer: 0, throttle: 0, brake: 0, reverseThrottle: 1, handbrake: false };
   private readonly terrain = { offroad: 0 };
   private readonly aim: AimPoint = { x: 0, z: 0 };
@@ -294,6 +302,7 @@ export class StreetPolice {
     this.field.invalidate();
     this.interceptPath = -1;
     this.containment.front = undefined;
+    this.headOn.length = 0;
     this.sense.reset();
     this.deps.pit?.reset();
     this.deps.air?.reset();
@@ -301,6 +310,8 @@ export class StreetPolice {
 
   update(dt: number, ctx: PoliceContext): void {
     const heat = ctx.heat;
+    this.headOn.length = 0;
+    this.playerTop = ctx.playerBaseTop;
     if (heat === 0 && ctx.patrol !== true) {
       if (this.list.length > 0) this.clear();
       return;
@@ -321,6 +332,8 @@ export class StreetPolice {
     this.containment.update(this.list, ctx, this.deps.esc());
     this.splitSearch(heat);
     this.stepAll(dt, ctx, heat);
+    if (heat < 1 || ctx.onFoot === true) return;
+    for (const sc of this.list) if (sc.car.alive && isHeadOn(sc.car, ctx.player)) this.headOn.push(sc.car);
   }
 
   private splitSearch(heat: number): void {
@@ -410,8 +423,13 @@ export class StreetPolice {
     const { anchor } = this.sense;
     const player = ctx.player;
     const far = CONFIG.DESPAWN - CONFIG.COP_SPAWN_MARGIN;
+    const moving = player.vel.lengthSq() > ROUTE_HEADING_SPEED ** 2;
+    const hx = moving ? player.vel.x : Math.sin(player.angle), hz = moving ? player.vel.y : Math.cos(player.angle);
+    const hl = Math.hypot(hx, hz) || 1;
+    const behind = Math.atan2(hz, hx) + Math.acos(CONFIG.COP_SPAWN_AHEAD_COS);
+    const arc = TAU - 2 * Math.acos(CONFIG.COP_SPAWN_AHEAD_COS);
     for (let attempt = 0; attempt < CONFIG.COP_SPAWN_TRIES; attempt++) {
-      const ang = Math.random() * TAU;
+      const ang = heat >= 1 ? behind + Math.random() * arc : Math.random() * TAU;
       const dist = lerp(CONFIG.SPAWN_MIN, CONFIG.SPAWN_MAX, Math.random());
       const rx = anchor.x + Math.cos(ang) * dist, rz = anchor.y + Math.sin(ang) * dist;
       if (!nearestOnPaths(this.deps.graph, rx, rz, true, SPAWN_SNAP_M, 0, 0, this.hit)) continue;
@@ -422,6 +440,7 @@ export class StreetPolice {
       const x = lane.xs[k]! + (lane.xs[k + 1]! - lane.xs[k]!) * u, z = lane.zs[k]! + (lane.zs[k + 1]! - lane.zs[k]!) * u;
       const dpc = Math.hypot(x - player.pos.x, z - player.pos.y);
       if (dpc > far || dpc < CONFIG.SPAWN_MIN) continue;
+      if (heat >= 1 && dpc < CONFIG.COP_SPAWN_AHEAD_FAR && inSpawnCone(x, z, player.pos.x, player.pos.y, hx / hl, hz / hl)) continue;
       if (!this.deps.hidden(x, z, HIDDEN_R) || this.crowded(ctx, x, z)) continue;
       this.makeCop(x, z, lane, this.hit.s, k, heat);
       return true;
@@ -478,6 +497,10 @@ export class StreetPolice {
     sc.seenAge = Infinity;
     sc.stuckT = 0; sc.jamT = 0; sc.reverseT = 0; sc.rebindT = 0; sc.offset = 0; sc.passing = false; sc.passAngle = NaN;
     sc.pitCd = 0; sc.pitRoll = 0; sc.pitWind = 0; sc.pitArmed = false; sc.warnT = 0; sc.warnHorn = false;
+    sc.capScale = lerp(CONFIG.COP_CHASE_SPEED_MIN, CONFIG.COP_CHASE_SPEED_MAX, Math.random());
+    sc.trailPhase = Math.random() * TAU;
+    sc.trailRate = lerp(CONFIG.COP_TRAIL_DRIFT_MIN, CONFIG.COP_TRAIL_DRIFT_MAX, Math.random());
+    sc.close = true;
     this.list.push(sc);
     this.states.set(car, sc);
     this.deps.cops.push(car);
@@ -522,6 +545,7 @@ export class StreetPolice {
     const player = ctx.player;
     let over = 0;
     if (heat < 1) over = this.list.length - CONFIG.COP_PATROL_UNITS;
+    this.assignClose(heat, player);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const sc = this.list[i]!;
       const c = sc.car;
@@ -544,8 +568,38 @@ export class StreetPolice {
     }
   }
 
+  private assignClose(heat: number, player: Vehicle): void {
+    const list = this.list;
+    if (heat < CONFIG.COP_CLOSE_HEAT) {
+      for (const sc of list) sc.close = true;
+      return;
+    }
+    const front = this.containment.front;
+    for (const sc of list) {
+      const c = sc.car;
+      if (!c.alive || sc.mode !== 'chase' || sc === front) { sc.rankD = Infinity; continue; }
+      sc.rankD = Math.hypot(c.pos.x - player.pos.x, c.pos.y - player.pos.y) - (sc.close ? CONFIG.COP_CLOSE_STICKY_M : 0);
+    }
+    for (const sc of list) {
+      let nearer = 0;
+      for (const other of list) if (other.rankD < sc.rankD) nearer++;
+      sc.close = nearer < CONFIG.COP_CLOSE_UNITS;
+    }
+  }
+
+  private chaseCap(sc: StreetCop): number {
+    return this.playerTop > 0 ? Math.min(this.topCap, this.playerTop * sc.capScale) : this.topCap;
+  }
+
+  private trail(sc: StreetCop, vPlayer: number): number {
+    const base = lerp(CONFIG.COP_TRAIL_MIN_M, CONFIG.COP_TRAIL_MAX_M, 0.5 + 0.5 * Math.sin(sc.trailPhase));
+    const scaled = HOLD_M + (base - HOLD_M) * clamp(vPlayer / CONFIG.COP_TRAIL_FULL_SPEED, 0, 1);
+    return sc.close ? scaled : Math.max(scaled, CONFIG.COP_CLOSE_M + CONFIG.COP_CLOSE_PAD_M);
+  }
+
   private stepCop(sc: StreetCop, dt: number, ctx: PoliceContext, heat: number, dist: number): boolean {
     const c = sc.car;
+    sc.trailPhase += dt * sc.trailRate;
     if (c.stun > 0) c.stun -= dt;
     this.pickMode(sc, dt, heat);
     c.spec = sc.mode === 'patrol' ? this.patrolSpec : this.pursuitSpec;
@@ -786,7 +840,8 @@ export class StreetPolice {
     } else if (sc.direct) {
       if (sc.radioAim) dist = c.pos.distanceTo(this.sense.anchor);
       this.predictAim(sc, dist, ctx);
-      sc.want = ctx.onFoot === true && dist < HOLD_M ? 0 : clamp((sc.radioAim ? this.sense.observedVelocity : player.vel).length() + (dist - HOLD_M) * HOLD_GAIN, 0, this.topCap);
+      const vPlayer = (sc.radioAim ? this.sense.observedVelocity : player.vel).length();
+      sc.want = ctx.onFoot === true && dist < HOLD_M ? 0 : clamp(vPlayer + (dist - this.trail(sc, vPlayer)) * HOLD_GAIN, 0, this.chaseCap(sc));
     } else if (sc.onRail) {
       sc.predicting = sc.mode === 'chase' && this.field.valid && this.field.target === this.interceptPath
         && Number.isFinite(this.field.cost[sc.path]) && this.sense.observedVelocity.lengthSq() > 0 && this.sense.anchorAge < 1;
@@ -865,7 +920,7 @@ export class StreetPolice {
       }
     } else {
       const pit = this.deps.pit;
-      if (!pit || this.containment.front || (this.scan.blocker && this.scan.blocker !== player)) return;
+      if (!pit || !sc.close || this.containment.front || (this.scan.blocker && this.scan.blocker !== player)) return;
       const side = (c.pos.x - player.pos.x) * fz - (c.pos.y - player.pos.y) * fx >= 0 ? 1 : -1;
       let speed = pit.approach(sc, player, ctx.heat, aim, side);
       if (speed === undefined) return;
@@ -924,7 +979,7 @@ export class StreetPolice {
   private railSpeed(sc: StreetCop): number {
     const c = sc.car;
     const path = this.paths[sc.path]!;
-    const cap = sc.mode === 'chase' ? this.topCap : sc.mode === 'search' ? Math.min(SEARCH_SPEED, this.topCap) : Math.min(path.speedLimit * PATROL_SHARE, c.spec.maxSpeed);
+    const cap = sc.mode === 'chase' ? this.chaseCap(sc) : sc.mode === 'search' ? Math.min(SEARCH_SPEED, this.topCap) : Math.min(path.speedLimit * PATROL_SHARE, c.spec.maxSpeed);
     const g = c.spec.maxLateralG;
     const brake = 2 * c.spec.brake * (sc.mode === 'chase' ? 0.82 : CORNER_BRAKE_SHARE);
     const reach = sc.mode === 'chase' ? cap * cap / brake : Math.min(CORNER_REACH_M, cap * cap / brake);

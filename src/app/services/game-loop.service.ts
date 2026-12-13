@@ -1077,6 +1077,7 @@ export class GameLoopService {
       if (cop.alive && !cop.isBlock) this.copMarks.push(cop);
     }
     this.graphics.updateCopIndicators(this.copMarks, px, this.player?.roadY ?? 0, pz, !this.onFoot && this.state === 'PLAYING' && this.heat < 1, this.fmtDist);
+    this.graphics.updateThreatIndicators(this.police.headOn(), px, this.player?.roadY ?? 0, pz, !this.onFoot && this.state === 'PLAYING' && this.heat >= 1, this.fmtDist);
     this.updateGps(px, pz);
     if (this.devTools) this.drawSightLines(px, pz);
 

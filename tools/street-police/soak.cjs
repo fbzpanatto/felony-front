@@ -3,7 +3,8 @@
  * street traffic soak (ghost player driving the graph, real StreetTraffic yielding to the cops) and a stubbed world
  * (no solids, everything is road). Prints the counters per seed. Exits 1 on NaN, no cop spawned, or no sighting.
  *
- * Usage: node tools/street-police/soak.cjs [seconds] [--region]
+ * Usage: node tools/street-police/soak.cjs [seconds] [--region] [--matrix]
+ * --matrix runs heat 1/3/5 x slow/fast player over the main seeds and prints pursuit metrics per heat x car.
  */
 const path = require('path');
 const esbuild = require('esbuild');
@@ -12,6 +13,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const args = process.argv.slice(2);
 const SECONDS = Number(args.find(arg => !arg.startsWith('--'))) || 300;
 const REGION = args.includes('--region');
+const MATRIX = args.includes('--matrix');
+const CARS = { slow: { playerTop: 38, ghostSpeed: 14 }, fast: { playerTop: 52, ghostSpeed: 28 } };
+const HEATS = [1, 3, 5];
 const MAX_ROUTE_MS = 20;
 
 const STUB = [
@@ -40,6 +44,23 @@ async function main() {
   const mod = { exports: {} };
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require);
   const H = mod.exports;
+
+  if (MATRIX) {
+    console.log('heat car  trail mean/std  close mean/max/%>2  speed/ghost  max/top  cone spawns');
+    for (const heat of HEATS) {
+      for (const [car, { playerTop, ghostSpeed }] of Object.entries(CARS)) {
+        const t = { trailN: 0, trailSum: 0, trailSq: 0, frames: 0, closeSum: 0, closeMax: 0, closeOver2: 0, speedRatioN: 0, speedRatioSum: 0, topRatioMax: 0, spawns: 0, coneSpawns: 0 };
+        for (const seed of H.MAIN_SEEDS) {
+          const m = H.policeSoakRun(seed, SECONDS, undefined, REGION, { heat, ghostSpeed, playerTop }).metrics;
+          for (const k of Object.keys(t)) t[k] = k.endsWith('Max') ? Math.max(t[k], m[k]) : t[k] + m[k];
+        }
+        const mean = t.trailSum / t.trailN;
+        const std = Math.sqrt(Math.max(0, t.trailSq / t.trailN - mean * mean));
+        console.log(`${heat}    ${car.padEnd(4)} ${mean.toFixed(1)}/${std.toFixed(1)}  ${(t.closeSum / t.frames).toFixed(2)}/${t.closeMax}/${(100 * t.closeOver2 / t.frames).toFixed(1)}%  ${(t.speedRatioSum / t.speedRatioN).toFixed(2)}  ${t.topRatioMax.toFixed(2)}  ${t.coneSpawns}/${t.spawns}  (n ${t.trailN}, frames ${t.frames})`);
+      }
+    }
+    process.exit(0);
+  }
 
   let failures = 0;
   for (const seed of H.MAIN_SEEDS) {

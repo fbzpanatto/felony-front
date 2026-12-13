@@ -131,7 +131,7 @@ export interface ProbeDrive {
 }
 export type PrepareDrive = (world: Built, player: Vehicle) => ProbeDrive;
 
-export function soakRun(seed: string, mode: SoakMode, seconds: number, probe?: SoakProbe, signalsEnabled = true, region = false, prepareDrive?: PrepareDrive): SoakRow {
+export function soakRun(seed: string, mode: SoakMode, seconds: number, probe?: SoakProbe, signalsEnabled = true, region = false, prepareDrive?: PrepareDrive, ghostSpeed?: number): SoakRow {
   const { graph, network, spawn } = region ? regionGraph(seed) : buildGraph(seed);
   const realRandom = Math.random;
   const rng = mulberry32(parseInt(seed.slice(0, 8), 16) ^ (mode === 'ghost' ? 0x9e37 : 0x7f4a));
@@ -176,7 +176,7 @@ export function soakRun(seed: string, mode: SoakMode, seconds: number, probe?: S
         for (const v of cars) if ((v.pos.x - x) ** 2 + (v.pos.y - z) ** 2 <= radius * radius) out.push(v);
       },
     } satisfies StreetTrafficContext;
-    const ghost = drive || mode === 'uturn' ? null : new Ghost(graph, player, mode === 'ghost', mode === 'ghost' && !region ? { x: 0, z: 0 } : spawn);
+    const ghost = drive || mode === 'uturn' ? null : new Ghost(graph, player, mode === 'ghost', mode === 'ghost' && !region ? { x: 0, z: 0 } : spawn, ghostSpeed);
     drive?.place(0);
     if (mode === 'uturn') {
       const lane = graph.paths.find(path => path.kind === 'lane' && graph.paths[path.succ[0]!]?.kind === 'uturn');

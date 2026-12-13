@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { buildStreetWorld, DEFAULT_STREET_SEED } from '../../../services/city/street-world';
 import { GameStateService } from '../../../services/game-state.service';
 import type { GraphicsService } from '../../../services/graphics.service';
+import { Vehicle } from '../../../models/vehicle';
 import { PoliceService } from '../../../services/police.service';
 import { streetServiceGpsTarget } from '../../../services/game/street-gps';
 import { StreetMapComponent } from './street-map.component';
@@ -10,7 +11,7 @@ import { StreetMapComponent } from './street-map.component';
 it('renders the generated city and routes to the service marker access lanes', () => {
   TestBed.configureTestingModule({
     imports: [StreetMapComponent],
-    providers: [provideExperimentalZonelessChangeDetection(), { provide: PoliceService, useValue: { list: () => [] } }],
+    providers: [provideExperimentalZonelessChangeDetection(), { provide: PoliceService, useValue: { list: () => [], headOn: () => [] } }],
   });
   const world = buildStreetWorld({} as GraphicsService, DEFAULT_STREET_SEED);
   const state = TestBed.inject(GameStateService);
@@ -51,4 +52,23 @@ it('renders the generated city and routes to the service marker access lanes', (
   }
   canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   expect(state.isMapOpen()).toBeFalse();
+});
+
+it('draws a head-on cop without throwing', () => {
+  const cop = new Vehicle('police', 'interceptor', 0x161b2e, {});
+  const headOn = jasmine.createSpy('headOn').and.returnValue([cop]);
+  TestBed.configureTestingModule({
+    imports: [StreetMapComponent],
+    providers: [provideExperimentalZonelessChangeDetection(), { provide: PoliceService, useValue: { list: () => [cop], headOn } }],
+  });
+  const world = buildStreetWorld({} as GraphicsService, DEFAULT_STREET_SEED);
+  cop.pos.set(world.spawn.x, world.spawn.z);
+  const state = TestBed.inject(GameStateService);
+  state.playerX.set(world.spawn.x);
+  state.playerZ.set(world.spawn.z);
+  state.isMapOpen.set(true);
+  const fixture = TestBed.createComponent(StreetMapComponent);
+  fixture.componentRef.setInput('world', world);
+  expect(() => { fixture.detectChanges(); TestBed.flushEffects(); }).not.toThrow();
+  expect(headOn).toHaveBeenCalled();
 });

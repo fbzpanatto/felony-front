@@ -200,10 +200,10 @@ describe('street police', () => {
         unit.seenAge = 0;
         police['stepCop'](unit, DT, ctx, 1, cop.pos.distanceTo(player.pos));
         peak = Math.max(peak, cop.speed);
-        if (cop.pos.distanceTo(player.pos) < 15) break;
+        if (cop.pos.distanceTo(player.pos) < police['trail'](unit, player.speed) + 4) break;
       }
       expect(peak * 3.6).toBeGreaterThan(128);
-      expect(cop.pos.distanceTo(player.pos)).toBeLessThan(15);
+      expect(cop.pos.distanceTo(player.pos)).toBeLessThan(police['trail'](unit, player.speed) + 4);
     });
   }
 
@@ -300,6 +300,7 @@ describe('street police', () => {
       expect(unit.car.speed).toBeLessThan(17);
       expect(unit.rearYield).toBeTrue();
       rig.player.pos.copy(c.pos).addScaledVector(rig.player.vel, 1);
+      unit.trailPhase = -Math.PI / 2;
       p.update(DT, rig.ctx);
       expect(unit.rearYield).toBeFalse();
       expect(unit.direct).toBeTrue();
@@ -721,7 +722,7 @@ describe('street police', () => {
   it('tracks the current position during drift and spin, then resumes leading', () => {
     const rig = new Rig(2);
     const car = new Vehicle('police', 'interceptor', 0);
-    const unit = { car, direct: true, onRail: false, mode: 'chase', passing: false, offset: 0 };
+    const unit = { car, direct: true, onRail: false, mode: 'chase', passing: false, offset: 0, capScale: 1, trailPhase: 0, close: true };
     const police = rig.police as unknown as {
       plan(sc: typeof unit, dt: number, ctx: PoliceContext, dist: number): void;
       aim: { x: number; z: number };
@@ -760,7 +761,7 @@ describe('street police', () => {
     leader.angle = 0;
     rig.player.pos.set(0, 65);
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(queued, leader, rig.player); };
-    const sc = { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false, passAngle: NaN, passLine: 0 };
+    const sc = { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false, passAngle: NaN, passLine: 0, capScale: 1, trailPhase: 0, close: true };
     const police = rig.police as unknown as {
       plan(cop: typeof sc, dt: number, ctx: PoliceContext, dist: number): void;
       move(cop: typeof sc, dt: number): void;
@@ -825,7 +826,7 @@ describe('street police', () => {
     rig.player.pos.set(0, 65);
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(bus); };
     const unit = { car, mode: 'chase', direct: true, onRail: false, passing: true,
-      passAngle: 0, passLine: 0, offset: 3.5, want: 0 };
+      passAngle: 0, passLine: 0, offset: 3.5, want: 0, capScale: 1, trailPhase: 0, close: true };
     const police = rig.police as unknown as {
       plan(sc: typeof unit, dt: number, ctx: PoliceContext, dist: number): void;
       scan: { blocker: Vehicle | null; gap: number };
@@ -853,7 +854,7 @@ describe('street police', () => {
         car.speed = 9;
         car.vel.set(0, car.speed);
         return { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false,
-          passAngle: NaN, passLine: 0, want: 0 };
+          passAngle: NaN, passLine: 0, want: 0, capScale: 1, trailPhase: 0, close: true };
       });
       const police = rig.police as unknown as {
         plan(cop: typeof squad[number], dt: number, ctx: PoliceContext, dist: number): void;
@@ -978,7 +979,7 @@ describe('street police', () => {
   it('fills the wanted count at heat 3 and never exceeds it', () => {
     const rig = new Rig(3);
     let peak = 0;
-    rig.run(60, false, () => { peak = Math.max(peak, rig.cops.length); });
+    rig.run(60, true, () => { peak = Math.max(peak, rig.cops.length); });
     expect(peak).toBe(Math.floor(3 * 1.9));
     expect(rig.police.leadState).toBe('chase');
   });
@@ -1062,5 +1063,66 @@ describe('street police', () => {
       expect(maxTurn).withContext('patrol from lane ' + lane.id).toBeLessThan(3 * Math.PI);
       rig.police.clear();
     }
+  });
+
+  it('caps pursuit speed relative to the player top speed', () => {
+    const rig = new Rig(1);
+    rig.ctx.playerBaseTop = 15;
+    let peak = 0;
+    rig.run(40, true, () => { for (const c of rig.cops) peak = Math.max(peak, c.speed); });
+    expect(peak).toBeGreaterThan(GHOST_SPEED);
+    expect(peak).toBeLessThanOrEqual(15 * CONFIG.COP_CHASE_SPEED_MAX + 0.5);
+    const unit = rig.police['list'][0]!;
+    rig.ctx.playerBaseTop = 200;
+    rig.police.update(DT, rig.ctx);
+    expect(rig.police['chaseCap'](unit)).toBe(rig.police.topCap);
+    rig.ctx.playerBaseTop = 0;
+    rig.police.update(DT, rig.ctx);
+    expect(rig.police['chaseCap'](unit)).toBe(rig.police.topCap);
+  });
+
+  it('spawns pursuit cops outside the forward cone of a moving player', () => {
+    const rig = new Rig(3);
+    let seen = 0, spawns = 0;
+    rig.run(60, true, () => {
+      if (rig.police.stats.spawned === seen) return;
+      seen = rig.police.stats.spawned;
+      spawns++;
+      const cop = rig.cops[rig.cops.length - 1]!;
+      const dx = cop.pos.x - rig.player.pos.x, dz = cop.pos.y - rig.player.pos.y;
+      const d = Math.hypot(dx, dz);
+      const ahead = (dx * rig.player.vel.x + dz * rig.player.vel.y) / (d * GHOST_SPEED);
+      expect(ahead > CONFIG.COP_SPAWN_AHEAD_COS && d < CONFIG.COP_SPAWN_AHEAD_FAR).toBeFalse();
+    });
+    expect(spawns).toBeGreaterThan(0);
+  });
+
+  it('keeps at most two pursuit cops within the close radius behind the player at max heat', () => {
+    const rig = new Rig(5, false);
+    const g = graphOf();
+    const lane = g.paths.find(p => p.kind === 'lane' && !p.deadBound && p.length >= 160)!;
+    rig['path'] = lane.id;
+    rig['s'] = 120;
+    rig['place'](0);
+    const fx = Math.sin(rig.player.angle), fz = Math.cos(rig.player.angle);
+    let k = 0;
+    for (const d of [15, 25, 35, 50]) {
+      const s = 120 - d;
+      while (k < lane.xs.length - 2 && lane.cum[k + 1]! < s) k++;
+      rig.police['makeCop'](rig.player.pos.x - fx * d, rig.player.pos.y - fz * d, lane, s, k, 5);
+    }
+    let worst = 0;
+    let elapsed = 0;
+    rig.run(30, true, () => {
+      elapsed += DT;
+      if (elapsed < 5) return;
+      let close = 0;
+      for (const c of rig.cops) {
+        const dx = c.pos.x - rig.player.pos.x, dz = c.pos.y - rig.player.pos.y;
+        if (dx * fx + dz * fz < 0 && Math.hypot(dx, dz) <= CONFIG.COP_CLOSE_M) close++;
+      }
+      worst = Math.max(worst, close);
+    });
+    expect(worst).toBeLessThanOrEqual(CONFIG.COP_CLOSE_UNITS);
   });
 });

@@ -231,10 +231,21 @@ export class StreetMapComponent {
       g.fill();
     }
     const flash = (performance.now() / 200 | 0) % 2 ? '#ff3b3b' : '#4a8dff';
+    const headOn = this.police.headOn();
     for (const cop of this.police.list()) {
       if (!cop.alive || cop.isBlock) continue;
-      g.fillStyle = cop.pursuing ? flash : '#7a91b4';
       g.beginPath();
+      if (headOn.includes(cop)) {
+        const size = 6 / scale, fx = Math.sin(cop.angle) * size, fz = Math.cos(cop.angle) * size;
+        g.fillStyle = '#ff2d2d';
+        g.moveTo(cop.pos.x + fx, cop.pos.y + fz);
+        g.lineTo(cop.pos.x - fx - fz * 0.6, cop.pos.y - fz + fx * 0.6);
+        g.lineTo(cop.pos.x - fx + fz * 0.6, cop.pos.y - fz - fx * 0.6);
+        g.closePath();
+        g.fill();
+        continue;
+      }
+      g.fillStyle = cop.pursuing ? flash : '#7a91b4';
       g.arc(cop.pos.x, cop.pos.y, 3 / scale, 0, FULL_TURN);
       g.fill();
     }
