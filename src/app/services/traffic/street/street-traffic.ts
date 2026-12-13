@@ -1163,8 +1163,9 @@ export class StreetTraffic {
     const fx = Math.sin(c.angle), fz = Math.cos(c.angle);
     const halfWidth = spec.wid * 0.5;
     const tr = c.type === 'semi' ? trailerCenter(c.x, c.z, c.angle) : null;
-    const visible = (x: number, z: number): boolean => !!ctx && graphics.inView(x, z, Math.hypot(SEMI_TRAILER_LEN * 0.5, halfWidth));
-    if (ctx && (graphics.inView(c.x, c.z, Math.hypot(front, halfWidth)) || tr && visible(tr.x, tr.z))) return false;
+    const lift = placePath(path) ? spec.hgt + Math.abs(path.ys[c.seg]! - player.roadY) : 0;
+    const visible = (x: number, z: number): boolean => !!ctx && graphics.inView(x, z, Math.hypot(SEMI_TRAILER_LEN * 0.5, halfWidth) + lift);
+    if (ctx && (graphics.inView(c.x, c.z, Math.hypot(front, halfWidth) + lift) || tr && visible(tr.x, tr.z))) return false;
     if (Math.hypot(c.x - player.pos.x, c.z - player.pos.y) < CONFIG.TRAFFIC_SPAWN_CLEAR + rear + player.halfLen) return false;
     const blocks = (v: Vehicle): boolean => this.blocksAdmission(v, c, fx, fz, front, rear, halfWidth);
     if (cars.some(blocks) || blocks(player)) return false;
@@ -1182,6 +1183,13 @@ export class StreetTraffic {
     const state = this.register(t);
     state.pace = pace;
     this.bind(t, state, c.path, c.s, c.seg, c.next);
+    // respawn() zeroes roadY and the mesh renders before this car's first step
+    t.deckLevel = path.level;
+    rideStreetDeck(t);
+    followTrailer(t);
+    const { lampMatTail, lampMatBrake } = this.deps.vehicleFactory;
+    t.syncMesh(lampMatTail, lampMatBrake);
+    t.trailer?.syncMesh(lampMatTail, lampMatBrake);
     state.population = c;
     this.population.promote(c, t);
     this.stats.spawned++;
