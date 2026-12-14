@@ -63,6 +63,23 @@ describe('StreetWorldAuthority', () => {
     expect(api.playStreet.calls.mostRecent().args[1].trail.every(sample => !sample[4])).toBeTrue();
   });
 
+  it('samples by distance at speed so the server segments follow the curve', async () => {
+    let now = 100;
+    spyOn(performance, 'now').and.callFake(() => now);
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    api.playStreet.and.returnValue(of(ok));
+    const pose = { position: { x: 0, y: 0, z: 0 }, onFoot: false };
+    const authority = new StreetWorldAuthority(api, () => pose, () => [], () => {}, idle);
+    authority.start('run', now);
+    await settle();
+    for (const x of [6, 12]) {
+      now += 120;
+      pose.position.x = x;
+      authority.update();
+    }
+    expect(authority.finalTrail('run')!.map(sample => sample[0]).slice(0, 2)).toEqual([6, 12]);
+  });
+
   describe('economy', () => {
     const drift: ApiRunEvent = { type: 'drift', amount: 5 };
     const pose = { position: { x: 0, y: 0, z: 0 }, onFoot: false };

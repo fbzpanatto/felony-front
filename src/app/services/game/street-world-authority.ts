@@ -197,8 +197,10 @@ export class StreetWorldAuthority {
     const trail = session.trail;
     const last = session.lastSample;
     const changedMode = last !== undefined && pose.onFoot !== last[4];
-    if (!force && !changedMode && now < session.nextSample) return;
     const { x, y, z } = pose.position;
+    // The server joins samples with straight lines, so long gaps at speed cut building corners.
+    const farEnough = last !== undefined && now >= session.nextSample - 200 && Math.hypot(x - last[0], z - last[2]) >= 4;
+    if (!force && !changedMode && !farEnough && now < session.nextSample) return;
     if (!force && !changedMode && last && Math.hypot(x - last[0], y - last[1], z - last[2]) < 0.1) return;
     const elapsed = Math.max(0, Math.floor(now - session.clockStart));
     if (last && elapsed <= last[3]) return;
