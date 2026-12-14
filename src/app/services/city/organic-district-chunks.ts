@@ -20,7 +20,9 @@ export interface OrganicChunkInspection {
   readonly referencedAssetIds: readonly string[];
 }
 
-export type OrganicChunkFeed = Pick<OrganicDistrictChunkSource, 'cells' | 'ownerKeys' | 'prepare'>;
+export type OrganicChunkFeed = Pick<OrganicDistrictChunkSource, 'cells' | 'ownerKeys' | 'prepare'> & {
+  directOwnerKeys?(key: string): readonly string[];
+};
 
 type Parcel = OrganicDistrictParcelPlan['parcels'][number];
 const cellKey = ({ i, j }: RegionCoord): string => `${i},${j}`;
