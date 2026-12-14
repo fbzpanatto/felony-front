@@ -83,6 +83,23 @@ describe('ChunkStreaming sliced construction', () => {
 });
 
 describe('ChunkStreaming organic visibility', () => {
+  it('shows direct owners and keeps their full support chain resident', () => {
+    const streaming = makeStreaming();
+    const cells = new Map([2, 3, 4, 5].map(i => [`${i},0`, { i, j: 0 }]));
+    const direct = new Map([['2,0', ['3,0']], ['3,0', ['4,0']], ['4,0', ['5,0']]]);
+    streaming.setOrganicPreview({
+      cells,
+      ownerKeys: () => ['3,0', '4,0', '5,0'],
+      directOwnerKeys: key => direct.get(key) ?? [],
+      prepare: function* (cx, cy, key) { return { cx, cy, key } as PreparoDeChunk; },
+    });
+    for (let i = 0; i < 20; i++) streaming.update(0, 0);
+    expect(streaming.chunks.get('2,0')?.group.visible).toBeTrue();
+    expect(streaming.chunks.get('3,0')?.group.visible).toBeTrue();
+    expect(streaming.chunks.get('4,0')?.group.visible).toBeFalse();
+    expect(streaming.chunks.get('5,0')?.group.visible).toBeFalse();
+  });
+
   it('keeps a shown cell visible when a new owner is listed and still unbuilt', () => {
     const streaming = makeStreaming();
     const owners = new Map<string, string[]>();
@@ -105,26 +122,14 @@ describe('ChunkStreaming organic visibility', () => {
 describe('ChunkStreaming build order', () => {
   interface QueueAccess { buildQueue: { cx: number; cy: number; key: string }[]; obra: unknown }
 
-  function mountOrder(streaming: ChunkStreaming, travel?: { x: number; z: number } | null): string[] {
+  function mountOrder(streaming: ChunkStreaming): string[] {
     const order: string[] = [];
     for (let i = 0; i < 300; i++) {
-      streaming.update(0, 0, travel);
+      streaming.update(0, 0);
       for (const key of streaming.chunks.keys()) if (!order.includes(key)) order.push(key);
     }
     return order;
   }
-
-  it('extends the window one cell toward the travel direction', () => {
-    const order = mountOrder(makeStreaming(), { x: -1, z: 0 });
-    expect(order).toContain('-4,0');
-    expect(order).not.toContain('3,0');
-  });
-
-  it('mounts the cell ahead of the travel direction before the one behind', () => {
-    const order = mountOrder(makeStreaming(), { x: -1, z: 0 });
-    expect(order.indexOf('-1,0')).toBeGreaterThanOrEqual(0);
-    expect(order.indexOf('-1,0')).toBeLessThan(order.indexOf('1,0'));
-  });
 
   it('starts a build on the same frame even when the queue head is stale', () => {
     const streaming = makeStreaming();
@@ -135,7 +140,7 @@ describe('ChunkStreaming build order', () => {
     expect(access.obra).not.toBeNull();
   });
 
-  it('keeps the plain Manhattan order when no travel is given', () => {
+  it('keeps the plain Manhattan order', () => {
     const order = mountOrder(makeStreaming());
     expect(order.slice(0, 5)).toEqual(['0,0', '-1,0', '0,-1', '0,1', '1,0']);
   });

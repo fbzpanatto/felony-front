@@ -168,7 +168,7 @@ export class CityService {
       setPlaceRoad(this.roadAt(px,pz));
     }
     this.openGround?.update(px, pz);
-    this.streaming.update(px, pz, this.stream ? this.stream.travel : undefined);
+    this.streaming.update(px, pz, this.stream !== null);
   }
 
   setNight(isNight: boolean): void {
