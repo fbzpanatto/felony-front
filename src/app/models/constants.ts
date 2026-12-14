@@ -144,6 +144,8 @@ export const CONFIG = {
   DRIFT_MIN_SPEED: 9,
   DRIFT_FULL_SPEED: 22,
   DRIFT_YAW_FLOOR: 0.35,
+  DRIFT_ASSIST_SPEED: 18,
+  DRIFT_ASSIST_BLEED: 1.0,
   DRIFT_GRIP_RECOVER: 0.45,
   // Poste de luz e semáforo caem acima disto (m/s); abaixo o carro bate como num muro.
   PROP_BREAK_SPEED: 9,

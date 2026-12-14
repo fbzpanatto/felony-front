@@ -292,10 +292,23 @@ export class VehiclePhysics {
       // tem empuxo de ré accel·0,55 = 2,09 m/s² contra 0,55 (rolamento) + 0,46·3,5 = 2,16,
       // ou seja, saldo positivo — ele não saía do lugar. Acima de STEER_DRAG_SPEED o valor
       // é idêntico ao anterior, então a dirigibilidade em velocidade não muda.
-      if (vehicle.drifting && !ctl.handbrake) a -= Math.sign(vehicle.speed) * CONFIG.DRIFT_SCRUB * Math.sin(Math.atan2(Math.abs(vehicle.lateral), vAbs));
+      let driftLoss = 0;
+      if (vehicle.drifting && !ctl.handbrake) {
+        const scrubLoss = CONFIG.DRIFT_SCRUB * Math.sin(Math.atan2(Math.abs(vehicle.lateral), vAbs));
+        a -= Math.sign(vehicle.speed) * scrubLoss;
+        driftLoss += scrubLoss;
+      }
       const scrub = clamp(vAbs / CONFIG.STEER_DRAG_SPEED, 0, 1);
       const steerDrag = Math.abs(vehicle.steer) * CONFIG.STEER_DRAG * scrub;
       a -= Math.sign(vehicle.speed) * steerDrag;
+      driftLoss += steerDrag;
+
+      if (vehicle.role === 'player' && vehicle.drifting && vehicle.driftSpinT <= 0 && ctl.throttle > 0 && !ctl.handbrake && vAbs < CONFIG.DRIFT_ASSIST_SPEED) {
+        // a already holds -9.81*grade, so adding it back isolates the drive/drag part.
+        const fwd = speedSign * (a + 9.81 * grade);
+        if (fwd > 0) a -= speedSign * fwd;
+        else if (fwd < -CONFIG.DRIFT_ASSIST_BLEED) a += speedSign * Math.min(driftLoss, -CONFIG.DRIFT_ASSIST_BLEED - fwd);
+      }
     }
 
     if (vehicle.contact > 0) vehicle.contact = Math.max(0, vehicle.contact - dt);
