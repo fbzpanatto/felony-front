@@ -31,7 +31,7 @@ const MIN_LIFE = 60, CYCLE_FRAMES = 180, MAX_FLASH = 3, Y_TOLERANCE = 0.5;
 interface TileData { readonly i: number; readonly j: number; readonly key: string; readonly lanes: StreetTileLanes }
 interface Life { born: number; screen: number; lastVisible: boolean; firstVisible: boolean }
 export interface FlashRow {
-  speed: number; promotions: number; shortLives: number; cycles: number; removedInView: number; flashes: number; poppedIn: number; yOffsets: number;
+  speed: number; visibleAvg: number; emptyPct: number; atMostOnePct: number; promotions: number; shortLives: number; cycles: number; removedInView: number; flashes: number; poppedIn: number; yOffsets: number;
   paths: Record<string, number>;
 }
 
@@ -140,7 +140,7 @@ export function flashRun(world: Awaited<ReturnType<typeof loadWorld>>, speed: nu
     place();
     traffic.initialSpawn(player, (x, z) => graphics.inView(x, z, 12));
 
-    const row: FlashRow = { speed, promotions: 0, shortLives: 0, cycles: 0, removedInView: 0, flashes: 0, poppedIn: 0, yOffsets: 0, paths: {} };
+    const row: FlashRow = { speed, visibleAvg: 0, emptyPct: 0, atMostOnePct: 0, promotions: 0, shortLives: 0, cycles: 0, removedInView: 0, flashes: 0, poppedIn: 0, yOffsets: 0, paths: {} };
     const live = new Map<string, Life>();
     const lastRemoved = new Map<string, { f: number; path: string }>();
     const dt = CONFIG.FIXED_DT;
@@ -178,6 +178,7 @@ export function flashRun(world: Awaited<ReturnType<typeof loadWorld>>, speed: nu
       place();
 
       const seen = new Set<string>();
+      let shown = 0;
       for (const c of cars) {
         if (c.isTrailer || !c.streetId || !c.mesh) continue;
         seen.add(c.streetId);
@@ -193,8 +194,11 @@ export function flashRun(world: Awaited<ReturnType<typeof loadWorld>>, speed: nu
           if (ground !== null && Math.abs(c.mesh.position.y - ground) > Y_TOLERANCE) row.yOffsets++;
         }
         life.lastVisible = visible;
-        if (visible) life.screen++;
+        if (visible) { life.screen++; shown++; }
       }
+      row.visibleAvg += shown / frames;
+      if (shown === 0) row.emptyPct += 100 / frames;
+      if (shown <= 1) row.atMostOnePct += 100 / frames;
       for (const [id, life] of live) {
         if (seen.has(id)) continue;
         live.delete(id);

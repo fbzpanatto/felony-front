@@ -12,6 +12,7 @@ import type { GraphicsService } from '../../graphics.service';
 import type { VehicleFactoryService } from '../../vehicle-factory.service';
 import { steerViaduct, syncTrailerVisuals, syncVisuals, type AimPoint } from '../car-step-motion';
 import { rideStreetDeck } from '../../game/vehicle-support';
+import { onPlaceRoad } from '../../game/place-support';
 import { stepSpin } from '../crash-react';
 import { nearestDir, removeCarAt } from '../grid-dir';
 import { PoliceYield } from '../police-yield';
@@ -87,6 +88,9 @@ const CAMERA_MARGIN = 20;
 const SWITCH_INTERVAL = 0.1;
 const POPULATION_RADIUS = 1;
 const BUBBLE_SEARCH_RANGE = 230;
+const PLACE_LEAD_FROM_MPS = 20;
+const PLACE_LEAD_PER_MPS = 8;
+const PLACE_LEAD_MAX = 80;
 const APPROACH_HALF_WIDTH = 32;
 const EXIT_MARGIN = 6;
 const INITIAL_FILL_RANGE = 90;
@@ -283,7 +287,7 @@ export class StreetTraffic {
     const carBudget = Math.min(budget, CONFIG.MAX_TRAFFIC);
     const viewReady = !!graphics.spawnCamera;
     this.syncGraph(player);
-    this.population.seed(this.pickType, player.pos.x, player.pos.y);
+    this.seedAhead(player);
     this.index();
     for (let i = cars.length - 1; i >= 0; i--) {
       const t = cars[i]!;
@@ -322,6 +326,14 @@ export class StreetTraffic {
     if (cars.length < carBudget) {
       this.promoteNearby(player, inView, carBudget, Math.max(1, Math.ceil(spawnRate * SWITCH_INTERVAL)), bubble, ctx);
     }
+  }
+
+  // The ghost cap keeps the nearest to this point: centred on a fast player they end short of the camera edge.
+  private seedAhead(player: Vehicle): void {
+    const speed = Math.hypot(player.vel.x, player.vel.y);
+    const fast = speed > PLACE_LEAD_FROM_MPS && onPlaceRoad(player.pos.x, player.pos.y);
+    const lead = fast ? Math.min(PLACE_LEAD_MAX, (speed - PLACE_LEAD_FROM_MPS) * PLACE_LEAD_PER_MPS) / speed : 0;
+    this.population.seed(this.pickType, player.pos.x + player.vel.x * lead, player.pos.y + player.vel.y * lead);
   }
 
   private syncGraph(player: Vehicle): void {

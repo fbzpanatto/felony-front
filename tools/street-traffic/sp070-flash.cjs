@@ -1,5 +1,5 @@
 /**
- * SP-070 trailing-edge flash repro: drives a ghost on the eastbound carriageway at 30/38/45 m/s with an iso camera + BatchCuller and counts
+ * SP-070 trailing-edge flash repro and density probe: drives a ghost on the eastbound carriageway at 8/20/30/38/45 m/s with an iso camera + BatchCuller and counts
  * short lives, promote/remove cycles, removals in view, on-screen flashes (<=3 frames) and promotions rendered off the road height. Exits 1 if any is > 0.
  * Usage: node tools/street-traffic/sp070-flash.cjs [seconds=60]
  */
@@ -9,7 +9,7 @@ const esbuild = require('esbuild');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const SECONDS = Number(process.argv[2]) || 60;
-const SPEEDS = [30, 38, 45];
+const SPEEDS = [8, 20, 30, 38, 45];
 
 const STUB = [
   'export class AssetsService {} export class GraphicsService {} export class VehicleFactoryService {}',
@@ -48,7 +48,7 @@ async function main() {
   for (const speed of SPEEDS) {
     const r = mod.exports.flashRun(world, speed, SECONDS);
     const fail = r.shortLives || r.cycles || r.removedInView || r.flashes || r.yOffsets;
-    console.log(`${speed} m/s promotions ${r.promotions} (a)short<60f ${r.shortLives} (b)cycles ${r.cycles} (c)removedInView ${r.removedInView} (d)flash<=3f ${r.flashes} (poppedIn ${r.poppedIn}) yOffset>0.5m ${r.yOffsets} removals ${JSON.stringify(r.paths)}${fail ? '  FAIL' : ''}`);
+    console.log(`${speed} m/s visible avg ${r.visibleAvg.toFixed(1)} empty ${r.emptyPct.toFixed(1)}% <=1 ${r.atMostOnePct.toFixed(1)}% promotions ${r.promotions} (a)short<60f ${r.shortLives} (b)cycles ${r.cycles} (c)removedInView ${r.removedInView} (d)flash<=3f ${r.flashes} (poppedIn ${r.poppedIn}) yOffset>0.5m ${r.yOffsets} removals ${JSON.stringify(r.paths)}${fail ? '  FAIL' : ''}`);
     if (fail) bad++;
   }
   process.exit(bad ? 1 : 0);

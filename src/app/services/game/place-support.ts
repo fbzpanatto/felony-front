@@ -45,6 +45,10 @@ export function placeRoadPush(pos: THREE.Vector2, radius: number, out: THREE.Vec
   return !!placeRoad?.covers(pos.x, pos.y) && placeRoad.collide(pos, radius, out, true);
 }
 
+export function onPlaceRoad(x: number, z: number): boolean {
+  return !!placeRoad?.covers(x, z);
+}
+
 /** Ground height of the place road area at a point, or null outside it. */
 export function placeGroundY(x: number, z: number): number | null {
   return placeRoad?.groundY(x, z) ?? null;
