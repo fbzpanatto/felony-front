@@ -209,15 +209,33 @@ export class ChunkStreaming {
     }
   }
 
-  private prioritizeQueue(ccx: number, ccy: number): void {
+  private prioritizeQueue(ccx: number, ccy: number, dirX: number, dirZ: number): void {
     const queue = this.buildQueue;
+    const needed = this._neededKeys;
+    const queuedKeys = this._queuedKeys;
     let kept = 0;
     for (const item of queue) {
-      if (!this._neededKeys.has(item.key) || this.chunks.has(item.key)) this._queuedKeys.delete(item.key);
+      if (!needed.has(item.key) || this.chunks.has(item.key)) queuedKeys.delete(item.key);
       else queue[kept++] = item;
     }
     queue.length = kept;
-    queue.sort((a, b) => (Math.abs(a.cx - ccx) + Math.abs(a.cy - ccy)) - (Math.abs(b.cx - ccx) + Math.abs(b.cy - ccy)));
+    if (kept < 2) return;
+    const ray = new Map<string, number>();
+    if (dirX !== 0 || dirZ !== 0) {
+      for (let k = 0; k <= VIS_R; k++) {
+        const key = `${ccx + k * dirX},${ccy + k * dirZ}`;
+        ray.set(key, k);
+        for (const owner of this.organicPreview?.ownerKeys(key) ?? []) ray.set(owner, Math.min(ray.get(owner) ?? k, k));
+      }
+    }
+    const rank = (item: { cx: number; cy: number; key: string }): number => {
+      const onRay = ray.get(item.key);
+      if (onRay !== undefined) return onRay;
+      const dx = item.cx - ccx, dy = item.cy - ccy;
+      const ahead = ray.size > 0 && dx * dirX + dy * dirZ > 0;
+      return (ray.size > 0 ? VIS_R + 1 : 0) + Math.abs(dx) + Math.abs(dy) - (ahead ? 0.5 : 0);
+    };
+    queue.sort((a, b) => rank(a) - rank(b));
   }
 
   private refreshOrganicVisibility(): void {
@@ -329,7 +347,7 @@ export class ChunkStreaming {
         ch.group.visible = Math.abs(ch.cx - ccx) <= VIS_R && Math.abs(ch.cy - ccy) <= VIS_R;
       }
       if (this.organicPreview) this.refreshOrganicVisibility();
-      this.prioritizeQueue(ccx, ccy);
+      this.prioritizeQueue(ccx, ccy, legacy ? 0 : this.dirX, legacy ? 0 : this.dirZ);
     }
 
     let disposeBudget = 1;

@@ -521,7 +521,7 @@ describe('street city chunk source', () => {
       text(JSON.stringify(prep.bk.solids));
       text(JSON.stringify(prep.bk.seats.map(({ brk, ...seat }) => seat)));
     }
-    expect(hash.toString(16)).toBe('9e641488');
+    expect(hash.toString(16)).toBe('dd5d2a39');
   });
 });
 

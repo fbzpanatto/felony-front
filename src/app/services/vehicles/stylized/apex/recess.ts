@@ -83,6 +83,7 @@ export function prepareApexRecess(body: THREE.BufferGeometry): void {
   body.setIndex(shell);
   const panel = new THREE.BufferGeometry();
   panel.setAttribute('position', body.getAttribute('position'));
+  panel.setAttribute('normal', body.getAttribute('normal'));
   panel.setIndex(lights);
   panels.set(body, panel);
 }

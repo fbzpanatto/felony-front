@@ -120,6 +120,12 @@ describe('ChunkStreaming build order', () => {
     expect(order).not.toContain('3,0');
   });
 
+  it('mounts the cell ahead of the travel direction before the one behind', () => {
+    const order = mountOrder(makeStreaming(), { x: -1, z: 0 });
+    expect(order.indexOf('-1,0')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('-1,0')).toBeLessThan(order.indexOf('1,0'));
+  });
+
   it('starts a build on the same frame even when the queue head is stale', () => {
     const streaming = makeStreaming();
     runUntilMounted(streaming, 0, 0, '0,0');

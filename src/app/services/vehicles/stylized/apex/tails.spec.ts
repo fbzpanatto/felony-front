@@ -9,6 +9,7 @@ describe('Apex tail panel', () => {
     const panel = apexPanel(shell)!;
     expect(shell.getAttribute('position').getZ(4)).toBeCloseTo(-0.4645, 5);
     expect(panel.getAttribute('position')).toBe(shell.getAttribute('position'));
+    expect(panel.getAttribute('normal')).toBe(shell.getAttribute('normal'));
     prepareApexRecess(shell);
     expect(apexPanel(shell)).toBe(panel);
 
