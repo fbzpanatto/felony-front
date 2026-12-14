@@ -296,7 +296,7 @@ export const COP_CLASSES: Readonly<Record<CopClassId, CopClassTuning>> = {
     capMin: 1.08, capMax: 1.15,
     trailMin: 14, trailMax: 34,
     driftMin: 0.3, driftMax: 0.6,
-    pit: true, boxPull: 0, spec: { maxSpeed: 60, hp: 70, mass: 1 },
+    pit: true, boxPull: 0, spec: { maxSpeed: 75, accel: 9.0, hp: 70, mass: 1 },
   },
 };
 

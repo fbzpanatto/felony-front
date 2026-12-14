@@ -16,6 +16,7 @@ export interface PoliceSoakRow {
   chaseSeconds: number;
   sightings: number;
   bustedSeconds: number;
+  escapedAt: number | null;
   despawned: number;
   recycled: number;
   reverses: number;
@@ -138,6 +139,8 @@ export function policeSoakRun(seed: string, seconds: number, trace?: PoliceTrace
   const stunned = new WeakSet<Vehicle>();
   const dead = new WeakSet<Vehicle>();
   let bustedAt = false;
+  let unseenSince: number | null = null;
+  let escapedAt: number | null = null;
   let lastSpawned = 0;
   const build = StreetRouteField.prototype.build;
   const pump = StreetRouteField.prototype.pump;
@@ -195,6 +198,11 @@ export function policeSoakRun(seed: string, seconds: number, trace?: PoliceTrace
       const sees = police.seesPlayer();
       if (sees && !saw) row.sightings++;
       saw = sees;
+      if (sees) unseenSince = null;
+      else if (row.sightings > 0 && escapedAt === null) {
+        unseenSince ??= ctx.time;
+        if (ctx.time - unseenSince >= CONFIG.COP_SEARCH_TIME) escapedAt = ctx.time;
+      }
       const p = ctx.player;
       const busting = police.bustPressure(p.pos.x, p.pos.y, CONFIG.BUSTED_DIST) > 0;
       if (busting) row.bustedSeconds += CONFIG.FIXED_DT;
@@ -219,7 +227,7 @@ export function policeSoakRun(seed: string, seconds: number, trace?: PoliceTrace
       trace?.(police, p, frame);
     }, true, region, undefined, opts.ghostSpeed);
     const stats = police!.stats;
-    return { ...row, spawned: stats.spawned, despawned: stats.despawned, recycled: stats.recycled, reverses: stats.reverses, destroyed: stats.destroyed, metrics, traffic };
+    return { ...row, spawned: stats.spawned, despawned: stats.despawned, recycled: stats.recycled, reverses: stats.reverses, destroyed: stats.destroyed, escapedAt, metrics, traffic };
   } finally {
     StreetRouteField.prototype.build = build;
     StreetRouteField.prototype.pump = pump;
