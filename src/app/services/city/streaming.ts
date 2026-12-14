@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GameStateService } from '../game-state.service';
-import type { ServiceZone, BusStop, Landmark } from '../city.service';
+import type { ServiceZone, Landmark } from '../city.service';
 import { CONFIG } from '../../models/constants';
 import { perfBegin, perfEnd } from '../../models/perf-probe';
 import { ChunkMesh, Chunk, PreparoDeChunk } from './chunk-mesh';
@@ -13,6 +13,11 @@ const OBRA_MS = 4;
 type Obra =
   | { key: string; montar: false; passos: Generator<void, PreparoDeChunk, void> }
   | { key: string; montar: true; prep: PreparoDeChunk; passos: Generator<void, Chunk, void> | null };
+
+const snapAxis = (c: number, previous: number): number => {
+  const m = Math.abs(c);
+  return m >= 0.5 ? Math.sign(c) : m < 0.3 ? 0 : previous;
+};
 
 class ResidentChunks extends Map<string, Chunk> {
   revision = 0;
@@ -55,6 +60,8 @@ export class ChunkStreaming {
   private lastCcy = NaN;
   private lastFrenteX = 0;
   private lastFrenteZ = 0;
+  private dirX = 0;
+  private dirZ = 0;
 
   private readonly lod: boolean = typeof localStorage === 'undefined' || localStorage.getItem('lod') !== '0';
   private lodCcx = NaN;
@@ -66,7 +73,6 @@ export class ChunkStreaming {
     private gameState: GameStateService,
     private mesh: ChunkMesh,
     private services: ServiceZone[],
-    private busStops: BusStop[],
     private landmarks: Landmark[],
     private prepararChunk: (cx: number, cy: number, key: string) => Generator<void, PreparoDeChunk, void>,
   ) {}
@@ -93,7 +99,6 @@ export class ChunkStreaming {
     this._queuedKeys.clear();
     this.buildQueue.length = 0;
     this.services.length = 0;
-    this.busStops.length = 0;
     this.landmarks.length = 0;
     this.lastCcx = NaN;
     this.lastCcy = NaN;
@@ -170,7 +175,6 @@ export class ChunkStreaming {
     for (const g of ch.ownedGeos) g.dispose();
     for (const b of ch.ownedBatches || []) b.dispose();
     ChunkStreaming.removeAll(this.services, ch.services);
-    ChunkStreaming.removeAll(this.busStops, ch.busStops);
     ChunkStreaming.removeAll(this.landmarks, ch.landmarks);
   }
 
@@ -205,6 +209,35 @@ export class ChunkStreaming {
     }
   }
 
+  private prioritizeQueue(ccx: number, ccy: number, dirX: number, dirZ: number): void {
+    const queue = this.buildQueue;
+    const needed = this._neededKeys;
+    const queuedKeys = this._queuedKeys;
+    let kept = 0;
+    for (const item of queue) {
+      if (!needed.has(item.key) || this.chunks.has(item.key)) queuedKeys.delete(item.key);
+      else queue[kept++] = item;
+    }
+    queue.length = kept;
+    if (kept < 2) return;
+    const ray = new Map<string, number>();
+    if (dirX !== 0 || dirZ !== 0) {
+      for (let k = 0; k <= VIS_R; k++) {
+        const key = `${ccx + k * dirX},${ccy + k * dirZ}`;
+        ray.set(key, k);
+        for (const owner of this.organicPreview?.ownerKeys(key) ?? []) ray.set(owner, Math.min(ray.get(owner) ?? k, k));
+      }
+    }
+    const rank = (item: { cx: number; cy: number; key: string }): number => {
+      const onRay = ray.get(item.key);
+      if (onRay !== undefined) return onRay;
+      const dx = item.cx - ccx, dy = item.cy - ccy;
+      const ahead = ray.size > 0 && dx * dirX + dy * dirZ > 0;
+      return (ray.size > 0 ? VIS_R + 1 : 0) + Math.abs(dx) + Math.abs(dy) - (ahead ? 0.5 : 0);
+    };
+    queue.sort((a, b) => rank(a) - rank(b));
+  }
+
   private refreshOrganicVisibility(): void {
     for (const [key, chunk] of this.chunks) {
       chunk.group.visible = this.organicVisible.has(key) && (chunk.group.visible || this.organicPreview!.ownerKeys(key).every(owner => this.chunks.has(owner)));
@@ -220,7 +253,7 @@ export class ChunkStreaming {
     }
   }
 
-  update(px: number, pz: number) {
+  update(px: number, pz: number, travel?: { readonly x: number; readonly z: number } | null) {
     if (this.gameState && this.gameState.forceRebuild() !== this.lastRebuildState) {
       this.lastRebuildState = this.gameState.forceRebuild();
       for (const ch of this.chunks.values()) this.disposeChunk(ch);
@@ -231,7 +264,6 @@ export class ChunkStreaming {
       this.disposeQueue.length = 0;
       this.chunks.clear();
       this.services.length = 0;
-      this.busStops.length = 0;
       this.buildQueue.length = 0;
       this._queuedKeys.clear();
       this.lastCcx = NaN;
@@ -252,8 +284,14 @@ export class ChunkStreaming {
     this.ultimoX = px;
     this.ultimoZ = pz;
 
+    const legacy = travel === undefined;
+    this.dirX = travel ? snapAxis(travel.x, this.dirX) : 0;
+    this.dirZ = travel ? snapAxis(travel.z, this.dirZ) : 0;
+    const shiftX = legacy ? frenteX : this.dirX;
+    const shiftZ = legacy ? frenteZ : this.dirZ;
+
     const needsRescan = ccx !== this.lastCcx || ccy !== this.lastCcy
-      || frenteX !== this.lastFrenteX || frenteZ !== this.lastFrenteZ;
+      || shiftX !== this.lastFrenteX || shiftZ !== this.lastFrenteZ;
 
     const raioLod = this.raioDetalhe();
     if (ccx !== this.lodCcx || ccy !== this.lodCcy || raioLod !== this.lodRaio) {
@@ -271,14 +309,16 @@ export class ChunkStreaming {
     if (needsRescan) {
       this.lastCcx = ccx;
       this.lastCcy = ccy;
-      this.lastFrenteX = frenteX;
-      this.lastFrenteZ = frenteZ;
+      this.lastFrenteX = shiftX;
+      this.lastFrenteZ = shiftZ;
 
       needed.clear();
-      const xLo = -R + (frenteX > 0 ? 1 : 0);
-      const xHi = R + (frenteX > 0 ? 1 : 0);
-      const zLo = -R + (frenteZ > 0 ? 1 : 0);
-      const zHi = R + (frenteZ > 0 ? 1 : 0);
+      const sx = legacy ? Math.max(0, frenteX) : this.dirX;
+      const sz = legacy ? Math.max(0, frenteZ) : this.dirZ;
+      const xLo = -R + sx;
+      const xHi = R + sx;
+      const zLo = -R + sz;
+      const zHi = R + sz;
 
       for (let dx = xLo; dx <= xHi; dx++) {
         const bx = ccx + dx;
@@ -307,6 +347,7 @@ export class ChunkStreaming {
         ch.group.visible = Math.abs(ch.cx - ccx) <= VIS_R && Math.abs(ch.cy - ccy) <= VIS_R;
       }
       if (this.organicPreview) this.refreshOrganicVisibility();
+      this.prioritizeQueue(ccx, ccy, legacy ? 0 : this.dirX, legacy ? 0 : this.dirZ);
     }
 
     let disposeBudget = 1;
@@ -316,23 +357,17 @@ export class ChunkStreaming {
       perfEnd('city.disposeChunk', _pd);
     }
 
-    if (buildQueue.length > 1) {
-      buildQueue.sort((a, b) => {
-        return (Math.abs(a.cx - ccx) + Math.abs(a.cy - ccy)) -
-          (Math.abs(b.cx - ccx) + Math.abs(b.cy - ccy));
-      });
-    }
-
     const limite = performance.now() + OBRA_MS;
     if (this.obra && !needed.has(this.obra.key)) this.cancelarObra();
     if (this.obra) {
       this.avancarObra(this.obra, limite, ccx, ccy);
     } else {
       let budget = CONFIG.CHUNKS_PER_FRAME;
-      while (budget-- > 0 && buildQueue.length) {
+      while (budget > 0 && buildQueue.length) {
         const item = buildQueue.shift()!;
         queuedKeys.delete(item.key);
         if (chunks.has(item.key) || !needed.has(item.key)) continue;
+        budget--;
 
         const guardado = this.poolDeChunks.get(item.key);
         if (guardado) {

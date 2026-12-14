@@ -111,6 +111,11 @@ Short list, applied to every vehicle:
 
 ## Technical traps
 
+- Keep a shared painted ground contact tagged `isBlob` on each vehicle root. Traffic, parked vehicles and unoccupied cars use it at every tier. Only the occupied player vehicle on high uses a dynamic sun shadow. Pass the current vehicle through the gameplay and challenge render paths.
+- Let `graphics/shadow-cache.ts` attach the proxy from `vehicles/shadow-proxy.ts` lazily. Hide the contact during projection and restore it on exit, vehicle swap or quality downgrade. Keep proxy meshes hidden outside the shadow pass. Preserve the body and wheel caster sources for proxy creation.
+- Check `shadow-cache.spec.ts` and `shadow-proxy.spec.ts` when changing vehicle roots or ownership. Verify no duplicate contact, stale silhouette or traffic redraw. On high, reuse the composed depth while the vehicle, body, wheels, proxy and city projection are unchanged. Walking and lower tiers should avoid depth copies.
+- In `graphics/shadow-cache.ts`, compare world matrices after transforms update. Invalidate on a new vehicle, proxy completion, motion, sun or static-map changes. Speed alone misses suspension, steering, teleportation and swaps. Verify that a stationary vehicle incurs no repeated depth copies after warm-up and that the first movement updates its shadow immediately. Test exit, re-entry and quality transitions in WebGL.
+
 - Rings with collapsed points (cabin of zero height, wheel-well columns away from the arch) make degenerate triangles; run `dropDegenerate` before `toCreasedNormals`, or the normals spec finds zero-length normals.
 - `THREE.MathUtils.smoothstep(x, a, b)` returns 0 when `a > b`; use ascending bounds and invert the result for falling ramps.
 - A horizontal-section loft needs a row at every height where an end bends: nose roll, hood, cowl, windscreen roll, rear drop, roof shoulder. A hood between two coarse rows turns into one flat facet.
@@ -124,6 +129,12 @@ Short list, applied to every vehicle:
 - The registry keeps the last module listed for a type; check which one is live before editing.
 - `DoubleSide` hides an inward-wound shell: it shades fine, but trims lifted along the vertex normal (window frames, shut lines) sink under the paint. Check that the triangles face outward before lifting anything.
 - Pick glass apertures per grid cell (station range × row band above the belt), not by centroid and normal tests: then the aperture edges follow straight grid lines and a frame ribbon on the boundary edges stays clean instead of stair-stepped.
+
+### Effects on graded roads
+
+- Use the shared exhaust path in game/nitro-exhaust.ts after the vehicle mesh follows the road. Keep flame jets attached to the exhaust anchors. For free particles, account for the horizontal render origin and the particle floor exactly once. Check alignment from behind while accelerating uphill and downhill.
+- Test nitro at low frame rates. The exhaust jet must be visible on its first rendered frame even when the frame delta exceeds the hold time. Evaluate the active pulse before reducing its timer. Verify the jet detaches after boost ends. Smoke alone does not establish that the flame rendered. See `graphics/nitro-flame.spec.ts`.
+- In Organic City, compare the same car on level pavement, the SP-123 and Campos after teleporting. Check each tire mark against the road slope and smoke against the wheel contact. Verify that the high-quality dynamic shadow follows the occupied car at altitude and that the contact shadow returns on a quality downgrade. Preserve the current particle and shadow budgets. See [elevated roads](../lugar-real/SKILL.md#effects-on-elevated-roads).
 
 ## Verify
 

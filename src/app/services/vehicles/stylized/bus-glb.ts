@@ -1,4 +1,4 @@
-import { BUS_LIVERY_COLORS } from '../../../models/vehicle-liveries';
+import { VEHICLE_PAINTS } from '../../../models/vehicle-paints';
 import type { GlbConfig } from './kaido/glb';
 
 export const BUS_GLB: GlbConfig = {
@@ -10,7 +10,8 @@ export const BUS_GLB: GlbConfig = {
   paint: true,
   baseColor: 0xd6d6d8,
   neutralPaint: 0xd6d6d8,
-  variants: BUS_LIVERY_COLORS,
+  variants: VEHICLE_PAINTS.bus,
+  factoryPaint: VEHICLE_PAINTS.bus[0],
   shaderPaint: true,
   paintMap: 'assets/cars/bus/paint-mask.png',
   textureLamps: true,

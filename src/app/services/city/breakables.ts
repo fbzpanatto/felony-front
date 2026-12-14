@@ -4,16 +4,6 @@ export interface BreakPart { mesh: THREE.BatchedMesh; id: number; geo: THREE.Buf
 
 type BreakableSlot = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 
-export const GROUND_PROP_SLOT = {
-  lampPositiveZ: [0, 1],
-  lampNegativeZ: [2, 3],
-  lampPositiveX: [4, 5],
-  lampNegativeX: [6, 7],
-  busShelter: 8,
-  busSign: 9,
-  signalApproach: [10, 11, 12, 13],
-} as const satisfies Record<string, BreakableSlot | readonly BreakableSlot[]>;
-
 export interface BreakableId {
   readonly i: number;
   readonly j: number;
@@ -65,21 +55,6 @@ export function markDestroyed(x: number, z: number, entity?: BreakableId): void 
     return;
   }
   markEntityDestroyed(entity.i, entity.j, entity.level, entity.slot);
-}
-
-export function isSignalDestroyed(i: number, j: number, approach: number, x: number, z: number): boolean {
-  if (!seededDestroyed) return isDestroyed(x, z);
-  const slot = GROUND_PROP_SLOT.signalApproach[approach];
-  return slot !== undefined && entityDestroyed(i, j, 0, slot);
-}
-
-export function markSignalDestroyed(i: number, j: number, approach: number, x: number, z: number): void {
-  if (!seededDestroyed) {
-    markDestroyed(x, z);
-    return;
-  }
-  const slot = GROUND_PROP_SLOT.signalApproach[approach];
-  if (slot !== undefined) markEntityDestroyed(i, j, 0, slot);
 }
 
 /** Assento de pedestre em coordenadas de mundo; `occupant` é o índice do pedestre (checado por quem lê). */

@@ -16,7 +16,7 @@ import {
 import { preloadTruckCab } from './truck/glb';
 import { SEMI_MODULE } from './semi/rig';
 import { VAN_GLB } from './van-glb';
-import { SHOGUN_RIG, STYLIZED_SHOGUN_TYPES } from '../stylized-shogun-car';
+import { STYLIZED_SHOGUN_TYPES } from '../stylized-shogun-car';
 import { MOTO_KIT, motoGlbModule } from './moto/glb';
 import { glbKitModule } from './glb-kit';
 import { FACET_POLICE_RIG } from '../stylized-facet-police-car';
@@ -137,10 +137,6 @@ for (const module of RIG_MODULES) {
 
 export function getStylizedRigModule(type: VehicleType): StylizedRigModule | null {
   return MODULES_BY_TYPE.get(type) ?? null;
-}
-
-export function hasStylizedRig(type: VehicleType): boolean {
-  return MODULES_BY_TYPE.has(type);
 }
 
 export function disposeAllStylizedRigAssets(): void {

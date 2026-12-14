@@ -1,25 +1,6 @@
 import * as THREE from 'three';
 import { GraphicsService } from '../../graphics.service';
-import { VehicleType } from '../../../models/types';
-import { Vehicle, VehicleOptions } from '../../../models/vehicle';
-
-export type LampGeoProvider = (
-  kind: 'front' | 'rear',
-  type: VehicleType,
-  color: number,
-  opt: VehicleOptions,
-) => THREE.BufferGeometry;
-
-export function attachLamps(
-  v: Vehicle,
-  getGeo: LampGeoProvider,
-  lampMatHead: THREE.MeshStandardMaterial,
-  lampMatTail: THREE.MeshStandardMaterial,
-): void {
-  v.headLamp = new THREE.Mesh(getGeo('front', v.type, v.color, v.geoOpt), lampMatHead);
-  v.tailLamp = new THREE.Mesh(getGeo('rear', v.type, v.color, v.geoOpt), lampMatTail);
-  v.body.add(v.headLamp, v.tailLamp);
-}
+import { Vehicle } from '../../../models/vehicle';
 
 export function attachBlinkers(
   v: Vehicle,
@@ -64,9 +45,8 @@ export function attachSiren(
   graphics: GraphicsService,
   sirenBMat: THREE.MeshBasicMaterial,
   roofY?: number,
-  force = false,
 ): void {
-  if (v.role !== 'police' && !force) return;
+  if (v.role !== 'police') return;
 
   const sy = roofY === undefined ? v.spec.hgt * (v.spec.cls === 'car' ? 0.92 : 1.02) + 0.42 : roofY + 0.138;
   v.sirenR = new THREE.Mesh(graphics.geo['box'], graphics.mat['neonRed']);

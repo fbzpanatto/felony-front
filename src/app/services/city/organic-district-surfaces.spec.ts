@@ -40,6 +40,34 @@ function heightAt(geo: import('three').BufferGeometry, x: number, z: number): nu
   return null;
 }
 
+describe('ground seams', () => {
+  it('keeps the same stripe gradient across clipped cells', () => {
+    const stripe = [{ x: 2, z: 4 }, { x: 22, z: 4 }, { x: 22, z: 4.4 }, { x: 2, z: 4.4 }] as const;
+    const paint: Paint = { material: 'pilotPaintLane', points: stripe, stripe };
+    for (const cell of [{ ...CELL, maxZ: 4.1 }, { ...CELL, minZ: 4.1 }]) {
+      const geo = organicSurfaceGeometry([], [], [paint], cell, ORIGIN).get(paint.material)!;
+      const pos = geo.getAttribute('position'), uv = geo.getAttribute('uv');
+      expect(geo.index!.count).toBe(6);
+      for (let i = 0; i < pos.count; i++) expect(uv.getX(i)).toBeCloseTo((pos.getZ(i) - 4) / 0.4, 5);
+    }
+  });
+
+  it('matches a grass vertex on a slanted road edge only at the same elevation', () => {
+    const a = { x: 1, z: 1 }, b = { x: 21, z: 11 }, m = { x: 11, z: 6 };
+    const road = triangle('road', a, b, { x: 1, z: 21 });
+    const grass: DistrictSurface = { ...triangle('grass', b, m, { x: 21, z: 1 }), kind: 'base', finish: 'grass' };
+    const mesh = (y: number) => organicSurfaceGeometry([road, { ...grass, y }], [], [], CELL, ORIGIN).get('pilotAsphaltTile')!;
+    expect(mesh(0.2).index!.count).toBe(3);
+    const geo = mesh(0), pos = geo.getAttribute('position'), uv = geo.getAttribute('uv');
+    const faces = triangles(pos.array, geo.index!.array);
+    expect(faces.length).toBe(2);
+    expect(faces.reduce((sum, face) => sum + area(pos.array, face), 0)).toBeCloseTo(200, 6);
+    const vertex = (x: number) => Array.from({ length: pos.count }, (_, i) => i).find(i => pos.getX(i) === x)!;
+    expect(pos.getZ(vertex(m.x))).toBe(m.z);
+    expect(uv.getX(vertex(m.x))).toBeCloseTo((uv.getX(vertex(a.x)) + uv.getX(vertex(b.x))) / 2, 5);
+  });
+});
+
 describe('organicSurfaceGeometry with a lift', () => {
   const lifted = organicSurfaceGeometry(SURFACES, [], PAINT, CELL, ORIGIN, LIFT);
   const flat = organicSurfaceGeometry(SURFACES, [], PAINT, CELL, ORIGIN);

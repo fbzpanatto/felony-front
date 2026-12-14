@@ -15,12 +15,35 @@ export class ChunkViewCull {
   private bounds = new WeakMap<THREE.Object3D, THREE.Box3>();
   private readonly hidden: THREE.Object3D[] = [];
 
+  private readonly roots = new Set<THREE.Object3D>();
+  private scene?: THREE.Scene;
+  private readonly added = ({ child }: { child: THREE.Object3D }): void => {
+    if (child.userData[STATIC_SHADOW]) this.roots.add(child);
+  };
+  private readonly removed = ({ child }: { child: THREE.Object3D }): void => {
+    this.roots.delete(child);
+    this.bounds.delete(child);
+  };
+
+  staticRoots(scene: THREE.Scene): ReadonlySet<THREE.Object3D> {
+    if (this.scene === scene) return this.roots;
+    this.scene?.removeEventListener('childadded', this.added);
+    this.scene?.removeEventListener('childremoved', this.removed);
+    this.scene = scene;
+    this.roots.clear();
+    this.forget();
+    for (const child of scene.children) this.added({ child });
+    scene.addEventListener('childadded', this.added);
+    scene.addEventListener('childremoved', this.removed);
+    return this.roots;
+  }
+
   hide(scene: THREE.Scene, camera: THREE.Camera): void {
     camera.updateMatrixWorld();
     _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_vp, camera.coordinateSystem);
-    for (const root of scene.children) {
-      if (!root.visible || root.userData[STATIC_SHADOW] !== true) continue;
+    for (const root of this.staticRoots(scene)) {
+      if (!root.visible) continue;
       const box = this.boundsOf(root);
       if (box.isEmpty() || _frustum.intersectsBox(box)) continue;
       root.visible = false;
@@ -46,7 +69,7 @@ export class ChunkViewCull {
     this.bounds = new WeakMap();
   }
 
-  private boundsOf(root: THREE.Object3D): THREE.Box3 {
+  boundsOf(root: THREE.Object3D): THREE.Box3 {
     let box = this.bounds.get(root);
     if (box) return box;
     box = new THREE.Box3().setFromObject(root);

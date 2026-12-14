@@ -22,7 +22,7 @@ function chineseShop(job: Job): void {
   p.box(timber, 0, 3.4, front - 0.45, p.w - 0.76, 0.6, 0.9);
   p.piece(timber, latticeGeo(p.w * 0.27), -doorU, 0.24, front - 0.14, p.w * 0.27, 2.75, 1, 0, 1);
   const roof = eaveRect(job, 0.45);
-  band(body, job.trim, body.h - 0.08, 0.16, 0.04);
+  band(body, job.trim, body.h - 0.12, 0.16, 0.04);
   p.piece(p.pick(job.style.tileRoofs, 757), sweptHipRoof(), roof.u, body.h, roof.v, roof.su, 1.5, roof.sv, 0, 1);
   band(body, job.trim, GROUND_H, 0.18, 0.1);
 }
@@ -43,7 +43,7 @@ function guildHall(job: Job): void {
     p.piece('shopWood', latticeGeo(span), u, 1.04, front - (reserve ? 0 : 0.15), span, 1.61, 1, 0, 1);
     p.box('cnTimberRed', side * opening / 2, GROUND_H / 2, front + 0.02, 0.28, GROUND_H, 0.32);
   }
-  p.box('shopWood', 0, GROUND_H - 0.24, front - (reserve ? 0 : 0.045), opening, 0.48, 0.36);
+  p.box('shopWood', 0, GROUND_H - 0.24, front - (reserve ? 0 : 0.045), opening - 0.28, 0.48, 0.36);
   for (const side of [-1, 1]) p.box('shopWood', side * opening / 4, 1.61, front - (reserve ? 0.06 : 0.22), opening / 2 - 0.04, 3.22, 0.14);
   const eave = eaveRect(job, 0.5);
   const tile = p.pick(job.style.tileRoofs, 758);

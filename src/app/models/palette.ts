@@ -75,7 +75,6 @@ export const PALETTE = {
   zoneSafe:   0x3a6a4a,
   zoneHome:   0x8a7a3a,
   zoneRepair: 0x3a5a6a,
-  zoneBus:    0x8a7a3a,
 } as const;
 
 /**

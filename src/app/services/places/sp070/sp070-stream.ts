@@ -102,17 +102,27 @@ export class Sp070Stream {
     if (!this.last || step >= MIN_HEADING_STEP_M) this.last = { x: px, z: pz };
   }
 
+  get failed(): boolean { return this.phase === 'failed'; }
+
+  request(): void {
+    if (this.phase === 'idle') this.load();
+  }
+
+  private load(): void {
+    this.phase = 'loading';
+    this.started = performance.now();
+    loadSp070().then(pack => {
+      this.pack = pack;
+      this.phase = 'pack';
+    }).catch((error: unknown) => {
+      console.warn('SP-070 pack failed to load', error);
+      this.phase = 'failed';
+    });
+  }
+
   private advance(pz: number): void {
     if (this.phase === 'idle' && pz < LOAD_Z) {
-      this.phase = 'loading';
-      this.started = performance.now();
-      loadSp070().then(pack => {
-        this.pack = pack;
-        this.phase = 'pack';
-      }).catch((error: unknown) => {
-        console.warn('SP-070 pack failed to load', error);
-        this.phase = 'failed';
-      });
+      this.load();
       return;
     }
     if (this.phase === 'pack') {

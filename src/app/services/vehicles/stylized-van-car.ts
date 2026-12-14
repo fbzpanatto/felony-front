@@ -16,7 +16,7 @@ import {
 import { SIDES, StylizedRigSpec, StylizedWheelSlot } from './stylized/types';
 import { Dims, dimsFor, flankPanelFor, layeringFor, WHEEL_TUCK } from './stylized/van/constants';
 import { disposeVanMaterials, getBodyMaterial, getSharedMaterials } from './stylized/van/materials';
-import { getWheelGeometry } from './stylized/bus/materials';
+import { getWheelGeometry } from './stylized/heavy-wheel';
 import { addRoofRibs, addShell, addSkirt } from './stylized/van/shell';
 import { addArches } from './stylized/van/arches';
 import { addBumper, rearBumperTop } from './stylized/van/bumper';

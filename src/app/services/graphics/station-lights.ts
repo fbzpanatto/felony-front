@@ -1,5 +1,4 @@
 import { MathUtils, RectAreaLight, type Scene } from 'three';
-import { isDestroyed, type BreakableRef } from '../city/breakables';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
 export interface StationCanopy {
@@ -12,42 +11,24 @@ export interface StationCanopy {
   readonly depth: number;
 }
 
-export interface StreetLightSource {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly pole?: BreakableRef;
-}
-
 interface StationChunk {
   readonly group: { readonly visible: boolean };
   readonly stationCanopies: readonly StationCanopy[];
-  readonly streetLightSources?: readonly StreetLightSource[];
 }
 
 const RANGE = 42;
 const FULL_RANGE = 21;
-const STREET_RANGE = 13;
 let ltcReady = false;
 
 export class StationLights {
-  private streetLight?: RectAreaLight;
   private lights?: readonly [RectAreaLight, RectAreaLight, RectAreaLight];
 
   update(scene: Scene, street: number, x: number, z: number, chunks: ReadonlyMap<string, StationChunk>): void {
     let nearest: StationCanopy | undefined;
     let distanceSquared = RANGE * RANGE;
-    let streetSource: StreetLightSource | undefined;
-    let streetDistance = STREET_RANGE * STREET_RANGE;
-    if (street > 0.02) {
+    if (street > 0.08) {
       for (const chunk of chunks.values()) {
         if (!chunk.group.visible) continue;
-        for (const source of chunk.streetLightSources ?? []) {
-          const d = (source.x - x) ** 2 + (source.z - z) ** 2;
-          if (d >= streetDistance || (source.pole && isDestroyed(source.pole.x, source.pole.z, source.pole.entity))) continue;
-          streetDistance = d;
-          streetSource = source;
-        }
         for (const station of chunk.stationCanopies) {
           const d = (station.x - x) ** 2 + (station.z - z) ** 2;
           if (d >= distanceSquared) continue;
@@ -57,28 +38,16 @@ export class StationLights {
       }
     }
 
-    if ((nearest || streetSource) && !ltcReady) {
-      RectAreaLightUniformsLib.init();
-      ltcReady = true;
-    }
-
-    const night = MathUtils.smoothstep(street, 0.08, 0.85);
-    if (streetSource) {
-      const lamp = this.streetLight ??= new RectAreaLight(0xffb063, 0, 1.55, 0.92);
-      if (lamp.parent !== scene) scene.add(lamp);
-      lamp.visible = true;
-      lamp.position.set(streetSource.x, streetSource.y - 0.03, streetSource.z);
-      lamp.rotation.x = -Math.PI / 2;
-      lamp.intensity = 40 * night * (1 - MathUtils.smoothstep(Math.sqrt(streetDistance), 6, STREET_RANGE));
-    } else if (this.streetLight) {
-      this.streetLight.visible = false;
-    }
-
     if (!nearest) {
       if (this.lights) for (const light of this.lights) light.visible = false;
       return;
     }
 
+    if (!ltcReady) {
+      RectAreaLightUniformsLib.init();
+      ltcReady = true;
+    }
+    const night = MathUtils.smoothstep(street, 0.08, 0.85);
     if (!this.lights) {
       this.lights = [
         new RectAreaLight(0xf3f6ff),

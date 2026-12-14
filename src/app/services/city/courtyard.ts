@@ -4,7 +4,8 @@ import type { Buckets } from './buckets';
 import type { Rect } from './geometry';
 import type { Lot } from './lot';
 import { Site, siteOf } from './landmarks';
-import { bedRows, cafeSetGeo, fenceRing, pitchLines, stringLights, sunbedRow, umbrellaGeo } from './park-kit';
+import { cafeSetGeo, fenceRing, pitchLines, stringLights, sunbedRow, umbrellaGeo } from './park-kit';
+import { bedRows } from './park-flora';
 import { bench, GROUND } from './squares';
 import type { BuildingStyle, StyleKey, Zone } from './styles/style';
 

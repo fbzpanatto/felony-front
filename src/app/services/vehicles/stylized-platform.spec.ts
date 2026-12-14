@@ -9,10 +9,6 @@ import { RONIN_MATERIALS } from './stylized/ronin/materials';
 import { RONIN_HULL } from './stylized/ronin/shape';
 import { SHOGUN_MATERIALS } from './stylized/shogun/materials';
 import { SHOGUN_HULL } from './stylized/shogun/shape';
-import { SEDAN_HULL } from './stylized/sedan/shape';
-import { SEDAN_MATERIALS } from './stylized/sedan/materials';
-import { ESPRIT_MATERIALS } from './stylized/esprit/materials';
-import { ESPRIT_HULL } from './stylized/esprit/shape';
 
 interface LoftCar {
   type: VehicleType;
@@ -23,8 +19,6 @@ interface LoftCar {
 const CARS: readonly LoftCar[] = [
   { type: 'ronin', hull: RONIN_HULL, materials: RONIN_MATERIALS },
   { type: 'shogun', hull: SHOGUN_HULL, materials: SHOGUN_MATERIALS },
-  { type: 'sedan', hull: SEDAN_HULL, materials: SEDAN_MATERIALS },
-  { type: 'esprit', hull: ESPRIT_HULL, materials: ESPRIT_MATERIALS },
 ];
 
 const inRange = (value: number, lo: number, hi: number): boolean => value >= lo - 1e-9 && value <= hi + 1e-9;

@@ -1,3 +1,4 @@
+import { shadowEnvelope } from './building-lod';
 import type { BufferGeometry } from 'three';
 import { SIDEWALK_H } from '../../models/city-levels';
 import { block, Faces, FLOOR_H, merged } from './building-kit';
@@ -264,6 +265,11 @@ export function commercialReworkMeshes(model: CommercialModel, architectural: bo
 
   for (const [key, group] of faces) add(key, group.build());
   const result = new Map([...parts].map(([key, group]) => [key, merged(group)]));
+  shadowEnvelope(result, wall, () => merged([
+    block(0, (SIDEWALK_H + upperY) / 2, 0, w, upperY - SIDEWALK_H, d),
+    block(0, (upperY + roofY) / 2, mall ? -0.7 : 0, upperW, roofY - upperY, upperD),
+    ...(industrial ? [] : [block(0, roofY + 0.7, mall ? -4.1 : -2, mall ? 9 : 5.5, 1.4, mall ? 3.6 : 3.1)]),
+  ]));
   models.set(id, result);
   return result;
 }

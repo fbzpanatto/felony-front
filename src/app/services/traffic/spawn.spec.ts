@@ -26,7 +26,7 @@ describe('TrafficSpawner', () => {
     spawner.setScene(scene);
   });
 
-  for (const [type, missing] of [['hatch', 0xe80810], ['van', 0xf2f4f7]] as const) {
+  for (const [type, missing] of [['hatch', 0xe80810], ['van', 0xf2f4f7], ['bus', 0xc6983b]] as const) {
     it(`repaints a pooled ${type} with the missing traffic colour`, () => {
       for (const hex of FIXED_COLORS[type]!) {
         if (hex !== missing) cars.push(new Vehicle('traffic', type, hex));

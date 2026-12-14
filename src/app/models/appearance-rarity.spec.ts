@@ -1,5 +1,5 @@
 import { appearancePools, pickAppearance } from './appearance-rarity';
-import { BUS_LIVERY_COLORS, TRUCK_BRANDS, trafficLiveryId } from './vehicle-liveries';
+import { TRUCK_BRANDS, trafficLiveryId } from './vehicle-liveries';
 
 describe('appearance rarity', () => {
   it('uses 50/25/15/10 and can select every art ID', () => {
@@ -24,11 +24,9 @@ describe('appearance rarity', () => {
       random.and.returnValue(roll);
       expect(TRUCK_BRANDS[trafficLiveryId('truck')!] % 4).toBe(tier);
       expect(trafficLiveryId('semi')! % 4).toBe(tier);
-      const bus = trafficLiveryId('bus')!;
-      expect(bus).toBeLessThan(BUS_LIVERY_COLORS.length);
-      expect(Math.max(0, bus - 7) % 4).toBe(tier);
     }
     random.calls.reset();
+    expect(trafficLiveryId('bus')).toBeUndefined();
     expect(trafficLiveryId('sedan')).toBeUndefined();
     expect(random).not.toHaveBeenCalled();
   });

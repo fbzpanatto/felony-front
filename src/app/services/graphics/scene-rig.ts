@@ -17,7 +17,7 @@ export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -112,8 +112,6 @@ export class SunShadowFollow {
     const snappedPx = Math.round(px / step) * step;
     const snappedPz = Math.round(pz / step) * step;
 
-    // Moving casters still need a fresh pass at the held position.
-    renderer.shadowMap.needsUpdate = true;
     const turned = this.lastSun !== sun || dir.x * this.heldX + dir.y * this.heldY + dir.z * this.heldZ < SUN_STEP_COS;
     const dx = snappedPx - this.baseX;
     const dz = snappedPz - this.baseZ;
@@ -135,6 +133,7 @@ export class SunShadowFollow {
       this.heldZ = dir.z;
       this.lastSun = sun;
     }
+    renderer.shadowMap.needsUpdate = true;
     this.mapTexel = texelSize;
     this.baseY = snappedY;
     this.baseX = snappedPx;

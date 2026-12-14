@@ -4,9 +4,19 @@ import { organicSurfaceY, type DistrictElevationBoundary, type DistrictSurface, 
 import { DISTRICT_ROAD_PROFILES } from '../../models/organic-district-roads';
 import type { OrganicDistrictPlan } from '../../models/organic-district';
 import { PILOT_TILE_M } from '../graphics/pilot-art';
+import { joinSurfaceEdges, type SurfaceBatch } from './surface-seams';
 import { drain, pacer } from './street-pacer';
 
-export interface Paint { readonly material: string; readonly points: readonly DistrictPoint[] }
+type Stripe = readonly [DistrictPoint, DistrictPoint, DistrictPoint, DistrictPoint];
+export interface Paint { readonly material: string; readonly points: readonly DistrictPoint[]; readonly stripe?: Stripe }
+
+// Use the original edges so clipping at chunk boundaries never restarts the gradient.
+function stripeU([a, b, c, d]: Stripe, x: number, z: number): number {
+  const left = Math.abs((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x));
+  const right = Math.abs((c.x - d.x) * (z - d.z) - (c.z - d.z) * (x - d.x));
+  return left + right > 0 ? left / (left + right) : 0.5;
+}
+
 interface Vertex extends DistrictPoint { readonly y: number }
 const EPSILON = 1e-8;
 const PAINT_Y = 0.012;
@@ -104,8 +114,6 @@ export function clipPaint(points: readonly DistrictPoint[], bounds: DistrictBoun
   return points;
 }
 
-interface Batch { readonly vertices: number[]; readonly normals: number[]; readonly uv: number[]; readonly indices: number[] }
-
 export interface SurfaceLift {
   readonly box: DistrictBounds;
   at(x: number, z: number): number;
@@ -189,10 +197,10 @@ export function organicSurfaceGeometry(slices: readonly DistrictSurface[], bound
 export function* organicSurfaceGeometrySteps(slices: readonly DistrictSurface[], boundaries: readonly DistrictElevationBoundary[], paint: readonly Paint[],
   cell: DistrictBounds, origin: DistrictPoint, surfaceLift: SurfaceLift | null = null): Generator<void, ReadonlyMap<string, THREE.BufferGeometry>, void> {
   const due = pacer();
-  const batches = new Map<string, Batch>();
+  const batches = new Map<string, SurfaceBatch>();
   const lift = surfaceLift && memoizeLift(surfaceLift);
   const a = new THREE.Vector3(), normal = new THREE.Vector3(), edge = new THREE.Vector3();
-  function polygon(material: string, v: readonly Vertex[], vertical = false, parcelPaving = false): void {
+  function polygon(material: string, v: readonly Vertex[], vertical = false, parcelPaving = false, stripe?: Stripe): void {
     if (v.length < 3) return;
     let batch = batches.get(material);
     if (!batch) {
@@ -214,7 +222,9 @@ export function* organicSurfaceGeometrySteps(slices: readonly DistrictSurface[],
     for (const { x, y, z } of v) {
       batch.vertices.push(x - origin.x, y, z - origin.z);
       batch.normals.push(normal.x, normal.y, normal.z);
-      if (parcelPaving) batch.uv.push(z / tile * 1.5, -x / tile * 1.5);
+      if (stripe) batch.uv.push(stripeU(stripe, x, z), 0.5);
+      else if (material === 'pilotPaintYellow') batch.uv.push(0.5, 0.5);
+      else if (parcelPaving) batch.uv.push(z / tile * 1.5, -x / tile * 1.5);
       else batch.uv.push(vertical ? (Math.abs(normal.x) > 0.5 ? z : x) / tile : x / tile, vertical ? y : z / tile);
     }
     for (let i = 1; i < v.length - 1; i++) batch.indices.push(start, start + (flip ? i + 1 : i), start + (flip ? i : i + 1));
@@ -228,9 +238,10 @@ export function* organicSurfaceGeometrySteps(slices: readonly DistrictSurface[],
       if (due()) yield;
     }
   }
+  yield* joinSurfaceEdges([...batches.values()]);
   for (const line of paint) {
     for (const piece of gridPieces(clipPaint(line.points, cell), lift)) {
-      polygon(line.material, piece.map(p => ({ ...p, y: PAINT_Y + raised(p.x, p.z) })));
+      polygon(line.material, piece.map(p => ({ ...p, y: PAINT_Y + raised(p.x, p.z) })), false, false, line.stripe);
       if (due()) yield;
     }
   }

@@ -564,6 +564,10 @@ export class StreetCityChunkSource {
     return [...data.cells].map(key => { const [i, j] = key.split(',').map(Number); return { i: i!, j: j! }; });
   }
 
+  tilesNeededBy(x: number, z: number): string[] {
+    return cityTilesNear(districtCellBounds(districtCellAt({ x, z })), OVERHANG_M).map(({ i, j }) => tileKeyOf(i, j));
+  }
+
   private ready(cell: RegionCoord): boolean {
     if (!this.streamed) return true;
     const bounds = districtCellBounds(cell);
@@ -763,7 +767,7 @@ export class StreetCityChunkSource {
       const services = this.services.get(key) ?? [];
       for (const { spot } of services) drawServiceMarker(bk, this.graphics, spot.type, spot.x - origin.x, spot.z - origin.z, false, spot.yaw);
       delivered = true;
-      return { key, cx, cy, arms: 0, bk, kinds: [], lots, chunkServices: services.map(s => s.zone), chunkStops: [], organic: { inspection, ownedGeos } };
+      return { key, cx, cy, arms: 0, bk, kinds: [], lots, chunkServices: services.map(s => s.zone), organic: { inspection, ownedGeos } };
     } finally {
       if (!delivered) for (const geo of ownedGeos) geo.dispose();
     }

@@ -1,0 +1,61 @@
+from collections import Counter, defaultdict, deque
+from math import dist
+
+from link_geometry import project
+from network import PORTAL, Edge, Point
+
+
+def join_blocks(roads: list[Edge], points: dict[int, Point], ways: dict) -> list[Edge]:
+    degree = Counter(n for e in roads for n in (e.a,e.b))
+    araponga, side, canario = 2734763785, 12992601091, 3875784639
+    bicudo, orsi = 952015667, 952015332
+    if any(degree[n] != 1 for n in (araponga,side,bicudo,orsi)) or degree[canario] != 2:
+        raise ValueError('Recheck Araponga and Capivari survey junctions')
+
+    # Carry Araponga across the block, with the side street entering it at a T.
+    x,y = points[araponga]
+    points[side] = x+38, y+20
+    # Stay on the street side of Praça Monteiro Lobato.
+    x,y = points[952015663]
+    points[bicudo], points[orsi] = (x-38,y+22), (x-17,y+57)
+    square = ways[233921327]['nodes']
+    for node in (bicudo,orsi):
+        p = points[node]
+        if any(dist(p,project(p,points[a],points[b])) < 13 for a,b in zip(square,square[1:])):
+            raise ValueError('Capivari link overlaps the square')
+    wid = min(e.way for e in roads)-1
+    return roads + [Edge(wid,araponga,side,False), Edge(wid,side,canario,False), Edge(wid-1,bicudo,orsi,False)]
+
+
+def trim_branches(roads: list[Edge], points: dict[int, Point], run: float) -> list[Edge]:
+    graph = defaultdict(set)
+    for e in roads:
+        graph[e.a].add(e.b)
+        graph[e.b].add(e.a)
+    queue = deque((node,0.) for node,legs in graph.items() if len(legs)==1)
+    while queue:
+        node, length = queue.popleft()
+        if node == PORTAL or length >= run or len(graph[node]) != 1:
+            continue
+        other = graph[node].pop()
+        graph[other].remove(node)
+        if len(graph[other]) == 1:
+            queue.append((other,length+dist(points[node],points[other])))
+    return [e for e in roads if e.b in graph[e.a]]
+
+
+def align_switchbacks(roads: list[Edge], points: dict[int, Point]) -> list[Edge]:
+    # These former forks share pavement well past the surveyed junction.
+    degree = Counter(n for e in roads for n in (e.a,e.b))
+    for apex, offsets in (
+        (3882446229, ((3882446229,-18,-1), (8385930796,-12,-3), (8385930798,-9,-8),
+                      (8385930799,-10,-14), (3882446235,-15,-18), (8385930797,-21,-20),
+                      (3882446236,-26,-22))),
+        (4027181430, ((4027181430,2,-23), (9037696338,-4,-16), (9037696339,-11,-22))),
+    ):
+        if any(degree[n] != 2 for n,_,_ in offsets):
+            raise ValueError(f'Recheck switchback at {apex}')
+        x,y = points[apex]
+        for n,dx,dy in offsets:
+            points[n] = x+dx,y+dy
+    return roads

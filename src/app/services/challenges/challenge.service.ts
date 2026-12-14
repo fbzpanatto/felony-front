@@ -300,6 +300,6 @@ export class ChallengeService {
     this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, this.stage ? car.roadY : 0);
     this.graphics.updatePlayerMarker(dt, true, car.pos.x, car.roadY + car.spec.hgt, car.pos.y);
     if (!this.stage) this.city.updateLights(car.pos.x, car.pos.y);
-    this.graphics.render(dt);
+    this.graphics.render(dt, car);
   }
 }

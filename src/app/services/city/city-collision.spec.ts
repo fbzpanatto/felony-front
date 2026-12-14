@@ -125,7 +125,7 @@ describe('City building collision gap bridges', () => {
 
 describe('City collision spatial lookup', () => {
   function fixture(): { streaming: ChunkStreaming; city: CityCollision } {
-    const streaming = new ChunkStreaming({} as GameStateService, {} as ChunkMesh, [], [], [],
+    const streaming = new ChunkStreaming({} as GameStateService, {} as ChunkMesh, [], [],
       function* (): Generator<void, PreparoDeChunk, void> { throw new Error('Unexpected chunk preparation'); });
     const city = new CityCollision(streaming, { streetPolesAt: () => undefined } as unknown as Signals, {} as GraphicsService);
     return { streaming, city };

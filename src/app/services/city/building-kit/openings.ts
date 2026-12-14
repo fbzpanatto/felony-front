@@ -1,3 +1,4 @@
+import { withDistanceModel } from '../building-lod';
 import * as THREE from 'three';
 import { hash2 } from '../../../models/utils';
 import { WALL_T, FLOOR_H, cached, block, merged, Faces } from './geometry';
@@ -90,7 +91,9 @@ export function wallPanel(kind: WindowKind, cols: number, rows: number, skip: nu
         masonry(u, (y0 + y1) / 2, w, y1 - y0, -1, true);
       }
     }
-    return parts.build();
+    const wall = parts.build();
+    wall.userData['recessDepth'] = WALL_T;
+    return wall;
   });
 }
 
@@ -150,7 +153,19 @@ export function framePanel(kind: WindowKind, cols: number, rows: number, skip: n
     return f.build();
   });
   framePanels.add(geometry);
-  return geometry;
+  return withDistanceModel(geometry, () => {
+    const f = new Faces();
+    const rail = 0.09 / (FLOOR_H * rows);
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+      if (c === skip && r === 0) continue;
+      const { u, w, y0, y1 } = windowBox(kind, c, cols, r, rows);
+      const bar = 0.045 / (3.3 * cols);
+      plate(f, u - bar, u + bar, y0, y1, -WALL_T + 0.09);
+      plate(f, u - w / 2, u + w / 2, y0 - rail, y0, 0.01);
+      if (kind !== 'arched') plate(f, u - w / 2, u + w / 2, y1, y1 + rail, 0.01);
+    }
+    return f.build();
+  });
 }
 
 export function curtainPanel(kind: WindowKind, cols: number, rows: number, mask: number, skip: number = -1): THREE.BufferGeometry | null {
@@ -187,11 +202,13 @@ export function doorSurround(holeW: number, holeH: number): THREE.BufferGeometry
   return cached(`doorWall-${w}x${h}`, () => {
     const side = Math.max(0.01, (w - DOOR_W) / 2);
     const z = -WALL_T / 2;
-    return merged([
+    const surround = merged([
       block(-(DOOR_W + side) / 2, h / 2, z, side, h, WALL_T),
       block((DOOR_W + side) / 2, h / 2, z, side, h, WALL_T),
       block(0, (h + DOOR_H) / 2, z, DOOR_W, Math.max(0.01, h - DOOR_H), WALL_T),
     ]);
+    surround.userData['recessDepth'] = WALL_T;
+    return surround;
   });
 }
 
@@ -271,7 +288,7 @@ function louvredLeaf(parts: BoxBatch, f: Faces, cx: number, leaf: number, y0: nu
 }
 
 export function shutterPanel(kind: WindowKind, cols: number, rows: number, skip: number = -1, slats = SHUTTER_SLATS, upperView = false): THREE.BufferGeometry {
-  return cached(`wshutter-${kind}-${cols}x${rows}-${skip}-${slats}-${upperView}`, () => {
+  const full = cached(`wshutter-${kind}-${cols}x${rows}-${skip}-${slats}-${upperView}`, () => {
     const parts = new BoxBatch();
     const f = new Faces();
     for (let c = 0; c < cols; c++) {
@@ -283,6 +300,18 @@ export function shutterPanel(kind: WindowKind, cols: number, rows: number, skip:
       }
     }
     return merged([parts.build(), f.build()]);
+  });
+  return withDistanceModel(full, () => {
+    const f = new Faces();
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+      if (c === skip && r === 0) continue;
+      const { u, w, y0, y1 } = windowBox(kind, c, cols, r, rows);
+      for (const side of [-1, 1]) {
+        const center = u + side * w * 0.71;
+        plate(f, center - w * 0.21, center + w * 0.21, y0, y1, 0.05);
+      }
+    }
+    return f.build();
   });
 }
 
@@ -301,7 +330,7 @@ function archFill(f: Faces, cx: number, half: number, spring: number, crown: num
 }
 
 export function arcadePanel(n: number): THREE.BufferGeometry {
-  return cached(`arcade-${n}`, () => {
+  const draw = (steps: number): THREE.BufferGeometry => {
     const parts: THREE.BufferGeometry[] = [];
     const bay = 1 / n;
     const pier = bay * 0.2;
@@ -311,10 +340,11 @@ export function arcadePanel(n: number): THREE.BufferGeometry {
       const u = i === 0 ? -0.5 + w / 2 : i === n ? 0.5 - w / 2 : -0.5 + i * bay;
       parts.push(block(u, 0.5, -WALL_T / 2, w, 1, WALL_T));
     }
-    for (let i = 0; i < n; i++) archFill(f, -0.5 + (i + 0.5) * bay, (bay - pier) / 2, 0.6, 0.92, 1, WALL_T);
+    for (let i = 0; i < n; i++) archFill(f, -0.5 + (i + 0.5) * bay, (bay - pier) / 2, 0.6, 0.92, 1, WALL_T, steps);
     parts.push(f.build());
     return merged(parts);
-  });
+  };
+  return withDistanceModel(cached(`arcade-${n}`, () => draw(ARCH_STEPS)), () => draw(4));
 }
 
 export function archHeadPanel(kind: WindowKind, cols: number, rows: number, skip: number = -1, steps = ARCH_STEPS): THREE.BufferGeometry {

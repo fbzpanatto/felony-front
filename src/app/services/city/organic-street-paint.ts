@@ -4,6 +4,7 @@ import { districtPolygonBounds } from '../../models/organic-junction-layout';
 import { streetEdgeFrame } from '../../models/organic-street-geometry';
 import { ROAD_PROFILES, roadCrossSection } from '../../models/road-profile';
 import { clipPaint, type Paint } from './organic-district-surfaces';
+import { STRIPE_SPAN } from '../graphics/pilot-art';
 import { PILOT_G } from './pilot-flora';
 
 const YELLOW_GAP_CM = 16 * PILOT_G;
@@ -40,12 +41,12 @@ export function* streetPaintByCell({ network, geometry }: Pick<StreetCity, 'netw
     const draw = (material: string, right: number, width: number, lo: number, hi: number): void => {
       const segments = edge.sagittaCm === 0 ? 1 : Math.ceil((hi - lo) / CURVE_STEP_CM);
       const at = (along: number, lateral: number) => {
-        const { x, z } = curve.at(along, right + lateral * width / 2);
+        const { x, z } = curve.at(along, right + lateral * width * STRIPE_SPAN / 2);
         return { x: x / 100, z: z / 100 };
       };
       for (let i = 0; i < segments; i++) {
         const a = lo + (hi - lo) * i / segments, b = lo + (hi - lo) * (i + 1) / segments;
-        const quad = [at(a, -1), at(b, -1), at(b, 1), at(a, 1)];
+        const quad = [at(a, -1), at(b, -1), at(b, 1), at(a, 1)] as const;
         const bounds = districtPolygonBounds(quad);
         if (!intersects(bounds, frame)) continue;
         const points = bounds.minX < frame.minX || bounds.maxX > frame.maxX || bounds.minZ < frame.minZ || bounds.maxZ > frame.maxZ
@@ -54,7 +55,7 @@ export function* streetPaintByCell({ network, geometry }: Pick<StreetCity, 'netw
         for (const { i, j } of districtCellsFor(districtPolygonBounds(points))) {
           const key = `${i},${j}`;
           const list = cells.get(key) ?? [];
-          list.push({ material, points });
+          list.push({ material, points, stripe: quad });
           cells.set(key, list);
         }
       }

@@ -1,9 +1,7 @@
 import * as THREE from 'three';
-import { Pt, Pt3 } from '../types';
+import { Pt } from '../types';
 import { PartBin, conformPatch, loftSurface, orientLoft } from '../kit';
 import { SurfaceMap } from './groove';
-import { offsetOutline } from './glass';
-import { C } from './materials';
 
 /**
  * Recorta um triângulo por vez contra cada abertura convexa, interpolando normais e cores originais.
@@ -89,41 +87,4 @@ export function solid(bin: PartBin, map: SurfaceMap, outline: readonly Pt[], bac
     for (let i = 0; i < nor.count; i++) nor.setXYZ(i, -nor.getX(i), -nor.getY(i), -nor.getZ(i));
   }
   bin.add(wall, color);
-}
-
-/** Vão rebaixado com aba pintada e parede interna escura, para grades, lanternas e nichos. */
-export function pocket(bin: PartBin, map: SurfaceMap, outline: readonly Pt[], depth: number): void {
-  const inner = offsetOutline(outline, -0.008);
-  const stages = [{ p: offsetOutline(outline, 0.007), z: 0.004 }, { p: outline, z: 0.012 }, { p: inner, z: -depth }];
-  for (let k = 0; k < 2; k++) {
-    const rows = stages.slice(k, k + 2).map((s) => [...s.p, s.p[0]].map(([y, x]): Pt3 => map.at(y, x, s.z)));
-    bin.add(orientLoft(loftSurface(rows), target(map), 1), k === 0 ? C.skirtStrip : C.lampHousing);
-  }
-  solid(bin, map, inner, -depth - 0.008, -depth, C.arch);
-}
-
-/** Lente circular afundada no nicho, com aro em degradê. */
-export function projector(bin: PartBin, map: SurfaceMap, y: number, x: number, r: number): void {
-  const sections = [[r, -0.005], [r * 0.88, -0.012], [r * 0.58, -0.032], [r * 0.30, -0.040]];
-  const rows = sections.map(([radius, lift]) => Array.from({ length: 33 }, (_, j): Pt3 => { const a = j / 32 * Math.PI * 2; return map.at(y + Math.sin(a) * radius, x + Math.cos(a) * radius, lift); }));
-  bin.add(orientLoft(loftSurface(rows), target(map), 1), C.cup);
-  const disc = Array.from({ length: 32 }, (_, j): Pt => { const a = j / 32 * Math.PI * 2; return [y + Math.sin(a) * r * 0.31, x + Math.cos(a) * r * 0.31]; });
-  solid(bin, map, disc, -0.04, -0.025, C.lens);
-}
-
-/** Contorno circular em coordenadas de superfície (a, b). */
-export function circle(a: number, b: number, r: number, segments: number = 24): Pt[] {
-  return Array.from({ length: segments }, (_, i): Pt => {
-    const t = (i / segments) * Math.PI * 2;
-    return [a + Math.sin(t) * r, b + Math.cos(t) * r];
-  });
-}
-
-/** Espelha um contorno (a, b) para o lado `side` em x. */
-export function mirror(p: readonly Pt[], side: number): Pt[] {
-  return p.map(([a, b]): Pt => [a, b * side]);
-}
-
-export function pair(p: readonly Pt[]): Pt[][] {
-  return [mirror(p, 1), mirror(p, -1)];
 }

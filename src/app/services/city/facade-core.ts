@@ -68,6 +68,10 @@ export function wrapEnds(job: Job, nu: number, reach: number): readonly [number,
   return [lo ? reach : 0, hi ? reach : 0];
 }
 
+function masonrySpan(job: Job, span: number): number {
+  return job.openCorners ? span : span - 2 * CORNER_SEAM;
+}
+
 export function face(job: Job, kind: WindowKind, bay: number, span: number, u: number, v: number, nu: number, nv: number, y: number, h: number, rows: number, open: boolean, skip: number = -1): void {
   const { p, wall } = job;
   if (rows <= 0) return;
@@ -80,12 +84,13 @@ export function face(job: Job, kind: WindowKind, bay: number, span: number, u: n
     return;
   }
   const cols = bayCols(span, bay);
-  p.piece(wall, wallPanel(kind, cols, rows, skip, job.exteriorWallOnly, job.openCorners), u, y, v, job.openCorners ? span : span - 2 * CORNER_SEAM, h, 1, nu, nv);
+  const width = masonrySpan(job, span);
+  p.piece(wall, wallPanel(kind, cols, rows, skip, job.exteriorWallOnly, job.openCorners), u, y, v, width, h, 1, nu, nv);
   if (cols === 1 && rows === 1 && skip === 0) return;
   const upperSide = nv !== 1 && y >= GROUND_H;
   const flatTrim = upperSide && kind !== 'arched' && kind !== 'ribbon';
   p.piece(job.frame ?? (kind === 'ribbon' ? 'shopFrame' : job.trim), framePanel(kind, cols, rows, skip, flatTrim), u, y, v, span, h, 1, nu, nv);
-  if (kind === 'arched') p.piece(wall, archHeadPanel(kind, cols, rows, skip, upperSide && job.simpleUpperSideWindows ? 4 : undefined), u, y, v, span, h, 1, nu, nv);
+  if (kind === 'arched') p.piece(wall, archHeadPanel(kind, cols, rows, skip, upperSide && job.simpleUpperSideWindows ? 4 : undefined), u, y, v, width, h, 1, nu, nv);
   const mask = Math.floor(p.roll(3 + nu * 2 + nv * 3) * MASKS);
   const curtain = job.showCurtains === false ? null : curtainPanel(kind, cols, rows, mask, skip);
   if (curtain) p.piece('shopCurtain', curtain, u, y, v, span, h, 1, nu, nv);
@@ -113,10 +118,11 @@ export function groundFaces(job: Job, kind: WindowKind = 'square', bay: number =
   face(job, kind, bay, p.w, 0, back, 0, -1, 0, GROUND_H, 1, job.back, skip);
   if (!job.back) return;
   const { u, w } = windowBox(kind, skip, cols, 0, 1);
-  const doorU = -p.frontSign * u * p.w;
+  const width = masonrySpan(job, p.w);
+  const doorU = -p.frontSign * u * width;
   const doorH = 2.7;
-  p.box('houseDoor', doorU, doorH / 2, back + 0.12, w * p.w, doorH, 0.12);
-  p.box(job.wall, doorU, (doorH + GROUND_H) / 2, back + WALL_T / 2, w * p.w, GROUND_H - doorH, WALL_T);
+  p.box('houseDoor', doorU, doorH / 2, back + 0.12, w * width, doorH, 0.12);
+  p.box(job.wall, doorU, (doorH + GROUND_H) / 2, back + WALL_T / 2, w * width, GROUND_H - doorH, WALL_T);
 }
 
 export function corners(job: Job, t: number = 0.32): void {

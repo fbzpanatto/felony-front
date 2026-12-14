@@ -1,6 +1,7 @@
 import type { Vehicle } from '../../models/vehicle';
 import { CONFIG } from '../../models/constants';
 import type { PoliceState } from '../../models/types';
+import type { TrafficService } from '../traffic.service';
 import type { SensorContext } from '../traffic/sensors';
 
 export const HUD_PRIORITY: Readonly<Record<PoliceState, number>> = {
@@ -15,6 +16,7 @@ export interface PoliceContext {
   time: number;
   frameTime?: number;
   onFoot?: boolean;
+  traffic?: Pick<TrafficService, 'list' | 'extractCar'>;
   onFootHit?: () => void;
   forEachVehicle?: (x: number, z: number, cb: (v: Vehicle) => void, radius?: number) => void;
   forEachVehicleInto?: SensorContext['forEachVehicleInto'];

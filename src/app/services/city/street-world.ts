@@ -51,14 +51,6 @@ function storage(): Storage | null {
   return !environment.production && isDevMode() && typeof localStorage !== 'undefined' ? localStorage : null;
 }
 
-export function streetCityRequested(): boolean {
-  return true;
-}
-
-export function streetStreamRequested(): boolean {
-  return true;
-}
-
 export function streetSeed(): string {
   return storage()?.getItem(SEED_KEY) || DEFAULT_STREET_SEED;
 }

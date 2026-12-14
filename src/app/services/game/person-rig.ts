@@ -17,10 +17,6 @@ function stepSpan(speed: number): number {
   return (0.26 + 0.06 * runAmount(speed)) * THREE.MathUtils.clamp(speed / 0.8, 0, 1);
 }
 
-export function personHeightScale(index: number): number {
-  return 0.93 + ((Math.imul(index + 1, 2654435761) & 255) / 255) * 0.14;
-}
-
 export function personCycleDistance(speed: number, scale = 1): number {
   const stance = 0.5 - 0.2 * runAmount(speed);
   return 2 * stepSpan(speed) * scale / stance;

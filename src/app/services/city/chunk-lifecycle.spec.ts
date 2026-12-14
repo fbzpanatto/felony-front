@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GameStateService } from '../game-state.service';
 import type { GraphicsService } from '../graphics.service';
-import type { ServiceZone, BusStop, Landmark } from '../city.service';
+import type { ServiceZone, Landmark } from '../city.service';
 import { CONFIG } from '../../models/constants';
 import { Buckets } from './buckets';
 import { ChunkMesh, type Chunk, type PreparoDeChunk } from './chunk-mesh';
@@ -16,7 +16,6 @@ describe('chunk resource lifecycle', () => {
   let mesh: ChunkMesh;
   let streaming: ChunkStreaming;
   let services: ServiceZone[];
-  let stops: BusStop[];
   let landmarks: Landmark[];
   let mounted: Chunk[];
   let rebuild: number;
@@ -28,7 +27,6 @@ describe('chunk resource lifecycle', () => {
     ground = new THREE.PlaneGeometry(CONFIG.CHUNK, CONFIG.CHUNK);
     material = new THREE.MeshBasicMaterial({ vertexColors: true });
     services = [];
-    stops = [];
     landmarks = [];
     mounted = [];
     rebuild = 0;
@@ -39,7 +37,7 @@ describe('chunk resource lifecycle', () => {
       pilotAsphalt: () => 'roadPlain',
       batchCull: { attach: () => {} },
     } as unknown as GraphicsService;
-    mesh = new ChunkMesh(graphics, services, stops);
+    mesh = new ChunkMesh(graphics, services);
     mesh.setScene(scene);
     const mount = mesh.montarPassos.bind(mesh);
     spyOn(mesh, 'montarPassos').and.callFake(function* (prep: PreparoDeChunk) {
@@ -53,11 +51,10 @@ describe('chunk resource lifecycle', () => {
       const bk = new Buckets(graphics);
       bk.geo('solid', source, 0, 0, 0, 1, 1, 1);
       return { cx, cy, key, arms: 0, bk, kinds: [], lots: [],
-        chunkServices: [{ type: 'repair', x: cx * CONFIG.CHUNK, z: cy * CONFIG.CHUNK, r: 1 }],
-        chunkStops: [{ id: key, x: 0, z: 0, r: 1, wx: cx * CONFIG.CHUNK, wz: cy * CONFIG.CHUNK, dir: [1, 0] }] };
+        chunkServices: [{ type: 'repair', x: cx * CONFIG.CHUNK, z: cy * CONFIG.CHUNK, r: 1 }] };
     };
     const state = { forceRebuild: () => rebuild, quality: () => 'HIGH' } as unknown as GameStateService;
-    streaming = new ChunkStreaming(state, mesh, services, stops, landmarks, steps);
+    streaming = new ChunkStreaming(state, mesh, services, landmarks, steps);
     streaming.setScene(scene);
   });
 
@@ -146,7 +143,6 @@ describe('chunk resource lifecycle', () => {
     }
     expect(scene.children).toEqual([]);
     expect(services).toEqual([]);
-    expect(stops).toEqual([]);
     expect(landmarks).toEqual([]);
   });
 

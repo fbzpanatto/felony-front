@@ -78,7 +78,7 @@ export function intersectDistrictPolygons(points: ConvexDistrictPatch, clip: Con
   return districtPolygonArea(inside) > EPS ? inside : [];
 }
 
-function partition(subject: ConvexDistrictPatch, clip: ConvexDistrictPatch): {
+export function partitionDistrictPolygon(subject: ConvexDistrictPatch, clip: ConvexDistrictPatch): {
   readonly inside: ConvexDistrictPatch;
   readonly outside: readonly ConvexDistrictPatch[];
 } {
@@ -156,7 +156,7 @@ function clearsMovements(candidate: readonly ConvexDistrictPatch[], witnesses: r
     if (candidate.some(shape => witness.every(point => organicPolygonContains(shape, point)))) return true;
     let uncovered = [witness];
     for (const shape of candidate) {
-      uncovered = uncovered.flatMap(patch => partition(patch, shape).outside);
+      uncovered = uncovered.flatMap(patch => partitionDistrictPolygon(patch, shape).outside);
       if (!uncovered.length) return true;
     }
     return uncovered.every(patch => districtPolygonArea(patch) < EPS);
@@ -273,7 +273,7 @@ export function organicJunctionLayout(center: DistrictPoint, apron: DistrictBoun
   function cover(shapes: readonly ConvexDistrictPatch[]): readonly ConvexDistrictPatch[] {
     const laid: ConvexDistrictPatch[] = [];
     for (const shape of shapes) open = open.flatMap(patch => {
-      const { inside, outside } = partition(patch, shape);
+      const { inside, outside } = partitionDistrictPolygon(patch, shape);
       if (inside.length) laid.push(inside);
       return outside;
     });

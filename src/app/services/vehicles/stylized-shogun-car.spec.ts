@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { wheelSlotsFor } from './factory/wheels';
+import { SHOGUN_GLB } from './stylized/kaido/glb';
+import { FIXED_COLORS } from './factory/vehicle-mix';
 import { getStylizedRigModule } from './stylized/registry';
 import {
   StylizedShogunRig,
   buildStylizedShogunRig,
   disposeStylizedShogunAssets,
   shogunArchLayout,
-  shogunLiveryGeometry,
 } from './stylized-shogun-car';
 import { hullFor, hullRow, hullTop, lowerEdge, stationsFor } from './stylized/loft/hull';
 import { SHOGUN_HULL } from './stylized/shogun/shape';
@@ -57,19 +58,9 @@ describe('stylized shogun rig', () => {
     expect(module!.hideOriginalBlinkers).toBeTrue();
   });
 
-  it('wraps the rally livery around both sides of the body', () => {
-    const geo = shogunLiveryGeometry(rigSpec, slots);
-    const pos = geo.getAttribute('position');
-    let left = 0;
-    let right = 0;
-    for (let i = 0; i < pos.count; i++) {
-      expect(Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i))).toBeTrue();
-      if (pos.getX(i) > 0.6) left++;
-      else if (pos.getX(i) < -0.6) right++;
-    }
-    expect(left).toBeGreaterThan(0);
-    expect(left).toBe(right);
-    geo.dispose();
+  it('uses the Earl texture for the factory paint', () => {
+    const color = FIXED_COLORS.shogun![0];
+    expect(SHOGUN_GLB.liveries?.[color]).toBe('assets/cars/shogun/earl-livery.jpg');
   });
 
   it('builds four wheels, two pivots and hidden blinkers', () => {

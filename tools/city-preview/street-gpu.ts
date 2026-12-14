@@ -14,6 +14,7 @@ import { cityBatch } from '../../src/app/services/graphics/facade-lookup';
 import { CENTRAL_OFFICE_GLASS, centralOfficeGlassMaterial } from '../../src/app/services/graphics/glass-surface';
 import { CENTRAL_OFFICE_LIGHT, centralOfficeLightMaterial, pilotNightUniforms, pilotWindowGlow } from '../../src/app/services/graphics/pilot-night';
 import { applyIsoFrustum, createRenderer, createSceneLights, SunShadowFollow } from '../../src/app/services/graphics/scene-rig';
+import { ChunkViewCull } from '../../src/app/services/graphics/chunk-view-cull';
 import { ShadowCache } from '../../src/app/services/graphics/shadow-cache';
 import { wallSurfaceShader } from '../../src/app/services/graphics/wall-surface';
 
@@ -39,7 +40,7 @@ async function benchmark() {
   const scene = new THREE.Scene();
   const { sun, hemi, moonFill } = createSceneLights(scene);
   sun.shadow.mapSize.setScalar(QUALITY_PRESETS.high.shadowMap);
-  new ShadowCache().install(renderer, sun, scene);
+  new ShadowCache().install(renderer, sun, scene, new ChunkViewCull());
   const daylight = samplePilotDaylight(hour, makePilotDaylight());
   scene.background = new THREE.Color(daylight.background);
   sun.color.setHex(daylight.sun);
@@ -66,7 +67,7 @@ async function benchmark() {
     pilotAsphalt: () => 'road',
     batchCull,
   } as unknown as GraphicsService;
-  const chunkMesh = new ChunkMesh(graphics, [], []);
+  const chunkMesh = new ChunkMesh(graphics, []);
   chunkMesh.setScene(scene);
 
   const street = (variant: Variant) => {
@@ -96,7 +97,7 @@ async function benchmark() {
         }
       });
       for (const side of [-1, 1]) buckets.box('centralFloor', 0, 0.10, 23 * side, CONFIG.CHUNK, 0.20, 32);
-      const chunk = chunkMesh.montarChunk({ key: `${variant}/${cx}`, cx, cy: 0, arms: 0, bk: buckets, kinds: [], lots: [], chunkServices: [], chunkStops: [] });
+      const chunk = chunkMesh.montarChunk({ key: `${variant}/${cx}`, cx, cy: 0, arms: 0, bk: buckets, kinds: [], lots: [], chunkServices: [] });
       for (const mesh of chunk.nightMeshes) mesh.visible = daylight.street > 0.08;
       groups.push(chunk.group);
     }
@@ -121,7 +122,7 @@ async function benchmark() {
     camera.lookAt(focus);
     camera.updateMatrixWorld();
     const refreshed = follow.update(sun, renderer, PILOT_SUN_DIR, focus.x, focus.z, camera);
-    batchCull.tick(renderer, camera, sun.shadow.camera, refreshed);
+    batchCull.tick(renderer, camera, sun.shadow.camera, { x: 0, z: 0 }, refreshed);
     return refreshed;
   };
   const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));

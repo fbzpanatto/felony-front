@@ -24,6 +24,10 @@ interface ProxyState {
 
 const vehicleProxies = new WeakMap<THREE.Object3D, ProxyState>();
 
+export function shadowProxyId(root: THREE.Object3D): number {
+  return vehicleProxies.get(root)?.body?.id ?? -1;
+}
+
 export function setShadowProxiesVisible(root: THREE.Object3D, visible: boolean): void {
   const state = vehicleProxies.get(root);
   if (!state) return;
@@ -184,7 +188,7 @@ function rebuild(v: Vehicle, st: ProxyState): void {
  * The visible meshes are untouched; GLB skins that attach later trigger a rebuild.
  */
 export function attachShadowProxy(v: Vehicle): void {
-  if (!MeshoptSimplifier.supported) return;
+  if (!MeshoptSimplifier.supported || vehicleProxies.has(v.mesh)) return;
   const st: ProxyState = { body: null, wheels: [], sources: new Set(), build: 0 };
   vehicleProxies.set(v.mesh, st);
   let queued = false;

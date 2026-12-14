@@ -36,8 +36,6 @@ import {
   tailRedOutline,
 } from './stylized/shogun/details';
 
-export { shogunLiveryGeometry } from './stylized/shogun/livery';
-
 export type { StylizedWheelSlot } from './stylized/types';
 export type StylizedShogunRig = LoftRig;
 

@@ -1,3 +1,4 @@
+import { FlatPavement } from './flat-pavement';
 import * as THREE from 'three';
 import { bankSoilWeight, EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad, type RoadSection, type roadChunks } from './real-road';
 import { roadLandscape, type RoadRect } from './road-landscape';
@@ -21,7 +22,7 @@ export function surface(vertices: number[], indices: number[], colors: number[],
 
 const TERRAIN_ROWS_PER_STEP = 6;
 
-function* terrain(road: RealRoad, rect: RoadRect, grassMaterial: THREE.MeshStandardMaterial) {
+export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terrainHeight'>, rect: RoadRect, grassMaterial: THREE.MeshStandardMaterial) {
   const { ix, iz, sizeX, sizeZ } = rect;
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
   const countX = sizeX / STEP, countZ = sizeZ / STEP, color = new THREE.Color();
@@ -73,8 +74,10 @@ const white = new THREE.Color(0xe7e3d6), yellow = new THREE.Color(0xf1bf50), con
 
 const rail = new THREE.Color(0xb0aaa0), lamp = new THREE.Color(0xffc36e);
 
-function pavement(road: RealRoad, spans: readonly number[], skipEdge?: EdgeSkip) {
+export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip,
+  streets?: { laneWidth: (section: RoadSection) => number }) {
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
+  const flat = streets ? new FlatPavement(vertices, colors, indices) : undefined;
   function pair(s: RoadSection, left: number, right: number, color: THREE.Color, lift: number, top = lift) {
     vertices.push(s.p.x + s.tz * left, s.p.y + lift, s.p.z - s.tx * left,
       s.p.x + s.tz * right, s.p.y + top, s.p.z - s.tx * right);
@@ -87,16 +90,22 @@ function pavement(road: RealRoad, spans: readonly number[], skipEdge?: EdgeSkip)
       const k = vertices.length / 3;
       pair(a, l0, r0, color, lift, top);
       pair(b, l1, r1, color, lift, top);
+      if (flat && color === asphalt && Math.fround(a.p.y) === Math.fround(b.p.y)) {
+        flat.add(k, k + 2, k + 1);
+        flat.add(k + 1, k + 2, k + 3);
+        return;
+      }
       if (r0 < l0) indices.push(k, k+1, k+2, k+1, k+3, k+2);
       else indices.push(k, k+2, k+1, k+1, k+2, k+3);
     }
-    strip(-a.radius - 0.7, -a.radius, -b.radius - 0.7, -b.radius, shoulder);
+    if (!streets || !skipEdge?.(a, -1)) strip(-a.radius - 0.7, -a.radius, -b.radius - 0.7, -b.radius, shoulder);
     strip(-a.radius, a.radius, -b.radius, b.radius, asphalt);
-    strip(a.radius, a.radius + 0.7, b.radius, b.radius + 0.7, shoulder);
-    for (const side of [-1, 1]) {
+    if (!streets || !skipEdge?.(a, 1)) strip(a.radius, a.radius + 0.7, b.radius, b.radius + 0.7, shoulder);
+    for (const side of [-1, 1] as const) {
+      if (streets && skipEdge?.(a, side)) continue;
       const p = side * (a.radius - EDGE_INSET), q = side * (b.radius - EDGE_INSET);
       strip(p - 0.07, p + 0.07, q - 0.07, q + 0.07, white, 0.025);
-      if (skipEdge?.(a, side as -1 | 1)) continue;
+      if (!streets && skipEdge?.(a, side)) continue;
       const outerA = side * (a.radius + RAIL_OFFSET), outerB = side * (b.radius + RAIL_OFFSET);
       if (a.layout.structure === 'tunnel') {
         strip(outerA, outerA, outerB, outerB, concrete, side > 0 ? 0 : 4.7, side > 0 ? 4.7 : 0);
@@ -120,14 +129,19 @@ function pavement(road: RealRoad, spans: readonly number[], skipEdge?: EdgeSkip)
     for (let lane = 1; lane < a.layout.lanes; lane++) {
       const opposing = lane === a.layout.travelLanes;
       if (!opposing && Math.floor(a.meters / 4) % 2) continue;
-      const p = a.divider + (lane - a.layout.travelLanes) * LANE_WIDTH;
-      const q = b.divider + (lane - a.layout.travelLanes) * LANE_WIDTH;
+      const laneWidth = streets?.laneWidth(a) ?? LANE_WIDTH;
+      const p = a.divider + (lane - a.layout.travelLanes) * laneWidth;
+      const q = b.divider + (lane - a.layout.travelLanes) * laneWidth;
+      // A disappearing lane must stop before its stripe crosses the solid edge line.
+      const clearance = EDGE_INSET + 0.07 + (opposing ? 0.18 : 0.07);
+      if (Math.abs(p) + clearance > a.radius || Math.abs(q) + clearance > b.radius) continue;
       if (opposing) {
         strip(p - 0.18, p - 0.06, q - 0.18, q - 0.06, yellow, 0.025);
         strip(p + 0.06, p + 0.18, q + 0.06, q + 0.18, yellow, 0.025);
       } else strip(p - 0.07, p + 0.07, q - 0.07, q + 0.07, white, 0.025);
     }
   }
+  flat?.finish();
   return surface(vertices, indices, colors);
 }
 
@@ -212,7 +226,7 @@ export function disposeRoadTile(tile: THREE.Group): void {
 export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
   materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
-  const ground = yield* terrain(road, rect, roadGroundMaterial(materials));
+  const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials));
   yield;
   const local = chunks.spans.get(key);
   tile.add(ground.mesh, roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge));

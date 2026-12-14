@@ -1,3 +1,4 @@
+import { withDistanceModel } from '../building-lod';
 import * as THREE from 'three';
 import { FLOOR_H, Faces, type Vec, cached, block, merged } from './geometry';
 
@@ -51,7 +52,7 @@ export function deckPanel(cols: number, rows: number): THREE.BufferGeometry {
 }
 
 export function shutterGeo(): THREE.BufferGeometry {
-  return cached('shutter', () => {
+  const full = cached('shutter', () => {
     const parts: THREE.BufferGeometry[] = [block(0, 0.5, -0.05, 1, 1, 0.06)];
     for (let i = 0; i < RIBS; i++) {
       const rib = block(0, (i + 0.5) / RIBS, 0, 1, 0.5 / RIBS, 0.05);
@@ -62,16 +63,25 @@ export function shutterGeo(): THREE.BufferGeometry {
     parts.push(block(0, 1, 0.02, 1.02, 0.1, 0.16));
     return merged(parts);
   });
+  return withDistanceModel(full, () => merged([
+    block(0, 0.5, -0.05, 1, 1, 0.06), block(0, 1, 0.02, 1.02, 0.1, 0.16),
+  ]));
 }
 
 const LATTICE_PITCH = 0.2;
 
 export function latticeGeo(width: number, pitch = LATTICE_PITCH): THREE.BufferGeometry {
   const slats = Math.max(2, Math.round(width / pitch));
-  return cached(`lattice-${slats}`, () => {
+  const full = cached(`lattice-${slats}`, () => {
     const parts: THREE.BufferGeometry[] = [];
     for (let i = 0; i < slats; i++) parts.push(block(-0.5 + (i + 0.5) / slats, 0.5, 0, 0.5 / slats, 1, 0.05));
     parts.push(block(0, 0.02, 0, 1, 0.04, 0.07), block(0, 0.98, 0, 1, 0.04, 0.07));
+    return merged(parts);
+  });
+  return withDistanceModel(full, () => {
+    const count = Math.max(2, Math.ceil(slats / 2));
+    const parts = [block(0, 0.02, 0, 1, 0.04, 0.07), block(0, 0.98, 0, 1, 0.04, 0.07)];
+    for (let i = 0; i < count; i++) parts.push(block(-0.5 + (i + 0.5) / count, 0.5, 0, 0.5 / count, 1, 0.05));
     return merged(parts);
   });
 }
@@ -217,7 +227,7 @@ export function interiorGeo(kind: InteriorKind, n: number, variant: number): rea
     }
     if (kind === 'lobby') {
       box(frame, (variant - 1) * 0.2, 0, 0.3, 0.36);
-      box(goods, -0.4 + variant * 0.4, 0, 0.08, 0.3);
+      box(goods, variant === 1 ? 0.32 : -0.4 + variant * 0.4, 0, 0.08, 0.3);
     }
     return merged(items ? goods : frame);
   };

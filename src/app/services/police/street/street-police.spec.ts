@@ -159,6 +159,72 @@ describe('street police', () => {
     return { car, firstBrake, maxImpact, offroad: step.calls.mostRecent().args[4]?.offroad };
   }
 
+  function escapeRig(count = 1) {
+    const rig = new Rig(2, false);
+    const { x, y } = rig.player.pos;
+    rig.ctx.onFoot = true;
+    for (let i = 0; i < count; i++) rig.police['makeCop'](x + 24, y + i * 4, graphOf().paths[0]!, 0, 0, 2);
+    rig.run(DT, false);
+    const officers = rig.police['foot']['officers'];
+    for (const [i, officer] of officers.entries()) {
+      officer.person.position.set(x, 0, y + i * 4);
+      officer.car.pos.x = x + 100;
+    }
+    const ride = new Vehicle('traffic', 'van', 0);
+    ride.mesh = new THREE.Group();
+    ride.pos.set(x - 15, y);
+    const traffic = [ride];
+    rig.ctx.traffic = { list: () => traffic, extractCar: car => traffic.splice(traffic.indexOf(car), 1) };
+    rig.ctx.onFoot = false;
+    rig.player.pos.y += 20;
+    return { rig, officers, ride, traffic };
+  }
+
+  it('runs at 17 km/h and takes the nearby van with its own performance', () => {
+    const { rig, officers, ride, traffic } = escapeRig();
+    const cruiser = rig.cops[0]!;
+    const spec = ride.spec;
+    const start = officers[0]!.person.position.x;
+    rig.run(0.99, false);
+    expect(start - officers[0]!.person.position.x).toBeCloseTo(17 / 3.6, 4);
+    expect(rig.cops[0]).toBe(cruiser);
+    rig.run(3, false);
+    expect(officers.length).toBe(0);
+    expect(rig.cops[0]).toBe(ride);
+    expect(ride.role).toBe('police');
+    expect(ride.spec).toBe(spec);
+    expect(ride.speed).toBeGreaterThan(0);
+    expect(traffic).toEqual([cruiser]);
+    expect(cruiser.parked).toBeTrue();
+    expect(cruiser.temporaryPolice).toBeTrue();
+  });
+
+  it('reserves a single ride and runs back at full speed if it drives away', () => {
+    const { rig, officers, ride } = escapeRig(2);
+    rig.run(DT, false);
+    expect(officers.filter(o => o.ride === ride).length).toBe(1);
+    ride.speed = 6;
+    const start = officers[0]!.person.position.x;
+    rig.run(0.99, false);
+    expect(officers.every(o => !o.ride)).toBeTrue();
+    expect(officers[0]!.person.position.x - start).toBeCloseTo(17 / 3.6, 4);
+  });
+
+  it('keeps the cruiser for a marginal saving and resumes pursuit when the driver exits', () => {
+    const { rig, officers, ride } = escapeRig();
+    const officer = officers[0]!;
+    officer.car.pos.x = ride.pos.x + 32;
+    rig.run(DT, false);
+    expect(officer.ride).toBeUndefined();
+    officer.car.pos.x += 80;
+    rig.run(0.5, false);
+    expect(officer.ride).toBe(ride);
+    rig.ctx.onFoot = true;
+    rig.run(DT, false);
+    expect(officer.ride).toBeUndefined();
+    expect(officer.target).toEqual(rig.player.pos);
+  });
+
   for (const model of ['sedan', 'bavarian', 'kaido'] as const) {
     it('parks a pursuing cruiser and reaches a wanted walker on the road', () => {
     const rig = new Rig(2, false);

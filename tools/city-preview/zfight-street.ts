@@ -4,6 +4,9 @@ import type { NativeParcelAsset, NativeParcelMeasure } from '../../src/app/model
 import type { GraphicsService } from '../../src/app/services/graphics.service';
 import { measureOrganicDistrictNative } from '../../src/app/services/city/organic-district-native';
 import { StreetCityChunkSource } from '../../src/app/services/city/organic-street-chunks';
+import { distanceModel } from '../../src/app/services/city/building-lod';
+import { CONFIG } from '../../src/app/models/constants';
+import { TriangleScan } from './triangle-scan';
 import { Coplanar } from './coplanar';
 
 const SEED = process.env['SEED'] ?? '00000000000000000000000000000000';
@@ -32,6 +35,9 @@ const city = buildStreetCity(SEED, measure);
 if ('status' in city) throw new Error(city.reason);
 const feed = new StreetCityChunkSource(graphics, city);
 
+const ground = process.env['GROUND'] ? new TriangleScan() : undefined;
+const flora = !!process.env['FLORA'];
+let plants = 0;
 const totals = new Map<string, { area: number; chunks: number; gap: number; at: string }>();
 const keys = [...feed.cells.keys()].sort().slice(0, LIMIT);
 for (const key of keys) {
@@ -39,6 +45,26 @@ for (const key of keys) {
   const work = feed.prepare(i, j, key);
   let step = work.next();
   while (!step.done) step = work.next();
+  if (ground) {
+    const world = new THREE.Matrix4().makeTranslation(i * CONFIG.CHUNK, 0, j * CONFIG.CHUNK);
+    for (const [mat, list] of step.value.bk.b) {
+      if (!/^(pilotGrass|pilotCurb|pilotPave|pilotAsphalt|pilotPaint|street|parkRock|parkGravel|parkPath|parkTile|parkWater|parkSoil|sidewalk|asphalt|curb|road|grass|lawn|paving|paint|river|water|crosswalk|apron|driveway)/i.test(mat)) continue;
+      for (const { geo, matrix } of list) ground.add(mat, geo, world.clone().multiply(matrix));
+    }
+    continue;
+  }
+  if (flora) {
+    const scan = new TriangleScan();
+    for (const [mat, list] of step.value.bk.b) {
+      if (!/^(pilotLeaf|pilotBark|tree|bush|shrub|hedge|roofPlant|parkSoil|parkRock|pilotGrass|lawn)/.test(mat)) continue;
+      for (const { geo, matrix } of list) {
+        scan.add(mat, process.env['FAR'] ? distanceModel(geo) ?? geo : geo, matrix, mat.startsWith('pilotLeaf') || mat.startsWith('bushCards'));
+        plants++;
+      }
+    }
+    scan.check(key);
+    continue;
+  }
   const finder = new Coplanar();
   let n = 0;
   for (const [mat, list] of step.value.bk.b)
@@ -65,4 +91,8 @@ for (const key of keys) {
 }
 const rows = [...totals.entries()].sort((a, b) => b[1].area - a[1].area);
 for (const [pair, t] of rows) console.log(`${t.area.toFixed(2).padStart(9)} m2 ${String(t.chunks).padStart(3)} ch ${(t.gap * 1e3).toFixed(0).padStart(2)} mm  ${pair}  first ${t.at}`);
-console.log(`CHUNKS ${keys.length} PAIRS ${rows.length} AREA ${rows.reduce((s, [, t]) => s + t.area, 0).toFixed(1)}`);
+if (ground) {
+  console.log(`CHUNKS ${keys.length} GROUND ${SEED}`);
+  ground.check(SEED);
+} else if (flora) console.log(`CHUNKS ${keys.length} VEGETATION AND GROUND INSTANCES ${plants}`);
+else console.log(`CHUNKS ${keys.length} PAIRS ${rows.length} AREA ${rows.reduce((s, [, t]) => s + t.area, 0).toFixed(1)}`);

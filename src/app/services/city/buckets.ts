@@ -159,6 +159,10 @@ export class Buckets {
     this.layer = prev;
   }
 
+  slab(k: string, geo: THREE.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number): void {
+    this.geo(k, geo, x, y, z, sx, sy, sz, 0, Buckets.tiled(this.keyOf(k), sx, sz));
+  }
+
   box(k: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, ry: number = 0, autoUV?: boolean, uvScale?: [number, number]): void {
     Buckets.m.compose(
       Buckets.p.set(x, y, z),
@@ -255,6 +259,7 @@ export class Buckets {
     const cy = y + stem - 0.12 * crownSy + 0.42 * height;
     const lean = kind.shape === 'palm' ? 0.3 * girth : 0;
     const cx = x + lean * Math.cos(ry), cz = z - lean * Math.sin(ry);
+    this.quad('pilotContact', x, y + 0.012, z, width, width);
     this.in(LAYER.tronco, () => this.geo(kind.bark, trunkGeo(kind.shape), x, y, z, girth, stem, girth, ry));
     this.in(LAYER.arvore, () => this.geo(this.pickOf(kind.leaves, x, z, 59), crownGeo(kind.shape, variant), cx, cy, cz, width, height, width, ry));
   }

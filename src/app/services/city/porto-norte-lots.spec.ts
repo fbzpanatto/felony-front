@@ -1,6 +1,5 @@
 import { Scene, RectAreaLight, Vector3 } from 'three';
 import { StationLights } from '../graphics/station-lights';
-import { markDestroyed } from './breakables';
 import { Buckets } from './buckets';
 import { buildCourtyard } from './courtyard';
 import { buildFuelStation } from './fuel-station';
@@ -48,27 +47,12 @@ describe('Porto Norte lots', () => {
     }
   });
 
-  it('reuses the nearest working street light and turns it off by day', () => {
+  it('keeps streets without a station free of dynamic lights at night', () => {
     const scene = new Scene();
     const lights = new StationLights();
-    const pole = { x: 2000, z: 2000 };
-    const local = { x: 2004, z: 2000, y: 6, pole };
-    const other = { x: 2010, z: 2000, y: 6 };
-    const chunk = { group: { visible: true }, stationCanopies: [], streetLightSources: [other, local] };
-    const chunks = new Map([['street', chunk]]);
-
-    lights.update(scene, 1, pole.x, pole.z, chunks);
-    const [lamp] = scene.children as RectAreaLight[];
-    expect(lamp.position.x).toBe(local.x);
-    expect(lamp.intensity).toBeGreaterThan(0);
-
-    markDestroyed(pole.x, pole.z);
-    lights.update(scene, 1, pole.x, pole.z, chunks);
-    expect(lamp.position.x).toBe(other.x);
-    expect(scene.children).toEqual([lamp]);
-
-    lights.update(scene, 0, pole.x, pole.z, chunks);
-    expect(lamp.visible).toBeFalse();
+    const chunks = new Map([['street', { group: { visible: true }, stationCanopies: [] }]]);
+    lights.update(scene, 1, 0, 0, chunks);
+    expect(scene.children.length).toBe(0);
   });
 
   it('keeps courtyard benches beside the path with pedestrian access from the path', () => {

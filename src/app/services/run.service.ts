@@ -6,7 +6,7 @@ import { PlayerApiService } from './api/player-api.service';
 import { ApiRunEvent, ApiRunEndRequest, ApiRunEndResponse, ApiRunTickResponse } from './api/api.types';
 import { CONFIG } from '../models/constants';
 import { GameStateService } from './game-state.service';
-import { PILOT_SCHEMA } from '../models/guest-world';
+import { RUN_WORLD_SCHEMA_V1 } from '../models/run-world';
 import { ApiRunAdmissionIntent, ApiRunAdmissionResponse, RunAdmissionError } from './api/run-admission';
 
 interface RunOwner {
@@ -112,7 +112,7 @@ export class RunService {
       pending = {
         accountId,
         authSession: this.auth.sessaoAtual,
-        request: { requestId: crypto.randomUUID(), expectedGeneration, worldRecipe: PILOT_SCHEMA.generator, vehicleInstanceId },
+        request: { requestId: crypto.randomUUID(), expectedGeneration, worldRecipe: RUN_WORLD_SCHEMA_V1.generator, vehicleInstanceId },
       };
       this.admission = pending;
     }

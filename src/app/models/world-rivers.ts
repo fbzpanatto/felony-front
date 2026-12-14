@@ -78,10 +78,6 @@ export function riverOnCornerRow(worldSeed: string, cj: number): boolean {
   return worldRiver(worldSeed).seamZCm === (cj + 0.5) * 2 * STREET_HALF_EXTENT_CM.z;
 }
 
-export function riverMarginalZ(worldSeed: string, x: number, bank: RiverBank): number {
-  return riverCentreZ(worldSeed, x) + bank * RIVER_MARGINAL_OFFSET_CM;
-}
-
 function tileXs(): readonly number[] {
   const { x: hx } = STREET_HALF_EXTENT_CM;
   const inner: number[] = [];

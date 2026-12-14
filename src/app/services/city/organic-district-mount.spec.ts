@@ -61,10 +61,10 @@ describe('isolated organic district mounting', () => {
   beforeEach(() => {
     feed = source();
     scene = new THREE.Scene();
-    mesh = new ChunkMesh(graphics, [], []);
+    mesh = new ChunkMesh(graphics, []);
     mesh.setScene(scene);
     const state = { quality: () => 'HIGH', forceRebuild: () => 0 } as unknown as GameStateService;
-    stream = new ChunkStreaming(state, mesh, [], [], [], (i, j, key) => feed.prepare(i, j, key));
+    stream = new ChunkStreaming(state, mesh, [], [], (i, j, key) => feed.prepare(i, j, key));
     stream.setScene(scene);
     stream.setOrganicPreview(feed);
   });

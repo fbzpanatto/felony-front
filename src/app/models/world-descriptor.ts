@@ -2,13 +2,14 @@ import { mulberry32 } from './utils';
 import { hashSeed, STREET_HALF_EXTENT_CM } from './organic-street-network';
 import { streetTileOrigin } from './organic-street-region';
 
-export const WORLD_VERSION = 'world-v2';
+export const WORLD_VERSION = 'world-v3';
 export const WORLD_RADIUS_M = 100_000;
 export const WORLD_NORTH = '-z' as const;
 export const CITY_TILE_RADIUS = 4;
 export const CORRIDOR_HALF_WIDTH_M = 40;
 export const TILE_WIDTH_M = STREET_HALF_EXTENT_CM.x * 2 / 100;
 export const TILE_DEPTH_M = STREET_HALF_EXTENT_CM.z * 2 / 100;
+export const CAMPOS_TOP = Object.freeze({ x: 8 * TILE_WIDTH_M, y: 982, z: -126 * TILE_DEPTH_M });
 export const COAST_VERTICES = 72;
 export const HIGHWAY_ACCESS_SPACING_M = 15_000;
 
@@ -34,6 +35,7 @@ export type WorldDescriptor = {
   readonly version: string;
   readonly radiusM: number;
   readonly north: typeof WORLD_NORTH;
+  readonly camposTop: typeof CAMPOS_TOP;
   readonly coast: readonly WorldPoint[];
   readonly cityTiles: number;
   readonly ringRoad: readonly WorldPoint[];
@@ -101,7 +103,7 @@ let memo: WorldDescriptor | null = null;
 
 export function worldDescriptor(): WorldDescriptor {
   memo ??= deepFreeze({
-    version: WORLD_VERSION, radiusM: WORLD_RADIUS_M, north: WORLD_NORTH, coast: buildCoast(),
+    version: WORLD_VERSION, radiusM: WORLD_RADIUS_M, north: WORLD_NORTH, camposTop: CAMPOS_TOP, coast: buildCoast(),
     cityTiles: CITY_TILE_RADIUS, ringRoad: buildRingRoad(), highways: buildHighways(),
   });
   return memo;

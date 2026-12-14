@@ -6,9 +6,10 @@ import { LAYER, Rect } from './geometry';
 import type { GraphicsService } from '../graphics.service';
 import type { Lot } from './lot';
 import {
-  Pt, blobGeo, boatGeo, bridgeGeo, discGeo, domeGeo2, floodBank, fountainGeo, fountainWater, gazeboGeo, goalGeo, inBlob, lilyGeo, marqueeGeo, nearPath, needleGeo, parterreGeo,
-  pillarRow, pitchLines, reedGeo, ribFrames, ribbonGeo, rockGeo, slitRing, smoothPath, standGeo, tongueGeo, vPilotis, wedgeGeo,
+  Pt, blobGeo, boatGeo, bridgeGeo, discGeo, domeGeo2, floodBank, fountainGeo, fountainWater, gazeboGeo, goalGeo, inBlob, marqueeGeo, nearPath, needleGeo,
+  pillarRow, pitchLines, ribFrames, ribbonGeo, rockGeo, slitRing, smoothPath, standGeo, tongueGeo, vPilotis, wedgeGeo,
 } from './park-kit';
+import { lilyGeo, parterreGeo, reedGeo } from './park-flora';
 import { GROUND, Frame, lamp } from './squares';
 import type { BuildingStyle } from './styles/style';
 

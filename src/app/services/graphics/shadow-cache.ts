@@ -1,30 +1,82 @@
 import * as THREE from 'three';
+import { CONFIG } from '../../models/constants';
+import type { QualityLevel } from '../../models/types';
 import { perfBegin, perfEnd } from '../../models/perf-probe';
-import { setShadowProxiesVisible } from '../vehicles/shadow-proxy';
+import type { Vehicle } from '../../models/vehicle';
+import { attachShadowProxy, setShadowProxiesVisible, shadowProxyId } from '../vehicles/shadow-proxy';
 import type { ChunkViewCull } from './chunk-view-cull';
 
-/** Scene children flagged with this userData key hold only geometry that never moves (city chunks). */
 export const STATIC_SHADOW = 'staticShadow';
 
-let staticEdited = false;
+let staticRevision = 0;
 
-/** Call when something inside a static root changes (a prop knocked down, detail instances toggled). */
 export function markStaticShadowDirty(): void {
-  staticEdited = true;
+  staticRevision++;
 }
 
-/**
- * Splits the sun's shadow map in two: static casters (city chunks) are rendered only when the light
- * moves or the set of chunks changes, and kept in a depth copy; every frame the copy is restored and
- * only the dynamic casters (vehicles, props, signals) are drawn on top. Same map, same light matrix,
- * same texels, so the shadows look exactly as before.
- */
 export class ShadowCache {
+  private readonly pass = new THREE.Scene();
+  private readonly roots: THREE.Object3D[] = [];
+  private readonly lightMatrix = new THREE.Matrix4();
+  private revision = -1;
   private cache: THREE.WebGLRenderTarget | null = null;
-  private lightKey = '';
-  private staticKey = '';
-  private readonly hidden: THREE.Object3D[] = [];
-  private readonly statics: THREE.Object3D[] = [];
+  private player: THREE.Group | null = null;
+  private readonly shadowFrustum = new THREE.Frustum();
+  private readonly projection = new THREE.Matrix4();
+  private readonly movingParts: THREE.Object3D[] = [];
+  private readonly poses: THREE.Matrix4[] = [];
+  private proxy = -1;
+  private moved = true;
+  private contact?: THREE.Object3D;
+
+  setQuality(map: Pick<THREE.WebGLShadowMap, 'enabled' | 'needsUpdate'>, sun: THREE.DirectionalLight, tier: QualityLevel): void {
+    const { shadows, shadowMap: size } = CONFIG.QUALITY[tier] ?? CONFIG.QUALITY.medium;
+    if (tier !== 'high') this.setVehicle(null);
+    const resize = sun.shadow.mapSize.width !== size;
+    const switched = map.enabled !== shadows || sun.castShadow !== shadows;
+    map.enabled = sun.castShadow = shadows;
+    if (!switched && !resize && shadows) return;
+    this.invalidate();
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    if (shadows) sun.shadow.mapSize.set(size, size);
+    map.needsUpdate = shadows;
+  }
+
+  setVehicle(vehicle: Vehicle | null): void {
+    const root = vehicle?.mesh ?? null;
+    if (this.player === root) return;
+    if (this.contact) this.contact.visible = true;
+    this.player = root;
+    this.moved = true;
+    this.movingParts.length = 0;
+    if (vehicle && root) this.movingParts.push(root, vehicle.body, ...vehicle.wheels);
+    while (this.poses.length < this.movingParts.length) this.poses.push(new THREE.Matrix4());
+    this.contact = root?.children.find(child => child.userData['isBlob']);
+    if (this.contact) this.contact.visible = false;
+    if (vehicle && root) attachShadowProxy(vehicle);
+    if (!root || !this.cache) this.invalidate();
+  }
+
+  private poseChanged(player: THREE.Group): boolean {
+    const proxy = shadowProxyId(player);
+    let changed = this.moved || this.proxy !== proxy;
+    this.proxy = proxy;
+    for (let i = 0; i < this.movingParts.length; i++) {
+      const world = this.movingParts[i].matrixWorld;
+      if (this.poses[i].equals(world)) continue;
+      this.poses[i].copy(world);
+      changed = true;
+    }
+    return changed;
+  }
+
+  invalidate(): void {
+    this.cache?.dispose();
+    this.cache = null;
+    this.roots.length = 0;
+    this.revision = -1;
+  }
 
   install(renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight, gameScene: THREE.Scene, viewCull: ChunkViewCull): void {
     const shadowMap = renderer.shadowMap;
@@ -32,91 +84,76 @@ export class ShadowCache {
     const clear = renderer.clear.bind(renderer);
 
     shadowMap.render = (lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): void => {
-      if (scene !== gameScene || !shadowMap.enabled) {
-        render(lights, scene, camera);
-        return;
-      }
-      if (!shadowMap.autoUpdate && !shadowMap.needsUpdate) return;
+      if (scene !== gameScene) return render(lights, scene, camera);
+      if (!shadowMap.enabled || !lights.length) return;
+      const player = this.player;
+      if (this.revision !== staticRevision) viewCull.forget();
       viewCull.reveal();
-      this.showProxies(scene, true);
       try {
-        this.collectStatics(scene);
-        const map = sun.shadow.map;
-        const fresh = this.staticDirty(sun) || staticEdited || !map || !this.cache
-          || this.cache.width !== map.width || this.cache.height !== map.height;
-
-        if (fresh) {
+        const dirty = this.collectStatics(scene, sun.shadow.camera, viewCull) || this.revision !== staticRevision || !sun.shadow.map
+          || !this.lightMatrix.equals(sun.shadow.matrix) || (!!player !== !!this.cache);
+        if (dirty) {
           const start = perfBegin();
-          this.setVisible(scene, o => !this.isStatic(o));
           shadowMap.needsUpdate = true;
-          render(lights, scene, camera);
-          this.restore();
+          render(lights, this.pass, camera);
           if (!sun.shadow.map) return;
-          this.storeStatic(renderer, sun.shadow.map as THREE.WebGLRenderTarget);
-          staticEdited = false;
+          if (player) {
+            this.storeStatic(renderer, sun.shadow.map as THREE.WebGLRenderTarget);
+            this.moved = true;
+          }
+          this.lightMatrix.copy(sun.shadow.matrix);
+          this.revision = staticRevision;
           perfEnd('shadow.static', start);
         }
-
-        const target = sun.shadow.map as THREE.WebGLRenderTarget | null;
-        if (!target) return;
-        const cache = this.cache!;
-        this.setVisible(scene, o => this.isStatic(o));
-        // shortcut: relies on WebGLShadowMap clearing the map right before drawing casters (three r185).
-        renderer.clear = (color?: boolean, depth?: boolean, stencil?: boolean): void => {
-          clear(color, depth, stencil);
-          if (renderer.getRenderTarget() !== target) return;
-          renderer.copyTextureToTexture(cache.depthTexture!, target.depthTexture!);
-          renderer.setRenderTarget(target);
-        };
-        const start = perfBegin();
-        shadowMap.needsUpdate = true;
-        render(lights, scene, camera);
-        perfEnd('shadow.dynamic', start);
       } finally {
-        renderer.clear = clear;
-        this.restore();
-        this.showProxies(scene, false);
+        this.pass.children.length = 0;
         viewCull.conceal();
+      }
+
+      const target = sun.shadow.map as THREE.WebGLRenderTarget | null;
+      if (!player || !target || !this.cache || !this.poseChanged(player)) return;
+      const cache = this.cache;
+      const start = perfBegin();
+      // Three clears the target immediately before drawing the moving caster.
+      renderer.clear = (color?: boolean, depth?: boolean, stencil?: boolean): void => {
+        clear(color, depth, stencil);
+        if (renderer.getRenderTarget() !== target) return;
+        renderer.copyTextureToTexture(cache.depthTexture!, target.depthTexture!);
+        renderer.setRenderTarget(target);
+      };
+      try {
+        setShadowProxiesVisible(player, true);
+        this.pass.children.push(player);
+        shadowMap.needsUpdate = true;
+        render(lights, this.pass, camera);
+        this.moved = false;
+      } finally {
+        this.pass.children.length = 0;
+        setShadowProxiesVisible(player, false);
+        renderer.clear = clear;
+        perfEnd('shadow.dynamic', start);
       }
     };
   }
 
-  private isStatic(o: THREE.Object3D): boolean {
-    return o.userData[STATIC_SHADOW] === true;
-  }
-
-  private collectStatics(scene: THREE.Object3D): void {
-    this.statics.length = 0;
-    for (const c of scene.children) if (this.isStatic(c) && c.visible) this.statics.push(c);
-  }
-
-  private staticDirty(sun: THREE.DirectionalLight): boolean {
-    const c = sun.shadow.camera;
-    const p = sun.position;
-    const t = sun.target.position;
-    const light = `${p.x},${p.y},${p.z},${t.x},${t.z},${c.left},${c.right},${c.top},${c.bottom},${c.near},${c.far},${sun.shadow.mapSize.x}`;
-    const stat = this.statics.map(o => o.id).join(',');
-    const dirty = light !== this.lightKey || stat !== this.staticKey;
-    this.lightKey = light;
-    this.staticKey = stat;
-    return dirty;
-  }
-
-  private setVisible(scene: THREE.Object3D, hide: (o: THREE.Object3D) => boolean): void {
-    for (const c of scene.children) {
-      if (!c.visible || (c as THREE.Light).isLight || !hide(c)) continue;
-      c.visible = false;
-      this.hidden.push(c);
+  private collectStatics(scene: THREE.Scene, camera: THREE.Camera, view: ChunkViewCull): boolean {
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.shadowFrustum.setFromProjectionMatrix(this.projection, camera.coordinateSystem);
+    let changed = false;
+    for (const root of view.staticRoots(scene)) {
+      if (!root.visible || root.userData['noCasters']) continue;
+      const bounds = view.boundsOf(root);
+      if (!bounds.isEmpty() && !this.shadowFrustum.intersectsBox(bounds)) continue;
+      // Borrow the already transformed roots without reparenting them.
+      const i = this.pass.children.push(root) - 1;
+      if (this.roots[i] !== root) {
+        this.roots[i] = root;
+        changed = true;
+      }
     }
-  }
-
-  private restore(): void {
-    for (const o of this.hidden) o.visible = true;
-    this.hidden.length = 0;
-  }
-
-  private showProxies(scene: THREE.Object3D, on: boolean): void {
-    for (const child of scene.children) setShadowProxiesVisible(child, on);
+    if (this.roots.length !== this.pass.children.length) changed = true;
+    this.roots.length = this.pass.children.length;
+    return changed;
   }
 
   private storeStatic(renderer: THREE.WebGLRenderer, map: THREE.WebGLRenderTarget): void {

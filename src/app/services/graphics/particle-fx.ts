@@ -44,6 +44,7 @@ export class ParticleFx {
   private marksMesh: THREE.InstancedMesh | null = null;
   private readonly _dummyMark = new THREE.Object3D();
   private readonly _markLast = new Float32Array(8).fill(NaN);
+  private readonly markHeight = new Float32Array(4);
   private markCursor = 0;
   private maxMarks = 0;
   private shake = 0;
@@ -226,9 +227,11 @@ export class ParticleFx {
     }
   }
 
-  smoke(x: number, z: number, size = 1): void {
+  smoke(x: number, z: number, size = 1, groundY = this.fxY): void {
     if (Math.random() > this.quality) return;
     const p = this.emitParticle(x, 0.5, z, Math.random() > 0.5 ? 0xb3ada0 : 0xa59b8a);
+    p.floor = groundY;
+    p.y = groundY + .5;
     p.vx = (Math.random() - 0.5) * 3; p.vz = (Math.random() - 0.5) * 3; p.vy = 3.5;
     p.maxLife = p.life = 0.6;
     p.scale = 1.1 * size;
@@ -316,20 +319,23 @@ export class ParticleFx {
       const side = (w % 2 === 0 ? -0.5 : 0.5) * track;
       const wx = x + fx * along + rx * side, wz = z + fz * along + rz * side;
       const lx = last[w * 2], lz = last[w * 2 + 1];
-      if (Number.isNaN(lx)) { last[w * 2] = wx; last[w * 2 + 1] = wz; continue; }
+
       const dx = wx - lx, dz = wz - lz;
       const d = Math.hypot(dx, dz);
       if (d < 0.5) continue;
       last[w * 2] = wx; last[w * 2 + 1] = wz;
-      if (d > 4) continue;
+      const surface = surfaceAt(wx, wz);
+      const previousY = this.markHeight[w];
+      this.markHeight[w] = surface.y;
+      if (Number.isNaN(lx) || d > 4) continue;
+      const rise = surface.y - previousY;
       const mx = (lx + wx) / 2, mz = (lz + wz) / 2;
-      const surface = surfaceAt(mx, mz);
-      if (!surface.grass && Math.random() < 0.6) this.smoke(wx, wz, 0.65);
+      if (!surface.grass && Math.random() < 0.6) this.smoke(wx, wz, 0.65, surface.y);
       const i = this.markCursor;
       this.markCursor = (this.markCursor + 1) % this.maxMarks;
-      this._dummyMark.position.set(mx, surface.y + 0.045, mz);
-      this._dummyMark.rotation.set(-Math.PI / 2, 0, Math.atan2(dx, dz));
-      this._dummyMark.scale.set(surface.grass ? 0.34 : 0.26, d * 1.04, 1);
+      this._dummyMark.position.set(mx, (previousY + surface.y) / 2 + 0.045, mz);
+      this._dummyMark.rotation.set(-Math.PI / 2 - Math.atan2(rise,d), Math.atan2(dx,dz), 0, 'YXZ');
+      this._dummyMark.scale.set(surface.grass ? 0.34 : 0.26, Math.hypot(d,rise) * 1.04, 1);
       this._dummyMark.updateMatrix();
       this.marksMesh.setMatrixAt(i, this._dummyMark.matrix);
       this.marksMesh.setColorAt(i, surface.grass ? SOIL : RUBBER);

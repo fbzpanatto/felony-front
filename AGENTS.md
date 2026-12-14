@@ -5,6 +5,10 @@
 - Reatividade via RxJS.
 - Testes: Jasmine/Karma.
 
+## TypeScript organization
+- Keep each feature and responsibility in its own focused file, service, or class. Keep integration points small.
+- Aim to keep each TypeScript file under 500 lines. Move new responsibilities into separate modules before reaching that size. For existing oversized files, propose extraction before refactoring.
+
 ## Comandos
 - Dev: `npm start`
 - Build de produção: `npm run build`

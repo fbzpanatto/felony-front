@@ -47,7 +47,6 @@ export function fixedCarPaint(type: VehicleType): number | undefined {
 export const LIVERY_TYPES: Readonly<Partial<Record<VehicleType, number>>> = {
   truck: 10,
   semi: 0,
-  bus: 7,
 };
 
 export const POLICE_PREWARM: ReadonlyArray<readonly [VehicleType, number]> = [

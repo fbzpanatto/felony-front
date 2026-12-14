@@ -1,0 +1,106 @@
+import { SummitBlend } from './summit-blend';
+import { TownDeck } from './town-deck';
+import { MathUtils, type Vector2 } from 'three';
+import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
+import type { Vehicle } from '../../../models/vehicle';
+import { mountain } from './town-mountain';
+import type { PlaceRoad } from '../../game/place-support';
+import { roadChunks, RAIL_OFFSET, ROAD_BED_M } from '../real-road/real-road';
+import { TownPack, type TownTile } from './town-pack';
+import { TownBarriers } from './town-walls';
+
+const key = (i: number, j: number) => i * 4096 + j;
+export const halfKey = (i: number, j: number) => i + ',' + j;
+
+export class TownWorld implements PlaceRoad {
+  readonly route = mountain();
+  readonly blend: SummitBlend;
+  readonly chunks = roadChunks(this.route, (x, z) => halfKey(Math.floor(x / (W/2)), Math.floor(z / (D/2))));
+  readonly decks = new Map<TownTile, TownDeck>();
+  readonly barriers = new Map<TownTile, TownBarriers>();
+  private readonly rails = new TownBarriers();
+  private readonly corridor = new Set<number>();
+
+  constructor(readonly pack: TownPack) {
+    // The first section is a seven-metre challenge runout beyond km 46.
+    const { p } = this.route.sections[0];
+    this.chunks.spans.get(halfKey(Math.floor(p.x / (W/2)), Math.floor(p.z / (D/2))))?.shift();
+    for (const segment of this.route.rails.slice(1)) for (const r of segment) this.rails.add(r.x, r.z, r.x + r.dx, r.z + r.dz);
+    for (const [x, z] of this.route.points) {
+      const i = Math.round(x/W), j = Math.round(z/D);
+      for (let a = i-1; a <= i+1; a++) for (let b = j-1; b <= j+1; b++) this.corridor.add(key(a,b));
+    }
+    this.blend = new SummitBlend(pack, (i,j) => this.has(i,j));
+  }
+
+  has(i: number, j: number) {
+    return !!this.pack.tile(i,j) || this.corridor.has(key(i,j));
+  }
+
+  covers(x: number, z: number) {
+    return this.has(Math.round((x - TOP.x)/W), Math.round((z - TOP.z)/D));
+  }
+
+  onRoad(worldX: number, worldZ: number) {
+    const x = worldX - TOP.x, z = worldZ - TOP.z;
+    if (this.pack.clearance(x,z) <= 0) return true;
+    const s = this.route.sample(x,z);
+    return s.offset <= s.radius;
+  }
+
+  terrain(tile: TownTile, x: number, z: number) {
+    const urban = this.pack.height(tile,x,z,ROAD_BED_M);
+    if (z <= 0 || !this.corridor.has(key(tile.i, tile.j))) return urban;
+    const near = this.route.sample(x,z);
+    const clearance = near.offset - near.radius;
+    const shoulder = (1 - MathUtils.smoothstep(clearance, 2, 19)) * MathUtils.smoothstep(z, 0, 2.5);
+    const carve = Math.max(shoulder, this.blend.weight(x,z));
+    if (carve === 0) return urban;
+    const mountain = this.route.terrainHeight(x,z,near);
+    return carve === 1 ? mountain : MathUtils.lerp(urban, mountain, carve);
+  }
+
+  groundY(worldX: number, worldZ: number): number | null {
+    const x = worldX - TOP.x, z = worldZ - TOP.z;
+    const i = Math.round(x/W), j = Math.round(z/D);
+    if (!this.has(i,j)) return null;
+    const tile = this.pack.tile(i,j);
+    const near = this.route.sample(x,z);
+    if (z >= 0 && near.offset <= near.radius + RAIL_OFFSET) return TOP.y + near.height;
+    if (!tile) return TOP.y + this.route.terrainHeight(x,z,near);
+    let deck = -Infinity;
+    for (let u = Math.round((x-12)/W); u <= Math.round((x+12)/W); u++) {
+      for (let v = Math.round((z-12)/D); v <= Math.round((z+12)/D); v++) {
+        const owner = this.pack.tile(u,v);
+        if (owner) deck = Math.max(deck, this.decks.get(owner)?.height(x,z) ?? -Infinity);
+      }
+    }
+    if (Number.isFinite(deck)) return TOP.y + deck;
+    return TOP.y + (this.pack.clearance(x,z) <= RAIL_OFFSET ? this.pack.height(tile,x,z) : this.terrain(tile,x,z));
+  }
+
+  support(v: Vehicle) {
+    const half = v.wheelbase / 2;
+    const dx = Math.sin(v.angle) * half, dz = Math.cos(v.angle) * half;
+    const front = this.groundY(v.pos.x + dx, v.pos.y + dz) ?? v.roadY;
+    const rear = this.groundY(v.pos.x - dx, v.pos.y - dz) ?? front;
+    v.roadY = (front + rear) / 2;
+    v.roadGrade = (front - rear) / v.wheelbase;
+    v.roadCurv = 0;
+  }
+
+  collide(pos: { x: number; y: number }, radius: number, out: Vector2) {
+    const x = pos.x - TOP.x, z = pos.y - TOP.z;
+    let depth = this.rails.push(x,z,radius,out);
+    for (let i = Math.round((x-radius-12)/W); !depth && i <= Math.round((x+radius+12)/W); i++) {
+      for (let j = Math.round((z-radius-12)/D); !depth && j <= Math.round((z+radius+12)/D); j++) {
+        const tile = this.pack.tile(i,j);
+        if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out) ?? 0;
+      }
+    }
+    if (!depth) return false;
+    pos.x += out.x * depth;
+    pos.y += out.y * depth;
+    return true;
+  }
+}

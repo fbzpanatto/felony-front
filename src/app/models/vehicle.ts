@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { VEHICLE_PAINTS } from './vehicle-paints';
 import { BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from './constants';
 import { VehiclePhysics, type VehicleControls, type VehicleDriveAdapter } from './vehicle-physics';
 import { VehicleVisuals, type VehicleEngineEffects } from './vehicle-visuals';
 import { DriverProfile, GridNode, PoliceUnitKind, VehicleRole, VehicleSpec, VehicleType } from './types';
 import {
-  BUS_LIVERY_COLORS, TRUCK_LIVERY_COLORS, VAN_ORANGE, VAN_PALETTE,
+  TRUCK_LIVERY_COLORS,
   SEMI_LIVERY_COLORS,
 } from './vehicle-liveries';
 
@@ -249,23 +250,14 @@ export class Vehicle {
       cargoColor = 0xeeeeee;
     }
 
-    // Ônibus: 7 liveries oficiais imutáveis (EMTU, SPTrans Eco, SPTrans Penha, Limousine Carioca, Santa Rita, ITT, Viação MIMO)
-    if (type === 'bus') {
-      if (opts.liveryId !== undefined) {
-        liveryId = opts.liveryId % BUS_LIVERY_COLORS.length;
-      } else {
-        liveryId = Math.floor(Math.random() * BUS_LIVERY_COLORS.length);
-      }
-      this.color = BUS_LIVERY_COLORS[liveryId];
-    }
-
     if (type === 'semi') {
       liveryId = (opts.liveryId ?? Math.floor(Math.random() * SEMI_LIVERY_COLORS.length)) % SEMI_LIVERY_COLORS.length;
       this.color = SEMI_LIVERY_COLORS[liveryId];
     }
 
-    if (type === 'van') {
-      this.color = VAN_PALETTE.find(color => color === colorHex) ?? VAN_ORANGE;
+    if (type === 'van' || type === 'bus') {
+      const palette = VEHICLE_PAINTS[type];
+      this.color = palette.find(color => color === colorHex) ?? palette[0];
       liveryId = undefined;
     }
     

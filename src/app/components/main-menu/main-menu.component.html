@@ -12,9 +12,6 @@
       <button class="menu-link" (click)="openCardex()"><span>ÁLBUM</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
       <button class="menu-link" (click)="openSettings()"><span>CONFIGURAÇÕES</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
     </nav>
-    @if (gameState.runAdmissionNotice(); as notice) {
-      <p class="empty-hint" role="alert">{{ notice }}</p>
-    }
     <section class="vehicle-selection" aria-label="Veículo selecionado">
       <div class="vehicle-caption"><span class="eyebrow">{{ selectedCar() ? 'PRONTO PARA AS RUAS' : 'UM NOVO COMEÇO' }}</span><span class="vehicle-count" *ngIf="ownedCars().length">{{ currentCarIndex() + 1 }} / {{ ownedCars().length }}</span></div>
       <div class="vehicle-heading">

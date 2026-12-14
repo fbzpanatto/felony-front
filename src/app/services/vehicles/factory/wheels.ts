@@ -1,8 +1,4 @@
-import * as THREE from 'three';
 import { BUS_GLB_LENGTH_RATIO, BUS_GLB_WIDTH_RATIO, BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from '../../../models/constants';
-import { GraphicsService } from '../../graphics.service';
-import { MergeEntry, mergeGeos } from '../../../models/utils';
-import { Vehicle } from '../../../models/vehicle';
 import { VehicleSpec, VehicleType } from '../../../models/types';
 import { StylizedWheelSlot } from '../stylized/types';
 import { E30_SLOTS } from '../stylized/e30/dims';
@@ -121,55 +117,6 @@ const ESPRIT_REAR_AXLE = 0.2774;
 const ESPRIT_TRACK = 1.054;
 const ESPRIT_WHEEL_R = 0.334;
 const ESPRIT_WHEEL_W = 0.25;
-
-export function getSpokedWheelGeo(
-  geoCache: Map<string, THREE.BufferGeometry>,
-  graphics: GraphicsService,
-  distant = false,
-): THREE.BufferGeometry {
-  const key = distant ? 'spokedWheelFar' : 'spokedWheel';
-  const cached = geoCache.get(key);
-  if (cached) return cached;
-
-  const entries: MergeEntry[] = [];
-
-  const tireM = new THREE.Matrix4().makeScale(1, 2, 2);
-  entries.push({ geo: graphics.geo['wheel'], matrix: tireM, color: 0x0e1015 });
-
-  for (const side of [-1, 1]) {
-    const discM = new THREE.Matrix4();
-    discM.makeTranslation(side * 0.38, 0, 0);
-    discM.scale(new THREE.Vector3(0.04, 1.30, 1.30));
-    entries.push({ geo: graphics.geo['wheel'], matrix: discM, color: 0xc4cbd4 });
-
-    if (distant) continue;
-
-    const rimM = new THREE.Matrix4();
-    rimM.makeTranslation(side * 0.51, 0, 0);
-    rimM.scale(new THREE.Vector3(0.04, 1.18, 1.18));
-    entries.push({ geo: graphics.geo['wheel'], matrix: rimM, color: 0x8f97a1 });
-
-    const hubM = new THREE.Matrix4();
-    hubM.makeTranslation(side * 0.53, 0, 0);
-    hubM.scale(new THREE.Vector3(0.06, 0.45, 0.45));
-    entries.push({ geo: graphics.geo['wheel'], matrix: hubM, color: 0x222630 });
-
-    for (let i = 0; i < 5; i++) {
-      const angle = (i * Math.PI * 2) / 5;
-      const spokeM = new THREE.Matrix4();
-      const sy = Math.sin(angle) * 0.35;
-      const sz = Math.cos(angle) * 0.35;
-      spokeM.makeTranslation(side * 0.52, sy, sz);
-      spokeM.multiply(new THREE.Matrix4().makeRotationX(angle));
-      spokeM.scale(new THREE.Vector3(0.04, 0.48, 0.12));
-      entries.push({ geo: graphics.geo['box'], matrix: spokeM, color: 0x1c2028 });
-    }
-  }
-
-  const geo = mergeGeos(entries);
-  geoCache.set(key, geo);
-  return geo;
-}
 
 export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWheelSlot[] {
   const L = spec.len, W = spec.wid;
@@ -317,33 +264,4 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
     addAxle(-L * 0.31, W * 1.02, wy, wr, ww, false);
   }
   return slots;
-}
-
-export function attachWheelsToVehicle(
-  v: Vehicle,
-  geoCache: Map<string, THREE.BufferGeometry>,
-  graphics: GraphicsService,
-  bodyMat: THREE.MeshStandardMaterial,
-): void {
-  const wheelGeo = getSpokedWheelGeo(geoCache, graphics);
-  v.wheels = [];
-  v.frontWheelPivots = [];
-
-  for (const slot of wheelSlotsFor(v.type, v.spec)) {
-    const wheel = new THREE.Mesh(wheelGeo, bodyMat);
-    wheel.scale.set(slot.w, slot.r, slot.r);
-    wheel.castShadow = true;
-
-    if (slot.front) {
-      const pivot = new THREE.Group();
-      pivot.position.set(slot.x, slot.y, slot.z);
-      pivot.add(wheel);
-      v.body.add(pivot);
-      v.frontWheelPivots.push(pivot);
-    } else {
-      wheel.position.set(slot.x, slot.y, slot.z);
-      v.body.add(wheel);
-    }
-    v.wheels.push(wheel);
-  }
 }

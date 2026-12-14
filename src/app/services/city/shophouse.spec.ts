@@ -166,18 +166,27 @@ describe('shophouse', () => {
     for (const [type, kind, style] of [['bank', 'square', EUROPEAN], ['haveli', 'arched', INDIAN]] as const) {
       for (const [onZ, dir] of [[true, 1], [true, -1], [false, 1], [false, -1]] as const) {
         const rear: THREE.BufferGeometry[] = [];
-        const doors: number[] = [];
+        const widths = new Map<THREE.BufferGeometry, number>();
+        const doors: [number, number][] = [];
         buildUnit({
-          box: (key, x, _y, z) => { if (key === 'houseDoor') doors.push(onZ ? x : z); },
-          geo: (_key, geo, x, y, z) => { if (y === 0 && (onZ ? z : x) === -dir * 8) rear.push(geo); },
+          box: (key, x, _y, z, sx, _sy, sz) => {
+            if (key === 'houseDoor') doors.push(onZ ? [x, sx] : [z, sz]);
+          },
+          geo: (_key, geo, x, y, z, width) => {
+            if (y !== 0 || (onZ ? z : x) !== -dir * 8) return;
+            rear.push(geo);
+            widths.set(geo, width);
+          },
         }, { type, rect: { x: 0, z: 0, sx: 16, sz: 16 }, floors: 3 }, onZ, dir, 2, true, true, true, style);
         const skip = Array.from({ length: 5 }, (_, col) => col).find(col => rear.includes(framePanel(kind, 5, 1, col)));
         expect(skip).withContext(type).toBeDefined();
         if (skip === undefined) continue;
         expect(rear).toContain(wallPanel(kind, 5, 1, skip, type === 'bank'));
         expect(rear).not.toContain(framePanel(kind, 5, 1));
-        if (kind === 'arched') expect(rear).toContain(archHeadPanel(kind, 5, 1, skip));
-        expect(doors).toEqual([(onZ ? -dir : dir) * windowBox(kind, skip, 5, 0, 1).u * 16]);
+        const span = widths.get(wallPanel(kind, 5, 1, skip, type === 'bank'))!;
+        if (kind === 'arched') expect(widths.get(archHeadPanel(kind, 5, 1, skip))).toBe(span);
+        const { u, w } = windowBox(kind, skip, 5, 0, 1);
+        expect(doors).toEqual([[(onZ ? -dir : dir) * u * span, w * span]]);
       }
     }
   });

@@ -121,7 +121,7 @@ const STAIN_COLORS: Readonly<Record<string, number>> = {
 };
 
 const ZONE_COLORS: Readonly<Record<string, number>> = {
-  safeZone: PALETTE.zoneSafe, homeZone: PALETTE.zoneHome, repairZone: PALETTE.zoneRepair, busZone: PALETTE.zoneBus,
+  safeZone: PALETTE.zoneSafe, homeZone: PALETTE.zoneHome, repairZone: PALETTE.zoneRepair,
 };
 
 // grass is a solid lawn like every park and yard: one colour and one shader for all of the city's grass
@@ -137,7 +137,7 @@ const CITY_LOTS: Readonly<Record<string, boolean>> = {
   // topo de prédio: manta asfáltica e brita (textura repetida por `uvScale`)
   roofTop: false, roofGravel: false,
   neon: false, zone: false, glass: false, glassStain: false, [CENTRAL_OFFICE_GLASS]: false, water: false,
-  lightPool: false, road: false, maspRed: true, foliage: true, foliageCard: true, lampPole: true,
+  lightPool: false, road: false, maspRed: true, foliage: false, foliageCard: false, lampPole: false,
   apron: false, lampLens: false, windowGlow: false, nightSign: false, nightHalo: false, stationPool: false, [CENTRAL_OFFICE_LIGHT]: false,
 };
 

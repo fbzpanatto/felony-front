@@ -134,10 +134,10 @@ export function observatory(job: Job): void {
 export function memorial({ p, h }: Job): void {
   const side = Math.min(p.w, p.d);
   p.box('euWallGrey', 0, 0.45, 0, p.w, 0.9, p.d);
-  p.box('euWallLime', 0, 1.1, 0, p.w * 0.83, 0.4, p.d * 0.83);
-  p.box('euWallGrey', 0, 1.5, 0, side * 0.45, 0.4, side * 0.45);
+  p.slab('euWallLime', 0, 1.1, 0, p.w * 0.83, 0.4, p.d * 0.83, 'bottom');
+  p.slab('euWallGrey', 0, 1.5, 0, side * 0.45, 0.4, side * 0.45, 'bottom');
   const base = Math.min(4, side * 0.32);
-  p.box('shopWallStone', 0, 2.4, 0, base, 1.4, base);
+  p.slab('shopWallStone', 0, 2.4, 0, base, 1.4, base, 'bottom');
   p.box('shopFlash', 0, 2.4, base / 2 + 0.03, base * 0.54, 0.54, 0.08);
   p.piece('euWallLime', needleGeo(), 0, 3.1, 0, base * 0.66, h - 3.1, base * 0.66, 0, 1);
 }

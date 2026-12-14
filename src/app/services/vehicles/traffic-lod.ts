@@ -4,7 +4,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import type { Vehicle } from '../../models/vehicle';
 import type { VehicleType } from '../../models/types';
 import { getSharedMaterials as truckMaterials } from './stylized/truck/materials';
-import { getWheelGeometry } from './stylized/bus/materials';
+import { getWheelGeometry } from './stylized/heavy-wheel';
 
 export const TRAFFIC_LOD_FAR_DISTANCE_SQUARED = 42 ** 2;
 const NEAR_DISTANCE_SQUARED = 36 ** 2;
@@ -97,11 +97,6 @@ function simplify(mesh: THREE.Mesh, wheel: boolean, maxError: number): THREE.Buf
   far.boundingSphere = source.boundingSphere;
   geometries.set(source, far);
   return far;
-}
-
-export function prepareSwatWheelLod(vehicle: Vehicle, far: THREE.BufferGeometry): void {
-  const parts = vehicle.wheels.map(mesh => ({ mesh, near: mesh.geometry, far }));
-  vehicles.set(vehicle, { parts, distant: false });
 }
 
 export async function prepareTrafficLod(vehicle: Vehicle): Promise<void> {

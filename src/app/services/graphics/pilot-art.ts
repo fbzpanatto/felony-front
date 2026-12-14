@@ -44,8 +44,9 @@ const groundPaint = (base: string): Painter => (c, w, h) => {
   grit(c, w, h, 7900, 0.15);
 };
 
+const ASPHALT = '#454950';
 const asphaltPaint: Painter = (c, w, h) => {
-  c.fillStyle = '#454950';
+  c.fillStyle = ASPHALT;
   c.fillRect(0, 0, w, h);
   for (let i = 0; i < 310; i++) {
     const x = range(-40, w + 40), y = range(-40, h + 40), r = range(8, 82);
@@ -192,13 +193,31 @@ export const PILOT_PAINT: readonly (readonly [string, number])[] = [
   ['pilotPaintWhite', 0xdddaca], ['pilotPaintLane', 0xc5c4bf], ['pilotPaintYellow', 0xbda155],
 ];
 
+// Sample texel centers so each edge fades across the full half-width.
+export const STRIPE_SPAN = 2.8;
+
+function stripeTexture(tone: number): THREE.CanvasTexture {
+  const map = texture(3, 1, c => {
+    c.fillStyle = ASPHALT;
+    c.fillRect(0, 0, 3, 1);
+    c.fillStyle = '#' + new THREE.Color(tone).multiplyScalar(1.4 / STRIPE_SPAN).getHexString();
+    c.fillRect(1, 0, 1, 1);
+  }, false);
+  map.offset.x = 1 / 6;
+  map.repeat.x = 2 / 3;
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  map.anisotropy = 1;
+  return map;
+}
+
 export const PILOT_LEAF_TONES: readonly number[] = [0x7fa23a, 0xa9bb3f, 0x5f9433, 0x3f7a35, 0xec92b4, 0xc874ac, 0xf0a8c2];
 
 /** Materials keyed like the city batches; `cast` is whether the batch throws a sun shadow. */
 export const PILOT_KEYS: Readonly<Record<string, boolean>> = {
   pilotPave: false, pilotGrass: false, pilotCurb: false, pilotRoof: false, pilotTactile: false,
   pilotContact: false,
-  pilotLeaf0: true, pilotLeaf1: true, pilotLeaf2: true, pilotLeaf3: true, pilotLeaf4: true, pilotLeaf5: true, pilotLeaf6: true, pilotBark: true,
+  pilotLeaf0: false, pilotLeaf1: false, pilotLeaf2: false, pilotLeaf3: false, pilotLeaf4: false, pilotLeaf5: false, pilotLeaf6: false, pilotBark: false,
   pilotAsphaltTile: false, pilotWear: false, pilotPaintWhite: false, pilotPaintLane: false, pilotPaintYellow: false,
 };
 
@@ -229,7 +248,10 @@ export function registerPilotMaterials(mat: Record<string, THREE.Material>): voi
   mat['pilotAsphaltTile'] = std(0xffffff, { map: texture(512, 512, asphaltPaint), roughness: 0.99 });
   mat['pilotWear'] = std(0xffffff, { map: texture(256, 512, wearPaint), roughness: 0.89 });
   const paint = texture(192, 96, markPaint, false);
-  PILOT_PAINT.forEach(([key, tone]) => { mat[key] = std(tone, { map: paint, roughness: 0.92 }); });
+  for (const [key, tone] of PILOT_PAINT) {
+    mat[key] = key === 'pilotPaintWhite' ? std(tone, { map: paint, roughness: 0.92 })
+      : std(0xffffff, { map: stripeTexture(tone), roughness: 0.92 });
+  }
   seed = saved;
 }
 

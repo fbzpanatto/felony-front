@@ -7,7 +7,7 @@ import { setPlaceRoad } from './game/place-support';
 import { setStreetDeck } from './game/vehicle-support';
 import { setStreetOverpass } from './game/street-overpass-support';
 import { CONFIG } from '../models/constants';
-import { GuestWorldRun } from '../models/guest-world';
+import type { RunWorld } from '../models/run-world';
 import { Signals } from './city/signals';
 import { selectBreakableRun } from './city/breakables';
 import { Buckets } from './city/buckets';
@@ -21,7 +21,9 @@ import { buildStreetWorld, streetSeed, type StreetWorld } from './city/street-wo
 import { StreetStreamWorld } from './city/street-stream-world';
 import { OpenGround } from './city/open-ground';
 import { sp070Ports, type Sp070Port } from './places/sp070/sp070-lanes';
+import { TownPlace } from './places/campos-town/town-place';
 import { Sp070Stream } from './places/sp070/sp070-stream';
+import type { Sp070Road } from './places/sp070/sp070-road';
 import type { Sp070Sites } from './places/sp070/sp070-sites';
 import type { TollArms } from './places/sp070/sp070-sites-mesh';
 import { sp070ExitX } from './places/sp070/sp070-road';
@@ -30,7 +32,6 @@ import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../models/world-descriptor
 import type { StreamCounters } from './city/street-tile-stream';
 
 export interface ServiceZone { type: 'safe' | 'repair' | 'home'; x: number; z: number; r: number }
-export interface BusStop { id: string;x: number;z: number;r: number;wx: number;wz: number;dir: readonly [number, number] }
 export interface Landmark { name: string;x: number;z: number;h: number }
 
 @Injectable({
@@ -38,7 +39,6 @@ export interface Landmark { name: string;x: number;z: number;h: number }
 })
 export class CityService {
   public services: ServiceZone[] = [];
-  public busStops: BusStop[] = [];
   public landmarks: Landmark[] = [];
 
   public get chunks(): Map<string, Chunk> { return this.streaming.chunks; }
@@ -51,13 +51,14 @@ export class CityService {
   private street: StreetWorld | null = null;
   private openGround: OpenGround | null = null;
   private stream: StreetStreamWorld | null = null;
+  town: TownPlace | null = null;
   private place: Sp070Stream | null = null;
   private sceneInitialized = false;
 
   constructor(private graphics: GraphicsService, private gameState: GameStateService) {
     this.signals = new Signals(graphics);
-    this.mesh = new ChunkMesh(graphics, this.services, this.busStops);
-    this.streaming = new ChunkStreaming(gameState, this.mesh, this.services, this.busStops, this.landmarks, (cx, cy, key) => {
+    this.mesh = new ChunkMesh(graphics, this.services);
+    this.streaming = new ChunkStreaming(gameState, this.mesh, this.services, this.landmarks, (cx, cy, key) => {
       if (!this.organicPreview) throw new Error(`No street chunk source for ${key}`);
       return this.organicPreview.prepare(cx, cy, key);
     });
@@ -77,6 +78,7 @@ export class CityService {
   }
 
   holdsAt(x: number, z: number): boolean {
+    if (this.town?.holds(x,z)) return true;
     if (!this.stream?.inStreetCity(x, z)) return false;
     if (this.stream.holds(x, z)) return true;
     return !this.streaming.chunks.get(`${Math.round(x / CONFIG.CHUNK)},${Math.round(z / CONFIG.CHUNK)}`)?.group.visible;
@@ -107,11 +109,12 @@ export class CityService {
         bk.remap = PILOT_REMAP;
         draw(bk);
         placeBuckets(bk, at);
-        return this.mesh.montarChunk({ key: 'sp070-site', cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [], chunkStops: [] });
+        return this.mesh.montarChunk({ key: 'sp070-site', cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [] });
       },
     });
     host.opening = (x, z) => this.place?.place?.onRoad(x, z) ?? false;
-    this.openGround = new OpenGround(sc, this.place.covered);
+    this.town = new TownPlace(sc, this.graphics.mat);
+    this.openGround = new OpenGround(sc, (i,j) => !!this.place?.covered(i,j) || !!this.town?.covered(i,j));
     this.graphics.floatingOrigin = true;
     host.source.onChange = () => this.streaming.invalidate();
     host.onServiceMoved = (from, spot) => {
@@ -138,11 +141,11 @@ export class CityService {
     this.streaming.setOrganicPreview(source);
   }
 
-  private world: GuestWorldRun | null = null;
+  private world: RunWorld | null = null;
 
-  get guestRun(): GuestWorldRun | null { return this.world; }
+  get guestRun(): RunWorld | null { return this.world; }
 
-  reset(world: GuestWorldRun | null = null) {
+  reset(world: RunWorld | null = null) {
     this.world = world;
     this.streaming.reset();
     this.street?.signals.reset();
@@ -158,10 +161,11 @@ export class CityService {
     this.stream?.update(px, pz);
     if (this.place) {
       if (this.place.update(px, pz)) this.openGround?.refresh();
-      setPlaceRoad(this.place.place);
+      if (this.town?.update(px,pz)) this.openGround?.refresh();
+      setPlaceRoad(this.roadAt(px,pz));
     }
     this.openGround?.update(px, pz);
-    this.streaming.update(px, pz);
+    this.streaming.update(px, pz, this.stream ? this.stream.travel : undefined);
   }
 
   setNight(isNight: boolean): void {
@@ -171,17 +175,30 @@ export class CityService {
 
   get placeSites(): Sp070Sites | null { return this.place?.sites ?? null; }
 
+  roadAt(x: number, z: number) { return this.town?.at(x,z) ?? this.placeRoad; }
+
+  get placeRoad(): Sp070Road | null { return this.place?.place ?? null; }
+
+  async placeRoadReady(): Promise<Sp070Road | null> {
+    const place = this.place;
+    if (!place) return null;
+    place.request();
+    while (!place.place && !place.failed) await new Promise<void>(resolve => setTimeout(resolve, 50));
+    return place.place;
+  }
+
   placeTollArms(plazaId: string): TollArms | undefined { return this.place?.tollArms(plazaId); }
 
   // shortcut: the street ground ignores the margin; nothing in the street world reads it.
   isOnRoad(x: number, z: number, _margin: number = 0): boolean {
-    return (!!this.street && this.street.ground.sample(x, z) && this.street.ground.isRoad) || !!this.place?.place?.onRoad(x, z);
+    return (!!this.street && this.street.ground.sample(x, z) && this.street.ground.isRoad) || !!this.roadAt(x,z)?.onRoad(x, z);
   }
 
-  wheelSurface(x: number, z: number): { y: number; grass: boolean; finish: DistrictSurface['finish'] } {
+  wheelSurface(x: number, z: number): { y: number; absoluteY?: boolean; grass: boolean; finish: DistrictSurface['finish'] } {
     if (this.stream && !this.stream.inStreetCity(x, z)) {
-      const paved = !!this.place?.place?.onRoad(x, z);
-      return { y: 0, grass: !paved, finish: paved ? 'asphalt' : 'grass' };
+      const road = this.roadAt(x,z);
+      const paved = !!road?.onRoad(x,z);
+      return { y: road?.groundY(x,z) ?? 0, absoluteY: true, grass: !paved, finish: paved ? 'asphalt' : 'grass' };
     }
     const cx = Math.round(x / CONFIG.CHUNK), cz = Math.round(z / CONFIG.CHUNK);
     const data = this.chunks.get(`${cx},${cz}`)?.group.userData;

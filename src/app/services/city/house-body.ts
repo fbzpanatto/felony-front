@@ -7,7 +7,7 @@ import type { Rect } from './geometry';
 import { trimTone } from '../graphics/architectural-wall-colors';
 import type { BuildingStyle } from './styles/style';
 import { SIDEWALK_H } from '../../models/city-levels';
-import { houseEntry } from './house-entry';
+import { ENTRY_RISE, houseEntry } from './house-entry';
 
 export type HouseType = 'gableU' | 'gableV' | 'hip' | 'shed' | 'modern' | 'cross' | 'machiya' | 'dormer' | 'mansard' | 'saltbox';
 
@@ -88,7 +88,8 @@ function walls(h: House, kind: WindowKind, shutters: boolean, spec: HouseSpec): 
 function shell(h: House): void {
   const { p } = h;
   p.box('shopGlass', 0, h.h / 2, 0, p.w - 2 * WALL_T, h.h, p.d - 2 * WALL_T);
-  p.box(h.trim, 0, HOUSE_BASE / 2, 0, p.w + 0.1, HOUSE_BASE, p.d + 0.1);
+  const plinth = HOUSE_BASE + ENTRY_RISE / 2;
+  p.box(h.trim, 0, plinth / 2, 0, p.w + 0.1, plinth, p.d + 0.1);
 }
 
 function front(h: House, porch: boolean, contemporary: boolean, spec: HouseSpec): void {
@@ -101,7 +102,7 @@ function front(h: House, porch: boolean, contemporary: boolean, spec: HouseSpec)
     p.piece('shopSteel', doorMetal(), h.door, HOUSE_BASE, v, 1, 1, 1, 0, 1);
     p.piece('shopSkylight', doorLight(), h.door, HOUSE_BASE, v, 1, 1, 1, 0, 1);
   } else {
-    houseEntry(p, h.door, HOUSE_BASE, v, ...h.doorHole, h.wall, h.trim, spec.style?.key);
+    houseEntry(p, h.door, HOUSE_BASE, v, ...h.doorHole, h.wall, h.trim, spec.style?.key, porch);
     const [partyLeft, partyRight] = spec.party ?? [false, false];
     const [left, right] = p.frontSign > 0 ? [partyLeft, partyRight] : [partyRight, partyLeft];
     const door = p.frontSign * h.door, opening = Math.min(1.42, h.doorHole[0] * 0.8) / 2 + 0.065;
@@ -140,7 +141,7 @@ function front(h: House, porch: boolean, contemporary: boolean, spec: HouseSpec)
   }
   const w = 2.3;
   const depth = 1.5;
-  p.box(h.trim, h.door, HOUSE_BASE / 2 + 0.06, v + depth / 2, w, HOUSE_BASE + 0.12, depth);
+  p.box(h.trim, h.door, (HOUSE_BASE + ENTRY_RISE) / 2, v + depth / 2, w, HOUSE_BASE + ENTRY_RISE, depth);
   for (const s of [-1, 1]) p.box('shopWood', h.door + s * (w / 2 - 0.14), HOUSE_BASE + 1.3, v + depth - 0.16, 0.14, 2.6, 0.14);
   p.piece(h.roof, shedRoof(), h.door, HOUSE_BASE + 2.55, v + depth / 2 + 0.05, w + 0.4, 0.42, depth + 0.3, 0, 1);
 }
@@ -160,7 +161,7 @@ function eaves(h: House, y = h.h + 0.07): void {
 
 function pipe(h: House): void {
   const { p } = h;
-  p.box('shopPipe', p.w / 2 + 0.08, h.h / 2, -p.d / 2 + 0.5, 0.1, h.h, 0.1);
+  p.box('shopPipe', p.w / 2 + 0.08, h.h / 2, -p.d / 2 + 0.2, 0.1, h.h, 0.1);
 }
 
 function gable(h: House, along: boolean, rise: number): number {
@@ -175,8 +176,8 @@ function gable(h: House, along: boolean, rise: number): number {
   const ridge = len + 2 * h.ridgeOver;
   p.piece(h.wall, gableEnds(), 0, h.h, 0, len, rise, span, nu, nv);
   p.piece(h.roof, gableRoof(), 0, h.h - drop, 0, ridge, full, outer, nu, nv);
-  if (along) p.box(h.trim, 0, h.h + rise + 0.03, 0, ridge, 0.1, 0.3);
-  else p.box(h.trim, 0, h.h + rise + 0.03, 0, 0.3, 0.1, ridge);
+  if (along) p.box(h.trim, 0, h.h + rise + 0.03, 0, ridge - 0.08, 0.1, 0.3);
+  else p.box(h.trim, 0, h.h + rise + 0.03, 0, 0.3, 0.1, ridge - 0.08);
   return h.h + rise;
 }
 
@@ -201,7 +202,7 @@ function dormers(h: House, rise: number): void {
     const u = count === 1 ? 0 : (i === 0 ? -1 : 1) * p.w * 0.22;
     p.box(h.wall, u, y + 0.55, v, 1.5, 1.1, 1.3);
     p.box('shopGlass', u, y + 0.55, v + 0.66, 0.9, 0.7, 0.04);
-    p.box('shopFrame', u, y + 0.55, v + 0.69, 0.06, 0.7, 0.03);
+    p.box('shopFrame', u, y + 0.55, v + 0.69, 0.06, 0.76, 0.03);
     p.piece(h.wall, gablePrism(), u, y + 1.1, v, 1.3, 0.6, 1.5, 1, 0);
     p.piece(h.roof, gableRoof(), u, y + 1.04, v, 1.6, 0.72, 1.8, 1, 0);
   }
@@ -240,7 +241,7 @@ function buildSaltbox(h: House): number {
 function buildModern(h: House): number {
   const { p } = h;
   const t = 0.22;
-  p.box(h.roof, 0, h.h + 0.05, 0, p.w - t, 0.1, p.d - t);
+  p.slab(h.roof, 0, h.h + 0.05, 0, p.w - t, 0.1, p.d - t, 'edges');
   const ring = ringGeo(Math.round(t / p.w * 200) / 200, Math.round(t / p.d * 200) / 200);
   p.piece(h.wall, ring, 0, h.h, 0, p.w, 0.6, p.d, 0, 1);
   p.piece(h.trim, ring, 0, h.h + 0.6, 0, p.w + 0.1, 0.08, p.d + 0.1, 0, 1);

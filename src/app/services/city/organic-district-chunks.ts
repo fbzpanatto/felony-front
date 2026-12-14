@@ -102,7 +102,7 @@ export class OrganicDistrictChunkSource {
         yield;
       }
       delivered = true;
-      return { key, cx, cy, arms: 0, bk, kinds: [], lots: [], chunkServices: [], chunkStops: [], organic: { inspection, ownedGeos } };
+      return { key, cx, cy, arms: 0, bk, kinds: [], lots: [], chunkServices: [], organic: { inspection, ownedGeos } };
     } finally {
       if (!delivered) for (const geo of ownedGeos) geo.dispose();
     }

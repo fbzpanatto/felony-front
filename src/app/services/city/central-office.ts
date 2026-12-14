@@ -1,3 +1,4 @@
+import { shadowEnvelope } from './building-lod';
 import { SIDEWALK_H } from '../../models/city-levels';
 import { Faces, FLOOR_H, merged } from './building-kit';
 import { GROUND_H, type Job } from './facade-core';
@@ -247,6 +248,21 @@ function cachedCentralOffice(base: readonly Point[], top: readonly Point[], reta
     else inserts.set(material, [f.build()]);
   }
   const result = new Map([...inserts].map(([material, parts]) => [material, merged(parts)]));
+  shadowEnvelope(result, STONE, () => {
+    const shell = new Faces();
+    const tier = (ring: readonly Point[], bottom: number, topY: number): void => {
+      ring.forEach(([x, z], i) => {
+        const [a, b] = ring[(i + 1) % ring.length];
+        shell.poly([[x, bottom, z], [a, bottom, b], [a, topY, b], [x, topY, z]]);
+      });
+      shell.poly(ring.map(([x, z]) => [x, topY, z]));
+      shell.poly(ring.map(([x, z]): Vertex => [x, bottom, z]).reverse());
+    };
+    tier(base, SIDEWALK_H, crown + 0.23);
+    tier(top, crown, height + 0.43);
+    tier(room, height, height + 2.03);
+    return shell.build();
+  });
   offices.set(id, result);
   return result;
 }

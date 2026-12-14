@@ -90,6 +90,19 @@ describe('street native recipes', () => {
     }
   });
 
+  it('keeps corner house bases off the paving plane', () => {
+    for (const seed of [5, 9]) for (const turn of [60, 90, 120]) {
+      const use = streetUse(0, 'residential', 'corner', turn);
+      const house = materializeOrganicDistrictNative(use, seed)!;
+      const flush = house.parts.filter(({ geo, matrix }) => {
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        const top = geo.boundingBox!.clone().applyMatrix4(matrix).max.y;
+        return Math.abs(top) < 1e-5;
+      });
+      expect(flush.map(part => part.key)).withContext(house.recipeId).toEqual([]);
+    }
+  });
+
   it('turns both types of corner house toward the second street and leaves their cut corners walkable', () => {
     for (const [seed, shape] of [[5, 'chamfer'], [9, 'round']] as const) for (const turn of [60, 90, 120]) {
       const wall = houseLook(seed, CITY_STYLES[0])[0];

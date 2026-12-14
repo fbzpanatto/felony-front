@@ -43,7 +43,7 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
   const runSpeed = 2.89 * scale / run.getClip().duration;
   model.traverse(node => {
     if (node instanceof THREE.Mesh) {
-      node.castShadow = character === 'urban-man';
+      node.castShadow = false;
       node.receiveShadow = true;
     }
   });

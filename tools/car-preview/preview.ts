@@ -4,15 +4,11 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { CONFIG } from '../../src/app/models/constants';
 import { PILOT_EXPOSURE, PILOT_SUN_DIR, makePilotDaylight, samplePilotDaylight } from '../../src/app/models/pilot-daylight';
 import { VehicleType } from '../../src/app/models/types';
-import { BUS_LIVERY_COLORS } from '../../src/app/models/vehicle-liveries';
 import { createSceneLights } from '../../src/app/services/graphics/scene-rig';
 import { wheelSlotsFor } from '../../src/app/services/vehicles/factory/wheels';
 import { getStylizedRigModule } from '../../src/app/services/vehicles/stylized/registry';
 import { passengerRigModule } from '../../src/app/services/vehicles/stylized/passenger/rig';
 import { RONIN_A80_RIG } from '../../src/app/services/vehicles/stylized-ronin-a80-car';
-import { busSignMaterial, updateBusSigns } from '../../src/app/services/vehicles/liveries/bus-sign';
-import { busDestinationPanel, busFleetPanels } from '../../src/app/services/vehicles/stylized/bus/glb-decals';
-import { busLiveryMaterial } from '../../src/app/services/vehicles/liveries/bus';
 import { semiLiveryMaterial } from '../../src/app/services/vehicles/liveries/semi';
 import { SEMI_LIVERY_COLORS } from '../../src/app/models/vehicle-liveries';
 import { semiCabStripeGeometry, semiTrailerLiveryGeometry } from '../../src/app/services/vehicles/stylized/semi/rig';
@@ -38,9 +34,8 @@ const type = (a80 ? 'ronin' : semi ? 'semi' : query.get('type') ?? 'kaido') as V
 const view = query.get('view') ?? 'front34';
 const lampsOn = query.get('lamps') === 'on';
 const livery = query.get('livery');
-const busLivery = type === 'bus' && livery ? Number(livery) : undefined;
 const truckLivery = type === 'truck' && livery ? Number(livery) : undefined;
-const color = truckLivery !== undefined ? TRUCK_LIVERY_COLORS[truckLivery % TRUCK_LIVERY_COLORS.length] : semi ? SEMI_LIVERY_COLORS[Number(livery || 0) % SEMI_LIVERY_COLORS.length] : busLivery === undefined ? Number(query.get('color') ?? 0xc4cbd6) : BUS_LIVERY_COLORS[busLivery];
+const color = truckLivery !== undefined ? TRUCK_LIVERY_COLORS[truckLivery % TRUCK_LIVERY_COLORS.length] : semi ? SEMI_LIVERY_COLORS[Number(livery || 0) % SEMI_LIVERY_COLORS.length] : Number(query.get('color') ?? 0xc4cbd6);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 const context = query.get('context') === 'on';
@@ -115,7 +110,7 @@ const rig = semiRig ? semiRig : module.build({
 });
 const steer = Number(query.get('steer') ?? 0);
 if (steer) for (const pivot of rig.refs.frontWheelPivots) pivot.rotation.y = steer;
-if (module.ready || type === 'bus' || semi) {
+if (module.ready || semi) {
   rig.refs.headLamp.visible = lampsOn;
   rig.refs.tailLamp.visible = lampsOn;
 }
@@ -123,14 +118,6 @@ if (module.ready) rig.refs.reverseLamp.visible = false;
 scene.add(rig.root);
 const cityReady = context ? addCityContext(scene, query.get('style') ?? 'latin', renderer.capabilities.getMaxAnisotropy()) : null;
 if (context) rig.root.traverse((object) => { object.castShadow = object.receiveShadow = object instanceof THREE.Mesh; });
-if (busLivery !== undefined) {
-  const decal = new THREE.Mesh(busFleetPanels(spec), busLiveryMaterial(busLivery, []));
-  decal.renderOrder = 2;
-  rig.root.add(decal);
-  const sign = new THREE.Mesh(busDestinationPanel(spec), busSignMaterial(busLivery));
-  rig.root.add(sign);
-  updateBusSigns(Number(query.get('hour') ?? 9), Number(query.get('greet') ?? 0) ? 0 : 3000);
-}
 if (truckLivery !== undefined) {
   const rigSpec = { len: spec.len, wid: spec.wid, hgt: spec.hgt };
   const slots = wheelSlotsFor(type, spec);

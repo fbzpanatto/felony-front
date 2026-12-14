@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { markStaticShadowDirty } from '../graphics/shadow-cache';
 import { CONFIG } from '../../models/constants';
 import { SOLIDS } from '../../models/solids';
 import { GraphicsService } from '../graphics.service';
@@ -262,7 +261,6 @@ export class CityCollision {
     const tint = new THREE.Color();
     for (const part of prop.parts) {
       part.mesh.setVisibleAt(part.id, false);
-      markStaticShadowDirty();
       if (part.night) continue;
       const mat = (part.mesh.material as THREE.MeshStandardMaterial).clone();
       mat.vertexColors = false;
@@ -272,7 +270,6 @@ export class CityCollision {
       }
       owned.push(mat);
       const mesh = new THREE.Mesh(part.geo, mat);
-      mesh.castShadow = true;
       part.mesh.getMatrixAt(part.id, m);
       mesh.applyMatrix4(m.premultiply(inv));
       meshes.push(mesh);

@@ -99,25 +99,6 @@ export function rockGeo(look: number): THREE.BufferGeometry {
   });
 }
 
-export function reedGeo(): THREE.BufferGeometry {
-  return cached('reeds', () => {
-    const parts: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 16; i++) {
-      const a = hash2(i, 5) * Math.PI * 2, r = Math.sqrt(hash2(i + 9, 2));
-      const h = 0.7 + 0.5 * hash2(i, 13);
-      parts.push(new THREE.ConeGeometry(0.1, h, 3).translate(Math.cos(a) * r, h / 2, Math.sin(a) * r));
-    }
-    return merged(parts);
-  });
-}
-
-export function lilyGeo(): THREE.BufferGeometry {
-  return cached('lilies', () => merged(Array.from({ length: 9 }, (_, i) => {
-    const a = hash2(i, 7) * Math.PI * 2, r = Math.sqrt(hash2(i + 3, 11));
-    return disc(0.14 + 0.1 * hash2(i, 3), 0, Math.cos(a) * r, Math.sin(a) * r, 7);
-  })));
-}
-
 export function boatGeo(): THREE.BufferGeometry {
   return cached('boat', () => {
     const f = new Faces();
@@ -222,18 +203,6 @@ export function umbrellaGeo(top: boolean): THREE.BufferGeometry {
 
 export function sunbedRow(n: number): THREE.BufferGeometry {
   return cached(`sunbeds-${n}`, () => merged(Array.from({ length: n }, (_, i) => block((i - (n - 1) / 2) * 1.2, 0.18, 0, 0.68, 0.14, 1.8))));
-}
-
-export function bedRows(n: number, plants: boolean): THREE.BufferGeometry {
-  return cached(`beds-${n}-${plants ? 1 : 0}`, () => {
-    const parts: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < n; i++) {
-      const x = (i - (n - 1) / 2) * 1.5;
-      if (!plants) parts.push(block(x, 0.14, 0, 1.05, 0.28, 3.4));
-      else for (let j = 0; j < 5; j++) parts.push(new THREE.IcosahedronGeometry(0.22 + 0.08 * hash2(i, j), 0).scale(1.4, 0.8, 1).translate(x, 0.36, -1.3 + j * 0.65));
-    }
-    return merged(parts);
-  });
 }
 
 export function fenceRing(): THREE.BufferGeometry {
@@ -461,14 +430,6 @@ export function ribFrames(n: number): THREE.BufferGeometry {
     }
     return merged(parts);
   });
-}
-
-export function parterreGeo(): THREE.BufferGeometry {
-  return cached('parterre', () => merged([
-    block(0, 0.5, 0.48, 1, 1, 0.04), block(0, 0.5, -0.48, 1, 1, 0.04),
-    block(0.48, 0.5, 0, 0.04, 1, 0.92), block(-0.48, 0.5, 0, 0.04, 1, 0.92),
-    block(0, 0.3, 0, 0.03, 0.6, 0.92), block(0, 0.3, 0, 0.96, 0.6, 0.03),
-  ]));
 }
 
 export function cafeSetGeo(n: number): THREE.BufferGeometry {

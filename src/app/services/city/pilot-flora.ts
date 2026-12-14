@@ -1,3 +1,4 @@
+import { withDistanceModel } from './building-lod';
 import * as THREE from 'three';
 import { hash2 } from '../../models/utils';
 import type { Buckets } from './buckets';
@@ -11,9 +12,10 @@ export const PILOT_G = 1.3;
  * Pilot crown: eleven alpha-tested leaf cards on a phyllotaxis sphere, lit with up-tilted normals
  * so the crown shades like a volume (ported from the pilot `crownGeometry`).
  */
-function crownCards(): THREE.BufferGeometry {
+function crownCards(count = 11): THREE.BufferGeometry {
   const pos: number[] = [], norm: number[] = [], uv: number[] = [], indices: number[] = [];
   for (const j of [0, 5, 2, 8, 4, 10, 1, 7, 3, 9, 6]) {
+    if (indices.length === count * 6) break;
     const a = j * 2.39996, cy = 1 - (j + 0.5) * 2 / 11, r = Math.sqrt(1 - cy * cy);
     const cx = Math.cos(a) * r * 0.66, cz = Math.sin(a) * r * 0.66;
     const tilt = 0.44 + (0.5 + 0.5 * Math.sin(j * 12.6)) * 0.26, spread = 0.66;
@@ -35,11 +37,11 @@ function crownCards(): THREE.BufferGeometry {
   return geo;
 }
 
-export const PILOT_CROWN = crownCards();
+export const PILOT_CROWN = withDistanceModel(crownCards(), () => crownCards(8));
 const LEAVES = 4;
 const TREE_CLUSTERS = [0, 1, 2, 3, 4, 6, 7, 8, 9, 10] as const;
 
-const PILOT_TRUNK = new THREE.CylinderGeometry(0.63, 1, 1, 6);
+export const PILOT_TRUNK = new THREE.CylinderGeometry(0.63, 1, 1, 6);
 
 type FloraBatch = Pick<Buckets, 'geo' | 'quad' | 'in'>;
 
@@ -61,8 +63,10 @@ export function pilotTree(bk: FloraBatch, kind: TreeKind, x: number, y: number, 
       const look = hash2(Math.round(x * 31) + j * 7, Math.round(z * 29) - j * 3);
       const size = 0.62 + 0.49 * look;
       const tone = flower && j % 4 !== 0 ? 4 + j % 3 : Math.floor(look * LEAVES);
+      // A distinct yaw step keeps adjacent clusters from repeating the cards' spiral.
+      const yaw = turn + j * 2.504;
       bk.geo('pilotLeaf' + tone, PILOT_CROWN, x + Math.cos(a) * ring * spread, y + stem + (lift + (look - 0.5) * 0.7) * tall,
-        z + Math.sin(a) * ring * spread, size * 1.35 * spread, size * 1.29 * tall, size * 1.35 * spread, a);
+        z + Math.sin(a) * ring * spread, size * 1.35 * spread, size * 1.29 * tall, size * 1.35 * spread, yaw);
     }
   });
 }

@@ -3,7 +3,6 @@ import { firstValueFrom } from 'rxjs';
 import { PlayerApiService } from './api/player-api.service';
 import { ApiCatalog } from './api/api.types';
 import { ORGANIC_LATERAL_G, ORGANIC_FACTORY_SPECS } from '../models/organic-vehicle-balance';
-import { streetCityRequested } from './city/street-world';
 import { CONFIG } from '../models/constants';
 import { VehicleSpec, VehicleType } from '../models/types';
 
@@ -59,11 +58,9 @@ export class CatalogService {
       // Offline: mantém CONFIG local e segue o jogo (sem persistência).
       this.online.set(false);
     }
-    if (streetCityRequested()) {
-      this.specs = { ...CONFIG.VEHICLES, ...this.specs };
-      for (const type of Object.keys(ORGANIC_LATERAL_G) as VehicleType[]) {
-        this.specs[type] = { ...this.specs[type], ...ORGANIC_FACTORY_SPECS[type], maxLateralG: ORGANIC_LATERAL_G[type] };
-      }
+    this.specs = { ...CONFIG.VEHICLES, ...this.specs };
+    for (const type of Object.keys(ORGANIC_LATERAL_G) as VehicleType[]) {
+      this.specs[type] = { ...this.specs[type], ...ORGANIC_FACTORY_SPECS[type], maxLateralG: ORGANIC_LATERAL_G[type] };
     }
     espelharSpecsNoConfig(this.specs);
   }

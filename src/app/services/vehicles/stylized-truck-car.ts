@@ -19,7 +19,7 @@ import {
   getBodyMaterial,
   getSharedMaterials,
 } from './stylized/truck/materials';
-import { getWheelGeometry } from './stylized/bus/materials';
+import { getWheelGeometry } from './stylized/heavy-wheel';
 import {
   BUMPER_PROUD,
   FOG_Y,
