@@ -97,13 +97,21 @@ describe('passenger kit bumper', () => {
       }
       expect(maxX).toBeGreaterThanOrEqual(d.shellX);
       expect(Math.abs(nearest - (arch.rx + opts.gap))).toBeLessThan(opts.gap + 0.01);
-      let faceNormals = 0;
+      let outer = 0, inner = 0;
       for (let i = 0; i < pos.count; i++) {
-        if (Math.abs(pos.getX(i)) > 0.05 || Math.abs(pos.getY(i) - mid) > 0.03) continue;
-        faceNormals++;
-        expect(nor.getZ(i) * cap.dir).toBeGreaterThan(0.7);
+        if (Math.abs(pos.getX(i)) > 0.05) continue;
+        const depth = pos.getZ(i) * cap.dir - cap.tipZ;
+        if (Math.abs(depth - opts.face) < 0.001) {
+          expect(nor.getZ(i) * cap.dir).toBeGreaterThan(0.7);
+          outer++;
+        }
+        if (Math.abs(depth + opts.under) < 0.001 && pos.getY(i) > opts.y0 + 0.001) {
+          expect(nor.getZ(i) * cap.dir).toBeLessThan(-0.7);
+          inner++;
+        }
       }
-      expect(faceNormals).toBeGreaterThan(0);
+      expect(outer).toBeGreaterThan(0);
+      expect(inner).toBeGreaterThan(0);
     });
   }
 });
