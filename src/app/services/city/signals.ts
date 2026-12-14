@@ -87,7 +87,6 @@ export class Signals {
     for (let i = 0; i < 36; i++) {
       const g = new THREE.Group();
       const caixa = new THREE.Mesh(this.graphics.geo['sinal'], this.graphics.mat['signalPole']);
-      caixa.castShadow = true;
       g.add(caixa);
       const bulbs: THREE.Mesh[] = [];
       const order = ['red', 'yellow', 'green'];
@@ -151,7 +150,6 @@ export class Signals {
     }
     const { pole } = pose;
     const body = new THREE.Mesh(this.graphics.geo['sinal'], this.graphics.mat['signalPole']);
-    body.castShadow = true;
     body.position.set(pose.x - pole.x, SIG.headY, pose.z - pole.z);
     body.rotation.y = pose.yaw;
     this.graphics.fallingProps.spawn([body], pole.x, SIDEWALK_H, pole.z, dirX, dirZ, speed, []);

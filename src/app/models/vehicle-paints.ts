@@ -20,5 +20,6 @@ export const VEHICLE_PAINTS = {
   hatch: [PAINT.silver, PAINT.red, PAINT.blue, PAINT.pink],
   gol: [PAINT.blue, PAINT.wine, PAINT.brown, PAINT.sky],
   moto: [PAINT.yellow, PAINT.lime, PAINT.red, PAINT.black],
+  bus: [PAINT.blue, PAINT.gold, PAINT.graphite, PAINT.red],
   van: [PAINT.orange, PAINT.white, PAINT.blue, PAINT.graphite],
 } as const satisfies Partial<Record<VehicleType, Palette>>;

@@ -157,7 +157,6 @@ function collectMounted(key: string) {
     owner: { parentMatchesScene: chunk.group.parent === game['scene'], batches: chunk.ownedBatches.length, ownedGeometry: chunk.ownedGeos.length },
     seats: (data['seats'] as { x: number; z: number; ax: number; az: number }[]).map(s => ({ x: s.x, z: s.z, ax: s.ax, az: s.az })),
     services: chunk.services.map(({ type, x, z, r }) => ({ type, x, z, r })),
-    busStops: chunk.busStops.map(({ id, x, z, r }) => ({ id, x, z, r })),
     landmarks: chunk.landmarks.length,
     lightSources: chunk.streetLightSources?.map(({ x, y, z, pole }) => ({ x, y, z, pole })) ?? [],
     canopies: chunk.stationCanopies.length,

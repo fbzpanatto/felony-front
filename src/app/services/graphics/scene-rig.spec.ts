@@ -42,14 +42,14 @@ describe('SunShadowFollow', () => {
   }
 
   for (const mapSize of [1024, 2048]) {
-    it(`reuses the position across nearby snaps at ${mapSize}px, with moving shadows still enabled`, () => {
+    it(`reuses the position across nearby snaps at ${mapSize}px, without invalidating static shadows`, () => {
       const { sun, renderer, update } = create(mapSize);
       expect(update(0)).toBeTrue();
       const first = sun.shadow.matrix.clone();
       expect(update(-4.2)).toBeFalse();
       expect(update(-8.3)).toBeFalse();
       expect(sun.shadow.matrix.equals(first)).toBeTrue();
-      expect(renderer.shadowMap.needsUpdate).toBeTrue();
+      expect(renderer.shadowMap.needsUpdate).toBeFalse();
       expect(update(-17)).toBeTrue();
       expect(sun.shadow.matrix.equals(first)).toBeFalse();
       expect(sun.shadow.mapSize.x).toBe(mapSize);

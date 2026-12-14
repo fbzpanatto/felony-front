@@ -110,8 +110,9 @@ export class NitroFlame {
   }
 
   update(dt: number): void {
-    this.hold -= dt;
+    // A slow frame must still show the jet fired during its physics steps.
     const target = this.hold > 0 ? 1 : 0;
+    this.hold = Math.max(0, this.hold - dt);
     this.power += (target - this.power) * Math.min(1, dt * (target ? 18 : 10));
     this.group.visible = this.power > 0.02;
     if (!this.group.visible) {

@@ -67,6 +67,7 @@ export class PlayerDriving extends DriveControls {
     updateVehicleSupport(player);
     if (!player.temporaryPolice) this.host.distance += distance;
 
+    this.graphics.fxY = player.roadY;
     this.resolveWorldHit(dt);
     if (!this.city.streetWorld) this.curbImpact();
     this.driftAndBoost(dt);
@@ -131,7 +132,7 @@ export class PlayerDriving extends DriveControls {
     if (player.deckLevel === 1) return { y: streetOverpassY(x, z) + TOP_LIFT, grass: false };
     if (player.onViaduct) return { y: player.roadY + 0.08, grass: false };
     const surface = this.city.wheelSurface(x, z);
-    return player.roadY === 0 ? surface : { y: surface.y + player.roadY, grass: surface.grass };
+    return surface.absoluteY || player.roadY === 0 ? surface : { y: surface.y + player.roadY, grass: surface.grass };
   };
 
   private driftAndBoost(dt: number): void {

@@ -3,7 +3,7 @@ import { districtCellAt, districtCellBounds, intersects, type DistrictBounds } f
 import { DENSE_ORGANIC_DISTRICT_PARCEL_RECIPE, planOrganicDistrictParcels, type NativeParcelUse } from '../../models/organic-district-parcels';
 import { buildOrganicDistrictPhysicalSurface, organicSurfaceContains, sampleOrganicDistrictSurface, sliceOrganicSurfaces } from '../../models/organic-district-surfaces';
 import { DEFAULT_ORGANIC_DISTRICT_RECIPE, planOrganicDistrict } from '../../models/organic-district';
-import { materializeOrganicDistrictNative, measureOrganicDistrictNative, orientNativeColliders } from './organic-district-native';
+import { inspectOrganicArchitecture, materializeOrganicDistrictNative, measureOrganicDistrictNative, orientNativeColliders } from './organic-district-native';
 
 const USES: readonly NativeParcelUse[] = ['home', 'workshop', 'bank', 'police', 'shop', 'court', 'bench', 'tree', 'lamp', 'residential', 'retail'];
 
@@ -47,7 +47,13 @@ describe('Organic district native recipes', () => {
       expect(contains(replay.bounds, actual.min.x, actual.min.z)).toBeTrue();
       expect(contains(replay.bounds, actual.max.x, actual.max.z)).toBeTrue();
       expect(actual.min.y).toBeCloseTo(replay.minY, 10);
-      expect(actual.max.y).toBeCloseTo(replay.maxY, 10);
+      if (use === 'workshop') {
+        // The reservation includes a pipe omitted from the finished roof.
+        expect(actual.max.y).toBeCloseTo(pose.y + 6.415, 6);
+        expect(actual.max.y).toBeLessThan(replay.maxY);
+      } else {
+        expect(actual.max.y).toBeCloseTo(replay.maxY, 10);
+      }
       expect(replay.colliders.length).toBeGreaterThan(0);
       for (const collider of replay.colliders) {
         expect(contains(replay.bounds, collider.minX, collider.minZ)).toBeTrue();
@@ -69,7 +75,12 @@ describe('Organic district native recipes', () => {
       const entry = replay.entry!;
       const feature = replay.frontage!;
       expect(feature.key).toBe(entries[use]);
-      expect(replay.parts.some(part => part.key === feature.key)).toBeTrue();
+      const { original } = inspectOrganicArchitecture(use, 14)!;
+      const index = original.findIndex(part => part.key === feature.key);
+      expect(index).withContext(use).toBeGreaterThanOrEqual(0);
+      if (index < 0) continue;
+      expect(replay.parts[index].key).withContext(use).toBe(use === 'workshop' ? 'centralBronze' : feature.key);
+      expect(replay.parts[index].matrix.elements).withContext(use).toEqual(original[index].matrix.elements);
       expect(entry.x).toBe(feature.point.x);
       expect(entry.z).toBeGreaterThan(feature.point.z);
       expect(replay.colliders.some(box => contains(box, entry.x, entry.z))).toBeFalse();

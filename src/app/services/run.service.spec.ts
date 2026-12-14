@@ -2,7 +2,7 @@ import { provideExperimentalZonelessChangeDetection } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
-import { PILOT_SCHEMA } from '../models/guest-world';
+import { RUN_WORLD_SCHEMA_V1 } from '../models/run-world';
 import { ApiRunEndResponse, ApiRunStartResponse, ApiRunTickResponse } from './api/api.types';
 import { PlayerApiService } from './api/player-api.service';
 import { AuthService } from './auth.service';
@@ -21,7 +21,7 @@ const END_RESULT: ApiRunEndResponse = {
 const WORLD: ApiRunAdmissionResponse = {
   runId: '25831e75-5013-4f2a-9f54-be2847197f68',
   generation: 4, state: 'active', worldSchema: 'legacy', originChunk: { x: 0, y: 0 },
-  worldDescriptor: { ...PILOT_SCHEMA, worldSeed: '0123456789abcdef0123456789abcdef' },
+  worldDescriptor: { ...RUN_WORLD_SCHEMA_V1, worldSeed: '0123456789abcdef0123456789abcdef' },
 };
 
 describe('RunService response ownership', () => {

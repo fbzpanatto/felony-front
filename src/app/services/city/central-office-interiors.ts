@@ -41,7 +41,7 @@ function plant({ box, face }: InteriorMesh, x: number, depth: number): void {
 
 function shelves({ box, face }: InteriorMesh, l: number, r: number, d: number, books: boolean): void {
   const width = r - l;
-  box(WOOD, l, r, 0.24, 2.68, d + 0.32, d + 0.39);
+  box(WOOD, l, r, 0.24, 2.68, d + 0.37, d + 0.39);
   for (const x of [l, l + width / 2, r - 0.07]) box(OAK, x, x + 0.07, 0.24, 2.68, d, d + 0.37);
   for (const [row, y] of [0.52, 1.15, 1.78, 2.44].entries()) {
     box(OAK, l, r, y - 0.07, y, d - 0.035, d + 0.36);

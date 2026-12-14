@@ -1,3 +1,4 @@
+import { withDistanceModel } from '../building-lod';
 import * as THREE from 'three';
 import { cached, block, merged, Faces } from './geometry';
 import type { Vec } from './geometry';
@@ -172,7 +173,8 @@ export function barrelRoof(): THREE.BufferGeometry {
 }
 
 export function domeGeo(): THREE.BufferGeometry {
-  return cached('dome', () => new THREE.SphereGeometry(0.5, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1));
+  const full = cached('dome', () => new THREE.SphereGeometry(0.5, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1));
+  return withDistanceModel(full, () => new THREE.SphereGeometry(0.5, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1), true);
 }
 
 export function pyramidGeo(): THREE.BufferGeometry {

@@ -1,17 +1,19 @@
+import { visibleGeometry } from './building-kit/placer';
 import { Breakable, Seat } from './breakables';
-import { markStaticShadowDirty, STATIC_SHADOW } from '../graphics/shadow-cache';
+import { addDistanceModels, batchModel, type BatchModels } from './building-lod';
+import { STATIC_SHADOW } from '../graphics/shadow-cache';
 import * as THREE from 'three';
 import { spawnOccluder } from './spawn-occluder';
 import { wallSurfaceAlpha } from '../graphics/wall-surface';
 import { GraphicsService } from '../graphics.service';
-import type { ServiceZone, BusStop, Landmark } from '../city.service';
+import type { ServiceZone, Landmark } from '../city.service';
 import { CONFIG } from '../../models/constants';
 import { Buckets } from './buckets';
 import { LAYER } from './geometry';
 import { Lot } from './lot';
 import { faceAO, groundAO, isAoBatch } from './box-ao';
 import type { MergeEntry } from '../../models/utils';
-import type { StationCanopy, StreetLightSource } from '../graphics/station-lights';
+import type { StationCanopy } from '../graphics/station-lights';
 import { NIGHT_CITY_BATCHES } from '../graphics/pilot-night';
 import { artworkAtlasDemand } from '../graphics/artwork-atlas';
 import type { OrganicChunkInspection } from './organic-district-chunks';
@@ -25,7 +27,6 @@ export interface PreparoDeChunk {
   kinds: number[];
   lots: Lot[];
   chunkServices: ServiceZone[];
-  chunkStops: BusStop[];
   organic?: { readonly inspection: OrganicChunkInspection; readonly ownedGeos: THREE.BufferGeometry[] };
 }
 
@@ -37,11 +38,9 @@ export interface Chunk {
   group: THREE.Group;
   nightMeshes: THREE.Object3D[];
   stationCanopies: readonly StationCanopy[];
-  streetLightSources?: readonly StreetLightSource[];
   ownedGeos: THREE.BufferGeometry[];
   ownedBatches: THREE.BatchedMesh[];
   services: ServiceZone[];
-  busStops: BusStop[];
   landmarks: Landmark[];
   detailBatches: { mesh: THREE.BatchedMesh; ids: Uint32Array }[];
   detailVisible: boolean;
@@ -87,8 +86,11 @@ export class ChunkMesh {
     const normals = white.attributes['normal'];
     const colors = new Float32Array(count * 3).fill(1);
     if (normals) {
+      const recess = src.userData['recessDepth'] as number | undefined;
+      const positions = white.attributes['position'];
       for (let i = 0; i < count; i++) {
-        const ao = faceAO(normals.getY(i));
+        const shade = recess ? 1 - 0.18 * THREE.MathUtils.clamp(-positions.getZ(i) / recess, 0, 1) : 1;
+        const ao = faceAO(normals.getY(i)) * shade;
         colors[i * 3] = ao;
         colors[i * 3 + 1] = ao;
         colors[i * 3 + 2] = ao;
@@ -151,7 +153,7 @@ export class ChunkMesh {
     colorAttr.needsUpdate = true;
   }
 
-  constructor(private graphics: GraphicsService, private services: ServiceZone[], private busStops: BusStop[]) {}
+  constructor(private graphics: GraphicsService, private services: ServiceZone[]) {}
 
   setScene(sc: THREE.Scene): void { this.scene = sc; }
 
@@ -183,7 +185,7 @@ export class ChunkMesh {
 
   private *assemble(prep: PreparoDeChunk, ownedGeos: THREE.BufferGeometry[],
     ownedBatches: THREE.BatchedMesh[]): Generator<void, Chunk, void> {
-    const { cx, cy, arms, bk, kinds, lots, chunkServices, chunkStops } = prep;
+    const { cx, cy, arms, bk, kinds, lots, chunkServices } = prep;
 
     const group = new THREE.Group();
     group.position.set(cx * CONFIG.CHUNK, 0, cy * CONFIG.CHUNK);
@@ -219,28 +221,36 @@ export class ChunkMesh {
     const nightMeshes: THREE.Mesh[] = [];
     const detailBatches: Chunk['detailBatches'] = [];
     const spawnOccluders: THREE.Box3[] = [];
-    const foliageBatches = new Map<THREE.BatchedMesh, Uint8Array>();
 
+    const variants = new Map<THREE.BatchedMesh, BatchModels>();
     for (const [key, list] of bk.b) {
       const info = this.graphics.cityBatch(key);
       const mat = this.graphics.mat[info.key] ?? this.graphics.mat['solid'];
       const isNight = NIGHT_CITY_BATCHES.has(info.key);
       const ao = isAoBatch(info.key) || info.key === 'lampLens';
 
+      let hasModels = false;
       let vertexCount = 0;
       let indexCount = 0;
       const counted = new Set<THREE.BufferGeometry>();
       const countedWhite = new Set<THREE.BufferGeometry>();
       for (const e of list) {
+        const sourceGeo = visibleGeometry(e.geo);
         const occluder = spawnOccluder(e, mat, cx * CONFIG.CHUNK, cy * CONFIG.CHUNK);
         if (occluder) spawnOccluders.push(occluder);
         if (sharable(e)) {
           const seen = e.color !== undefined || ao ? countedWhite : counted;
-          if (seen.has(e.geo)) continue;
-          seen.add(e.geo);
+          if (seen.has(sourceGeo)) continue;
+          seen.add(sourceGeo);
+          const far = !isNight && !mat.transparent && batchModel(sourceGeo);
+          if (far) {
+            vertexCount += far.attributes['position'].count;
+            indexCount += far.index!.count;
+            hasModels = true;
+          }
         }
-        vertexCount += e.geo.attributes['position'].count;
-        indexCount += e.geo.index ? e.geo.index.count : 0;
+        vertexCount += sourceGeo.attributes['position'].count;
+        indexCount += sourceGeo.index ? sourceGeo.index.count : 0;
       }
 
       if (vertexCount === 0) continue;
@@ -251,9 +261,8 @@ export class ChunkMesh {
         batchMesh.userData['organicSupportIds'] = list.flatMap((entry, index) => entry.geo.userData['organicSupport'] === true ? [index] : []);
       }
 
-      // Like the pilot, every surface receives the sun shadow; `info.shadow` only decides who casts one.
       batchMesh.castShadow = info.shadow;
-      batchMesh.receiveShadow = !isNight;
+      batchMesh.receiveShadow = !isNight && !(mat instanceof THREE.MeshBasicMaterial) && info.key !== 'pilotContact';
 
       if (isNight) {
         batchMesh.visible = false;
@@ -264,39 +273,40 @@ export class ChunkMesh {
       const sharedWhiteIds = new Map<THREE.BufferGeometry, number>();
       let feitos = 0;
       for (const e of list) {
+        const sourceGeo = visibleGeometry(e.geo);
         if (++feitos % 128 === 0) yield;
         const isSharable = sharable(e);
         const hasColor = e.color !== undefined;
         const useWhite = hasColor || ao;
         const idMap = useWhite ? sharedWhiteIds : sharedIds;
-        const reuse = isSharable ? idMap.get(e.geo) : undefined;
+        const reuse = isSharable ? idMap.get(sourceGeo) : undefined;
         if (reuse !== undefined) {
           const reusedInst = batchMesh.addInstance(reuse);
           batchMesh.setMatrixAt(reusedInst, e.matrix);
-          if (e.tag !== undefined) breakables.get(e.tag)?.parts.push({ mesh: batchMesh, id: reusedInst, geo: e.geo, night: isNight });
+          if (e.tag !== undefined) breakables.get(e.tag)?.parts.push({ mesh: batchMesh, id: reusedInst, geo: sourceGeo, night: isNight });
           if (hasColor) batchMesh.setColorAt(reusedInst, ChunkMesh.tintOf(e.color as number, e.surface));
           continue;
         }
-        let cache = this._scratchGeos.get(e.geo);
+        let cache = this._scratchGeos.get(sourceGeo);
         if (!cache) {
           cache = {};
-          this._scratchGeos.set(e.geo, cache);
+          this._scratchGeos.set(sourceGeo, cache);
         }
 
         if (isSharable && useWhite) {
-          const whiteId = batchMesh.addGeometry(ChunkMesh.withBounds(ChunkMesh.whiteOf(cache, e.geo), e.geo));
-          sharedWhiteIds.set(e.geo, whiteId);
+          const whiteId = batchMesh.addGeometry(ChunkMesh.withBounds(ChunkMesh.whiteOf(cache, sourceGeo), sourceGeo));
+          sharedWhiteIds.set(sourceGeo, whiteId);
           const whiteInst = batchMesh.addInstance(whiteId);
           batchMesh.setMatrixAt(whiteInst, e.matrix);
-          if (e.tag !== undefined) breakables.get(e.tag)?.parts.push({ mesh: batchMesh, id: whiteInst, geo: e.geo, night: isNight });
+          if (e.tag !== undefined) breakables.get(e.tag)?.parts.push({ mesh: batchMesh, id: whiteInst, geo: sourceGeo, night: isNight });
           if (hasColor) batchMesh.setColorAt(whiteInst, ChunkMesh.tintOf(e.color as number, e.surface));
           continue;
         }
 
-        const geom = hasColor ? ChunkMesh.coloredOf(cache, e.geo) : ao ? ChunkMesh.aoOf(cache, e.geo) : isSharable ? e.geo : ChunkMesh.plainOf(cache, e.geo);
+        const geom = hasColor ? ChunkMesh.coloredOf(cache, sourceGeo) : ao ? ChunkMesh.aoOf(cache, sourceGeo) : isSharable ? sourceGeo : ChunkMesh.plainOf(cache, sourceGeo);
 
-        const srcUV = e.geo.attributes['uv'] as THREE.BufferAttribute;
-        if (srcUV && geom !== e.geo) {
+        const srcUV = sourceGeo.attributes['uv'] as THREE.BufferAttribute;
+        if (srcUV && geom !== sourceGeo) {
           const dstUV = geom.attributes['uv'] as THREE.BufferAttribute;
           dstUV.array.set(srcUV.array);
           dstUV.needsUpdate = true;
@@ -354,13 +364,23 @@ export class ChunkMesh {
 
         if (ao && !hasColor) ChunkMesh.bakeAO(geom, e.matrix);
 
-        const geomId = batchMesh.addGeometry(ChunkMesh.withBounds(geom, e.geo));
-        if (isSharable) sharedIds.set(e.geo, geomId);
+        const geomId = batchMesh.addGeometry(ChunkMesh.withBounds(geom, sourceGeo));
+        if (isSharable) sharedIds.set(sourceGeo, geomId);
         const instId = batchMesh.addInstance(geomId);
         batchMesh.setMatrixAt(instId, e.matrix);
-        if (e.tag !== undefined) breakables.get(e.tag)?.parts.push({ mesh: batchMesh, id: instId, geo: e.geo, night: isNight });
+        if (e.tag !== undefined) breakables.get(e.tag)?.parts.push({ mesh: batchMesh, id: instId, geo: sourceGeo, night: isNight });
       }
 
+      if (hasModels) {
+        const models: BatchModels = { distant: new Map(), shadow: new Map(), covered: new Set() };
+        addDistanceModels(batchMesh, sharedIds, geo => geo, models);
+        addDistanceModels(batchMesh, sharedWhiteIds, geo => {
+          let cache = this._scratchGeos.get(geo);
+          if (!cache) this._scratchGeos.set(geo, cache = {});
+          return ChunkMesh.whiteOf(cache, geo);
+        }, models);
+        variants.set(batchMesh, models);
+      }
       if (!mat.transparent) {
         batchMesh.perObjectFrustumCulled = false;
         batchMesh.sortObjects = false;
@@ -375,10 +395,6 @@ export class ChunkMesh {
       const layers = new Uint8Array(list.length);
       for (let i = 0; i < list.length; i++) layers[i] = list[i].layer ?? LAYER.piso;
       batchMesh.userData['layers'] = layers;
-      if (prep.organic && list.some(e => e.layer === LAYER.arvore || e.layer === LAYER.tronco)) {
-        foliageBatches.set(batchMesh, layers);
-      }
-
       let detalheCount = 0;
       for (let i = 0; i < layers.length; i++) if (layers[i] === LAYER.detalhe) detalheCount++;
       if (detalheCount > 0) {
@@ -401,36 +417,21 @@ export class ChunkMesh {
     group.updateMatrixWorld(true);
     for (const batch of ownedBatches) {
       const mat = batch.material as THREE.Material;
-      if (!mat.transparent) this.graphics.batchCull.attach(batch, artworkAtlasDemand(mat), foliageBatches.get(batch));
+      if (!mat.transparent) this.graphics.batchCull.attach(batch, artworkAtlasDemand(mat), batch.userData['layers'], variants.get(batch));
     }
 
+    group.userData['noCasters'] = !ownedBatches.some(batch => batch.castShadow);
     group.userData[STATIC_SHADOW] = true;
     this.scene.add(group);
     this.services.push(...chunkServices);
-    this.busStops.push(...chunkStops);
     const stationCanopies = bk.stationCanopies.map((site) => ({ ...site, x: seatBase.x + site.x, z: seatBase.z + site.z }));
-    const streetLightSources: StreetLightSource[] = [];
-    for (const entry of bk.b.get('lightPool') ?? []) {
-      const [, , , , , , , , , , , , x, y, z] = entry.matrix.elements;
-      if (y < 2) continue;
-      const pole = entry.tag === undefined ? undefined : bk.breakMeta.get(entry.tag);
-      streetLightSources.push({
-        x: seatBase.x + x, y, z: seatBase.z + z,
-        pole: pole && {
-          x: seatBase.x + pole.x,
-          z: seatBase.z + pole.z,
-          ...(pole.entity && { entity: pole.entity }),
-        },
-      });
-    }
-    return { cx, cy, group, nightMeshes, stationCanopies, streetLightSources, ownedGeos, ownedBatches, services: chunkServices, busStops: chunkStops, landmarks: [], detailBatches, detailVisible: true, spawnOccluders };
+    return { cx, cy, group, nightMeshes, stationCanopies, ownedGeos, ownedBatches, services: chunkServices, landmarks: [], detailBatches, detailVisible: true, spawnOccluders };
   }
 
   setDetail(chunk: Chunk, visible: boolean): void {
     if (chunk.detailVisible === visible) return;
     for (const { mesh, ids } of chunk.detailBatches) {
       for (let i = 0; i < ids.length; i++) mesh.setVisibleAt(ids[i], visible);
-      markStaticShadowDirty();
     }
     chunk.detailVisible = visible;
   }

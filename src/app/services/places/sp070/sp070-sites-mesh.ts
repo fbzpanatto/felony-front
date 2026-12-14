@@ -216,6 +216,7 @@ export function uturnMesh(uturn: Sp070UTurn): THREE.Mesh {
     strip(-a.hw, a.hw, -b.hw, b.hw, BULB_ASPHALT);
     strip(a.hw, a.hw + 0.7, b.hw, b.hw + 0.7, BULB_SHOULDER);
     for (const side of [-1, 1]) {
+      if (!uturn.outer.length && side < 0) continue;
       const p = side * (a.hw - EDGE_INSET), q = side * (b.hw - EDGE_INSET);
       strip(p - 0.07, p + 0.07, q - 0.07, q + 0.07, BULB_WHITE, 0.025);
       const outerA = side * (a.hw + RAIL_OFFSET), outerB = side * (b.hw + RAIL_OFFSET);

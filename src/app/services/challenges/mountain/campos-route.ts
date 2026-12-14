@@ -6,7 +6,7 @@ export const camposChallenge: Challenge = {
   name: 'Campos do Jordão',
   goal: 'Ligue duas derrapagens de lados opostos. Vale a melhor sequência.',
   targets: [15, 35, 65], turns: [], drift: 'switch',
-  length: surveys.down.properties.axisMeters, timeLimit: Infinity,
+  get length() { return surveys.down.properties.axisMeters; }, timeLimit: Infinity,
   build: { type: 'bavarian', upgrades: { maxSpeed: 2, accel: 6 }, parts: ['engine-cam', 'turbo-junk', 'drift'] },
 };
 

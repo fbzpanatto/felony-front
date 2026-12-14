@@ -48,6 +48,15 @@
         <span>Posto SP-070{{ marker.distance ? ' · ' + marker.distance : '' }}</span>
       </button>
     }
+    @if (corridorMarker(); as marker) {
+      @let selected = target()?.x === marker.spot.x && target()?.z === marker.spot.z;
+      <button type="button" class="map-pin" [class.active]="selected"
+        [style.left.%]="marker.left" [style.top.%]="marker.top" [attr.aria-label]="'Traçar rota para ' + marker.label"
+        [attr.aria-pressed]="selected" (click)="pickExit(marker.spot)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.destino" /></svg>
+        <span>{{ marker.label }}{{ marker.distance ? ' · ' + marker.distance : '' }}</span>
+      </button>
+    }
     @if (exitMarker(); as marker) {
       @let selected = target()?.x === marker.spot.x && target()?.z === marker.spot.z;
       <button type="button" class="map-pin" [class.active]="selected"

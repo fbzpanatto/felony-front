@@ -9,7 +9,6 @@ import { GraphicsService } from '../../src/app/services/graphics.service';
 import { PostProcessingService } from '../../src/app/services/post-processing.service';
 import { StreetCityChunkSource } from '../../src/app/services/city/organic-street-chunks';
 import { VehicleFactoryService } from '../../src/app/services/vehicle-factory.service';
-import { ProceduralVehicleGeneratorService } from '../../src/app/services/vehicles/procedural-vehicle-generator.service';
 import { makeDriveChecks } from './checks';
 import { OrganicDriveRuntime } from './runtime';
 import { makeStreetChecks } from './street-checks';
@@ -23,7 +22,7 @@ const driveKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'K
 async function startDrive() {
   const canvas = document.querySelector('canvas')!;
   const injector = createEnvironmentInjector([
-    AssetsService, GameStateService, GraphicsService, PostProcessingService, ProceduralVehicleGeneratorService,
+    AssetsService, GameStateService, GraphicsService, PostProcessingService,
   ], null as never);
   const graphics = injector.get(GraphicsService);
   const assets = injector.get(AssetsService);
@@ -41,7 +40,7 @@ async function startDrive() {
     devicePixelRatio,
   };
 
-  const factory = new VehicleFactoryService(graphics, injector.get(ProceduralVehicleGeneratorService));
+  const factory = new VehicleFactoryService(graphics);
   factory.init();
   await factory.glbReady('sedan');
   const createPlayer = () => {

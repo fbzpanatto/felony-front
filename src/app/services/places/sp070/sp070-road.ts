@@ -36,6 +36,8 @@ export interface Sp070Road {
   readonly frames: Readonly<Record<Sp070Carriageway, Sp070Frame>>;
   readonly chunks: ReturnType<typeof roadChunks>;
   readonly uturn: Sp070UTurn;
+  readonly reverseTurn?: Sp070UTurn;
+  readonly townLoopCm?: readonly number[][];
   readonly sites: Sp070Sites;
   sample(x: number, z: number): ReturnType<RealRoad['sample']>;
   onRoad(x: number, z: number): boolean;
@@ -87,7 +89,7 @@ function planCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: number): C
   for (let i = 0; i < axis.count; i++) {
     axisPoints.push([axis.points[i * 3]!, axis.points[i * 3 + 2]!]);
     axisHeights.push(axis.points[i * 3 + 1]!);
-    axisStations.push(i === axis.count - 1 ? axis.lengthM : i * axis.stepM);
+    axisStations.push(axis.stations?.[i] ?? (i === axis.count - 1 ? axis.lengthM : i * axis.stepM));
   }
   const city: RoadPoint = [exitX + (east ? LEAD_OFFSET : -LEAD_OFFSET), LEAD_START_Z];
   const lead = leadIn(east ? axisPoints[0]! : axisPoints[axis.count - 1]!, city);
@@ -116,11 +118,12 @@ export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: n
   yield;
   return yield* realRoadSteps({
     points: points.map(p => [p[0], p[1]]), heights, stations, sections, bendAxis: points.map(p => [p[0], p[1]]), origin: { x: 0, z: 0 },
+    openEnd: pack.townLoopCm ? (c === 'e' ? 'end' : 'start') : undefined,
     heightAt, kilometerMarks: marks, altitude: y => pack.altitudeOffsetM + y, taperMetersPerLane: TAPER_M_PER_LANE,
   });
 }
 
-function* railSegments(e: RealRoad, w: RealRoad, sites: Sp070Sites, uturn: Sp070UTurn): Generator<void, RailSegment[], void> {
+function* railSegments(e: RealRoad, w: RealRoad, sites: Sp070Sites, uturn: Sp070UTurn, reverse?: Sp070UTurn): Generator<void, RailSegment[], void> {
   const segments: RailSegment[] = [];
   for (const road of [e, w]) {
     road.rails.forEach((pair, i) => {
@@ -144,7 +147,7 @@ function* railSegments(e: RealRoad, w: RealRoad, sites: Sp070Sites, uturn: Sp070
   };
   const eFirst = e.sections[0]!;
   cap(end(e, 1, false), end(w, 1, true), -eFirst.tx, -eFirst.tz);
-  for (const line of [sites.outline, uturn.inner, uturn.outer]) {
+  for (const line of [sites.outline, uturn.inner, uturn.outer, reverse?.inner ?? []]) {
     line.forEach((a, k) => {
       const b = line[k + 1];
       if (b) cap([a.x, a.z], [b.x, b.z], a.hx, a.hz);
@@ -189,9 +192,11 @@ function* mergeChunks(e: RealRoad, w: RealRoad): Generator<void, ReturnType<type
 
 export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX: number): Generator<void, Sp070Road, void> {
   const sites = sp070Sites(pack, e, w);
-  const uturn = sp070UTurn(e, w);
+  const uturn = sp070UTurn(e, w, pack.townLoopCm ? -25865 : undefined);
+  const reverseTurn = pack.townLoopCm ? sp070UTurn(w, e, -25975) : undefined;
   const nearer = (x: number, z: number): { road: RealRoad; near: ReturnType<RealRoad['sample']>; bulb: boolean } => {
-    const a = sites.widen(e.sample(x, z), x, z), b = w.sample(x, z), c = uturn.sample(x, z);
+    const a = sites.widen(e.sample(x, z), x, z), b = w.sample(x, z);
+    const c = (reverseTurn && z < -25920 ? reverseTurn : uturn).sample(x,z);
     const best = b.offset - b.radius < a.offset - a.radius ? { road: w, near: b } : { road: e, near: a };
     return c.offset - c.radius < best.near.offset - best.near.radius ? { road: e, near: c, bulb: true } : { ...best, bulb: false };
   };
@@ -218,7 +223,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
     sample: (x, z) => nearer(x, z).near,
     terrainHeight: (x, z, near = nearer(x, z).near) => medianCap(x, z, e.terrainHeight(x, z, near)),
   };
-  const segments = yield* railSegments(e, w, sites, uturn);
+  const segments = yield* railSegments(e, w, sites, uturn, reverseTurn);
   yield;
   const cells = yield* railHash(segments);
   yield;
@@ -229,7 +234,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
     return { road, stations, sections };
   };
   return {
-    pair, frames: { e: frame(e, 'e'), w: frame(w, 'w') }, chunks, uturn, sites,
+    pair, frames: { e: frame(e, 'e'), w: frame(w, 'w') }, chunks, uturn, reverseTurn, townLoopCm: pack.townLoopCm, sites,
     sample: pair.sample,
     onRoad: (x, z) => {
       const { offset, radius } = nearer(x, z).near;
@@ -243,7 +248,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
       return medianCap(x, z, bulb ? e.terrainHeight(x, z, near) : e.terrainHeight(x, z));
     },
     support: v => {
-      if (sites.onPad(v.pos.x, v.pos.y) || uturn.onBulb(v.pos.x, v.pos.y)) padSupport(v);
+      if (sites.onPad(v.pos.x, v.pos.y) || uturn.onBulb(v.pos.x, v.pos.y) || reverseTurn?.onBulb(v.pos.x, v.pos.y)) padSupport(v);
       else nearer(v.pos.x, v.pos.y).road.support(v, true);
       v.roadCurv = 0;
     },

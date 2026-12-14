@@ -152,6 +152,7 @@ class StreetCop implements Watcher, PitCop {
   s = 0;
   seg = 0;
   next = -1;
+  borrowed = false;
   onRail = false;
   direct = false;
   radioAim = false;
@@ -249,7 +250,7 @@ export class StreetPolice {
   private readonly foot: FootPursuit;
 
   constructor(private readonly deps: StreetPoliceDeps) {
-    this.foot = new FootPursuit(deps.city);
+    this.foot = new FootPursuit(deps.city, (car, ride, ctx) => this.changeCar(car, ride, ctx));
     this.paths = deps.graph.paths;
     this.classes = buildCopClasses();
     this.field = new StreetRouteField(deps.graph, this.classes.medium.pursuitSpec);
@@ -490,6 +491,7 @@ export class StreetPolice {
     car.fireTimer = -1;
     const sc = this.free.pop() ?? new StreetCop();
     sc.car = car;
+    sc.borrowed = false;
     sc.queueRecovery = false;
     sc.escapeT = 0;
     sc.rearTime = 0;
@@ -523,6 +525,37 @@ export class StreetPolice {
     this.stats.spawned++;
   }
 
+  private changeCar(car: Vehicle, ride: Vehicle, ctx: PoliceContext): void {
+    const sc = this.states.get(car);
+    const index = this.deps.cops.indexOf(car);
+    if (!sc || index < 0 || !ctx.traffic) return;
+    ctx.traffic.extractCar(ride);
+    flashSiren(car, 0, false);
+    if (!sc.borrowed) car.temporaryPolice = true;
+    car.pursuing = false;
+    car.kind = '';
+    car.role = 'traffic';
+    car.parked = true;
+    ctx.traffic.list().push(car);
+
+    ride.role = 'police';
+    ride.mesh.visible = true;
+    ride.kind = 'patrol';
+    ride.speed = 0;
+    ride.vel.set(0, 0);
+    ride.stopped = false;
+    ride.justStolen = false;
+    this.states.delete(car);
+    this.states.set(ride, sc);
+    this.deps.cops[index] = ride;
+    sc.car = ride;
+    sc.borrowed = true;
+    sc.onRail = false;
+    sc.rebindT = sc.stuckT = sc.jamT = sc.reverseT = sc.escapeT = 0;
+    sc.turnSide = 0;
+    sc.queueRecovery = sc.passing = false;
+  }
+
   private unlist(sc: StreetCop): void {
     if (this.searchSplit?.unit === sc) this.searchSplit = null;
     const last = this.list.pop()!;
@@ -539,7 +572,7 @@ export class StreetPolice {
   private stow(sc: StreetCop): void {
     const c = sc.car;
     this.unlist(sc);
-    if (this.deps.pool.length >= CONFIG.MAX_POLICE_HARD) { c.dispose(this.deps.scene); return; }
+    if (sc.borrowed || this.deps.pool.length >= CONFIG.MAX_POLICE_HARD) { c.dispose(this.deps.scene); return; }
     c.mesh.visible = false;
     flashSiren(c, 0, false);
     this.deps.pool.push(c);
@@ -617,7 +650,7 @@ export class StreetPolice {
     sc.trailPhase += dt * sc.trailRate;
     if (c.stun > 0) c.stun -= dt;
     this.pickMode(sc, dt, heat);
-    c.spec = sc.mode === 'patrol' ? sc.cls.patrolSpec : sc.cls.pursuitSpec;
+    if (!sc.borrowed) c.spec = sc.mode === 'patrol' ? sc.cls.patrolSpec : sc.cls.pursuitSpec;
     sc.escapeT = Math.max(0, sc.escapeT - dt);
     c.pursuing = sc.mode === 'chase';
     this.trackRearContact(sc, dt, ctx);

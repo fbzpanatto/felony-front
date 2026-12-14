@@ -11,8 +11,16 @@
     <div class="dev-panel">
       <h2 class="dev-title">DESENVOLVIMENTO</h2>
 
+      <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('summit')">{{ campos.busy() ? 'CARREGANDO CAMPOS…' : 'CAMPOS · SP-123 KM 46' }}</button>
+      <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('capivari')">CAMPOS · CAPIVARI</button>
+      <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('adhemar')">CAMPOS · ADHEMAR DE BARROS</button>
       <button class="dev-row" (click)="teleport(49920)">TELEPORTE 50 KM</button>
       <button class="dev-row" (click)="teleport(96960)">TELEPORTE 100 KM</button>
+      <button class="dev-row" (click)="teleportSp070('exit')">SP-070: SAÍDA DA CIDADE</button>
+      <button class="dev-row" (click)="teleportSp070('toll')">SP-070: PEDÁGIO</button>
+      <button class="dev-row" (click)="teleportSp070('station')">SP-070: POSTO KM 55,3</button>
+      <button class="dev-row" (click)="teleportSp070('junction')">TAUBATÉ · TREVO SP-070 / SP-123</button>
+      <button class="dev-row" (click)="teleportSp070('uturn')">SP-123: RETORNO PARA SP-070</button>
 
       <button class="dev-row" [title]="seed" (click)="newSeed()">
         <span>NOVO SEED</span>

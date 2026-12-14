@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
 type P2 = [number, number];
-interface Tri { key: string; pts: P2[]; src: string; d: number; }
+interface Tri { key: string; points: THREE.Vector3[]; normal: THREE.Vector3; src: string; }
 export interface Overlap { pair: string; area: number; point: THREE.Vector3; sources: string; gap: number; }
 
 const GAP = 0.004;
 const REACH = 4;
 const SKY = 60;
 const CELL = 2;
-const SKIP = new Set(['windowGlow']);
+const SKIP = new Set(['windowGlow', 'centralOfficeLight']);
 
 function area(poly: readonly P2[]): number {
   let sum = 0;
@@ -40,8 +40,29 @@ function clip(subject: P2[], clipper: readonly P2[]): P2[] {
   return out;
 }
 
+export function sharedPlane(v: THREE.Vector3[], n: THREE.Vector3, other: THREE.Vector3[], normal: THREE.Vector3, tolerance: number) {
+  const cosine = normal.dot(n);
+  if (Math.abs(cosine) < 0.9998) return;
+  const d = n.dot(v[0]);
+  const axis = Math.abs(n.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const e1 = new THREE.Vector3().crossVectors(axis, n).normalize();
+  const e2 = new THREE.Vector3().crossVectors(n, e1);
+  const project = (p: THREE.Vector3): P2 => [p.dot(e1), p.dot(e2)];
+  const shared = clip(v.map(project), other.map(project));
+  const size = Math.abs(area(shared));
+  if (size < 1e-6) return;
+  // Plane offsets measured along different normals are not comparable away from the origin.
+  const vertices = shared.map(([x, y]) => e1.clone().multiplyScalar(x).addScaledVector(e2, y).addScaledVector(n, d));
+  const offsets = vertices.map(p => (normal.dot(other[0]) - normal.dot(p)) / cosine);
+  const gap = Math.max(...offsets.map(Math.abs));
+  if (gap > tolerance) return;
+  return { size, gap, vertices, lift: Math.max(0, ...offsets) };
+}
+
 /** Finds faces of different keys sharing one plane and left uncovered: what the depth buffer shows as z-fighting. */
 export class Coplanar {
+  constructor(private readonly oblique = false) {}
+
   private readonly buckets = new Map<string, Tri[]>();
   private readonly soup: number[] = [];
   private readonly grid = new Map<string, number[]>();
@@ -68,22 +89,23 @@ export class Coplanar {
       this.index(v);
       if (n.y < -0.5 || SKIP.has(key)) continue;
       const d = n.dot(v[0]);
-      const axis = Math.abs(n.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-      const e1 = new THREE.Vector3().crossVectors(axis, n).normalize();
-      const e2 = new THREE.Vector3().crossVectors(n, e1);
       const normalKey = `${Math.round(n.x * 50)},${Math.round(n.y * 50)},${Math.round(n.z * 50)}`;
       const slot = Math.round(d / GAP);
-      const tri: Tri = { key, src, d, pts: v.map(p => [p.dot(e1), p.dot(e2)] as P2) };
+      const tri: Tri = { key, src, points: v.map(p => p.clone()), normal: n };
       for (const s of [slot - 1, slot, slot + 1]) {
         for (const o of this.buckets.get(`${normalKey}|${s}`) ?? []) {
           if (o.key === key) continue;
-          const shared = clip(tri.pts, o.pts);
-          const size = Math.abs(area(shared));
-          if (size < 1e-4) continue;
-          let cx = 0, cy = 0;
-          for (const [x, y] of shared) { cx += x / shared.length; cy += y / shared.length; }
-          const point = e1.clone().multiplyScalar(cx).addScaledVector(e2, cy).addScaledVector(n, Math.max(d, o.d) + 0.015);
-          this.hits.push({ pair: `${[key, o.key].sort().join(' x ')} | n=${normalKey}`, area: size, point, normal: n.clone(), sources: `${src}  <>  ${o.src}`, gap: Math.abs(d - o.d) });
+          const overlap = sharedPlane(v, n, o.points, o.normal, this.oblique ? 0.001 : 2 * GAP);
+          if (!overlap || overlap.size < 1e-4) continue;
+          const { size, gap, vertices, lift } = overlap;
+          const point = vertices.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(vertices.length)
+            .addScaledVector(n, lift + (this.oblique ? 0.002 : 0.015));
+          if (this.oblique && (key === 'lot' || o.key === 'lot') && !this.exposed(point, n)) {
+            const edge = vertices.map(p => p.addScaledVector(n, lift + 0.002).lerp(point, 0.001)).find(p => this.exposed(p, n));
+            if (!edge) continue;
+            point.copy(edge);
+          }
+          this.hits.push({ pair: `${[key, o.key].sort().join(' x ')} | n=${normalKey}`, area: size, point, normal: n.clone(), sources: `${src}  <>  ${o.src}`, gap });
         }
       }
       const slotKey = `${normalKey}|${slot}`;
@@ -96,7 +118,7 @@ export class Coplanar {
   /** Exposed overlaps; a hit whose normal runs into other geometry within `REACH` is hidden and dropped. */
   overlaps(): Overlap[] {
     const out: Overlap[] = [];
-    for (const hit of this.hits) if (!this.blocked(hit.point, hit.normal)) out.push({ pair: hit.pair, area: hit.area, point: hit.point, sources: hit.sources, gap: hit.gap });
+    for (const hit of this.hits) if (this.exposed(hit.point, hit.normal)) out.push({ pair: hit.pair, area: hit.area, point: hit.point, sources: hit.sources, gap: hit.gap });
     return out;
   }
 
@@ -117,6 +139,13 @@ export class Coplanar {
           if (list) list.push(id);
           else this.grid.set(key, [id]);
         }
+  }
+
+  private exposed(point: THREE.Vector3, normal: THREE.Vector3): boolean {
+    if (!this.blocked(point, normal)) return true;
+    if (!this.oblique || normal.y < 0.9) return false;
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) =>
+      !this.blocked(point, new THREE.Vector3(x, 0.75, z).normalize()));
   }
 
   private blocked(origin: THREE.Vector3, dir: THREE.Vector3): boolean {

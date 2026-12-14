@@ -1,3 +1,4 @@
+import './campos-fixture';
 import { Vehicle } from '../../../models/vehicle';
 import { Attempt } from '../attempt';
 import { mountainOrigin, roadMeters } from './campos-data';

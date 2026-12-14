@@ -1,3 +1,4 @@
+import { connectCampos } from '../taubate/corridor-lanes';
 import { MathUtils } from 'three';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
@@ -41,14 +42,14 @@ export interface Sp070Lanes {
   tile(i: number, j: number): Generator<void, StreetTileLanes | null, void>;
 }
 
-interface Line { xs: number[]; zs: number[]; ys: number[]; tx: number[]; tz: number[] }
+export interface Line { xs: number[]; zs: number[]; ys: number[]; tx: number[]; tz: number[] }
 interface Point { x: number; z: number; y: number; tx: number; tz: number }
 interface Part { readonly i: number; readonly j: number; readonly cap: number; readonly line: Line }
 interface Split { readonly d: readonly [number, number]; readonly m: readonly [number, number] }
 interface Station { readonly lanes: number | null; readonly cap: number }
 interface Run { readonly n: number; readonly from: number; to: number }
 
-interface Chain {
+export interface Chain {
   readonly id: string;
   readonly c: Sp070Carriageway;
   readonly kind: 'lane' | 'connector';
@@ -417,7 +418,8 @@ function* layoutSteps(road: Sp070Road, ports: readonly Sp070Port[]): Generator<v
     chains.push(...made);
     yield;
   }
-  turnAround(chains, road.uturn);
+  if (road.reverseTurn) yield* connectCampos(chains, road, tangentsOf);
+  else turnAround(chains, road.uturn);
   const pieces: Piece[] = [];
   const firstOf: number[] = [], lastOf: number[] = [];
   let stationJoin: { chain: number; inHead: number; outTail: number } | null = null;

@@ -1,3 +1,5 @@
+import { cutOpenings, solid } from './stylized/passenger/fascia';
+import { capFaceMap } from './stylized/passenger/groove';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { wheelSlotsFor } from './factory/wheels';
@@ -104,4 +106,59 @@ describe('passenger kit bumper', () => {
       expect(faceNormals).toBeGreaterThan(0);
     });
   }
+});
+
+describe('Passenger slab normals', () => {
+  it('keeps roundedSlab flank normals exactly sideways', () => {
+    const profile: [number, number][] = [[-1, 0], [1, 0], [1, 1], [0.2, 1.2], [-1, 1]];
+    for (const steps of [1, 3]) {
+      const geo = roundedSlab(profile, 1, 0.05, steps);
+      const pos = geo.getAttribute('position');
+      const nor = geo.getAttribute('normal');
+      let flank = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        if (Math.abs(x) < 0.5 - 1e-6) continue;
+        flank++;
+        expect(nor.getX(i)).toBe(Math.sign(x));
+        expect(nor.getY(i)).toBe(0);
+        expect(nor.getZ(i)).toBe(0);
+      }
+      expect(flank).toBeGreaterThan(0);
+    }
+  });
+});
+
+
+describe('Passenger fascia construction', () => {
+  it('cuts a real aperture while retaining the surrounding panel', () => {
+    const plane = new THREE.PlaneGeometry(2,2);
+    const cut = cutOpenings(plane, [[[-0.3,-0.4],[-0.3,0.4],[0.3,0.4],[0.3,-0.4]]]);
+    const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+    const mesh = new THREE.Mesh(cut,material);
+    mesh.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1));
+    expect(ray.intersectObject(mesh).length).toBe(0);
+    ray.set(new THREE.Vector3(0.7,0,1),new THREE.Vector3(0,0,-1));
+    expect(ray.intersectObject(mesh).length).toBeGreaterThan(0);
+    cut.dispose(); material.dispose();
+  });
+
+  it('keeps curved solid faces visible from the nose and tail with real thickness', () => {
+    const d = dimsFor(CONFIG.VEHICLES.hatch);
+    for(const cap of [frontCap(d),rearCap(d)]) {
+      const map=capFaceMap(capFrame(d),cap), bin=new PartBin();
+      solid(bin,map,[[0.4,-0.8],[0.5,-0.8],[0.5,0.8],[0.4,0.8]],-0.05,0.015,0xffffff);
+      const geo=bin.build(),mat=new THREE.MeshBasicMaterial(),mesh=new THREE.Mesh(geo,mat);
+      mesh.updateMatrixWorld(true);
+      const p=map.at(0.45,0,0);
+      const ray=new THREE.Raycaster(new THREE.Vector3(p[0],p[1],p[2]+cap.dir),new THREE.Vector3(0,0,-cap.dir));
+      const hits=ray.intersectObject(mesh);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits[0].distance).toBeCloseTo(0.985,2);
+      ray.set(new THREE.Vector3(p[0],p[1],p[2]-cap.dir),new THREE.Vector3(0,0,cap.dir));
+      expect(ray.intersectObject(mesh)[0].distance).toBeCloseTo(0.95,2);
+      geo.dispose();mat.dispose();
+    }
+  });
 });

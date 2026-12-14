@@ -1,15 +1,44 @@
-import survey from './sp123.geojson.json';
-import ascent from './sp123-up.geojson.json';
-import pilot from './campos-pilot.json';
-import terrain from './sp123-terrain.json';
+import type survey from './sp123.geojson.json';
+import type ascent from './sp123-up.geojson.json';
+import type pilot from './campos-pilot.json';
+import type terrain from './sp123-terrain.json';
 
-export const roadMeters = survey.geometry.coordinates;
-export const surveys = { down: survey, up: ascent };
+export let surveys: { down: typeof survey; up: typeof ascent };
+export let roadMeters: number[][];
 export type SerraDirection = keyof typeof surveys;
-export const terrainGrid = terrain;
+export let terrainGrid: typeof terrain;
+let pilotData: typeof pilot;
+let pending: Promise<void> | undefined;
+
+export function installCampos(down: typeof survey, up: typeof ascent, dem: typeof terrain, short: typeof pilot) {
+  surveys = { down, up };
+  roadMeters = down.geometry.coordinates;
+  terrainGrid = dem;
+  pilotData = short;
+  pilotSurveys = { down: pilotSurvey('down'), up: pilotSurvey('up') };
+}
+
+async function read<T>(name: string): Promise<T> {
+  const response = await fetch('/assets/places/sp123/v1/' + name);
+  if (!response.ok) throw new Error('SP-123: ' + name + ' HTTP ' + response.status);
+  return response.json();
+}
+
+export function loadCampos(): Promise<void> {
+  if (surveys) return Promise.resolve();
+  return pending ??= Promise.all([
+    read<typeof survey>('sp123.geojson.json'), read<typeof ascent>('sp123-up.geojson.json'),
+    read<typeof terrain>('sp123-terrain.json'), read<typeof pilot>('campos-pilot.json'),
+  ]).then(data => installCampos(...data)).catch((error: unknown) => {
+    pending = undefined;
+    throw error;
+  });
+}
+
 export const mountainOrigin = { x: 1800, y: 1200, z: 1800 };
 
 function pilotSurvey(direction: SerraDirection) {
+  const pilot = pilotData;
   const down = direction === 'down';
   const coordinates = down ? pilot.coordinates : [...pilot.coordinates].reverse();
   const meters = [0];
@@ -25,7 +54,7 @@ function pilotSurvey(direction: SerraDirection) {
   } };
 }
 
-const pilotSurveys = { down: pilotSurvey('down'), up: pilotSurvey('up') };
+let pilotSurveys: Record<SerraDirection, ReturnType<typeof pilotSurvey>>;
 export function camposSurvey(direction: SerraDirection, short: boolean) {
   return short ? pilotSurveys[direction] : surveys[direction];
 }

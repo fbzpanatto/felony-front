@@ -5,9 +5,29 @@ import { RooftopLayout } from '../rooftop-layout';
 
 export interface ShopSink {
   readonly proceduralOnly?: boolean;
+  slab?(k: string, geo: THREE.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number): void;
   box(k: string, x: number, y: number, z: number, sx: number, sy: number, sz: number): void;
   geo(k: string, geo: THREE.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number, ry: number): void;
 }
+
+const visibleSlabs = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+
+export function visibleGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  return visibleSlabs.get(geo) ?? geo;
+}
+
+function slabGeometry(sides: readonly number[]): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry();
+  const full = box.clone();
+  box.clearGroups();
+  box.setIndex(Array.from(box.index!.array).filter((_, i) => sides.includes(Math.floor(i / 6))));
+  // Parcel selection depends on the closed model's budget. Strip sealed faces only on upload.
+  visibleSlabs.set(full, box);
+  return full;
+}
+
+const enclosedDeck = slabGeometry([2, 3]);
+const supportedBase = slabGeometry([0, 1, 2, 4, 5]);
 
 export class Placer {
   readonly w: number;
@@ -53,6 +73,12 @@ export class Placer {
 
   box(k: string, u: number, y: number, v: number, su: number, sy: number, sv: number): void {
     this.sink.box(k, this.x(u, v), y, this.z(u, v), this.onZ ? su : sv, sy, this.onZ ? sv : su);
+  }
+
+  slab(k: string, u: number, y: number, v: number, su: number, sy: number, sv: number, cover: 'edges' | 'bottom'): void {
+    if (!this.sink.slab) return this.box(k, u, y, v, su, sy, sv);
+    const shape = cover === 'edges' ? enclosedDeck : supportedBase;
+    this.sink.slab(k, shape, this.x(u, v), y, this.z(u, v), this.onZ ? su : sv, sy, this.onZ ? sv : su);
   }
 
   /** Sign of +u in a front-face (nv = 1) piece's local x: the facing turn mirrors it on half the lots. */

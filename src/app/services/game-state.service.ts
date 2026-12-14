@@ -45,7 +45,6 @@ export class GameStateService {
   public loadingProgress = signal<number | null>(null);
   public loadingStage = signal('INICIANDO O MOTOR GRÁFICO');
   public loadingError = signal<string | null>(null);
-  public runAdmissionNotice = signal<string | null>(null);
   /** true quando o mundo está pronto; a tela de carregamento se dissolve a partir daqui. */
   public loadingDone = signal(false);
 

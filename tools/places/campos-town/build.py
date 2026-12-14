@@ -1,0 +1,250 @@
+import argparse
+import gzip
+import hashlib
+import heapq
+import json
+import math
+import sys
+import urllib.parse
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from street_bends import round_bends
+from street_links import street_links
+from street_profile import junction_limits, smooth_deck
+from network import APPROACH, JOIN, PERIMETER, PORTAL, Edge, Point, inside, select
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sp070 import build as geo
+
+CACHE = geo.CACHE / 'campos-town/overpass.json'
+OUT = geo.ROOT / 'public/assets/places/campos-town/v1'
+MOUNTAIN = geo.ROOT / 'src/app/services/challenges/mountain'
+QUERY = ('[out:json][timeout:90][bbox:-22.785,-45.641,-22.686,-45.526];'
+         '(way[highway];way[leisure~"^(park|garden|recreation_ground)$"];way[place=square];'
+         'way[waterway];way[natural=water];way[railway=rail];node[place];node[barrier];'
+         'node[tourism=attraction];node[amenity=fuel];);out body geom;')
+W, H, STEP = geo.TILE_W, geo.TILE_H, geo.STEP_M
+Tile = tuple[int, int]
+XYZ = tuple[int, int, int]
+
+
+def source(fetch: bool) -> tuple[dict, geo.Dem, dict]:
+    geo.ensure(CACHE, fetch, geo.OVERPASS_URL, urllib.parse.urlencode({'data': QUERY}).encode(), geo.validate_overpass)
+    raw = CACHE.read_bytes()
+    osm = json.loads(raw)
+    if 'remark' in osm:
+        raise ValueError(osm['remark'])
+    paths = {(x, y): geo.DEM_CACHE / str(x) / f'{y}.png' for x in range(6114, 6121) for y in range(9252, 9258)}
+    digest = hashlib.sha256()
+    for (x, y), path in paths.items():
+        geo.ensure(path, fetch, geo.DEM_URL.format(x=x, y=y), None, geo.validate_png)
+        digest.update(path.read_bytes())
+    return osm, geo.Dem((6114, 6120, 9252, 9257), paths), dict(
+        query=QUERY, overpassSha256=hashlib.sha256(raw).hexdigest(), demSha256=digest.hexdigest(),
+        demZoom=geo.DEM_ZOOM, osmDate=osm['osm3s']['timestamp_osm_base'])
+
+
+def anchor() -> tuple[float, float, float]:
+    down, up = [json.loads((MOUNTAIN / f'{name}.geojson.json').read_bytes()) for name in ('sp123', 'sp123-up')]
+    start = down['geometry']['coordinates'][0]
+    if down['properties']['startKm'] != 46 or up['properties']['endKm'] != 46 or up['geometry']['coordinates'][-1] != start:
+        raise ValueError('SP-123 km 46 endpoints disagree')
+    return tuple(start)
+
+
+EAST, NORTH, ALT = anchor()
+
+
+def project(ways: dict[int, dict]) -> dict[int, Point]:
+    coords = {n: (p['lat'], p['lon']) for w in ways.values() for n, p in zip(w['nodes'], w['geometry'])}
+    east, north = geo.utm_forward(*np.array(list(coords.values())).T)
+    points = dict(zip(coords, zip((east - EAST).tolist(), (north - NORTH).tolist())))
+    nodes = ways[APPROACH]['nodes']
+    a, b = nodes[-2:]
+    if b != JOIN or math.dist(points[a], (0, 0)) + math.dist(points[b], (0, 0)) - math.dist(points[a], points[b]) > 0.001:
+        raise ValueError('Survey no longer intersects the SP-123 endpoint')
+    points[PORTAL] = (0., 0.)
+    return points
+
+
+def heights(dem: geo.Dem, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    return dem.sample(*geo.utm_inverse(EAST + x, NORTH - z)) - ALT
+
+
+def densify(edges: list[Edge], points: dict[int, Point]) -> list[Edge]:
+    result = []
+    sample = min(points) - 1
+    for wid, a, b, direction in edges:
+        x, y = points[a]
+        u, v = points[b]
+        count = math.ceil(math.hypot(u-x, v-y) / STEP)
+        start = a
+        for index in range(1, count):
+            points[sample] = (x + (u-x)*index/count, y + (v-y)*index/count)
+            result.append(Edge(wid, start, sample, direction))
+            start = sample
+            sample -= 1
+        result.append(Edge(wid, start, b, direction))
+    return result
+
+
+def profile(dem: geo.Dem, points: dict[int, Point], edges: list[Edge]) -> dict[int, XYZ]:
+    graph = defaultdict(list)
+    for _, a, b, _ in edges:
+        limit = math.dist(points[a], points[b]) * geo.SLOPE_MAX
+        graph[a].append((b, limit))
+        graph[b].append((a, limit))
+    x, north = np.array([points[n] for n in graph]).T
+    raw = dict(zip(graph, heights(dem, x, -north).tolist()))
+    raw[PORTAL] = 0.
+
+    # Two Lipschitz envelopes give every intersection one common deck height.
+    def envelope(sign: int, limits: dict[int, list[tuple[int, float]]]) -> dict[int, float]:
+        levels = {n: v * sign for n, v in raw.items()}
+        queue = [(v, n) for n, v in levels.items()]
+        heapq.heapify(queue)
+        while queue:
+            level, n = heapq.heappop(queue)
+            if level > levels[n]:
+                continue
+            for other, rise in limits[n]:
+                if level + rise < levels[other]:
+                    levels[other] = level + rise
+                    heapq.heappush(queue, (level + rise, other))
+        return levels
+
+    def constrained(limits: dict[int, list[tuple[int, float]]]) -> dict[int, float]:
+        low, high = envelope(1, limits), envelope(-1, limits)
+        offset = low[PORTAL] - high[PORTAL]
+        return {n: (low[n] - high[n] - offset) / 2 for n in graph}
+
+    raw = smooth_deck(graph, constrained(graph), PORTAL)
+    raw = smooth_deck(graph, constrained(junction_limits(graph, geo.SLOPE_MAX, points)), PORTAL, iterations=6)
+    deck = constrained(graph)
+    return {n: (round(px * 100), round(deck[n] * 100), round(-py * 100))
+            for n, px, py in zip(graph, x, north)}
+
+
+def tile(x: float, z: float) -> Tile:
+    return math.floor(x / W + .5), math.floor(z / H + .5)
+
+
+def split(a: XYZ, b: XYZ) -> list[XYZ]:
+    cuts = {0., 1.}
+    for start, end, size in [(a[0], b[0], W * 100), (a[2], b[2], H * 100)]:
+        lo, hi = sorted((start, end))
+        first = (lo + size // 2) // size * size + size // 2
+        cuts.update((boundary - start) / (end - start) for boundary in range(first, hi, size))
+    return list(dict.fromkeys(tuple(round(p + t * (q - p)) for p, q in zip(a, b)) for t in sorted(cuts)))
+
+
+def partition(edges: list[Edge], xyz: dict[int, XYZ]) -> dict[Tile, list]:
+    pieces = defaultdict(list)
+    seam = min(xyz) - 1
+    for wid, a, b, _ in edges:
+        path = split(xyz[a], xyz[b])
+        start = a
+        for u, v in zip(path, path[1:]):
+            key = tile((u[0] + v[0]) / 200, (u[2] + v[2]) / 200)
+            end = b if v == path[-1] else seam
+            if end == seam:
+                seam -= 1
+            pieces[key].append([wid, start, end, *u, *v])
+            start = end
+    return pieces
+
+
+def terrain(dem: geo.Dem, pieces: dict[Tile, list]) -> dict[Tile, dict]:
+    keys = set(pieces)
+    bounds = [tile(x, -y) for x, y in PERIMETER]
+    for i in range(min(x for x, _ in bounds), max(x for x, _ in bounds) + 1):
+        for j in range(min(z for _, z in bounds), max(z for _, z in bounds) + 1):
+            if any(inside((i*W + dx, -j*H + dy)) for dx in (-W/2, 0, W/2) for dy in (-H/2, 0, H/2)):
+                keys.add((i, j))
+    for rows in pieces.values():
+        for row in rows:
+            for x, z in [(row[3], row[5]), (row[6], row[8])]:
+                keys.update(tile(x / 100 + dx, z / 100 + dz) for dx in (-100, 100) for dz in (-100, 100))
+    tiles = {}
+    for i, j in sorted(keys):
+        x, z = i * W - W // 2, j * H - H // 2
+        dz, dx = np.mgrid[0:H+1:STEP, 0:W+1:STEP]
+        grid = np.rint(heights(dem, x + dx, z + dz) * 10).astype(int)
+        tiles[i, j] = dict(i=i, j=j, minX=x, minZ=z, h=grid.ravel().tolist(), roads=pieces.get((i, j), []))
+    return tiles
+
+
+def landmarks(ways: dict[int, dict], points: dict[int, Point]) -> list[dict]:
+    features = []
+    for wid, way in ways.items():
+        t = way['tags']
+        kind = t.get('waterway') or t.get('leisure') or t.get('natural') or t.get('place') or t.get('railway')
+        if not kind or 'highway' in t:
+            continue
+        path = [points[n] for n in way['nodes']]
+        if any(inside(p) for p in path):
+            features.append(dict(id=wid, kind=kind, name=t.get('name'), p=[v for x, y in path for v in (round(x*100), round(-y*100))]))
+    return features
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--fetch', action='store_true')
+    args = parser.parse_args()
+    osm, dem, sources = source(args.fetch)
+    ways = {w['id']: w for w in osm['elements'] if w['type'] == 'way'}
+    barriers = {a['id'] for a in osm['elements'] if a['type'] == 'node' and 'barrier' in a['tags']}
+    points = project(ways)
+    edges = select(ways, points, barriers)
+    nodes = sorted({n for edge in edges for n in (edge.a, edge.b)})
+    x, north = np.array([points[n] for n in nodes]).T
+    levels = dict(zip(nodes, heights(dem, x, -north).tolist()))
+    def terrain_profile(path: list[Point]) -> np.ndarray:
+        east, north = np.array(path).T
+        return heights(dem, east, -north)
+
+    edges = street_links(edges, ways, points, levels, barriers, terrain_profile)
+    sampled = densify(round_bends(edges, points), points)
+    xyz = profile(dem, points, sampled)
+    tiles = terrain(dem, partition(sampled, xyz))
+    fields = ('name', 'ref', 'highway', 'surface', 'bridge', 'tunnel', 'layer', 'junction', 'maxspeed')
+    streets = {}
+    for wid, _, _, one_way in edges:
+        if wid < 0:
+            streets[wid] = dict(highway="residential", oneWay=False, lanes=2, inferredLanes=True, connector=True)
+            continue
+        if wid in streets:
+            continue
+        tags = ways[wid]['tags']
+        streets[wid] = {k: tags[k] for k in fields if k in tags}
+        streets[wid].update(oneWay=one_way, lanes=1 if one_way else 2, inferredLanes='lanes' not in tags)
+    files = {f't_{i}_{j}.json': geo.dump(t) for (i, j), t in tiles.items()}
+    sizes = {name: len(gzip.compress(body, mtime=0)) for name, body in files.items()}
+    manifest = dict(version=1, place='campos-town', edgeCount=len(edges), sampleCount=len(sampled)-len(edges), sources=sources,
+                    credits=['© OpenStreetMap contributors (ODbL)', 'Mapzen Terrain Tiles / AWS Open Data (Terrarium)', 'DER-SP (CC BY 4.0)'],
+                    transform=dict(epsg=31983, utmOrigin=[EAST, NORTH], altitudeOffsetM=ALT, localAxes=['east', 'up', 'south']),
+                    access=[dict(node=PORTAL, ref='SP-123', km=46)], roads=streets, features=landmarks(ways, points),
+                    roadColumns=['way', 'from', 'to', 'x1', 'y1', 'z1', 'x2', 'y2', 'z2'], coordinateUnit='cm',
+                    terrain=dict(stepM=STEP, unit='dm', cols=geo.GRID_COLS, rows=geo.GRID_ROWS),
+                    tiles=[dict(i=i, j=j, gzipBytes=sizes[f't_{i}_{j}.json']) for i, j in tiles])
+    files['manifest.json'] = geo.dump(manifest)
+    total = sum(sizes.values()) + len(gzip.compress(files['manifest.json'], mtime=0))
+    if max(sizes.values()) > 32768 or total > 2 * 1024 * 1024:
+        raise ValueError('Town download budget exceeded')
+    from validate import verify
+    verify(manifest, tiles, len(edges))
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, body in files.items():
+        (OUT / name).write_bytes(body)
+    for path in OUT.glob('t_*_*.json'):
+        if path.name not in files:
+            path.unlink()
+    print(f'{len(tiles)} tiles, gzip {min(sizes.values())}–{max(sizes.values())} bytes/tile, {total} bytes total')
+    print(f"{sum(s['inferredLanes'] for s in streets.values())}/{len(streets)} ways with inferred lane count")
+
+
+if __name__ == '__main__':
+    main()

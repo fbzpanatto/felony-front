@@ -1,3 +1,5 @@
+import { prepareApexRecess } from '../apex/recess';
+import { attachApexTails } from '../apex/tails';
 import { LAMP_MAP_ZONES } from './glb-lamp-map-zones';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -98,6 +100,7 @@ export interface GlbConfig {
   rimMaterials?: THREE.Material[];
   // Rim radius over tire radius for `rim` (default RIM_RATIO); bigger reads as a larger rim on a lower-profile tire.
   rimRatio?: number;
+  apexTails?: boolean;
   // textureLamps limited to these spheres per role; `reverse` makes those tail lenses light white.
   lampZones?: LampZones;
   lampMaps?: LampMaps<string>;
@@ -532,11 +535,11 @@ export const PICKUP_GLB: GlbConfig = {
 
 const apexBlinkers = (side: number): readonly Zone[] => [
   [0.188 * side, 0.116, 0.467, 0.05],
-  [0.2 * side, 0.185, -0.465, 0.022, 'red'],
 ];
 
 export const APEX_GLB: GlbConfig = {
   url: 'assets/cars/apex/model.glb',
+  apexTails: true,
   liveries: { 0xc2382f: 'assets/cars/apex/livery.jpg' },
   glassFlattenLivery: true,
   rim: 'five',
@@ -545,7 +548,7 @@ export const APEX_GLB: GlbConfig = {
   textureLamps: true,
   lampZones: {
     head: [],
-    reverse: [[0.155, 0.185, -0.474, 0.02], [-0.155, 0.185, -0.474, 0.02]],
+    tail: [],
     blinkL: apexBlinkers(1), blinkR: apexBlinkers(-1),
   },
   popups: [[0.142, 0.35], [0.219, 0.348], [0.226, 0.406], [0.142, 0.432]],
@@ -1553,6 +1556,7 @@ export function loadTemplate(cfg: GlbConfig): Promise<GlbTemplate> {
     let texLamps: TextureLamps | null = null;
     for (const m of shell) {
       if (!(m.material instanceof THREE.MeshStandardMaterial) || (cfg.saturation === undefined && !cfg.glass && !cfg.textureLamps)) continue;
+      if (cfg.apexTails && m.name === 'body') prepareApexRecess(m.geometry);
       const pixels = bakeTexture(m.material, cfg.saturation ?? 1);
       m.geometry.userData['paintIndex'] = m.geometry.getIndex()?.clone();
       if (cfg.textureLamps && pixels && !texLamps) texLamps = buildTextureLamps(m.geometry, pixels, cfg.lampZones, masks, cfg.rearPanelZ, cfg.lampMapZones);
@@ -1717,7 +1721,9 @@ function dress(rig: LiveRig, t: GlbTemplate): void {
   dressSirens(rig, t);
   if (t.texLamps) {
     const lamp = (role: LampRole): THREE.Mesh | undefined => rig.lamps.find(l => l.role === role)?.mesh;
-    attachTextureLamps(rig.root, rig.skin!, t.texLamps, { head: lamp('head'), tail: lamp('tail'), reverse: lamp('reverse'), blinkL: rig.blinkerGroups.L, blinkR: rig.blinkerGroups.R }, rig.cfg.distantLamp);
+    const drivers = { head: lamp('head'), tail: lamp('tail'), reverse: lamp('reverse'), blinkL: rig.blinkerGroups.L, blinkR: rig.blinkerGroups.R };
+    attachTextureLamps(rig.root, rig.skin!, t.texLamps, drivers, rig.cfg.distantLamp);
+    if (rig.cfg.apexTails) attachApexTails(rig.skin!, drivers);
   }
   const hood = t.popups && rig.skin!.getObjectByName(t.popups.body);
   const head = rig.lamps.find(l => l.role === 'head')?.mesh;

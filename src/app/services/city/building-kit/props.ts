@@ -1,3 +1,4 @@
+import { withDistanceModel } from '../building-lod';
 import * as THREE from 'three';
 import { hash2 } from '../../../models/utils';
 import { cached, block, merged, Faces } from './geometry';
@@ -33,7 +34,7 @@ export function fanDisc(): THREE.BufferGeometry {
 }
 
 export function tankGeo(): THREE.BufferGeometry {
-  return cached('tank', () => {
+  const full = cached('tank', () => {
     return merged([
       new THREE.CylinderGeometry(0.47, 0.49, 0.63, TANK_SIDES, 1, true).translate(0, 0.625, 0),
       new THREE.CircleGeometry(0.49, TANK_SIDES).rotateX(Math.PI / 2).translate(0, 0.31, 0),
@@ -41,6 +42,11 @@ export function tankGeo(): THREE.BufferGeometry {
       new THREE.CylinderGeometry(0.13, 0.13, 0.04, 6).translate(0, 1.04, 0),
     ]);
   });
+  return withDistanceModel(full, () => merged([
+    new THREE.CylinderGeometry(0.47, 0.49, 0.63, 8, 1, true).translate(0, 0.625, 0),
+    new THREE.CircleGeometry(0.49, 8).rotateX(Math.PI / 2).translate(0, 0.31, 0),
+    new THREE.CylinderGeometry(0.12, 0.5, 0.1, 8).translate(0, 0.99, 0),
+  ]), true);
 }
 
 export function tankFittings(): THREE.BufferGeometry {
@@ -77,16 +83,17 @@ export function planterRow(n: number, plants: boolean): THREE.BufferGeometry {
 }
 
 export function ventRun(n: number): THREE.BufferGeometry {
-  return cached(`vents-${n}`, () => {
+  const draw = (far: boolean): THREE.BufferGeometry => {
     const parts: THREE.BufferGeometry[] = [block(0, 0.06, 0, (n - 1) * 1.6 + 0.2, 0.06, 0.06)];
     for (let i = 0; i < n; i++) {
       const x = (i - (n - 1) / 2) * 1.6;
       const h = 0.4 + hash2(i, 3) * 0.3;
-      parts.push(new THREE.CylinderGeometry(0.06, 0.06, h, 6).translate(x, h / 2, 0));
-      parts.push(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6).translate(x, h, 0));
+      parts.push(new THREE.CylinderGeometry(0.06, 0.06, h, far ? 4 : 6, 1, far).translate(x, h / 2, 0));
+      if (!far) parts.push(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6).translate(x, h, 0));
     }
     return merged(parts);
-  });
+  };
+  return withDistanceModel(cached(`vents-${n}`, () => draw(false)), () => draw(true));
 }
 
 export function padRow(n: number): THREE.BufferGeometry {
@@ -140,22 +147,28 @@ export function pergolaGeo(): THREE.BufferGeometry {
 }
 
 export function chimneyGeo(): THREE.BufferGeometry {
-  return cached('stack', () => merged([
+  const full = cached('stack', () => merged([
     new THREE.CylinderGeometry(0.34, 0.5, 1, 10).translate(0, 0.5, 0),
     new THREE.CylinderGeometry(0.4, 0.4, 0.05, 10).translate(0, 0.86, 0),
   ]));
+  return withDistanceModel(full, () => new THREE.CylinderGeometry(0.34, 0.5, 1, 8).translate(0, 0.5, 0), true);
 }
 
 export function siloGeo(): THREE.BufferGeometry {
-  return cached('silo', () => merged([
+  const full = cached('silo', () => merged([
     new THREE.CylinderGeometry(0.5, 0.5, 0.88, 12, 1, true).translate(0, 0.44, 0),
     new THREE.CircleGeometry(0.5, 12).rotateX(Math.PI / 2),
     new THREE.ConeGeometry(0.5, 0.12, 12, 1, true).translate(0, 0.94, 0),
   ]));
+  return withDistanceModel(full, () => merged([
+    new THREE.CylinderGeometry(0.5, 0.5, 0.88, 8, 1, true).translate(0, 0.44, 0),
+    new THREE.CircleGeometry(0.5, 8).rotateX(Math.PI / 2),
+    new THREE.ConeGeometry(0.5, 0.12, 8, 1, true).translate(0, 0.94, 0),
+  ]), true);
 }
 
 export function containerGeo(): THREE.BufferGeometry {
-  return cached('container', () => {
+  const full = cached('container', () => {
     const ribs = new Faces();
     for (const side of [-1, 1]) {
       for (let i = 0; i < 6; i++) {
@@ -172,10 +185,12 @@ export function containerGeo(): THREE.BufferGeometry {
     }
     return merged([block(0, 0.5, 0, 0.96, 1, 0.96), ribs.build()]);
   });
+  return withDistanceModel(full, () => block(0, 0.5, 0, 0.96, 1, 0.96), true);
 }
 
 export function drumGeo(): THREE.BufferGeometry {
-  return cached('drum', () => merged([new THREE.CylinderGeometry(0.5, 0.5, 1, 16).translate(0, 0.5, 0)]));
+  const full = cached('drum', () => merged([new THREE.CylinderGeometry(0.5, 0.5, 1, 16).translate(0, 0.5, 0)]));
+  return withDistanceModel(full, () => new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0), true);
 }
 
 /** Disco voltado para +z, centrado em y = 0: relógio e rosácea. */

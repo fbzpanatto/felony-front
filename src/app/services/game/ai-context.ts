@@ -32,6 +32,7 @@ export class AiContextBuilder {
       hour,
       onFoot,
       entryTarget: this.foot.entryTarget,
+      traffic: this.traffic,
       onFootHit: () => this.foot.takeBatonHit(),
       policeCount: this.police.list().length,
       hidden: false,

@@ -1,3 +1,4 @@
+import { pavement } from './road-mesh';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoad, roadBends, roadChunks, type RoadPoint } from './real-road';
 
 function straightRoad() {
@@ -12,6 +13,14 @@ function straightRoad() {
 }
 
 describe('realRoad on a straight 200 m axis', () => {
+  it('ends the double yellow line before it reaches either solid edge', () => {
+    const [a, b] = straightRoad().sections;
+    const count = (divider: number) => pavement({ sections: [
+      { ...a, radius: 4, divider: 0 }, { ...b, radius: 4, divider },
+    ] }, [0]).geometry.index!.count;
+    for (const side of [-1, 1]) expect(count(side * 3.7)).toBe(count(0) - 12);
+  });
+
   it('measures a straight bend length of 200 m', () => {
     expect(roadBends([[0, 0], [200, 0]], { x: 0, z: 0 }).length).toBeCloseTo(200, 3);
   });

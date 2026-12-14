@@ -8,7 +8,9 @@
         <article class="mountain-selector">
           <label>Serra <select aria-label="Serra"><option>Campos do Jordão · SP-123</option></select></label>
           <h2>Serra de Campos do Jordão</h2><p>{{ course.goal }}</p>
+          @if (game.mountainReady()) {
           <p>{{ game.vehicleEntry()?.name }} · km {{ game.routeInfo().startKm.toFixed(2).replace('.', ',') }} ao km {{ game.routeInfo().endKm.toFixed(2).replace('.', ',') }} · {{ (game.routeInfo().length / 1000).toFixed(2).replace('.', ',') }} km</p>
+          } @else { <p>{{ game.notice() || 'Carregando a serra…' }}</p> }
           <label>Sentido <select #direction [value]="game.direction()" (change)="game.direction.set(direction.value === 'up' ? 'up' : 'down')">
             <option value="down">Descida</option><option value="up">Subida</option>
           </select></label>
@@ -17,7 +19,7 @@
           </select></label>
           <label><input type="checkbox" [checked]="game.practice()" (change)="game.practice.set(!game.practice())"> Treino livre · continuar ao sair da pista</label>
           <p class="hint">WASD ou setas para dirigir. Shift + acelerador para nitro. Sombras: 1 desliga, 2 médio, 3 alto. Espaço para freio de mão. Arraste para girar a câmera. Y alterna o acompanhamento. Clique duas vezes para voltar à vista traseira. Esc para pausar.</p>
-          <button class="primary" #primary (click)="game.start()">Iniciar {{ game.direction() === 'down' ? 'descida' : 'subida' }}</button>
+          <button class="primary" #primary [disabled]="!game.mountainReady()" (click)="game.start()">Iniciar {{ game.direction() === 'down' ? 'descida' : 'subida' }}</button>
           <p class="hint">Marcos DER-SP · Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Curvas conferidas nas ortofotos IGC-SP 2023/2024 · Relevo Mapzen Terrain Tiles</p>
         </article>
       } @else {

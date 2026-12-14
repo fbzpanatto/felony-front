@@ -7,7 +7,9 @@ import type { StreetTileLanes } from '../../traffic/street/lane-graph';
 import type { RealRoad } from '../real-road/real-road';
 import { disposeRoadTile, roadTileSteps } from '../real-road/road-mesh';
 import { sp070LanesSteps, type Sp070Lanes, type Sp070Port } from './sp070-lanes';
-import { loadSp070, type Sp070Pack } from './sp070-pack';
+import { sp070DevSpot, type Sp070DevSpotKind } from './sp070-dev-spots';
+import { loadCorridor } from '../taubate/corridor';
+import { type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, HALF_TILE_D, HALF_TILE_W, SP070_LABEL, type Sp070Road } from './sp070-road';
 import type { Sp070Obb, Sp070Sites } from './sp070-sites';
 import { drawStation, drawTollPlaza, padMesh, TollArms, tollSign, uturnMesh, type SitePlacement } from './sp070-sites-mesh';
@@ -65,6 +67,7 @@ export class Sp070Stream {
   private readonly siteObjects: THREE.Object3D[] = [];
   private readonly arms = new Map<string, TollArms>();
   private night = false;
+  private preparing = false;
 
   constructor(scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>, private readonly exitX: number, private readonly host?: Sp070LaneHost) {
     this.exitPoint = Object.freeze({ x: exitX, z: cityBoundsM().minZ });
@@ -90,6 +93,7 @@ export class Sp070Stream {
 
   /** Returns true when the set of built half tiles changed. */
   update(px: number, pz: number): boolean {
+    if (this.preparing) return false;
     this.trackHeading(px, pz);
     if (this.phase === 'ready') return this.stream(px, pz);
     this.advance(pz);
@@ -102,17 +106,62 @@ export class Sp070Stream {
     if (!this.last || step >= MIN_HEADING_STEP_M) this.last = { x: px, z: pz };
   }
 
+  get failed(): boolean { return this.phase === 'failed'; }
+
+  request(): void {
+    if (this.phase === 'idle') this.load();
+  }
+
+  async prepare(kind: Sp070DevSpotKind): Promise<Sp070Road | null> {
+    if (this.preparing || this.failed) return null;
+    this.preparing = true;
+    const pause = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+    try {
+      this.request();
+      while (!this.road && !this.failed) {
+        this.advance(LOAD_Z);
+        await pause();
+      }
+      if (!this.road || this.failed) return null;
+      const { x,z } = sp070DevSpot(this.road,kind);
+      const here = { i: Math.round(x/TILE_WIDTH_M), j: Math.round(z/TILE_DEPTH_M) };
+      const ready = () => {
+        for (const dx of [-120,120]) for (const dz of [-120,120]) {
+          const i = Math.round((x+dx)/TILE_WIDTH_M), j = Math.round((z+dz)/TILE_DEPTH_M);
+          if (this.pack!.hasTile(i,j) && !this.covered(i,j)) return false;
+        }
+        return true;
+      };
+      this.heading = { x: 0, z: 0 };
+      this.last = { x,z };
+      while (!this.failed && !ready()) {
+        this.buildNearest(x,z,here);
+        await pause();
+      }
+      if (this.failed) return null;
+      this.mountSites(x,z);
+      markStaticShadowDirty();
+      return this.road;
+    } finally {
+      this.preparing = false;
+    }
+  }
+
+  private load(): void {
+    this.phase = 'loading';
+    this.started = performance.now();
+    loadCorridor().then(pack => {
+      this.pack = pack;
+      this.phase = 'pack';
+    }).catch((error: unknown) => {
+      console.warn('SP-070 pack failed to load', error);
+      this.phase = 'failed';
+    });
+  }
+
   private advance(pz: number): void {
     if (this.phase === 'idle' && pz < LOAD_Z) {
-      this.phase = 'loading';
-      this.started = performance.now();
-      loadSp070().then(pack => {
-        this.pack = pack;
-        this.phase = 'pack';
-      }).catch((error: unknown) => {
-        console.warn('SP-070 pack failed to load', error);
-        this.phase = 'failed';
-      });
+      this.load();
       return;
     }
     if (this.phase === 'pack') {
@@ -179,9 +228,13 @@ export class Sp070Stream {
   }
 
   private addUTurn(road: Sp070Road): void {
-    const bulb = uturnMesh(road.uturn);
-    this.siteObjects.push(bulb);
-    this.root.add(bulb);
+    for (const turn of [road.uturn,road.reverseTurn]) {
+      if (!turn) continue;
+      const bulb = uturnMesh(turn);
+      if (road.reverseTurn) bulb.position.y = .012;
+      this.siteObjects.push(bulb);
+      this.root.add(bulb);
+    }
     markStaticShadowDirty();
   }
 
@@ -339,7 +392,7 @@ export class Sp070Stream {
     if (!best) return false;
     const key = halfKey(best.ix, best.iz);
     const rect = { ix: best.ix, iz: best.iz, sizeX: HALF_TILE_W, sizeZ: HALF_TILE_D };
-    this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials, SP070_LABEL, road.sites.skipEdge) };
+    this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials, best.iz < -144 ? 'SP-123' : SP070_LABEL, road.sites.skipEdge) };
     return this.pumpTile(here);
   }
 }

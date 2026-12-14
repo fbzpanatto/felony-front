@@ -1,3 +1,4 @@
+import type { Sp070Plaza } from '../places/sp070/sp070-sites';
 import type { ApiFrontier, ApiRunEvent, ApiWallet } from '../api/api.types';
 import type { TrafficObservation } from '../traffic/street/traffic-identity';
 import { firstValueFrom, timeout } from 'rxjs';
@@ -24,7 +25,7 @@ type StreetAction =
   | { readonly kind: 'withdraw'; readonly instanceId: string }
   | { readonly kind: 'enter'; readonly source: string }
   | { readonly kind: 'pick'; readonly origin: StreetPoint; readonly direction: StreetPoint }
-  | { readonly kind: 'toll'; readonly plaza: 'sp070-e' | 'sp070-w'; readonly pass: string; readonly intent: 'pay' | 'run' };
+  | { readonly kind: 'toll'; readonly plaza: Sp070Plaza['id']; readonly pass: string; readonly intent: 'pay' | 'run' };
 
 export interface StreetToll {
   readonly outcome: 'paid' | 'ran';
@@ -180,7 +181,7 @@ export class StreetWorldAuthority {
     });
   }
 
-  async toll(plaza: 'sp070-e' | 'sp070-w', pass: string, intent: 'pay' | 'run'): Promise<StreetToll | null> {
+  async toll(plaza: Sp070Plaza['id'], pass: string, intent: 'pay' | 'run'): Promise<StreetToll | null> {
     const result = await this.send({ kind: 'toll', plaza, pass, intent });
     return result?.toll ?? null;
   }

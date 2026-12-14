@@ -9,16 +9,39 @@ import { buildStylizedPoliceRig, disposeStylizedPoliceAssets } from './stylized-
 
 const ZERO_NORMAL = 1e-6;
 
-function badVertices(root: THREE.Object3D): string[] {
+function geometryForNormals(mesh: THREE.Mesh): THREE.BufferGeometry {
+  const geometry = mesh.geometry;
+  if (!geometry.hasAttribute('position') || geometry.hasAttribute('normal')) return geometry;
+  if (!(mesh.material instanceof THREE.MeshStandardMaterial && mesh.material.flatShading)) return geometry;
+  const faces = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  faces.computeVertexNormals();
+  return faces;
+}
+
+function badVertices(root: THREE.Object3D, rig?: StylizedRig): string[] {
   const out: string[] = [];
+  const placeholders = new Set<THREE.Object3D>();
+  if (rig) {
+    const { headLamp, tailLamp, reverseLamp, blinkerL, blinkerR, sirenR, sirenB } = rig.refs;
+    for (const lamp of [headLamp, tailLamp, reverseLamp, blinkerL, blinkerR, sirenR, sirenB]) {
+      lamp?.traverse(part => placeholders.add(part));
+    }
+    placeholders.add(rig.bodyMesh);
+  }
+  let bodyVertices = 0;
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const pos = mesh.geometry.getAttribute('position');
-    const nor = mesh.geometry.getAttribute('normal');
+    const geometry = geometryForNormals(mesh);
+    const pos = geometry.getAttribute('position');
+    const nor = geometry.getAttribute('normal');
+    if (!pos && !nor && !mesh.geometry.index && placeholders.has(mesh)) return;
     if (!pos || !nor) {
       out.push(`${mesh.name || 'mesh'}: missing position or normal`);
       return;
+    }
+    if (!rig || (!rig.refs.wheels.includes(mesh) && (!placeholders.has(mesh) || mesh === rig.bodyMesh))) {
+      bodyVertices += pos.count;
     }
     let invalid = 0;
     let zero = 0;
@@ -29,6 +52,7 @@ function badVertices(root: THREE.Object3D): string[] {
     }
     if (invalid + zero > 0) out.push(`${mesh.name || (mesh.material as THREE.Material).name || 'mesh'}: ${invalid} invalid, ${zero} zero of ${pos.count}`);
   });
+  if (!bodyVertices) out.push('no body geometry');
   return out;
 }
 
@@ -48,9 +72,10 @@ describe('stylized rig normals', () => {
   for (const type of Object.keys(CONFIG.VEHICLES) as VehicleType[]) {
     const module = getStylizedRigModule(type);
     if (!module) continue;
-    it(`${type} has no NaN and no zero-length normals`, () => {
+    it(`${type} has no NaN and no zero-length normals`, async () => {
       const rig: StylizedRig = module.build(context(type));
-      expect(badVertices(rig.root).join('\n')).toBe('');
+      await module.ready?.();
+      expect(badVertices(rig.root, rig).join('\n')).toBe('');
       module.disposeAssets();
     });
   }

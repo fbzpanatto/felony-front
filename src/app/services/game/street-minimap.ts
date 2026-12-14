@@ -1,3 +1,4 @@
+import { CAMPOS_TOP, TAUBATE } from '../../models/world-descriptor';
 import type { StreetWorld } from '../city/street-world';
 import type { DistrictBounds } from '../../models/organic-district-geometry';
 import { LaneAtlas } from '../traffic/street/lane-atlas';
@@ -138,7 +139,7 @@ const EXIT_LABEL = 'SP-070';
 const EXIT_HALF_W = 19;
 const EXIT_HALF_H = 7;
 
-function drawExit(g: CanvasRenderingContext2D, exit: WorldPointLike, ox: number, oz: number): void {
+function drawExit(g: CanvasRenderingContext2D, exit: WorldPointLike, ox: number, oz: number, label = EXIT_LABEL): void {
   let x = ox + exit.x * ZOOM - HALF, z = oz + exit.z * ZOOM - HALF;
   const k = Math.min(1, (HALF - EXIT_HALF_W - 2) / Math.abs(x), (HALF - EXIT_HALF_H - 2) / Math.abs(z));
   x *= k;
@@ -152,7 +153,7 @@ function drawExit(g: CanvasRenderingContext2D, exit: WorldPointLike, ox: number,
   g.font = 'bold 9px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(EXIT_LABEL, HALF + x, HALF + z + 0.5);
+  g.fillText(label, HALF + x, HALF + z + 0.5);
 }
 
 function drawAtlasRoads(g: CanvasRenderingContext2D, atlas: LaneAtlas, ox: number, oz: number, seed: string): void {
@@ -200,6 +201,8 @@ export function drawStreetMinimap(g: CanvasRenderingContext2D, world: StreetWorl
     g.fill();
     g.restore();
   }
-  if (exit) drawExit(g, exit, ox, oz);
+  if (exit && z < TAUBATE.z + 600) drawExit(g, CAMPOS_TOP, ox, oz, 'SP-123');
+  else if (exit && z < -14500) drawExit(g, TAUBATE, ox, oz, 'SP-123');
+  else if (exit) drawExit(g, exit, ox, oz);
   drawMinimapMarkers(g, x, z, cops, heli);
 }

@@ -38,7 +38,7 @@ interface Plan { x: number; y: number }
 export interface Sp070Obb { readonly cx: number; readonly cz: number; readonly hx: number; readonly hz: number; readonly cos: number; readonly sin: number }
 
 export interface Sp070Plaza {
-  readonly id: 'sp070-e' | 'sp070-w';
+  readonly id: 'sp070-e' | 'sp070-w' | 'cacapava-e' | 'cacapava-w';
   readonly c: Sp070Carriageway;
   readonly meters: number;
   readonly x: number;
@@ -120,7 +120,7 @@ function plazaOf(poi: Sp070Poi, road: RealRoad): Sp070Plaza {
   const before = sectionAt(road.sections, meters - SIGN_BEFORE_M);
   const reach = before.radius + 2;
   return {
-    id: poi.c === 'e' ? 'sp070-e' : 'sp070-w', c: poi.c, meters, x: s.p.x, y: s.p.y, z: s.p.z, tx: s.tx, tz: s.tz,
+    id: poi.plaza ?? (poi.c === 'e' ? 'sp070-e' : 'sp070-w'), c: poi.c, meters, x: s.p.x, y: s.p.y, z: s.p.z, tx: s.tx, tz: s.tz,
     lanes: s.layout.lanes, radius: s.radius, yaw: Math.atan2(s.tx, s.tz), pitch: pitchAt(road, meters), islands: islandsOf(s, s.layout.lanes),
     sign: { x: before.p.x - before.tz * reach, y: before.p.y, z: before.p.z + before.tx * reach, yaw: Math.atan2(before.tx, before.tz) + Math.PI },
   };
@@ -167,7 +167,7 @@ export function sp070Sites(pack: Sp070Pack, e: RealRoad, w: RealRoad): Sp070Site
   const roads: Record<Sp070Carriageway, RealRoad> = { e, w };
   const plazas = pack.pois.filter(poi => poi.kind === 'toll').map(poi => plazaOf(poi, roads[poi.c]));
   const fuel = pack.pois.find(poi => poi.kind === 'fuel' && poi.c === 'e');
-  if (!fuel || plazas.length !== 2) throw new Error('SP-070 pack lacks its toll or fuel points');
+  if (!fuel || plazas.length !== (pack.townLoopCm ? 4 : 2)) throw new Error('SP-070 pack lacks its toll or fuel points');
   const station = stationOf(fuel, e);
   const boxes: Sp070Obb[] = plazas.flatMap(plaza => [...plaza.islands]);
   const padAt = (meters: number): number => Math.max(0, Math.min(PAD_W, PAD_W * (meters - station.from) / PAD_RAMP_M, PAD_W * (station.to - meters) / PAD_RAMP_M));
@@ -202,7 +202,8 @@ export function sp070Sites(pack: Sp070Pack, e: RealRoad, w: RealRoad): Sp070Site
       const sample = e.sample(x, z), pad = padAt(sample.along);
       return pad > 0 && sample.offset <= sample.radius + pad && rightOf(sample, x, z);
     },
-    skipEdge: (section, side) => side < 0 && windowSet.has(section),
+    skipEdge: (section, side) => side < 0 ? windowSet.has(section) : !!pack.townLoopCm &&
+      (Math.abs(section.p.z + 25920) < 43 || section.p.z < -31400),
     pushOut: (pos, radius, out) => {
       let nx = 0, nz = 0;
       for (const box of boxes) {

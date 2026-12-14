@@ -1,6 +1,5 @@
 import { VEHICLE_PAINTS } from './vehicle-paints';
 import { appearancePools, pickAppearance } from './appearance-rarity';
-import { BUS_PARODIES } from './bus-parodies';
 import type { VehicleType } from './types';
 
 /**
@@ -24,19 +23,6 @@ import type { VehicleType } from './types';
  * A ORDEM dos índices casa com os `liveryId` que a `PoliceService`/trânsito sorteiam. Mexer
  * na ordem é mexer na identidade visual de cada marca — e no que o pré-aquecimento aquece.
  */
-
-
-/** 7 linhas reais + paródias de `bus-parodies.ts`. */
-export const BUS_LIVERY_COLORS: readonly number[] = [
-  0x1b3fb6, // 0: EMTU              — azul
-  0x00c844, // 1: SPTrans Eco       — verde
-  0xffb400, // 2: SPTrans Penha     — amarelo
-  0xffffff, // 3: Limousine Carioca — branco
-  0xabb5c4, // 4: Santa Rita        — cinza
-  0xff6600, // 5: ITT               — laranja
-  0x4b525e, // 6: Viação MIMO       — chumbo
-  ...BUS_PARODIES.map((p) => p.body),
-];
 
 export const VAN_PALETTE = VEHICLE_PAINTS.van;
 export const VAN_ORANGE = VAN_PALETTE[0];
@@ -189,14 +175,12 @@ export const TRUCK_BRANDS: readonly number[] = SEMI_LIVERIES.flatMap((l, i) => (
 /** Cor do cavalo/baú de cada marca do caminhão pequeno, na ordem de `TRUCK_BRANDS`. */
 export const TRUCK_LIVERY_COLORS: readonly number[] = TRUCK_BRANDS.map((i) => SEMI_LIVERY_COLORS[i]);
 
-const originalBusCount = BUS_LIVERY_COLORS.length - BUS_PARODIES.length;
 const trafficLiveryPools = {
-  bus: appearancePools(BUS_LIVERY_COLORS.length, id => Math.max(0, id - originalBusCount)),
   truck: appearancePools(TRUCK_BRANDS.length, id => TRUCK_BRANDS[id]),
   semi: appearancePools(SEMI_LIVERIES.length),
 };
 
 export function trafficLiveryId(type: VehicleType, roll?: number): number | undefined {
-  if (type !== 'bus' && type !== 'truck' && type !== 'semi') return undefined;
+  if (type !== 'truck' && type !== 'semi') return undefined;
   return pickAppearance(trafficLiveryPools[type], roll ?? Math.random());
 }

@@ -1,3 +1,4 @@
+import { TAUBATE } from '../../../models/world-descriptor';
 import { provideExperimentalZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { buildStreetWorld, DEFAULT_STREET_SEED } from '../../../services/city/street-world';
@@ -42,7 +43,12 @@ it('renders the generated city and routes to the service marker access lanes', (
 
   const officePin = panel.querySelector<HTMLButtonElement>('[aria-label="Traçar rota para Edifício Central"]');
   const stationPin = panel.querySelector<HTMLButtonElement>('[aria-label="Traçar rota para o posto da SP-070"]');
-  const pins = Array.from(panel.querySelectorAll<HTMLButtonElement>('.map-pin')).filter(pin => pin !== officePin && pin !== stationPin && pin !== exitPin);
+  const junction = panel.querySelector<HTMLButtonElement>('[aria-label="Traçar rota para Trevo de Taubaté"]');
+  expect(junction).not.toBeNull();
+  junction!.click();
+  expect(state.gpsTarget()).toEqual(jasmine.objectContaining({ ...TAUBATE, kind: 'destino' }));
+  const pins = Array.from(panel.querySelectorAll<HTMLButtonElement>('.map-pin')).filter(pin =>
+    pin !== officePin && pin !== stationPin && pin !== exitPin && pin !== junction);
   expect(pins.map(pin => pin.textContent?.trim())).toEqual(['Casa · renascer', 'Oficina', 'Banco']);
   for (const [index, spot] of world.services.entries()) {
     pins[index].click();

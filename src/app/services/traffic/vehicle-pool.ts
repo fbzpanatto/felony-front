@@ -54,8 +54,11 @@ export class VehiclePool {
       car.dispose(scene);
       return;
     }
-    if (this.count >= CONFIG.TRAFFIC_POOL) car.dispose(scene);
-    else this.push(car);
+    if (car.temporaryPolice || this.count >= CONFIG.TRAFFIC_POOL) car.dispose(scene);
+    else {
+      car.parked = false;
+      this.push(car);
+    }
   }
 
   /** Descarta todos os veículos guardados e esvazia o pool (reset de partida). */

@@ -31,6 +31,7 @@ export interface RealRoadInput {
   kilometerMarks: readonly (readonly number[])[];
   altitude: (y: number) => number;
   taperMetersPerLane?: number;
+  openEnd?: 'start' | 'end';
 }
 
 export function bankSoilWeight(x: number, z: number, clearance: number, fill: number): number {
@@ -117,6 +118,9 @@ function* build(input: RealRoadInput) {
     return { radius, divider: (travelRatio * width - width / 2) * LANE_WIDTH, lanes: marked, travelLanes: travelRatio * marked, structure };
   });
   yield;
+  const portal = input.openEnd === 'start' ? 0 : input.openEnd === 'end' ? points.length - 1 : -1;
+  const from = points[Math.max(0,portal-1)], to = points[Math.max(1,portal)];
+  const dx = to[0]-from[0], dz = to[1]-from[1], length = Math.hypot(dx,dz);
   const curve = new CatmullRomCurve3(points.map(([x, z], i) => new Vector3(x, heights[i], z)));
   const spine: Vector3[] = [];
   const stations: number[] = [];
@@ -134,7 +138,8 @@ function* build(input: RealRoadInput) {
     if (Number.isInteger(station)) points[station] = [x, z];
     spine.push(p);
     stations.push(station);
-    tangents.push(tangent);
+    // Preserve the surveyed portal heading across independent bend simplifications.
+    tangents.push(station === portal && length > 0 ? { x: dx/length, z: dz/length } : tangent);
   }
   for (let i = 0; i < points.length - 1; i++) {
     const count = Math.ceil((metersAt(i + 1) - metersAt(i)) / 1.25);
@@ -143,12 +148,16 @@ function* build(input: RealRoadInput) {
   }
   addSection(points.length - 1);
   const first = spine[0], last = spine[spine.length - 1];
-  spine.unshift(first.clone().addScaledVector(first.clone().sub(spine[1]).normalize(), 7));
-  spine.push(last.clone().addScaledVector(last.clone().sub(spine[spine.length - 2]).normalize(), 7));
-  stations.unshift(0);
-  stations.push(points.length - 1);
-  tangents.unshift(tangents[0]);
-  tangents.push(tangents[tangents.length - 1]);
+  if (input.openEnd !== 'start') {
+    spine.unshift(first.clone().addScaledVector(first.clone().sub(spine[1]).normalize(), 7));
+    stations.unshift(0);
+    tangents.unshift(tangents[0]);
+  }
+  if (input.openEnd !== 'end') {
+    spine.push(last.clone().addScaledVector(last.clone().sub(spine[spine.length - 2]).normalize(), 7));
+    stations.push(points.length - 1);
+    tangents.push(tangents[tangents.length - 1]);
+  }
   const measureSection = (p: Vector3, i: number) => {
     const station = stations[i], start = Math.floor(station);
     const tangent = tangents[i];
@@ -306,7 +315,7 @@ export function roadChunks(road: RealRoad, keyOf: (x: number, z: number) => stri
   let sectionIndex = 0;
   for (let i = 1; i < marks.length; i++) {
     const [start, a] = marks[i - 1], [end, b] = marks[i], sign = Math.sign(b - a);
-    if (!sign) continue;
+    if (!sign || Math.abs(b - a) > 100 && end - start < 20) continue;
     for (let km = sign > 0 ? Math.floor(a) + 1 : Math.ceil(a) - 1; (b - km) * sign >= 0; km += sign) {
       const meters = start + (end - start) * (km - a) / (b - a);
       while (sectionIndex + 1 < road.sections.length && road.sections[sectionIndex].meters < meters) sectionIndex++;

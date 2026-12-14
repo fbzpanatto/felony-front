@@ -1,8 +1,10 @@
+import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
 import { rollStreetSeed, streetSeed } from '../../services/city/street-world';
+import type { Sp070DevSpotKind } from '../../services/places/sp070/sp070-dev-spots';
 import { Vehicle } from '../../models/vehicle';
 import { CARDEX_CATALOG } from '../../services/garage/cardex-catalog';
 import { GraphicsService } from '../../services/graphics.service';
@@ -22,6 +24,7 @@ export class DevMenuComponent implements OnDestroy {
   public readonly gameLoop = inject(GameLoopService);
   public readonly gameState = inject(GameStateService);
 
+  readonly campos = inject(TownTeleportService);
   public readonly open = signal(false);
   private readonly document = inject(DOCUMENT);
 
@@ -87,6 +90,15 @@ export class DevMenuComponent implements OnDestroy {
 
   public teleport(x: number): void {
     if (!this.gameLoop.devTeleport(x, 0)) this.gameState.toast('Teleporte indisponível aqui.', '#ffd23f');
+  }
+
+  async teleportCampos(spot: Parameters<TownTeleportService['go']>[0]): Promise<void> {
+    if (await this.campos.go(spot)) this.open.set(false);
+    else this.gameState.toast('Teleporte indisponível aqui.', '#ffd23f');
+  }
+
+  public async teleportSp070(kind: Sp070DevSpotKind): Promise<void> {
+    if (!await this.gameLoop.devTeleportSp070(kind)) this.gameState.toast('Teleporte indisponível aqui.', '#ffd23f');
   }
 
   public newSeed(): void {

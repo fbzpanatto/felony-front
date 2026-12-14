@@ -4,7 +4,7 @@ import { Vehicle } from '../../models/vehicle';
 import { wheelSlotsFor } from './factory/wheels';
 import { prepareTrafficLod, supportsTrafficLod, updateTrafficLod } from './traffic-lod';
 import { buildStylizedTruckRig } from './stylized-truck-car';
-import { getWheelGeometry } from './stylized/bus/materials';
+import { getWheelGeometry } from './stylized/heavy-wheel';
 import { preloadTruckCab } from './stylized/truck/glb';
 import { WHEEL_MATERIALS } from './stylized/kaido/glb-wheel';
 import { buildSemiRig, buildSemiTrailerRig } from './stylized/semi/rig';

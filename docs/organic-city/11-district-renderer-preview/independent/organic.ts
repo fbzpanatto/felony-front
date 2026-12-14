@@ -241,7 +241,7 @@ async function assess() {
     graphics.updateSky(11,center.x,center.z,city.chunks); city.setNight(false);
     for(let i=0;i<120;i++) graphics.updateCamera(1/60,center.x,center.z,0,0,false);
     graphics.render();
-    return {signed,counters,firstUpdates,rebuiltUpdates,refreshUpdates,seed:district.descriptor.recipe.seed,keys:rebuilt.map(([key])=>key),rawBatchDigest:hashBytes(new TextEncoder().encode(JSON.stringify(baseline))),dayNightBatches,nightNightBatches,nativeLampHeads,noGame:!state.isGameStarted(),services:city.services.length,busStops:city.busStops.length,landmarks:city.landmarks.length};
+    return {signed,counters,firstUpdates,rebuiltUpdates,refreshUpdates,seed:district.descriptor.recipe.seed,keys:rebuilt.map(([key])=>key),rawBatchDigest:hashBytes(new TextEncoder().encode(JSON.stringify(baseline))),dayNightBatches,nightNightBatches,nativeLampHeads,noGame:!state.isGameStarted(),services:city.services.length,landmarks:city.landmarks.length};
   } finally { tracked.restore(); }
 }
 Object.assign(window,{independentResult:assess()});

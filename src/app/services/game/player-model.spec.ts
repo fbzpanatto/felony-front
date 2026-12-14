@@ -29,6 +29,10 @@ describe('player on-foot model', () => {
       return result;
     };
     const first = meshes(a), second = meshes(b);
+    const contacts = first.filter(mesh => mesh.material instanceof THREE.MeshBasicMaterial && mesh.material.transparent && !mesh.material.depthWrite);
+    expect(contacts.length).toBe(1);
+    expect(contacts[0].position.y).toBeGreaterThan(0);
+    expect(first.every(mesh => !mesh.castShadow)).toBeTrue();
     let triangles = 0;
     first.forEach((mesh, index) => {
       expect(mesh.geometry).toBe(second[index].geometry);

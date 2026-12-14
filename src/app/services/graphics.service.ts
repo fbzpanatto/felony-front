@@ -9,7 +9,6 @@ import { PostProcessingService } from './post-processing.service';
 import { STORE_BAND_M, STORE_PERIOD_M } from './graphics/facades';
 import { FacadeAtlasBuilder } from './graphics/facade-atlas';
 import { CityBatch, FacadeLook, cityBatch, denseMat, facadeLook, facadeMat, familyMat, groundMat, houseMat, houseTrim, maspMat, medicalMat, plainMat, storefrontMat } from './graphics/facade-lookup';
-import { updateBusSigns } from './vehicles/liveries/bus-sign';
 import { PILOT_FOG_DENSITY, PILOT_SUN_DIR, makePilotDaylight, pilotRooms, samplePilotDaylight } from '../models/pilot-daylight';
 import { pilotNightUniforms, updateCityNightMaterials } from './graphics/pilot-night';
 import { StationLights } from './graphics/station-lights';
@@ -149,7 +148,6 @@ export class GraphicsService implements OnDestroy {
 
   private readonly sunShadow = new SunShadowFollow();
   private shadowViewMoved = false;
-  private readonly shadowFocus = new THREE.Vector2();
   private readonly shadowCache = new ShadowCache();
   private readonly chunkViewCull = new ChunkViewCull();
   readonly batchCull = new BatchCuller();
@@ -404,13 +402,14 @@ export class GraphicsService implements OnDestroy {
     this.fx.fluxFlames(x, y, z, angle);
   }
 
-  render(dt: number = 0.016) {
+  render(dt: number = 0.016, vehicle: Vehicle | null = null) {
+    this.shadowCache.setVehicle(this.tier === 'high' && vehicle?.mesh?.visible && vehicle.mesh.parent === this.scene ? vehicle : null);
     this.foliageTime.value += dt;
     const probe = perfIsOn();
     this.renderer.info.autoReset = !probe;
     if (probe) this.renderer.info.reset();
     const cullStart = perfBegin();
-    this.batchCull.tick(this.renderer, this.activeCamera, this.sun.shadow.camera, renderOrigin, this.shadowViewMoved, this.shadowFocus);
+    this.batchCull.tick(this.renderer, this.activeCamera, this.sun.shadow.camera, renderOrigin, this.shadowViewMoved);
     perfEnd('gfx.cull', cullStart);
     this.shadowViewMoved = false;
     const drawStart = perfBegin();
@@ -442,7 +441,6 @@ export class GraphicsService implements OnDestroy {
 
   /** Porto Norte lighting: hemisphere + fixed sun, four presets over the day, fog in the background tone. */
   updateSky(gameTime: number, x: number, z: number, chunks: ReadonlyMap<string, Chunk>) {
-    updateBusSigns(gameTime, performance.now());
     const d = samplePilotDaylight(gameTime, this._daylight);
     this._bgColor.setHex(d.background);
     this.scene.background = this._bgColor;
@@ -462,8 +460,6 @@ export class GraphicsService implements OnDestroy {
     this.stationLights.update(this.scene, d.street, x, z, chunks);
     this.setNight(d.street);
     this.post.setNight(d.street);
-    // The pilot sun never moves, so chunks streamed in after the last snap would cast no shadow.
-    this.renderer.shadowMap.needsUpdate = true;
   }
 
   setMouseLook(wanted: boolean): void {
@@ -661,7 +657,6 @@ export class GraphicsService implements OnDestroy {
 
     const shadowView = this.activeCamera === this.camThirdPerson ? undefined : this.camIso;
     if (this.sunShadow.update(this.sun, this.renderer, this._sunDir, px, pz, shadowView, shadowGroundY)) {
-      this.shadowFocus.set(px, pz);
       this.shadowViewMoved = true;
     }
   }
@@ -760,25 +755,10 @@ export class GraphicsService implements OnDestroy {
 
   setQuality(q: QualityLevel) {
     const Q = CONFIG.QUALITY[q] ?? CONFIG.QUALITY.medium;
-    const shadowsWereOn = this.renderer.shadowMap.enabled;
     this.tier = q;
     this.fx.quality = Q.particles;
     this.renderer.setPixelRatio(this.pixelRatio());
-    this.renderer.shadowMap.enabled = Q.shadows;
-    const treeContact = this.mat['pilotContact'];
-    if (treeContact) treeContact.visible = !Q.shadows;
-    this.scene?.traverse(o => {
-      if (o.userData['isBlob']) o.visible = !Q.shadows;
-    });
-    if (Q.shadows && this.sun.shadow.mapSize.width !== Q.shadowMap) {
-      this.sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-      this.renderer.shadowMap.needsUpdate = true;
-    }
-    if (Q.shadows && !shadowsWereOn) {
-      this.renderer.shadowMap.needsUpdate = true;
-    }
+    this.shadowCache.setQuality(this.renderer.shadowMap, this.sun, q);
     this.post.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
     this.post.setQuality(q);
     this.fx.setMarkCount(Q.tireMarks * 8);

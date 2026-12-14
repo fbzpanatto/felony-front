@@ -21,7 +21,7 @@ function hanok(job: Job, temple = false): void {
     if (job.floors === 1) residentialFront(job, p.d / 2);
     else entrance(body, 1.1);
   }
-  band(job, 'houseTrimWood', top - 0.08, 0.16, 0.04);
+  band(job, 'houseTrimWood', top - 0.12, 0.16, 0.04);
   const eave = eaveRect(job, 0.5);
   p.piece(p.pick(job.style.tileRoofs, 742), sweptHipRoof(), eave.u, top, eave.v, eave.su, 1.5, eave.sv, 0, 1);
 }

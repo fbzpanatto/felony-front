@@ -5,7 +5,7 @@ import {
   FLYOVER_BODY_Y, FLYOVER_CLEARANCE_M, FLYOVER_CREST_M, FLYOVER_CURVE_M, FLYOVER_GRADE, FLYOVER_RAMP_M, FLYOVER_WALL_M,
   flyoverProfile, flyoverToeM, type StreetFlyover,
 } from '../../models/world-overpasses';
-import { PILOT_TILE_M } from '../graphics/pilot-art';
+import { PILOT_TILE_M, STRIPE_SPAN } from '../graphics/pilot-art';
 import type { Buckets } from './buckets';
 import { PILOT_G } from './pilot-flora';
 
@@ -27,11 +27,10 @@ const PILASTER_W = 1.2;
 const SLAB_OVERHANG_M = 0.5;
 const DRIP_M = 0.12;
 const YELLOW_GAP_M = 0.16 * PILOT_G;
-const YELLOW_W_M = 0.104 * PILOT_G;
-const DASH_W_M = 0.11 * PILOT_G;
+const YELLOW_W_M = 0.104 * PILOT_G * STRIPE_SPAN;
+const DASH_W_M = 0.11 * PILOT_G * STRIPE_SPAN;
 const DASH_LEN_M = 2.18 * PILOT_G;
 const DASH_PERIOD_M = 5.9 * PILOT_G;
-const BOX_TRIANGLES = 12;
 
 interface Vertex { readonly x: number; readonly y: number; readonly z: number }
 
@@ -181,10 +180,6 @@ export function overpassTile(f: StreetFlyover): readonly OverpassPiece[] {
   return [deckPiece(frame), ...rampPieces(frame, -1), ...rampPieces(frame, 1)];
 }
 
-export function overpassTriangles(pieces: readonly OverpassPiece[]): number {
-  return pieces.reduce((sum, piece) => sum + piece.boxes.length * BOX_TRIANGLES + piece.polys.length * 2, 0);
-}
-
 export function overpassGeometry(pieces: readonly OverpassPiece[], origin: DistrictPoint): ReadonlyMap<OverpassMaterial, THREE.BufferGeometry> {
   const batches = new Map<OverpassMaterial, { vertices: number[]; normals: number[]; uv: number[]; indices: number[] }>();
   const edge = new THREE.Vector3(), other = new THREE.Vector3(), normal = new THREE.Vector3();
@@ -199,10 +194,11 @@ export function overpassGeometry(pieces: readonly OverpassPiece[], origin: Distr
     if (flip) normal.negate();
     const tile = PILOT_TILE_M[material] ?? 1;
     const start = batch.vertices.length / 3;
-    for (const { x, y, z } of points) {
+    for (const [i, { x, y, z }] of points.entries()) {
       batch.vertices.push(x - origin.x, y, z - origin.z);
       batch.normals.push(normal.x, normal.y, normal.z);
-      batch.uv.push(x / tile, z / tile);
+      if (material === 'pilotAsphaltTile') batch.uv.push(x / tile, z / tile);
+      else batch.uv.push(i < 2 ? 0 : 1, 0.5);
     }
     batch.indices.push(start, start + (flip ? 2 : 1), start + (flip ? 1 : 2), start, start + (flip ? 3 : 2), start + (flip ? 2 : 3));
   }

@@ -1,3 +1,4 @@
+import { vehicleContactTexture } from './vehicle-contact';
 import { tireMarkMaterial } from './tire-mark-material';
 import { URBAN_PAVERS } from './urban-surface';
 import * as THREE from 'three';
@@ -49,6 +50,7 @@ export function buildSprites(resources: BaseResourcesContext): void {
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
   tex['glow'] = toTex(cv);
+  tex['vehicleContact'] = vehicleContactTexture();
 
   const beam = makeCanvas(128, 128);
   const beamCtx = beam.getContext('2d')!;
@@ -507,7 +509,7 @@ export function buildMats(ctx: BaseResourcesContext): void {
   m[CENTRAL_OFFICE_GLASS] = centralOfficeGlassMaterial();
   m['tire'] = new THREE.MeshStandardMaterial({ color: 0x14161c, envMapIntensity: 0.15 });
   m['blob'] = new THREE.MeshBasicMaterial({
-    map: ctx.tex['glow'], color: 0x000000, transparent: true, opacity: 0.42,
+    map: ctx.tex['vehicleContact'], color: 0x000000, transparent: true, opacity: 0.58,
     depthWrite: false, blending: THREE.NormalBlending,
   });
 

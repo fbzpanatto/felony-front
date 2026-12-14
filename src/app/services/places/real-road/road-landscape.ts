@@ -17,8 +17,6 @@ for (let i = 0; i < 9; i++) {
 tuft.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3));
 tuft.computeVertexNormals();
 const grass = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1 });
-const canopyProxy = new THREE.OctahedronGeometry(1).getAttribute('position');
-const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const box = new THREE.BoxGeometry(1, 1, 1);
 const shade = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
   polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -32,12 +30,14 @@ export interface RoadRect {
   sizeZ: number;
 }
 
+export type RoadTree = (flora: Parameters<typeof pilotTree>[0], x: number, y: number, z: number,
+  size: number, width: number, height: number, yaw: number, roll: number) => void;
+
 export function roadLandscape(road: RealRoad, rect: RoadRect,
   floor: (x: number, z: number) => number, spans: readonly number[], materials: Record<string, THREE.Material>,
-  skipEdge?: (section: RoadSection, side: -1 | 1) => boolean) {
+  skipEdge?: (section: RoadSection, side: -1 | 1) => boolean, canPlant?: (x: number, z: number) => boolean, tree?: RoadTree) {
   const { ix, iz, sizeX, sizeZ } = rect;
   const group = new THREE.Group();
-  const canopies: number[] = [];
   const shadows: number[] = [], tones: number[] = [], indices: number[] = [];
   function contact(x: number, z: number, radius: number) {
     const base = shadows.length / 3;
@@ -94,6 +94,7 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
     const roll = (salt: number) => hash3(seedX, seedZ, salt);
     const x = (ix + (i + 0.05 + roll(1) * 0.9) / cellsX) * sizeX;
     const z = (iz + (j + 0.05 + roll(2) * 0.9) / cellsZ) * sizeZ;
+    if (canPlant && !canPlant(x, z)) continue;
     const near = road.sample(x, z), clearance = near.offset - near.radius;
     if (near.structure === 'road' && clearance > 0 && clearance < 16) {
       const weight = bankSoilWeight(x, z, clearance, floor(x, z) - road.heightAt(x, z));
@@ -128,12 +129,11 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
       else if (roll(6) > 0.91) place(rock, 0x887f70, x, y + 0.18, z, size * 3.2, size * 2.1, size * 3, yaw);
       continue;
     }
-    const pine = roll(8) < 0.2;
-    const spread = width * (pine ? 0.46 : 0.74);
-    for (let v = 0; v < canopyProxy.count; v++) {
-      canopies.push(x + spread * canopyProxy.getX(v), y + 3.24 * size + height * (0.24 + 0.43 * canopyProxy.getY(v)),
-        z + spread * canopyProxy.getZ(v));
+    if (tree) {
+      tree(flora, x, y, z, size, width, height, yaw, roll(8));
+      continue;
     }
+    const pine = roll(8) < 0.2;
     pilotTree(flora, pine ? PINE : FICUS, x, y, z, 2.4 * size, width, height, yaw);
   }
   for (const i of spans) {
@@ -166,13 +166,6 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     colors.forEach((tone, i) => mesh.setColorAt(i, color.setHex(tone)));
     group.add(mesh);
-  }
-  if (canopies.length) {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(canopies, 3));
-    const canopy = new THREE.Mesh(geometry, casterMaterial);
-    canopy.castShadow = true;
-    group.add(canopy);
   }
   const shadowGeo = new THREE.BufferGeometry();
   shadowGeo.setAttribute('position', new THREE.Float32BufferAttribute(shadows, 3));

@@ -9,7 +9,7 @@ import { cabStripeGeometry } from '../truck/cab-stripe';
 import { SIDES, StylizedLampMaterials, StylizedRig, StylizedRigModule, StylizedWheelSlot } from '../types';
 import { Dims, dimsFor } from '../truck/dims';
 import { C, disposeTruckMaterials, getBodyMaterial, getSharedMaterials } from '../truck/materials';
-import { getWheelGeometry } from '../bus/materials';
+import { getWheelGeometry } from '../heavy-wheel';
 import { CHASSIS_DROP, CHASSIS_H, CHASSIS_MEMBER_H, CHASSIS_MEMBER_PITCH, CHASSIS_RAIL_W, CHASSIS_RAIL_X, WHEEL_TUCK } from '../truck/constants';
 import {
   addCabFront, addCabMirrors, addCabShell, addCabSideRepeater, addCabSideVent, addCabSteps, addCabWindows, addRoofDeflector, repeaterAnchor,

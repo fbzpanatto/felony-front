@@ -49,7 +49,7 @@ export function cornerHouse(sink: ShopSink, solid: Solid, rect: Rect, turn: numb
     });
     p.piece(material, geometry, 0, 0, 0, 1, 1, 1, 0, 1);
   };
-  mass(trim, 'plinth', 0, SIDEWALK_H, scale(1.015, 1.015));
+  if (reservationGeometry) mass(trim, 'plinth', 0, SIDEWALK_H, scale(1.015, 1.015));
   mass('shopGlass', 'core', SIDEWALK_H, h, scale(0.82, 0.82));
   mass(trim, 'eaves', h, h + 0.15, scale(1.055, 1.055));
   mass(roof, 'roof', h + 0.15, h + 1.95, scale(1.05, 1.05), scale(0.25, 0.12));

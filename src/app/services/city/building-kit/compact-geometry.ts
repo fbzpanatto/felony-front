@@ -1,3 +1,4 @@
+import { retainDistanceModel } from '../building-lod';
 import { BufferAttribute, type BufferGeometry } from 'three';
 
 const compacted = new WeakMap<BufferGeometry, BufferGeometry>();
@@ -68,5 +69,6 @@ function compact(source: BufferGeometry): BufferGeometry {
     packed.gpuType = attribute.gpuType;
     result.setAttribute(name, packed);
   }
+  retainDistanceModel(source, result);
   return result;
 }

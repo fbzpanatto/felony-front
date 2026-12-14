@@ -20,6 +20,7 @@ export type Sp070KmMark = readonly [meters: number, km: number, quality: string]
 export interface Sp070Poi {
   readonly c: Sp070Carriageway;
   readonly kind: 'toll' | 'fuel';
+  readonly plaza?: 'cacapava-e' | 'cacapava-w';
   readonly osm: number;
   readonly stationM: number;
   readonly chainKm: number;
@@ -36,6 +37,7 @@ interface ManifestAxis {
 }
 
 interface Manifest {
+  readonly townLoopCm?: readonly number[][];
   readonly axes: Record<Sp070Carriageway, ManifestAxis>;
   readonly kmMarks: Record<Sp070Carriageway, readonly Sp070KmMark[]>;
   readonly pois: readonly Sp070Poi[];
@@ -61,10 +63,12 @@ interface PackTile {
 export interface Sp070Axis extends ManifestAxis {
   /** x, y, z in metres per index. */
   readonly points: Float64Array;
+  readonly stations?: readonly number[];
   readonly kmMarks: readonly Sp070KmMark[];
 }
 
 export interface Sp070Pack {
+  readonly townLoopCm?: readonly number[][];
   readonly axes: Record<Sp070Carriageway, Sp070Axis>;
   readonly altitudeOffsetM: number;
   readonly pois: readonly Sp070Poi[];
@@ -74,8 +78,8 @@ export interface Sp070Pack {
 
 const tileKey = (i: number, j: number): number => i * 4096 + j;
 
-async function fetchJson<T>(name: string): Promise<T> {
-  const response = await fetch(PACK_URL + name);
+async function fetchJson<T>(base: string, name: string): Promise<T> {
+  const response = await fetch(base + name);
   if (!response.ok) throw new Error(`SP-070 pack: ${name} answered ${response.status}`);
   return await response.json() as T;
 }
@@ -131,11 +135,12 @@ function makeHeightAt(manifest: Manifest, tiles: Map<number, PackTile>): (x: num
   };
 }
 
-export async function loadSp070(): Promise<Sp070Pack> {
-  const manifest = await fetchJson<Manifest>('manifest.json');
-  const files = await Promise.all(manifest.tiles.map(({ i, j }) => fetchJson<TileFile>(`t_${i}_${j}.json`)));
+export async function loadSp070(base = PACK_URL): Promise<Sp070Pack> {
+  const manifest = await fetchJson<Manifest>(base, 'manifest.json');
+  const files = await Promise.all(manifest.tiles.map(({ i, j }) => fetchJson<TileFile>(base, `t_${i}_${j}.json`)));
   const tiles = indexTiles(manifest, files);
   return {
+    townLoopCm: manifest.townLoopCm,
     axes: fillAxes(manifest, files),
     altitudeOffsetM: manifest.transform.altitudeOffsetM,
     pois: manifest.pois,

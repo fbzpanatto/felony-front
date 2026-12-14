@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideExperimentalZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
-import { PILOT_SCHEMA } from '../../models/guest-world';
+import { RUN_WORLD_SCHEMA_V1 } from '../../models/run-world';
 import { PlayerApiService } from './player-api.service';
 import { type ApiRunAdmissionIntent, type ApiRunAdmissionResponse, RunAdmissionError } from './run-admission';
 
@@ -11,7 +11,7 @@ const RUNS_URL = `${environment.apiUrl}/runs`;
 const INTENT: ApiRunAdmissionIntent = {
   requestId: '3f39669a-e20c-4981-a77f-7ea782000053',
   expectedGeneration: 6,
-  worldRecipe: PILOT_SCHEMA.generator,
+  worldRecipe: RUN_WORLD_SCHEMA_V1.generator,
   vehicleInstanceId: '40a299b2-f22d-4ee6-8d05-c2c679b96111',
   mode: 'survival',
 };
@@ -22,7 +22,7 @@ const ADMITTED: ApiRunAdmissionResponse = {
   worldSchema: 'legacy',
   originChunk: { x: 0, y: 0 },
   worldDescriptor: {
-    ...PILOT_SCHEMA,
+    ...RUN_WORLD_SCHEMA_V1,
     worldSeed: '00112233445566778899aabbccddeeff',
   },
 };
@@ -90,7 +90,7 @@ describe('PlayerApiService run admission', () => {
       { ...ADMITTED, worldDescriptor: { ...descriptor, worldSeed: 'BAD' } },
       { ...ADMITTED, worldDescriptor: { ...descriptor, worldSeed: undefined } },
       { ...ADMITTED, worldDescriptor: { ...descriptor, seedVersion: 1 } },
-      ...Object.keys(PILOT_SCHEMA).map(key => ({
+      ...Object.keys(RUN_WORLD_SCHEMA_V1).map(key => ({
         ...ADMITTED, worldDescriptor: { ...descriptor, [key]: 'unexpected' },
       })),
     ]) {

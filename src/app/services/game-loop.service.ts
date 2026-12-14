@@ -1,6 +1,5 @@
 import { Injectable, effect, inject, isDevMode } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import * as THREE from 'three';
 import { ChallengeService } from './challenges/challenge.service';
@@ -40,7 +39,8 @@ import { createPlayerVehicle, placeAtHome, resolveStartVehicleType, rollSpawnOri
 import { updateTrafficLod } from './vehicles/traffic-lod';
 import { VehicleFactoryService } from './vehicle-factory.service';
 import { CityService } from './city.service';
-import { DEFAULT_STREET_SEED, streetCityRequested } from './city/street-world';
+import { sp070DevSpot, type Sp070DevSpotKind } from './places/sp070/sp070-dev-spots';
+import { DEFAULT_STREET_SEED } from './city/street-world';
 import { TrafficService } from './traffic.service';
 import { PoliceService } from './police.service';
 import { GameStateService, GPS_ARRIVE_M, GPS_ICONS, GPS_LABELS } from './game-state.service';
@@ -55,8 +55,6 @@ import { firstValueFrom } from 'rxjs';
 import { SERVICE_ZONE_R } from './city/service-markers';
 import { Vehicle, realTopSpeed } from '../models/vehicle';
 import { CONFIG } from '../models/constants';
-import { guestPilotRequested, guestWorldForStart } from '../models/guest-world';
-import { RunAdmissionError } from './api/run-admission';
 import { POLICE_CONFIG } from '../models/police-constants';
 import { QualityLevel, VehicleType } from '../models/types';
 import { ApiRunTickResponse } from './api/api.types';
@@ -80,8 +78,6 @@ export class GameLoopService {
   public readonly playerSync = inject(PlayerSyncService);
   private state = 'MENU';
   private worldEpoch = 0;
-  private pilotTransition = false;
-  private pilotSession: number | null = null;
 
   private player!: Vehicle;
 
@@ -134,14 +130,28 @@ export class GameLoopService {
     return street.ground.sample(x, z) ? { x, y: street.ground.y, z, angle } : null;
   }
 
-  devTeleport(x: number, z: number): boolean {
-    if (!this.devTools || !this.player || this.onFoot || !this.city.isOpenLand(x, z)) return false;
+  devTeleport(x: number, z: number, angle?: number): boolean {
+    if (!this.devTools || !this.player || this.onFoot) return false;
+    const road = this.city.roadAt(x,z);
+    const placeRoad = road?.covers(x, z) ? road : null;
+    if (!placeRoad && !this.city.isOpenLand(x, z)) return false;
     this.player.pos.set(x, z);
+    if (angle !== undefined) this.player.angle = angle;
     this.player.speed = 0;
     this.player.vel.set(0, 0);
+    placeRoad?.support(this.player);
+    this.traffic.reset();
     // dt 60, not 1: with dt 1 about 2% of a 50 km jump stays in the camera focus.
-    this.graphics.updateCamera(60, x, z, 0, 0, false, this.player.angle, this.player.roadY);
+    this.graphics.updateCamera(60, x, z, 0, 0, false, this.player.angle, this.player.roadY, placeRoad ? this.player.roadY : 0);
     return true;
+  }
+
+  async devTeleportSp070(kind: Sp070DevSpotKind): Promise<boolean> {
+    if (!this.devTools) return false;
+    const road = await this.city.placeRoadReady(kind);
+    if (!road) return false;
+    const spot = sp070DevSpot(road, kind);
+    return this.devTeleport(spot.x, spot.z, spot.angle);
   }
 
   public getPlayerType(): VehicleType {
@@ -303,9 +313,6 @@ export class GameLoopService {
 
   readonly roadRage = new RoadRage(this.document, this.gameState);
   readonly devTools = !environment.production && isDevMode();
-  private readonly guestPilot = !streetCityRequested() && guestPilotRequested(this.devTools, this.document.defaultView?.location.search ?? '');
-  private readonly authenticatedPilot = this.devTools && !streetCityRequested()
-    && new URLSearchParams(this.document.defaultView?.location.search ?? '').get('authenticatedPilot') === '1';
 
   private drawSightLines(px: number, pz: number): void {
     const lines = this.graphics.sightLines, y = (this.player?.roadY ?? 0) + 1.5;
@@ -349,7 +356,7 @@ export class GameLoopService {
   }
 
   /** Renderiza o mundo antes de liberar menu/HUD. Falhas aqui chegam ao loading. */
-  private async revealReadyWorld(epoch = this.worldEpoch, activate?: () => void): Promise<void> {
+  private async revealReadyWorld(epoch = this.worldEpoch): Promise<void> {
     this.gameState.loadingStage.set('PREPARANDO O PRIMEIRO QUADRO');
     await loadingFrame();
     if (epoch !== this.worldEpoch) return;
@@ -364,11 +371,10 @@ export class GameLoopService {
       await this.graphics.prewarmTrafficTextures([...this.traffic.list(), ...this.police.list()], stillLoading);
       if (!stillLoading()) return;
     }
-    this.graphics.render(0);
+    this.graphics.render(0, this.onFoot ? null : this.player);
     const renderEpoch = this.worldEpoch;
     await loadingFrame();
     if (renderEpoch !== this.worldEpoch) return;
-    activate?.();
     this.clock.lastNow = performance.now();
     this.running = true;
     this.graphics.setAnimationLoop((now) => this.loop(now));
@@ -387,15 +393,10 @@ export class GameLoopService {
   async startGame(instanceId: string, color: number): Promise<void> {
     if (!this.gameState.loadingDone()) return;
     const validVehicleId = instanceId || this.garage.activeVehicleId() || '';
-    if (this.authenticatedPilot) return this.enterAuthenticatedPilot(validVehicleId, color, !validVehicleId);
     await this.enterGameplay(validVehicleId, color, false);
   }
 
   async restart(closeLegacyRun = false): Promise<void> {
-    if (this.authenticatedPilot) {
-      const vehicleId = this.lastType || this.garage.activeVehicleId() || '';
-      return this.enterAuthenticatedPilot(vehicleId, this.lastColor, !vehicleId);
-    }
     const epoch = this.worldEpoch;
     const street = this.city.streetWorld !== null;
     if (closeLegacyRun || street) await sync.encerrarRunAtual(this.runs, this.heat);
@@ -432,103 +433,7 @@ export class GameLoopService {
 
   async startGameOnFoot(): Promise<void> {
     if (!this.gameState.loadingDone()) return;
-    if (this.authenticatedPilot) return this.enterAuthenticatedPilot('', this.lastColor, true);
     await this.enterGameplay('', this.lastColor, true);
-  }
-
-  private async closePilotRun(): Promise<void> {
-    if (!this.runs.temAdmissaoV1) return;
-    const onFoot = this.onFoot;
-    const police = !onFoot && this.player.temporaryPolice === true;
-    const vehicle = onFoot || police ? null : this.player;
-    const result = await this.runs.encerrar(this.heat > 0 ? 'arrested' : 'quit',
-      this.foot.actorX(), this.foot.actorZ(), vehicle?.instanceId ?? null, vehicle?.type ?? null, onFoot, police);
-    if (result) return;
-    if (this.runs.encerramentoV1Recusado) throw new Error('O servidor recusou o encerramento. Esta página não pode abrir outra partida.');
-    throw new Error('O servidor não confirmou o encerramento. Selecione Iniciar para repetir o mesmo pedido.');
-  }
-
-  private async enterAuthenticatedPilot(instanceId: string, color: number, onFoot: boolean): Promise<void> {
-    if (this.pilotTransition) return;
-    if (!this.auth.autenticado()) {
-      this.gameState.runAdmissionNotice.set('Entre na sua conta para usar o piloto autenticado.');
-      return;
-    }
-    this.pilotTransition = true;
-    const session = this.auth.sessaoAtual;
-    const accountId = this.auth.usuario()?.id;
-    let epoch = this.worldEpoch;
-    const ownsWorld = () => this.auth.sessaoAtual === session && this.auth.usuario()?.id === accountId && epoch === this.worldEpoch;
-    this.gameState.runAdmissionNotice.set(null);
-    this.gameState.beginLoading('CONFIRMANDO A PARTIDA COM O SERVIDOR');
-    this.gameState.isGameStarted.set(false);
-    this.stop();
-    try {
-      await this.closePilotRun();
-      if (!ownsWorld()) return;
-      const generation = await this.playerSync.hidratar(ownsWorld);
-      if (!ownsWorld()) return;
-      const admission = await this.runs.prepararV1(onFoot ? undefined : instanceId, generation);
-      if (!ownsWorld()) return;
-      this.lastType = instanceId;
-      this.lastColor = color;
-      this.gameState.homeChunkX.set(admission.originChunk.x);
-      this.gameState.homeChunkY.set(admission.originChunk.y);
-      this.gameState.isGameOver.set(false);
-      this.gameState.gameOverReason.set('');
-      try {
-        this.resetGame(this.scene, instanceId, color, false, false, Object.freeze({
-          descriptor: admission.worldDescriptor, runId: admission.runId, epoch: epoch + 1,
-        }));
-      } finally {
-        epoch = this.worldEpoch;
-      }
-      this.pilotSession = session;
-      if (onFoot) this.comecarAPe();
-      this.gameState.loadingStage.set('PREPARANDO A VIZINHANÇA INICIAL');
-      const x = this.foot.actorX(), z = this.foot.actorZ();
-      const cx = Math.round(x / CONFIG.CHUNK), cz = Math.round(z / CONFIG.CHUNK);
-      const nearby = [-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dz => `${cx + dx},${cz + dz}`));
-      const start = performance.now();
-      while (!nearby.every(key => this.city.chunks.has(key))) {
-        this.city.update(x, z);
-        await loadingFrame();
-        if (!ownsWorld()) return;
-        if (performance.now() - start > 15000) throw new Error('A vizinhança inicial não ficou pronta.');
-      }
-      await this.revealReadyWorld(epoch, () => {
-        if (!ownsWorld() || !this.runs.ativarV1(admission)) throw new Error('A sessão mudou durante a admissão.');
-        if (onFoot) this.garage.activeVehicleId.set(null);
-        else if (this.garage.activeVehicleId() !== instanceId) this.garage.setActiveVehicle(instanceId);
-        this.gameState.isGameStarted.set(true);
-      });
-    } catch (error) {
-      if (ownsWorld()) this.gameState.runAdmissionNotice.set(this.pilotAdmissionMessage(error));
-    } finally {
-      try {
-        if (!this.gameState.isGameStarted() && epoch === this.worldEpoch) await this.returnToPilotMenu();
-      } finally {
-        this.pilotTransition = false;
-      }
-    }
-  }
-
-  private pilotAdmissionMessage(error: unknown): string {
-    if (error instanceof HttpErrorResponse) {
-      if (error.error?.codigo === 'RUN_GERACAO_DESATUALIZADA') return 'Outra partida foi aberta. Selecione Iniciar para uma nova tentativa.';
-      if (error.error?.codigo === 'RUN_ADMISSAO_DESATIVADA') return 'O servidor está com o piloto autenticado desativado.';
-      return 'O servidor não confirmou a partida. Selecione Iniciar com o mesmo veículo para verificar a tentativa.';
-    }
-    if (error instanceof RunAdmissionError) return 'O servidor recusou a partida ou enviou um mundo incompatível.';
-    return error instanceof Error ? error.message : 'Não foi possível confirmar a partida do piloto.';
-  }
-
-  private async returnToPilotMenu(): Promise<void> {
-    this.gameState.isGameStarted.set(false);
-    this.gameState.isGameOver.set(false);
-    this.collectibles.picking.set(false);
-    this.resetGame(this.scene);
-    await this.revealReadyWorld();
   }
 
   private placePlayer(): void {
@@ -627,7 +532,7 @@ export class GameLoopService {
   }
 
   private iniciarRunServidor(vehicleId: string) {
-    if (this.city.guestRun || this.authenticatedPilot || this.city.streetWorld) return;
+    if (this.city.guestRun || this.city.streetWorld) return;
     sync.abrirRun(this.depsSync(), vehicleId);
   }
 
@@ -679,10 +584,6 @@ export class GameLoopService {
   }
 
   backToMenu() {
-    if (this.authenticatedPilot && this.city.guestRun) {
-      if (!this.pilotTransition) void this.backToPilotMenu();
-      return;
-    }
     const epoch = this.worldEpoch;
     this.collectibles.picking.set(false);
     this.collectibles.clearReward();
@@ -702,30 +603,6 @@ export class GameLoopService {
       this.police.reset();
       this.resetGame(this.scene);
     });
-  }
-
-  private async backToPilotMenu(): Promise<void> {
-    this.pilotTransition = true;
-    const epoch = this.worldEpoch;
-    const session = this.auth.sessaoAtual;
-    const ownsWorld = () => epoch === this.worldEpoch && session === this.auth.sessaoAtual;
-    this.gameState.beginLoading('ENCERRANDO A PARTIDA');
-    this.gameState.isGameStarted.set(false);
-    this.stop();
-    try {
-      await this.closePilotRun();
-      if (ownsWorld()) await this.playerSync.hidratar(ownsWorld);
-    } catch (error) {
-      if (ownsWorld()) {
-        this.gameState.runAdmissionNotice.set(this.pilotAdmissionMessage(error));
-      }
-    } finally {
-      try {
-        if (epoch === this.worldEpoch) await this.returnToPilotMenu();
-      } finally {
-        this.pilotTransition = false;
-      }
-    }
   }
 
   get currentVehicle(): Vehicle { return this.player; }
@@ -807,13 +684,9 @@ export class GameLoopService {
   }
 
   private resetGame(scene: THREE.Scene, instanceId: string = '', color: number = 0xff2e88, isDemo: boolean = true,
-    newOrigin: boolean = true, admittedWorld?: NonNullable<ReturnType<typeof guestWorldForStart>>) {
-    const search = this.document.defaultView?.location.search ?? '';
-    const world = admittedWorld ?? guestWorldForStart(!isDemo && this.guestPilot && !this.auth.autenticado(),
-      search, this.worldEpoch + 1);
+    newOrigin: boolean = true) {
     this.worldEpoch++;
     this.streetAuthority.stop();
-    this.pilotSession = null;
     this.gameState.clearMessages();
     this.clock.clear();
     if (this.player) {
@@ -828,7 +701,7 @@ export class GameLoopService {
       this.gameState.homeChunkY.set(0);
     } else if (newOrigin) rollSpawnOrigin(this.gameState, Math.random, this.devTools);
     this.audio.silencePursuit();
-    this.city.reset(world);
+    this.city.reset();
     this.police.reset();
 
     this.graphics.resetFx();
@@ -927,7 +800,7 @@ export class GameLoopService {
   }
 
   async collectFromScene(position: THREE.Vector2): Promise<void> {
-    if (this.mustLeavePilotWorld() || !this.streetInputAllowed() || this.foot.enteringVehicle || !this.collectibles.picking()) return;
+    if (this.mustLeaveGuestWorld() || !this.streetInputAllowed() || this.foot.enteringVehicle || !this.collectibles.picking()) return;
     const camera = this.graphics.activeCamera;
     const raycaster = new THREE.Raycaster();
     raycaster.layers.mask = camera.layers.mask;
@@ -997,7 +870,7 @@ export class GameLoopService {
     if (this.devTools) this.roadRage.tickRoadRage(dt);   // atalho de calibragem (só em `ng serve`)
 
     try {
-      if (this.mustLeavePilotWorld()) this.leaveGuestWorld();
+      if (this.mustLeaveGuestWorld()) this.leaveGuestWorld();
       if ((this.state === 'PLAYING' || this.state === 'MENU') && !this.clock.paused) this.playFrame(dt);
 
       if (this.state === 'PLAYING' && this.runs.idAtual) this.streetAuthority.update();
@@ -1017,7 +890,7 @@ export class GameLoopService {
       this.quality.track(dt, this.elapsed);
       const _pg = perfBegin();
       this.foot.updateJackingBar();
-      this.graphics.render(dt);
+      this.graphics.render(dt, this.onFoot ? null : this.player);
       perfEnd('gfx.render', _pg);
     } catch (e) {
       console.error('[GameLoop] exceção no frame — frame pulado, jogo continua:', e);
@@ -1040,18 +913,13 @@ export class GameLoopService {
   }
 
   private leaveGuestWorld(): void {
-    if (this.pilotSession !== null) {
-      this.gameState.runAdmissionNotice.set(this.pilotSession === this.auth.sessaoAtual
-        ? 'Esta partida não está mais ativa no servidor.'
-        : null);
-    }
     this.collectibles.picking.set(false);
     this.gameState.isGameStarted.set(false);
     this.resetGame(this.scene);
   }
 
   private playFrame(dt: number) {
-    if (this.mustLeavePilotWorld()) {
+    if (this.mustLeaveGuestWorld()) {
       this.leaveGuestWorld();
       return;
     }
@@ -1080,7 +948,8 @@ export class GameLoopService {
       this.onFoot ? 0 : this.player.vel.y,
       this.onFoot,
       angle,
-      py);
+      py,
+      this.city.town?.at(px, pz) ? py : 0);
     this.traffic.updateVisualLod(px, py, pz);
     this.graphics.updatePlayerMarker(dt, !this.onFoot && !!this.player,
       px, (this.player?.roadY ?? 0) + (this.player?.spec.hgt ?? 0), pz);
@@ -1110,11 +979,8 @@ export class GameLoopService {
     this.hud.tick(dt, px, pz);
   }
 
-  private mustLeavePilotWorld(): boolean {
-    if (!this.city.guestRun) return false;
-    if (this.pilotSession === null) return this.auth.autenticado();
-    return this.pilotSession !== this.auth.sessaoAtual ||
-      (!this.pilotTransition && this.state === 'PLAYING' && this.runs.idAtual !== this.city.guestRun.runId);
+  private mustLeaveGuestWorld(): boolean {
+    return this.city.guestRun !== null && this.auth.autenticado();
   }
 
   private runFixedSteps(dt: number) {

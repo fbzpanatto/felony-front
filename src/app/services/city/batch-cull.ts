@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { perfBegin, perfEnd } from '../../models/perf-probe';
+import type { BatchModels } from './building-lod';
 import { LAYER } from './geometry';
 
 const SLOTS = 8;
@@ -9,12 +10,12 @@ const SHADOW_SNAP_MARGIN = 4;
 const MAX_DRIFT = 8;
 const LOW_CASTER_TOP = 0.6;
 const PLANE_FLOATS = 24;
-const TREE_SHADOW_RADIUS_SQ = 32 ** 2;
 
 const _m = new THREE.Matrix4();
 const _vp = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
 const _box = new THREE.Box3();
+const _axis = new THREE.Vector3();
 
 interface InstanceInfo {
   active: boolean;
@@ -33,9 +34,13 @@ interface BatchInternals {
   _visibilityChanged: boolean;
 }
 
-function distanceSq(b: Float32Array, o: number, focus: THREE.Vector2): number {
-  const dx = b[o] - focus.x, dz = b[o + 2] - focus.y;
-  return dx * dx + dz * dz;
+function castsCityShadow(box: THREE.Box3, matrix: THREE.Matrix4, layer?: number): boolean {
+  if (layer === LAYER.arvore || layer === LAYER.tronco || layer === LAYER.detalhe || layer === LAYER.mobiliario) return false;
+  const width = (box.max.x - box.min.x) * _axis.setFromMatrixColumn(matrix, 0).length();
+  const depth = (box.max.z - box.min.z) * _axis.setFromMatrixColumn(matrix, 2).length();
+  if (Math.min(width, depth) < 0.45) return false;
+  const height = (box.max.y - box.min.y) * _axis.setFromMatrixColumn(matrix, 1).length();
+  return height >= 1.6 || (height >= 0.35 && Math.max(width, depth) >= 4);
 }
 
 // Batch AABBs are world coordinates (chunks attach before joining the offset scene), so planes move back by the render origin.
@@ -69,13 +74,15 @@ class CulledBatch {
   private readonly caster: Uint8Array;
   private readonly order: Int32Array;
   private readonly indexBytes: number;
+  private readonly distant?: Uint8Array;
   private mainCount = 0;
   private shadowCount = 0;
 
-  constructor(readonly mesh: THREE.BatchedMesh, private whenVisible?: () => void, private readonly foliageLayers?: Uint8Array) {
+  constructor(readonly mesh: THREE.BatchedMesh, private whenVisible?: () => void, layers?: Uint8Array, private readonly models?: BatchModels) {
     this.batch = mesh as unknown as BatchInternals;
     const infos = this.batch._instanceInfo;
     const n = infos.length;
+    if (models?.distant.size) this.distant = new Uint8Array(n);
     this.aabb = new Float32Array(n * 6);
     this.caster = new Uint8Array(n);
     this.order = new Int32Array(n);
@@ -83,6 +90,7 @@ class CulledBatch {
     for (let i = 0; i < n; i++) {
       mesh.getBoundingBoxAt(infos[i].geometryIndex, _box);
       mesh.getMatrixAt(i, _m);
+      const casts = mesh.castShadow && !models?.covered.has(infos[i].geometryIndex) && castsCityShadow(_box, _m, layers?.[i]);
       _box.applyMatrix4(_m.premultiply(mesh.matrixWorld));
       const o = i * 6;
       this.aabb[o] = (_box.min.x + _box.max.x) / 2;
@@ -91,11 +99,41 @@ class CulledBatch {
       this.aabb[o + 3] = (_box.max.x - _box.min.x) / 2;
       this.aabb[o + 4] = (_box.max.y - _box.min.y) / 2;
       this.aabb[o + 5] = (_box.max.z - _box.min.z) / 2;
-      this.caster[i] = mesh.castShadow && _box.max.y >= LOW_CASTER_TOP ? 1 : 0;
+      this.caster[i] = casts && _box.max.y >= LOW_CASTER_TOP ? 1 : 0;
     }
-    mesh.onBeforeRender = (): void => { this.batch._multiDrawCount = this.mainCount; };
-    mesh.onBeforeShadow = (): void => { this.batch._multiDrawCount = this.shadowCount; };
-    mesh.onAfterShadow = (): void => { this.batch._multiDrawCount = this.mainCount; };
+    if (!this.caster.includes(1)) mesh.castShadow = false;
+    const starts = this.batch._multiDrawStarts;
+    const counts = this.batch._multiDrawCounts;
+    let shadowStarts: Int32Array | undefined;
+    let filtered: Int32Array | undefined;
+    const main = (): void => {
+      this.batch._multiDrawStarts = starts;
+      this.batch._multiDrawCounts = counts;
+      this.batch._multiDrawCount = this.mainCount;
+    };
+    mesh.onBeforeRender = main;
+    mesh.onAfterShadow = main;
+    mesh.onBeforeShadow = (): void => {
+      // Preserve gl_DrawID and the main pass order without uploading another indirect texture.
+      filtered ??= new Int32Array(n);
+      if (models) shadowStarts ??= new Int32Array(n);
+      let end = 0;
+      for (let i = 0; i < this.shadowCount; i++) {
+        const id = this.order[i];
+        if (models && shadowStarts && this.caster[id]) {
+          const full = infos[id].geometryIndex;
+          const geo = this.batch._geometryInfo[models.shadow.get(full) ?? full];
+          shadowStarts[i] = geo.start * this.indexBytes;
+          filtered[i] = geo.count;
+        } else {
+          filtered[i] = this.caster[id] ? counts[i] : 0;
+        }
+        if (filtered[i]) end = i + 1;
+      }
+      if (shadowStarts) this.batch._multiDrawStarts = shadowStarts;
+      this.batch._multiDrawCounts = filtered;
+      this.batch._multiDrawCount = end;
+    };
   }
 
   get disposed(): boolean {
@@ -111,28 +149,18 @@ class CulledBatch {
     return !!group && !!group.parent && group.visible;
   }
 
-  /**
-   * One draw list serves both passes, so there is one indirect texture and no extra draw call.
-   * gl_DrawID always starts at 0, so one pass must draw a prefix of the other's list:
-   * Regular iso batches start with the visible instances. Third-person and foliage batches
-   * start with shadow casters, so the shadow pass can stop before the distant foliage.
-   */
   rebuild(renderer: THREE.WebGLRenderer, view: Float32Array | null, shadow: Float32Array | null,
-    margin: number, artworkView: Float32Array, focus?: THREE.Vector2): void {
+    margin: number, artworkView: Float32Array, pixelScale: number): void {
     const infos = this.batch._instanceInfo, geos = this.batch._geometryInfo;
     const texture = this.batch._indirectTexture as THREE.DataTexture;
     const data = texture.image.data as unknown as Uint32Array;
     const n = infos.length, order = this.order, aabb = this.aabb, caster = this.caster;
     const shadowMargin = margin + SHADOW_SNAP_MARGIN;
-    const shadowFirst = view === null || (focus !== undefined && this.foliageLayers !== undefined);
+    const shadowFirst = view === null;
     let head = 0, tail = 0;
     for (let i = 0; i < n; i++) {
       if (!infos[i].active || !infos[i].visible) continue;
-      const layer = this.foliageLayers?.[i];
-      const tree = layer === LAYER.arvore || layer === LAYER.tronco;
-      const casts = shadow !== null && caster[i] === 1
-        && (!tree || !focus || distanceSq(aabb, i * 6, focus) <= TREE_SHADOW_RADIUS_SQ)
-        && hits(shadow, aabb, i * 6, shadowMargin);
+      const casts = shadow !== null && caster[i] === 1 && hits(shadow, aabb, i * 6, shadowMargin);
       const visible = view === null || hits(view, aabb, i * 6, margin);
       if (shadowFirst ? casts : visible) order[head++] = i;
       else if (shadowFirst ? visible : casts) order[n - 1 - tail++] = i;
@@ -147,7 +175,18 @@ class CulledBatch {
         data[k] = i;
         changed = true;
       }
-      const g = geos[infos[i].geometryIndex];
+      let geometry = infos[i].geometryIndex;
+      if (this.distant && this.models) {
+        const alternate = this.models.distant.get(geometry);
+        if (alternate !== undefined) {
+          const offset = i * 6;
+          const depth = view ? 1 : Math.max(1, artworkView[20] * aabb[offset] + artworkView[21] * aabb[offset + 1]
+            + artworkView[22] * aabb[offset + 2] + artworkView[23] - Math.hypot(aabb[offset + 3], aabb[offset + 4], aabb[offset + 5]));
+          this.distant[i] = pixelScale < depth * (this.distant[i] ? 9 : 7) ? 1 : 0;
+          if (this.distant[i]) geometry = alternate;
+        }
+      }
+      const g = geos[geometry];
       this.batch._multiDrawStarts[k] = g.start * bytes;
       this.batch._multiDrawCounts[k] = g.count;
     }
@@ -186,20 +225,24 @@ export class BatchCuller {
   private lastHalfWidth = 0;
   private readonly shadow = new Float32Array(PLANE_FLOATS);
   private frame = 0;
+  private readonly lastView = new Float32Array(PLANE_FLOATS);
+  private settle = SLOTS;
+  private lastScale = 0;
   private lastPerspective = false;
   private lastShadows = false;
 
-  attach(mesh: THREE.BatchedMesh, whenVisible?: () => void, foliageLayers?: Uint8Array): void {
-    this.batches.push(new CulledBatch(mesh, whenVisible, foliageLayers));
+  attach(mesh: THREE.BatchedMesh, whenVisible?: () => void, layers?: Uint8Array, models?: BatchModels): void {
+    this.batches.push(new CulledBatch(mesh, whenVisible, layers, models));
   }
 
   /** Traffic runs before the camera, so after a cut the planes are stale until the next tick. */
   releaseView(): void {
     this.view.fill(0);
+    this.settle = SLOTS;
   }
 
   tick(renderer: THREE.WebGLRenderer, camera: THREE.Camera, shadowCamera: THREE.Camera, origin: { readonly x: number; readonly z: number },
-    shadowMoved = false, focus?: THREE.Vector2): void {
+    shadowMoved = false): void {
     this.frame++;
     camera.updateMatrixWorld();
     readPlanes(camera, this.view, origin);
@@ -211,6 +254,14 @@ export class BatchCuller {
     const perspective = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
     const shadows = renderer.shadowMap.enabled;
     if (shadows) readPlanes(shadowCamera, this.shadow, origin);
+    const pixelScale = (renderer.domElement?.height ?? 1080) * Math.abs(camera.projectionMatrix.elements[5]) * 0.5;
+    let moved = pixelScale !== this.lastScale;
+    this.lastScale = pixelScale;
+    for (let i = 0; i < PLANE_FLOATS && !moved; i++) moved = this.view[i] !== this.lastView[i];
+    if (moved) {
+      this.lastView.set(this.view);
+      this.settle = SLOTS;
+    } else if (this.settle) this.settle--;
     const force = drift > MAX_DRIFT || perspective !== this.lastPerspective || shadows !== this.lastShadows;
     this.lastPerspective = perspective;
     this.lastShadows = shadows;
@@ -229,7 +280,7 @@ export class BatchCuller {
         continue;
       }
       const shadowChanged = shadows && shadowMoved && b.mesh.castShadow;
-      if (force || shadowChanged || b.stale || b.pendingVisibility || i % SLOTS === slot) b.rebuild(renderer, view, shadow, margin, this.view, focus);
+      if (force || shadowChanged || b.stale || b.pendingVisibility || (this.settle && i % SLOTS === slot)) b.rebuild(renderer, view, shadow, margin, this.view, pixelScale);
     }
     this.batches.length = live;
   }

@@ -394,7 +394,7 @@ export class StreetTraffic {
   }
 
   private step(t: Vehicle, dt: number, ctx: StreetTrafficContext): boolean {
-    if (ctx.entryTarget === t) {
+    if (t.parked || ctx.entryTarget === t) {
       t.speed = 0;
       t.vel.set(0, 0);
       t.braking = true;

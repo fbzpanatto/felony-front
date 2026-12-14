@@ -131,6 +131,7 @@ export class TrafficService {
     if (i < 0) return;
     this.street?.drop(car, false, true);
     removeCarAt(this.cars, i);
+    car.parked = false;
     updateTrafficLod(car, 0);
     if (car.trailer) updateTrafficLod(car.trailer, 0);
     updateTextureLampVisibility(car.body, false);

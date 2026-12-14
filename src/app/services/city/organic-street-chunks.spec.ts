@@ -115,14 +115,14 @@ describe('street city chunk source', () => {
   });
 
   it('uses the lot surface as the lawn and carries the existing accesses to the public walk', () => {
-    const region = buildStreetRegion('a1b2c3d4e5f60718293a4b5c6d7e8f90', measure);
+    const region = buildStreetRegion('00000000000000000000000000000014', measure);
     if ('status' in region) throw new Error(region.reason);
     const { city } = region;
     const feed = new StreetCityChunkSource(graphics, city);
     const yards = city.parcels.placements.filter(({ recipeId }) => recipeId.includes('/yard-'));
     expect(yards.length).toBeGreaterThan(0);
     const villas = yards.filter(({ recipeId }) => recipeId.includes('/yard-villa-'));
-    expect(villas.map(({ lotId }) => lotId)).toEqual(jasmine.arrayContaining(['F88:7:8', 'F89:2:5']));
+    expect(villas.map(({ lotId }) => lotId)).toEqual(jasmine.arrayContaining(['F57:1:1', 'F139:0:6']));
     expect(new Set(villas.map(({ lotId }) => lotId.split(':')[0])).size).toBeGreaterThan(1);
     for (const villa of villas) {
       const asset = measure(villa.use, villa.seed)!;
@@ -381,10 +381,10 @@ describe('street city chunk source', () => {
     beforeEach(() => {
       feed = new StreetCityChunkSource(graphics, cityOf(MAIN_SEEDS[0]));
       scene = new THREE.Scene();
-      mesh = new ChunkMesh(graphics, [], []);
+      mesh = new ChunkMesh(graphics, []);
       mesh.setScene(scene);
       const state = { quality: () => 'HIGH', forceRebuild: () => 0 } as unknown as GameStateService;
-      stream = new ChunkStreaming(state, mesh, [], [], [], (i, j, key) => feed.prepare(i, j, key));
+      stream = new ChunkStreaming(state, mesh, [], [], (i, j, key) => feed.prepare(i, j, key));
       stream.setScene(scene);
       stream.setOrganicPreview(feed);
     });
@@ -439,7 +439,8 @@ describe('street city chunk source', () => {
           return orientNativeColliders(measure(placement.use, placement.seed)!.colliders, pose);
         });
         for (const solid of expected) {
-          expect(solids).withContext(key).toContain({ ...solid, x: solid.x - i * CONFIG.CHUNK, z: solid.z - j * CONFIG.CHUNK });
+          const local = { ...solid, x: solid.x - i * CONFIG.CHUNK, z: solid.z - j * CONFIG.CHUNK };
+          expect(solids).withContext(key).toContain(jasmine.objectContaining(local));
         }
         skewed += expected.filter(solid => Math.abs(Math.sin(2 * solid.yaw)) > 0.2).length;
       }
@@ -476,7 +477,7 @@ describe('street city chunk source', () => {
     }
   });
 
-  it('keeps the prepared geometry and colliders of the unsplit preparation', () => {
+  it('matches the reference geometry and colliders for the default city', () => {
     const feed = new StreetCityChunkSource(graphics, cityOf(MAIN_SEEDS[0]));
     let hash = 0x811c9dc5;
     const words = new Uint32Array(2), wide = new Float64Array(words.buffer);
@@ -520,7 +521,7 @@ describe('street city chunk source', () => {
       text(JSON.stringify(prep.bk.solids));
       text(JSON.stringify(prep.bk.seats.map(({ brk, ...seat }) => seat)));
     }
-    expect(hash.toString(16)).toBe('99fcccf4');
+    expect(hash.toString(16)).toBe('9e641488');
   });
 });
 

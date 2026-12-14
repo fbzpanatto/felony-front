@@ -101,14 +101,14 @@ export function roofCap(job: Job, u: number, v: number, w: number, d: number, y:
   const { p } = job;
   const q = (n: number): number => Math.round(n * 200) / 200;
   const reach = 0.14;
-  p.box(p.pick(job.style.roofDecks, 80), u, y + 0.05, v, w - PARAPET_T, 0.1, d - PARAPET_T);
+  p.slab(p.pick(job.style.roofDecks, 80), u, y + 0.05, v, w - PARAPET_T, 0.1, d - PARAPET_T, 'edges');
   p.piece(job.wall, ringGeo(q(PARAPET_T / w), q(PARAPET_T / d)), u, y, v, w, rise, d, 0, 1);
   p.piece(job.trim, ringGeo(q((PARAPET_T + reach) / (w + reach)), q((PARAPET_T + reach) / (d + reach))), u, y + rise, v, w + reach, 0.12, d + reach, 0, 1);
 }
 
 export function flatRoof(job: Job, life: boolean = true): void {
   const { p, h } = job;
-  p.box(p.pick(job.style.roofDecks, 80), 0, h + 0.05, 0, p.w - PARAPET_T, 0.1, p.d - PARAPET_T);
+  p.slab(p.pick(job.style.roofDecks, 80), 0, h + 0.05, 0, p.w - PARAPET_T, 0.1, p.d - PARAPET_T, 'edges');
   const inner = (span: number): number => Math.round((0.22 / span) * 200) / 200;
   const w = p.w - 2 * PARAPET_T, d = p.d - 2 * PARAPET_T;
   p.piece('shopFlash', ringGeo(inner(w), inner(d)), 0, h + 0.1, 0, w, 0.03, d, 0, 1);

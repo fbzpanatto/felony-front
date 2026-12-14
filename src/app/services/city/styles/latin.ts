@@ -54,11 +54,12 @@ function buildModernist(job: Job): void {
   const rows = floors - 1;
   if (rows > 0) {
     const tall = h - GROUND_H;
+    const finHeight = tall - 0.04;
     eachFace(job, (span, u, v, nu, nv) => {
       p.piece(trim, latticeGeo(span, 0.4), u + nu * 0.34, GROUND_H, v + nv * 0.34, span, tall, 1, nu, nv);
       for (const s of [-1, 1]) {
         const along = s * (span / 2 - 0.05);
-        p.box(trim, u + (nu === 0 ? along : nu * 0.18), GROUND_H + tall / 2, v + (nu === 0 ? nv * 0.18 : along), nu === 0 ? 0.1 : 0.36, tall, nu === 0 ? 0.36 : 0.1);
+        p.box(trim, u + (nu === 0 ? along : nu * 0.18), GROUND_H + finHeight / 2, v + (nu === 0 ? nv * 0.18 : along), nu === 0 ? 0.1 : 0.36, finHeight, nu === 0 ? 0.36 : 0.1);
       }
     });
   }

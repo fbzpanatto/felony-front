@@ -24,6 +24,8 @@ const BOOT_ACTIVATION_MS = 25;
 const BOOT_RADIUS = 1;
 const BOOT_TIMEOUT_MS = 120000;
 const MIN_HEADING_STEP_M = 0.5;
+const STILL_MS = 1000;
+const MAX_STILL_STEP_MS = 100;
 
 type Plan = { x: number; y: number };
 
@@ -62,6 +64,10 @@ export class StreetStreamWorld {
   private home: StreetTileCity | null = null;
   private last: { x: number; z: number } | null = null;
   private heading = { x: 0, z: 0 };
+  private stillMs = 0;
+  private lastNow = 0;
+  private wanted: ReadonlySet<string> | null = null;
+  private wantedFor = '';
 
   constructor(graphics: GraphicsService, readonly seed: string, spawn?: () => WorkerLike) {
     this.source = new StreetCityChunkSource(graphics, null, [], null, [], seed);
@@ -69,6 +75,10 @@ export class StreetStreamWorld {
   }
 
   get exitLanes(): StreetTileLanes | null { return this.exit; }
+
+  get travel(): { readonly x: number; readonly z: number } | null {
+    return this.stillMs > STILL_MS || (this.heading.x === 0 && this.heading.z === 0) ? null : this.heading;
+  }
 
   addPlaceLanes(key: string, lanes: StreetTileLanes): void {
     this.placeJobs.push({ key, lanes });
@@ -100,12 +110,16 @@ export class StreetStreamWorld {
   }
 
   update(x: number, z: number): void {
+    const now = performance.now();
     const step = this.last ? Math.hypot(x - this.last.x, z - this.last.z) : 0;
+    this.stillMs = step >= MIN_HEADING_STEP_M ? 0 : this.stillMs + Math.min(now - this.lastNow, MAX_STILL_STEP_MS);
+    this.lastNow = now;
     if (this.last && step >= MIN_HEADING_STEP_M) this.heading = { x: (x - this.last.x) / step, z: (z - this.last.z) / step };
     if (!this.last || step >= MIN_HEADING_STEP_M) this.last = { x, z };
     const { i, j } = tileOf(x, z);
     this.stream.respawnPin = this.respawn && tileOf(this.respawn.x, this.respawn.z);
     this.stream.update(i, j, this.heading.x, this.heading.z, RESIDENT_RADIUS);
+    this.refreshWanted(x, z);
     const starved = this.unready(x, z) || this.unready(x + this.heading.x * LOOK_AHEAD_M, z + this.heading.z * LOOK_AHEAD_M);
     this.activate(starved ? HELD_ACTIVATION_MS : ACTIVATION_MS, x, z);
   }
@@ -197,6 +211,20 @@ export class StreetStreamWorld {
     } while (performance.now() < until);
   }
 
+  private refreshWanted(x: number, z: number): void {
+    if (!this.travel) {
+      this.wanted = null;
+      this.wantedFor = '';
+      return;
+    }
+    const ax = x + this.heading.x * LOOK_AHEAD_M, az = z + this.heading.z * LOOK_AHEAD_M;
+    const cell = (px: number, pz: number): string => `${Math.round(px / CONFIG.CHUNK)},${Math.round(pz / CONFIG.CHUNK)}`;
+    const key = `${cell(x, z)}|${cell(ax, az)}`;
+    if (key === this.wantedFor) return;
+    this.wantedFor = key;
+    this.wanted = new Set([...this.source.tilesNeededBy(x, z), ...this.source.tilesNeededBy(ax, az)]);
+  }
+
   private unready(x: number, z: number): boolean {
     const { i, j } = tileOf(x, z);
     if (tileKind(i, j) !== 'street-city') return false;
@@ -204,10 +232,12 @@ export class StreetStreamWorld {
   }
 
   private nearestBuilt(x: number, z: number): Built | undefined {
-    let best = -1, bestD = Infinity;
+    let best = -1, bestRank = Infinity, bestD = Infinity;
     this.queue.forEach(({ city }, at) => {
+      const rank = this.wanted?.has(tileKeyOf(city.i, city.j)) ? 0 : 1;
       const d = Math.hypot(city.i * TILE_WIDTH_M - x, city.j * TILE_DEPTH_M - z);
-      if (d < bestD) { best = at; bestD = d; }
+      if (rank > bestRank || (rank === bestRank && d >= bestD)) return;
+      best = at; bestRank = rank; bestD = d;
     });
     return best < 0 ? undefined : this.queue.splice(best, 1)[0];
   }

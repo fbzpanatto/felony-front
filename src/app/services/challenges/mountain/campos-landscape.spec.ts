@@ -1,3 +1,4 @@
+import './campos-fixture';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import { PILOT_CROWN } from '../../city/pilot-flora';

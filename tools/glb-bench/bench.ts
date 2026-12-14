@@ -83,7 +83,8 @@ let measured = false;
 function measure(): void {
   if (measured || rig.root.children.length === bareChildren || besideRigs.some(b => b.r.root.children.length === b.n)) return;
   measured = true;
-  if (type === 'apex' && q.get('tails') === 'rings') previewApexTails(rig.root, lampState);
+  const tails = q.get('tails');
+  if (type === 'apex' && (tails === 'rings' || tails === 'fd')) previewApexTails(rig.root, lampState, tails);
   for (const [t, r] of [[type, rig] as const, ...besideRigs.map(b => [b.t, b.r] as const)]) {
     const box = new THREE.Box3();
     r.root.updateMatrixWorld(true);
@@ -156,7 +157,8 @@ function frame(): void {
   const brake = lampState.includes('brake');
   rig.refs.tailLamp.visible = night || brake;
   rig.refs.tailLamp.material = brake ? brakeMat : tailMat;
-  for (const b of [rig.refs.blinkerL, rig.refs.blinkerR]) if (b) b.visible = lampState.includes('blink');
+  if (rig.refs.blinkerL) rig.refs.blinkerL.visible = lampState.includes('blink') || lampState.includes('left');
+  if (rig.refs.blinkerR) rig.refs.blinkerR.visible = lampState.includes('blink') || lampState.includes('right');
   if (rig.refs.reverseLamp) rig.refs.reverseLamp.visible = lampState.includes('reverse');
   for (const { x, y, w, h, t } of tiles) {
     car.rotation.y = t.yaw;

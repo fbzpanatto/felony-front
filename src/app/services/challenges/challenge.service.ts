@@ -18,7 +18,7 @@ import { Course, COURSES, FACTORY_CAR, FIRST_C_COURSE, segment } from './course'
 import { courseMarkers } from './course-markers';
 import { cityCourse } from './street-route';
 
-import { camposSurvey, localAxis, mountainOrigin, type SerraDirection } from './mountain/campos-data';
+import { loadCampos, camposSurvey, localAxis, mountainOrigin, type SerraDirection } from './mountain/campos-data';
 import { camposChallenge, type MountainRoute } from './mountain/campos-route';
 import { roadBends } from '../places/real-road/real-road';
 import { camposStage } from './mountain/campos-scene';
@@ -34,7 +34,9 @@ export class ChallengeService {
   readonly short = signal(true);
   readonly direction = signal<SerraDirection>('down');
   readonly roadHud = signal<ReturnType<MountainRoute['telemetry']>>(null);
+  readonly mountainReady = signal(false);
   readonly routeInfo = computed(() => {
+    if (!this.mountainReady()) return { startKm: 0, endKm: 0, length: 0 };
     const { startKm, endKm, axisXY } = camposSurvey(this.direction(), this.short()).properties;
     return { startKm, endKm, length: roadBends(localAxis(axisXY), mountainOrigin).length };
   });
@@ -88,6 +90,11 @@ export class ChallengeService {
 
   open(mountain = this.mountain()): void {
     this.mountain.set(mountain);
+    if (mountain && !this.mountainReady()) {
+      void loadCampos().then(() => this.mountainReady.set(true)).catch(() => {
+        if (this.mountain()) this.notice.set('Falha ao carregar a serra. Reabra o desafio para tentar de novo.');
+      });
+    }
     this.clearCar();
     this.notice.set('');
     this.audio.aplicarPausa(true);
@@ -102,6 +109,7 @@ export class ChallengeService {
   }
 
   start(): void {
+    if (this.mountain() && !this.mountainReady()) return;
     this.clearCar();
     const id = this.index();
     this.stage = this.mountain() ? camposStage(this.direction(), this.short(), this.graphics.mat) : undefined;
@@ -300,6 +308,6 @@ export class ChallengeService {
     this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, this.stage ? car.roadY : 0);
     this.graphics.updatePlayerMarker(dt, true, car.pos.x, car.roadY + car.spec.hgt, car.pos.y);
     if (!this.stage) this.city.updateLights(car.pos.x, car.pos.y);
-    this.graphics.render(dt);
+    this.graphics.render(dt, car);
   }
 }

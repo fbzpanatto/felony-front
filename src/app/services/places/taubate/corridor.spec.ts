@@ -1,0 +1,95 @@
+import { Vector2 } from 'three';
+import { buildStreetStreamTile, type StreetTile } from '../../../models/organic-street-region';
+import { buildStreetTileCity, newStreetTileCityMemo, tileOwnsNode } from '../../../models/organic-street-tile-city';
+import { CAMPOS_TOP, CITY_TILE_RADIUS, TAUBATE } from '../../../models/world-descriptor';
+import { DEFAULT_STREET_SEED } from '../../city/street-world';
+import { measure } from '../../city/street-measure';
+import { StreetGps } from '../../game/street-gps';
+import { LaneAtlas } from '../../traffic/street/lane-atlas';
+import { buildStreetTileLanes, GHOST } from '../../traffic/street/lane-graph';
+import { loadTown } from '../campos-town/town-loader';
+import type { TownWorld } from '../campos-town/town-world';
+import { sp070LanesSteps, sp070Ports } from '../sp070/sp070-lanes';
+import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX, type Sp070Road } from '../sp070/sp070-road';
+import { sp070DevSpot } from '../sp070/sp070-dev-spots';
+import { loadCorridor } from './corridor';
+
+describe('Taubaté corridor', () => {
+  const atlas = new LaneAtlas();
+  const seed = DEFAULT_STREET_SEED;
+  let road: Sp070Road, town: TownWorld;
+
+  beforeAll(async () => {
+    const base = new Map<string, StreetTile>();
+    const net = (i: number, j: number) => {
+      const key = i+','+j;
+      if (!base.has(key)) base.set(key,buildStreetStreamTile(seed,i,j) as StreetTile);
+      return base.get(key)!;
+    };
+    const j = -CITY_TILE_RADIUS;
+    const city = buildStreetTileCity(seed,0,j,net,measure,newStreetTileCityMemo());
+    if ('status' in city) throw new Error(city.reason);
+    const exit = buildStreetTileLanes(city.network,city.geometry,{
+      seam: city.seam, border: city.borderJunctions, owns: node => tileOwnsNode(0,j,node),
+    });
+    const pack = await loadCorridor(), x = sp070ExitX(seed);
+    const west = runToEnd(buildCarriageway(pack,'w',x,pack.heightAt));
+    const east = runToEnd(buildCarriageway(pack,'e',x,west.terrainHeight));
+    road = runToEnd(assembleSp070(pack,east,west,x));
+    const lanes = runToEnd(sp070LanesSteps(road,sp070Ports(exit)));
+    runToEnd(atlas.add('0,'+j,exit));
+    for (const [i,b] of lanes.tiles()) runToEnd(atlas.add(i+','+b, runToEnd(lanes.tile(i,b))!));
+    town = await loadTown();
+  }, 300000);
+
+  it('routes through the interchange into Campos and back', () => {
+    expect(atlas.stats.stitchMisses).toBe(0);
+    const paths = atlas.paths.filter(p => p.zs[0] < -15826 && !(atlas.flags[p.id]! & GHOST));
+    expect(paths.some(p => p.edgeId.endsWith('|sp123'))).toBeTrue();
+    expect(paths.filter(p => p.deadBound || p.terminal).map(p => p.edgeId)).toEqual([]);
+    expect(paths.filter(p => p.edgeId.endsWith('|taubate')).length).toBeGreaterThanOrEqual(2);
+    const gps = new StreetGps(atlas);
+    const start = sp070DevSpot(road,'station'), back = sp070DevSpot(road,'uturn');
+    for (const goal of [TAUBATE, CAMPOS_TOP]) {
+      gps.update(1,goal,start.x,start.z,start.angle);
+      expect(gps.hasRoute).withContext('outbound '+goal.z).toBeTrue();
+    }
+    gps.update(1,back,CAMPOS_TOP.x-3,CAMPOS_TOP.z+20,0);
+    expect(gps.hasRoute).withContext('return').toBeTrue();
+  });
+
+  it('keeps both carriageways and ramp lanes clear, supported and within grade', () => {
+    const out = new Vector2();
+    let collisions = 0, worst = 0, excess = -Infinity, unsupported = 0;
+    for (const path of atlas.paths) {
+      if (atlas.flags[path.id]! & GHOST) continue;
+      for (let k=0; k<path.xs.length; k++) {
+        const x = path.xs[k]!, z = path.zs[k]!, y = path.ys[k]!;
+        if (z > -15826) continue;
+        const place = z < -32220 ? town : road;
+        if (place.collide({ x, y:z },1.35,out)) collisions++;
+        const ground = place.groundY(x,z);
+        if (ground === null || Math.abs(y-ground) > .5) unsupported++;
+        if (z < -32220) continue;
+        excess = Math.max(excess,road.pair.terrainHeight(x,z)-y);
+        if (k) worst = Math.max(worst,Math.abs(y-path.ys[k-1]!)/Math.hypot(x-path.xs[k-1]!,z-path.zs[k-1]!));
+      }
+    }
+    expect(collisions).toBe(0);
+    expect(unsupported).toBe(0);
+    expect(excess).toBeLessThan(0);
+    expect(worst).toBeLessThanOrEqual(.07);
+  }, 120000);
+
+  it('shares the SP-123 portal without a challenge runout', () => {
+    const foot = town.route.sections.at(-1)!;
+    for (const s of [road.frames.e.road.sections.at(-1)!,road.frames.w.road.sections[0]!]) {
+      expect(s.p.z).toBeCloseTo(foot.p.z+CAMPOS_TOP.z,5);
+      expect(s.p.y).toBeCloseTo(foot.p.y+CAMPOS_TOP.y,5);
+      expect(s.tx).toBeCloseTo(foot.tx,5);
+      expect(Math.abs(s.p.x-foot.p.x-CAMPOS_TOP.x)).toBeLessThan(foot.radius);
+    }
+    expect(road.sites.plazas.map(p => p.id)).toContain('cacapava-w');
+    expect(road.sites.plazas.map(p => p.id)).toContain('cacapava-e');
+  });
+});

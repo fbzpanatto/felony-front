@@ -9,7 +9,7 @@ function makeChunk(prep: PreparoDeChunk): Chunk {
     cx: prep.cx, cy: prep.cy, group: new THREE.Group(),
     stationCanopies: [],
     nightMeshes: [new THREE.Mesh()],
-    ownedGeos: [], ownedBatches: [], services: [], busStops: [], landmarks: [],
+    ownedGeos: [], ownedBatches: [], services: [], landmarks: [],
     detailBatches: [], detailVisible: true,
   };
 }
@@ -17,7 +17,7 @@ function makeChunk(prep: PreparoDeChunk): Chunk {
 function makeStreaming(): ChunkStreaming {
   const mesh = { montarPassos: function* (prep: PreparoDeChunk) { return makeChunk(prep); }, setDetail: () => {} } as unknown as ChunkMesh;
   const prepararChunk = function* (cx: number, cy: number, key: string): Generator<void, PreparoDeChunk, void> { return { cx, cy, key } as PreparoDeChunk; };
-  const streaming = new ChunkStreaming(null as unknown as GameStateService, mesh, [], [], [], prepararChunk);
+  const streaming = new ChunkStreaming(null as unknown as GameStateService, mesh, [], [], prepararChunk);
   streaming.setScene(new THREE.Scene());
   return streaming;
 }
@@ -59,7 +59,7 @@ describe('ChunkStreaming sliced construction', () => {
       prepared.push(key);
       return { cx, cy, key } as PreparoDeChunk;
     };
-    const streaming = new ChunkStreaming(null as unknown as GameStateService, mesh, [], [], [], prepararChunk);
+    const streaming = new ChunkStreaming(null as unknown as GameStateService, mesh, [], [], prepararChunk);
     streaming.setScene(new THREE.Scene());
     return streaming;
   }
@@ -99,5 +99,38 @@ describe('ChunkStreaming organic visibility', () => {
     streaming.invalidate();
     streaming.update(0, 0);
     expect(streaming.chunks.get('0,0')!.group.visible).toBe(true);
+  });
+});
+
+describe('ChunkStreaming build order', () => {
+  interface QueueAccess { buildQueue: { cx: number; cy: number; key: string }[]; obra: unknown }
+
+  function mountOrder(streaming: ChunkStreaming, travel?: { x: number; z: number } | null): string[] {
+    const order: string[] = [];
+    for (let i = 0; i < 300; i++) {
+      streaming.update(0, 0, travel);
+      for (const key of streaming.chunks.keys()) if (!order.includes(key)) order.push(key);
+    }
+    return order;
+  }
+
+  it('extends the window one cell toward the travel direction', () => {
+    const order = mountOrder(makeStreaming(), { x: -1, z: 0 });
+    expect(order).toContain('-4,0');
+    expect(order).not.toContain('3,0');
+  });
+
+  it('starts a build on the same frame even when the queue head is stale', () => {
+    const streaming = makeStreaming();
+    runUntilMounted(streaming, 0, 0, '0,0');
+    const access = streaming as unknown as QueueAccess;
+    access.buildQueue.unshift({ cx: 99, cy: 99, key: '99,99' });
+    streaming.update(0, 0);
+    expect(access.obra).not.toBeNull();
+  });
+
+  it('keeps the plain Manhattan order when no travel is given', () => {
+    const order = mountOrder(makeStreaming());
+    expect(order.slice(0, 5)).toEqual(['0,0', '-1,0', '0,-1', '0,1', '1,0']);
   });
 });

@@ -1,6 +1,6 @@
 import type { StreetTile } from '../../models/organic-street-region';
 import { plainStreetTileCity, type StreetMemoEntries, type StreetTileCity } from '../../models/organic-street-tile-city';
-import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind, WORLD_VERSION } from '../../models/world-descriptor';
+import { CITY_TILE_RADIUS, TILE_DEPTH_M, TILE_WIDTH_M, tileKind, WORLD_VERSION } from '../../models/world-descriptor';
 import type { StreetTileLanes } from '../traffic/street/lane-graph';
 import type { StreetStreamJob, StreetStreamReply } from './street-stream-jobs';
 
@@ -154,6 +154,9 @@ export class StreetTileStream {
       const distance = ring(i, j, ci, cj);
       if (distance > this.radius && ahead < PRELOAD_DOT) continue;
       slots.push({ i, j, rank: distance * 4 - ahead });
+    }
+    if (cj < -CITY_TILE_RADIUS && !slots.some(s => !s.i && s.j === -CITY_TILE_RADIUS)) {
+      slots.push({ i: 0, j: -CITY_TILE_RADIUS, rank: 20 });
     }
     return slots.sort((a, b) => a.rank - b.rank);
   }
@@ -403,6 +406,7 @@ export class StreetTileStream {
   }
 
   private pinned(i: number, j: number): boolean {
+    if (this.centre.j < -CITY_TILE_RADIUS && !i && j === -CITY_TILE_RADIUS) return true;
     const pin = this.respawnPin;
     return ring(i, j, 0, 0) <= HOME_PIN_RADIUS || pin !== null && ring(i, j, pin.i, pin.j) <= HOME_PIN_RADIUS;
   }

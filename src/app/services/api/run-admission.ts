@@ -1,10 +1,10 @@
-import { type GuestWorldRun, PILOT_SCHEMA } from '../../models/guest-world';
+import { type RunWorld, RUN_WORLD_SCHEMA_V1 } from '../../models/run-world';
 import type { ApiFrontier, ApiRunEndResponse } from './api.types';
 
 export interface ApiRunAdmissionIntent {
   readonly requestId: string;
   readonly expectedGeneration: number;
-  readonly worldRecipe: typeof PILOT_SCHEMA.generator;
+  readonly worldRecipe: typeof RUN_WORLD_SCHEMA_V1.generator;
   readonly mode?: 'normal' | 'no-police' | 'survival' | 'desert';
   readonly vehicleInstanceId?: string;
 }
@@ -15,7 +15,7 @@ export interface ApiRunAdmissionResponse {
   readonly state: 'active';
   readonly worldSchema: 'legacy';
   readonly originChunk: { readonly x: number; readonly y: number };
-  readonly worldDescriptor: GuestWorldRun['descriptor'];
+  readonly worldDescriptor: RunWorld['descriptor'];
 }
 
 export class RunAdmissionError extends Error {
@@ -26,7 +26,7 @@ export class RunAdmissionError extends Error {
 
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const WORLD_SEED = /^[0-9a-f]{32}$/;
-const PINNED_FIELDS = Object.entries(PILOT_SCHEMA);
+const PINNED_FIELDS = Object.entries(RUN_WORLD_SCHEMA_V1);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -54,7 +54,7 @@ export function readRunAdmission(body: unknown, generation: number): ApiRunAdmis
   return {
     runId, generation, state, worldSchema,
     originChunk: { x: originChunk['x'], y: originChunk['y'] },
-    worldDescriptor: Object.freeze({ ...PILOT_SCHEMA, worldSeed }),
+    worldDescriptor: Object.freeze({ ...RUN_WORLD_SCHEMA_V1, worldSeed }),
   };
 }
 

@@ -4,10 +4,10 @@ import { makeArtwork } from './world-art';
 
 if (!parentPort) throw new Error('Organic City requires a worker thread');
 const port = parentPort;
-declare const SP070_PACK: Record<string, unknown>;
+declare const PLACE_PACKS: Record<string, unknown>;
 
 globalThis.fetch = (async (url: string) => {
-  const data = SP070_PACK[url.split('/').pop()!];
+  const data = PLACE_PACKS[url];
   return { ok: data !== undefined, status: data === undefined ? 404 : 200, json: async () => data };
 }) as unknown as typeof fetch;
 

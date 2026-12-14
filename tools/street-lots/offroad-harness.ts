@@ -111,10 +111,10 @@ function mount(seed: string): World {
   const city = cityOf(seed);
   const feed = new StreetCityChunkSource(graphics, city);
   const scene = new THREE.Scene();
-  const mesh = new ChunkMesh(graphics, [], []);
+  const mesh = new ChunkMesh(graphics, []);
   mesh.setScene(scene);
   const state = { quality: () => 'HIGH', forceRebuild: () => 0 } as never;
-  const stream = new ChunkStreaming(state, mesh, [], [], [], (i, j, key) => feed.prepare(i, j, key));
+  const stream = new ChunkStreaming(state, mesh, [], [], (i, j, key) => feed.prepare(i, j, key));
   stream.setScene(scene);
   stream.setOrganicPreview(feed);
   const water: Tri[][] = [];

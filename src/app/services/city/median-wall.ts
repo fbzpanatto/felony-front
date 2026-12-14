@@ -26,13 +26,35 @@ export function medianJoint(prev: DistrictPoint, at: DistrictPoint, next: Distri
   return { outer: offset(Math.min(MEDIAN_MARGIN, limit / 2)), inner: offset(Math.min(MEDIAN_MARGIN + MEDIAN_WALL_WIDTH, limit)) };
 }
 
+function straight(a: DistrictPoint, b: DistrictPoint, c: DistrictPoint): boolean {
+  const x = b.x - a.x, z = b.z - a.z, dx = c.x - b.x, dz = c.z - b.z;
+  return x * dz === z * dx && x * dx + z * dz > 0;
+}
+
 export class MedianFaces {
   private readonly stone = new Faces();
   private readonly cap = new Faces();
 
+  private pending?: { start: MedianJoint; end: MedianJoint; closeStart: boolean; closeEnd: boolean };
+
   constructor(private readonly origin: DistrictPoint) {}
 
   add(start: MedianJoint, end: MedianJoint, closeStart: boolean, closeEnd: boolean): void {
+    const last = this.pending;
+    if (last && !closeStart && !last.closeEnd && last.end === start
+      && straight(last.start.outer, start.outer, end.outer) && straight(last.start.inner, start.inner, end.inner)) {
+      last.end = end;
+      last.closeEnd = closeEnd;
+      return;
+    }
+    this.flush();
+    this.pending = { start, end, closeStart, closeEnd };
+  }
+
+  private flush(): void {
+    if (!this.pending) return;
+    const { start, end, closeStart, closeEnd } = this.pending;
+    this.pending = undefined;
     const point = (p: DistrictPoint, y: number): Vec => [p.x - this.origin.x, y, p.z - this.origin.z];
     const side = (a: DistrictPoint, b: DistrictPoint): void => {
       const bottomA = point(a, SIDEWALK_H), bottomB = point(b, SIDEWALK_H);
@@ -44,10 +66,16 @@ export class MedianFaces {
     side(end.inner, start.inner);
     if (closeStart) side(start.inner, start.outer);
     if (closeEnd) side(end.outer, end.inner);
-    this.cap.poly([point(start.outer, TOP), point(start.inner, TOP), point(end.inner, TOP), point(end.outer, TOP)]);
+    const top = [point(start.outer, TOP), point(start.inner, TOP), point(end.inner, TOP), point(end.outer, TOP)];
+    // At a short miter the cap can be concave. Its diagonal must start at the reflex corner.
+    const inverted = (a: Vec, b: Vec, c: Vec): boolean =>
+      (b[2] - a[2]) * (c[0] - a[0]) < (b[0] - a[0]) * (c[2] - a[2]);
+    if (inverted(top[0], top[1], top[2]) || inverted(top[0], top[2], top[3])) top.push(top.shift()!);
+    this.cap.poly(top);
   }
 
   build(): readonly (readonly [string, BufferGeometry])[] {
+    this.flush();
     return [['parkRock', this.stone.build()], ['parkGravel', this.cap.build()]];
   }
 }

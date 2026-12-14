@@ -12,6 +12,9 @@ export type PlayerPerson = THREE.Group & { userData: {
   updateModel?: (dt: number, speed: number, breath: number, strike?: number) => void;
 } };
 
+const personContact = new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2).scale(0.41, 1, 0.29);
+const contactMaterial = new THREE.MeshBasicMaterial({ color: 0x201c19, transparent: true, opacity: 0.32, depthWrite: false });
+
 const jacketColor = 0x3b6998;
 const pantsColor = 0x222836;
 const limbCache = new Map<PersonJointPart, THREE.BufferGeometry>();
@@ -39,7 +42,6 @@ function playerLimb(part: PersonJointPart): THREE.BufferGeometry {
 
 function shadowedMesh(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -89,6 +91,9 @@ export function makePlayerPerson(): PlayerPerson {
   const { root: rightLegGroup, joint: rightKneeGroup } = makeLimb(0.088, PERSON_HIP, -PERSON_THIGH, thighGeo, shinGeo, mat);
 
   g.add(leftLegGroup, rightLegGroup, bodyGroup);
+  const contact = new THREE.Mesh(personContact, contactMaterial);
+  contact.position.y = 0.025;
+  g.add(contact);
   g.userData = {
     leftLegGroup,
     rightLegGroup,

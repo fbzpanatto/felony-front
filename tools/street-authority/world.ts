@@ -12,7 +12,7 @@ import { DEFAULT_STREET_SEED, streetSpawn } from '../../src/app/services/city/st
 import { streetServices, refineStreetService } from '../../src/app/services/city/street-services';
 import { LaneAtlas } from '../../src/app/services/traffic/street/lane-atlas';
 import { buildStreetTileLanes, GHOST, type StreetTileLanes } from '../../src/app/services/traffic/street/lane-graph';
-import { loadSp070 } from '../../src/app/services/places/sp070/sp070-pack';
+import { loadCorridor } from '../../src/app/services/places/taubate/corridor';
 import { sp070LanesSteps, sp070Ports, type Sp070Lanes } from '../../src/app/services/places/sp070/sp070-lanes';
 import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX } from '../../src/app/services/places/sp070/sp070-road';
 
@@ -70,7 +70,7 @@ export async function loadPlaces(seed: string): Promise<void> {
   const exit = tile(seed, 0, -CITY_TILE_RADIUS);
   if (!exit) throw new Error('SP-070 city exit unavailable');
   const exitX = sp070ExitX(seed);
-  const pack = await loadSp070();
+  const pack = await loadCorridor();
   const west = runToEnd(buildCarriageway(pack, 'w', exitX, pack.heightAt));
   const east = runToEnd(buildCarriageway(pack, 'e', exitX, (x, z) => west.terrainHeight(x, z)));
   place = runToEnd(sp070LanesSteps(runToEnd(assembleSp070(pack, east, west, exitX)), sp070Ports(exit.lanes)));

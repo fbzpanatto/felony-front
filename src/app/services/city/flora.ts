@@ -180,7 +180,7 @@ function palmCrown(look: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [lobe(0, 0, 0, 0.09, 0.09, 0.09, look, 0)];
   const count = 9;
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + hash2(i, look) * 0.4;
+    const a = (i / count) * Math.PI * 2 + hash2(i, look) * 0.32;
     parts.push(frond(a, 0.42 + 0.16 * hash2(look + 2, i), 0.5 + 0.08 * hash2(i + 3, look)));
   }
   return merged(parts);
@@ -220,13 +220,19 @@ function limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: nu
 }
 
 function palmTrunk(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const at = (t: number): readonly [number, number, number] => [0.3 * t * t, t, 0.1 * t];
-  for (let i = 0; i < 3; i++) {
-    const [ax, ay, az] = at(i / 3), [bx, by, bz] = at((i + 1) / 3);
-    parts.push(limb(ax, ay, az, bx, by, bz, 0.12 - i * 0.015, 0.105 - i * 0.015));
+  const trunk = new THREE.CylinderGeometry(0.075, 0.12, 1, 5, 3, true).translate(0, 0.5, 0);
+  const position = trunk.getAttribute('position'), normal = trunk.getAttribute('normal');
+  const n = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const t = position.getY(i);
+    position.setX(i, position.getX(i) + 0.3 * t * t);
+    position.setZ(i, position.getZ(i) + 0.1 * t);
+    n.fromBufferAttribute(normal, i);
+    n.y -= 0.6 * t * n.x + 0.1 * n.z;
+    n.normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
   }
-  return merged(parts);
+  return trunk;
 }
 
 /** Tronco sobe até dentro da copa e abre em galhos: é o que tira a árvore da cara de pirulito. */

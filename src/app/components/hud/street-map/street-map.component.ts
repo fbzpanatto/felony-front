@@ -1,3 +1,4 @@
+import { CAMPOS_TOP, TAUBATE } from '../../../models/world-descriptor';
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { DistrictPoint } from '../../../models/organic-district-geometry';
 import type { StreetServiceSpot } from '../../../services/city/street-services';
@@ -48,6 +49,8 @@ export class StreetMapComponent {
   protected readonly targetLabel = computed(() => {
     const target = this.target(), office = this.world().centralOffice?.target;
     if (!target) return '';
+    if (target.x === TAUBATE.x && target.z === TAUBATE.z) return 'Trevo de Taubaté';
+    if (target.x === CAMPOS_TOP.x && target.z === CAMPOS_TOP.z) return 'Campos do Jordão';
     const rework = this.commercialReworks().find(({ target: spot }) => target.x === spot.x && target.z === spot.z);
     if (target.x === SP070_FUEL_TARGET.x && target.z === SP070_FUEL_TARGET.z) return STATION_LABEL;
     const exit = this.city.placeExit;
@@ -73,6 +76,15 @@ export class StreetMapComponent {
     const left = 50 + (spot.x - x) * scale / WIDTH * 100;
     const top = 50 + (spot.z - z) * scale / HEIGHT * 100;
     return left >= 2 && left <= 98 && top >= 3 && top <= 97 ? { spot, left, top } : null;
+  });
+  protected readonly corridorMarker = computed(() => {
+    const campos = this.origin().z < TAUBATE.z + 600;
+    const pin = this.rimPin(campos ? CAMPOS_TOP : TAUBATE);
+    if (!pin || !this.city.placeExit) return null;
+    const station = this.stationMarker();
+    const close = station && Math.abs(pin.left-station.left) < 15 && Math.abs(pin.top-station.top) < 9;
+    return { ...pin, top: close ? pin.top + (pin.top < 50 ? 11 : -11) : pin.top,
+      label: campos ? 'Campos do Jordão' : 'Trevo de Taubaté' };
   });
   protected readonly stationMarker = computed(() => this.rimPin(SP070_FUEL_TARGET));
   protected readonly exitMarker = computed(() => {

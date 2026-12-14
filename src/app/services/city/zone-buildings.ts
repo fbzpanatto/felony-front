@@ -180,8 +180,9 @@ export function buildStadium(job: Job): void {
     [p.w / 2 - inset / 2, 0, p.d - 2 * inset, 1, 0, rise * 0.7],
     [-p.w / 2 + inset / 2, 0, p.d - 2 * inset, -1, 0, rise * 0.7],
   ];
+  const rowCount = (height: number): number => Math.max(3, Math.round(height / 0.85));
   for (const [u, v, len, nu, nv, tall] of stands) {
-    const rows = Math.max(3, Math.round(tall / 0.85));
+    const rows = rowCount(tall);
     p.piece('standConcrete', standGeo(rows, false), u, 0.5, v, len, tall, inset, -nu, -nv);
     p.piece(seat, standGeo(rows, true), u, 0.5, v, len, tall, inset, -nu, -nv);
   }
@@ -193,9 +194,10 @@ export function buildStadium(job: Job): void {
   const roofY = h + 2.0, roofRise = 1.2;
   p.piece('euZinc', shedRoof(), 0, roofY, far * (p.d / 2 - inset * 0.55), p.w - 0.4, roofRise, inset * 1.15, 0, -far);
   p.box('tongueRed', 0, roofY - 0.12, far * (p.d / 2 - inset * 1.12), p.w - 0.3, 0.42, 0.14);
-  p.piece('floodSteel', pilasterPanel(Math.max(4, Math.round(p.w / 7)), 0.05), 0, h, far * (p.d / 2 - 0.25), p.w - 0.4, roofY + roofRise - h, 1, 0, far);
+  const rowDepth = inset / rowCount(rise);
+  p.piece('floodSteel', pilasterPanel(Math.max(4, Math.round(p.w / 7)), 0.05), 0, h, far * (p.d / 2 - rowDepth * 0.4), p.w - 0.4, roofY + roofRise - h, 1, 0, far);
   for (const [su, sv] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-    const u = su * (p.w / 2 - 0.5), v = sv * (p.d / 2 - 0.5);
+    const u = su * (p.w / 2 - 0.5), v = sv * (p.d / 2 - rowDepth * 0.72);
     p.box('shopPipe', u, (h + 5) / 2, v, 0.3, h + 5, 0.3);
     p.piece('pitchLine', floodBank(), u, h + 4, v, 2.4, 1.2, 1, -su, -sv);
   }

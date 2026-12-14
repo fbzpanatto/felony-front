@@ -132,26 +132,21 @@ describe('BatchCuller', () => {
     expect(drawnInstances(mesh, 4)).toEqual([0, 1, 2, 3]);
   });
 
-  it('limits foliage shadows while preserving its geometry in the main pass', () => {
-    const mesh = makeBatch([0, 60, 62, 65], true);
+  it('excludes foliage, detail and thin trim from shadows without changing the main draw list', () => {
+    const mesh = makeBatch([0, 1, 2, 3, 4, 5], true);
+    mesh.setMatrixAt(4, new THREE.Matrix4().makeScale(4, 1, 0.1));
     inScene(mesh);
     const culler = new BatchCuller();
-    const layers = new Uint8Array([LAYER.arvore, LAYER.arvore, LAYER.tronco, LAYER.construcao]);
-    culler.attach(mesh, undefined, layers);
-    const { renderer } = fakeRenderer(true);
-    const camera = ortho(100), shadow = ortho(SHADOW_HALF);
-    const focus = new THREE.Vector2();
-    const counts = (mesh as unknown as { _multiDrawCounts: Int32Array })._multiDrawCounts;
-
-    culler.tick(renderer, camera, shadow, HOME, true, focus);
-    expect(drawnInstances(mesh, drawCount(mesh, 'shadow'))).toEqual([0, 3]);
-    expect(drawnInstances(mesh, drawCount(mesh, 'main'))).toEqual([0, 1, 2, 3]);
-    expect(Array.from(counts.slice(0, 4))).toEqual([36, 36, 36, 36]);
-
-    focus.x = 60;
-    culler.tick(renderer, camera, shadow, HOME, true, focus);
-    expect(drawnInstances(mesh, drawCount(mesh, 'shadow'))).toEqual([1, 2, 3]);
-    expect(drawnInstances(mesh, drawCount(mesh, 'main'))).toEqual([0, 1, 2, 3]);
+    culler.attach(mesh, undefined, new Uint8Array([
+      LAYER.construcao, LAYER.arvore, LAYER.tronco, LAYER.detalhe, LAYER.construcao, LAYER.construcao,
+    ]));
+    settle(culler, fakeRenderer(true).renderer, ortho(100), ortho(SHADOW_HALF));
+    const batch = mesh as unknown as { onBeforeShadow(): void; onAfterShadow(): void; _multiDrawCounts: Int32Array };
+    batch.onBeforeShadow();
+    expect(Array.from(batch._multiDrawCounts)).toEqual([36, 0, 0, 0, 0, 36]);
+    batch.onAfterShadow();
+    expect(Array.from(batch._multiDrawCounts)).toEqual([36, 36, 36, 36, 36, 36]);
+    expect(drawCount(mesh, 'main')).toBe(6);
   });
 
   it('keeps ground-hugging instances out of the shadow list', () => {
@@ -172,7 +167,7 @@ describe('BatchCuller', () => {
     settle(culler, fakeRenderer(true).renderer, ortho(VIEW_HALF), ortho(SHADOW_HALF));
 
     expect(drawCount(mesh, 'main')).toBe(1);
-    expect(drawCount(mesh, 'shadow')).toBe(1);
+    expect(drawCount(mesh, 'shadow')).toBe(0);
   });
 
   it('honours per-instance visibility on the next tick', () => {

@@ -142,7 +142,7 @@ describe('CityService in the street world', () => {
       }
       const [tag] = bk.breakMeta.entries().next().value!;
       expect(bk.b.get('lightPool')?.filter(part => part.tag === tag).length).toBe(2);
-      const mesh = new ChunkMesh(graphics, [], []);
+      const mesh = new ChunkMesh(graphics, []);
       mesh.setScene(scene);
       const chunk = mesh.montarChunk(prep);
       const lamp = (chunk.group.userData['breakables'] as Map<number, Breakable>).get(tag)!;

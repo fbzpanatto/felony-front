@@ -34,8 +34,10 @@ export interface Sp070UTurn {
 
 const NONE: Sample = { cut: 0, along: 0, grade: 0, gate: 0, height: 0, offset: Infinity, radius: 0, structure: 'road' };
 
-export function sp070UTurn(e: RealRoad, w: RealRoad): Sp070UTurn {
-  const E = e.sections[e.sections.length - 1]!, W = w.sections[0]!;
+export function sp070UTurn(e: RealRoad, w: RealRoad, junctionZ?: number): Sp070UTurn {
+  const at = (road: RealRoad, z: number) => road.sections.reduce((a,b) => Math.abs(a.p.z-z) < Math.abs(b.p.z-z) ? a : b);
+  const E = junctionZ === undefined ? e.sections.at(-1)! : at(e,junctionZ);
+  const W = junctionZ === undefined ? w.sections[0]! : at(w,junctionZ);
   const fl = Math.hypot(E.tx - W.tx, E.tz - W.tz);
   const f = { x: (E.tx - W.tx) / fl, z: (E.tz - W.tz) / fl };
   const dx = W.p.x - E.p.x, dz = W.p.z - E.p.z;
@@ -67,6 +69,7 @@ export function sp070UTurn(e: RealRoad, w: RealRoad): Sp070UTurn {
       const gap = c.offset - c.radius;
       if (gap < REACH_M && gap < best.offset - best.radius) best = c;
     };
+    if (junctionZ !== undefined && (a < 0 || a > A + d)) return NONE;
     if (a >= 0 && a <= A) consider(zone(Math.abs(v), E.radius, eY(a), (yMid - E.p.y) / A));
     if (a >= aW && a <= A) consider(zone(Math.abs(v - d), W.radius, wY(a), -(yMid - W.p.y) / (A - aW)));
     if (a > A) {
@@ -142,6 +145,6 @@ export function sp070UTurn(e: RealRoad, w: RealRoad): Sp070UTurn {
 
   return {
     d, noseRadius: rho, ramp: s0, length: A, mouthAngle: Math.acos(Math.max(-1, Math.min(1, -(E.tx * W.tx + E.tz * W.tz)))),
-    centre: rows, inner, outer, sample, onBulb, lanePath,
+    centre: rows, inner, outer: junctionZ === undefined ? outer : [], sample, onBulb, lanePath,
   };
 }

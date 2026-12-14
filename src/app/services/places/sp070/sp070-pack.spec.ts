@@ -1,3 +1,4 @@
+import '../../challenges/mountain/campos-fixture';
 import * as THREE from 'three';
 import { camposStage } from '../../challenges/mountain/campos-scene';
 import { DEFAULT_STREET_SEED } from '../../city/street-world';

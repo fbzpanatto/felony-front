@@ -1,14 +1,16 @@
+import { CAMPOS_AXIS } from './campos-axis';
 import { mulberry32 } from './utils';
 import { hashSeed, STREET_HALF_EXTENT_CM } from './organic-street-network';
 import { streetTileOrigin } from './organic-street-region';
 
-export const WORLD_VERSION = 'world-v2';
+export const WORLD_VERSION = 'world-v4';
 export const WORLD_RADIUS_M = 100_000;
 export const WORLD_NORTH = '-z' as const;
 export const CITY_TILE_RADIUS = 4;
 export const CORRIDOR_HALF_WIDTH_M = 40;
 export const TILE_WIDTH_M = STREET_HALF_EXTENT_CM.x * 2 / 100;
 export const TILE_DEPTH_M = STREET_HALF_EXTENT_CM.z * 2 / 100;
+export const CAMPOS_TOP = Object.freeze({ x: 8 * TILE_WIDTH_M, y: 982, z: -126 * TILE_DEPTH_M });
 export const COAST_VERTICES = 72;
 export const HIGHWAY_ACCESS_SPACING_M = 15_000;
 
@@ -17,6 +19,7 @@ const RING_HALF_M = { x: 84_000, z: 70_000 };
 const RING_CORNER_M = 40_000;
 const RING_ARC_STEPS = 12;
 
+export const TAUBATE = Object.freeze({ x: 4282.55, z: -25920 });
 const SP070_AXIS: readonly WorldPoint[] = [
   { x: 10, z: -1980 }, { x: 77, z: -2977 }, { x: 167, z: -3972 }, { x: 196, z: -4967 }, { x: 7, z: -5949 }, { x: -182, z: -6930 },
   { x: -317, z: -7896 }, { x: -163, z: -8873 }, { x: 505, z: -9560 }, { x: 1129, z: -10339 }, { x: 1609, z: -11201 }, { x: 2246, z: -11967 },
@@ -34,6 +37,7 @@ export type WorldDescriptor = {
   readonly version: string;
   readonly radiusM: number;
   readonly north: typeof WORLD_NORTH;
+  readonly camposTop: typeof CAMPOS_TOP;
   readonly coast: readonly WorldPoint[];
   readonly cityTiles: number;
   readonly ringRoad: readonly WorldPoint[];
@@ -84,7 +88,9 @@ function buildHighway(id: string, from: WorldPoint, to: WorldPoint): Highway {
 
 function buildSp070(): Highway {
   const exit: HighwayAccess = { kind: 'city-exit', x: 0, z: cityBoundsM().minZ };
-  return { id: 'sp070', points: [exit, ...SP070_AXIS], accessPoints: [exit] };
+  return { id: 'sp070', points: [exit, ...SP070_AXIS, ...CAMPOS_AXIS], accessPoints: [
+    exit, { kind: 'access', ...TAUBATE }, { kind: 'access', x: CAMPOS_TOP.x, z: CAMPOS_TOP.z },
+  ] };
 }
 
 function buildHighways(): readonly Highway[] {
@@ -101,7 +107,7 @@ let memo: WorldDescriptor | null = null;
 
 export function worldDescriptor(): WorldDescriptor {
   memo ??= deepFreeze({
-    version: WORLD_VERSION, radiusM: WORLD_RADIUS_M, north: WORLD_NORTH, coast: buildCoast(),
+    version: WORLD_VERSION, radiusM: WORLD_RADIUS_M, north: WORLD_NORTH, camposTop: CAMPOS_TOP, coast: buildCoast(),
     cityTiles: CITY_TILE_RADIUS, ringRoad: buildRingRoad(), highways: buildHighways(),
   });
   return memo;

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CONFIG } from '../../src/app/models/constants';
 import { wheelSlotsFor } from '../../src/app/services/vehicles/factory/wheels';
 import { buildStylizedRoninRig } from '../../src/app/services/vehicles/stylized-ronin-car';
-import { buildStylizedBusRig } from '../../src/app/services/vehicles/stylized-bus-car';
+import { getStylizedRigModule } from '../../src/app/services/vehicles/stylized/registry';
+import { VEHICLE_PAINTS } from '../../src/app/models/vehicle-paints';
 import { buildStylizedVanRig } from '../../src/app/services/vehicles/stylized-van-car';
 import { buildStylizedTruckRig } from '../../src/app/services/vehicles/stylized-truck-car';
 
@@ -60,7 +61,7 @@ function addVehicle(type: 'ronin' | 'bus' | 'van' | 'truck', x: number, color: n
   const rigSpec = { len: spec.len, wid: spec.wid, hgt: spec.hgt };
   let rig: { root: THREE.Group };
   if (type === 'ronin') rig = buildStylizedRoninRig(rigSpec, slots, lampMats, color);
-  else if (type === 'bus') rig = buildStylizedBusRig(rigSpec, slots, lampMats, color);
+  else if (type === 'bus') rig = getStylizedRigModule('bus')!.build({ spec: rigSpec, slots, lamps: lampMats, bodyColor: color });
   else if (type === 'van') rig = buildStylizedVanRig(rigSpec, slots, lampMats, 'van', 'van', color);
   else rig = buildStylizedTruckRig(rigSpec, slots, lampMats, color);
   rig.root.position.x = x;
@@ -70,7 +71,7 @@ function addVehicle(type: 'ronin' | 'bus' | 'van' | 'truck', x: number, color: n
 const mode = new URLSearchParams(location.search).get('mode') || 'ronin';
 if (mode === 'fleet') {
   addVehicle('ronin', -4.2, 0xf07a10);
-  addVehicle('bus', 2.6, 0x2f6fb5);
+  addVehicle('bus', 2.6, VEHICLE_PAINTS.bus[0]);
   addVehicle('van', 8.6, 0xe8e8ea);
   addVehicle('truck', 15.0, 0xc8302a);
 } else {
