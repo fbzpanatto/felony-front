@@ -1,10 +1,18 @@
 import { parentPort } from 'node:worker_threads';
-import { DEFAULT_STREET_SEED, makeWorld, stickerId } from './world';
+import { DEFAULT_STREET_SEED, loadPlaces, makeWorld, stickerId } from './world';
 import { makeArtwork } from './world-art';
 
 if (!parentPort) throw new Error('Organic City requires a worker thread');
 const port = parentPort;
+declare const SP070_PACK: Record<string, unknown>;
+
+globalThis.fetch = (async (url: string) => {
+  const data = SP070_PACK[url.split('/').pop()!];
+  return { ok: data !== undefined, status: data === undefined ? 404 : 200, json: async () => data };
+}) as unknown as typeof fetch;
+
 const world = makeWorld(DEFAULT_STREET_SEED);
+const places = loadPlaces(DEFAULT_STREET_SEED).catch((error: unknown) => console.warn('SP-070 lanes unavailable', error));
 const art = makeArtwork(DEFAULT_STREET_SEED);
 const methods = {
   spawn: () => world.spawn,
@@ -32,8 +40,9 @@ function dispatch(request: Request): unknown {
   }
 }
 
-port.on('message', (request: Request) => {
+port.on('message', async (request: Request) => {
   try {
+    if (request.method === 'validateTraffic') await places;
     port.postMessage({ id: request.id, result: dispatch(request) });
   } catch (error) {
     port.postMessage({ id: request.id, error: error instanceof Error ? error.message : String(error) });
