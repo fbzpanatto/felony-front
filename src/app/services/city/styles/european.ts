@@ -2,7 +2,7 @@ import { sacredPortal, sacredRose } from '../sacred-portal';
 import { withDistrictBuildings } from './district-mix';
 import { HOUSE_LOOKS_EUROPEAN, PLATES_EUROPEAN, WALLS_EUROPEAN } from '../../../models/palette';
 import {
-  CORNER_SEAM, FLOOR_H, WALL_T, arcadePanel, belfryGeo, discFaceGeo, dormerRow, framePanel, hipRoof, letterRow, mansardGeo, mullionGeo, pyramidGeo, shutterPanel,
+  CORNER_SEAM, FLOOR_H, arcadePanel, belfryGeo, discFaceGeo, dormerRow, framePanel, hipRoof, letterRow, mansardGeo, mullionGeo, pyramidGeo, shutterPanel,
 } from '../building-kit';
 import {
   BAY_M, GROUND_H, Job, band, bayCols, corners, eachFace, eaveRect, entrance, flatRoof, frontPlate, groundFaces, pitchedTop, recessedCore, ridgeAlongStreet, shellFaces, shopfront, upperFaces, shopWord,

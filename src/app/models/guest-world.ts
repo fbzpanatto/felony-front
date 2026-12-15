@@ -1,13 +1,7 @@
 import { type RunWorld, RUN_WORLD_SCHEMA_V1 } from './run-world';
 
-const DEFAULT_ON_FLAGS = ['massing', 'relief', 'houses', 'squares', 'shophouse', 'masp2', 'greenery', 'solids', 'light'] as const;
-
 export function guestPilotRequested(dev: boolean, search: string): boolean {
   return dev && new URLSearchParams(search).get('organicPilot') === '1';
-}
-
-export function defaultGuestRecipeSettings(storage: Pick<Storage, 'getItem'>): boolean {
-  return DEFAULT_ON_FLAGS.every(flag => storage.getItem(flag) !== '0') && !storage.getItem('heartDebug');
 }
 
 function randomHex128(): string {

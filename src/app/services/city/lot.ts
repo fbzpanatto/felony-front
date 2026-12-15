@@ -1,10 +1,19 @@
 import { Buckets } from './buckets';
 import { LAYER, Rect } from './geometry';
-import { GraphicsService } from '../graphics.service';
 import type { OpenUse } from './zones';
 import { SIDEWALK_PAINT_Y } from '../../models/city-levels';
 
 export const LAWN_KEYS: ReadonlySet<string> = new Set(['grass', 'lawnGreen', 'lawnLight']);
+
+export interface HouseContext {
+  readonly b: Rect;
+  readonly onZ: boolean;
+  readonly dir: number;
+  readonly axis: 'x' | 'z';
+  readonly cx: number;
+  readonly cy: number;
+  readonly qi: number;
+}
 
 /**
  * Um lote (= um quadrante do chunk): `w` metros de terra com recuo obrigatório nas bordas,
@@ -49,7 +58,7 @@ export class Lot {
 
   /**
    * Lote de casa: recuo da frente no MÍNIMO. O recuo grande existe para afastar torre do
-   * passeio; casa já recua `FRONT_STRIP` por dentro, e com o recuo do gabarito sobrava uma
+   * passeio; casa já tem recuo interno, e com o recuo do gabarito sobrava uma
    * laje de pavé de ~6 m entre a calçada e o muro — era isso que fazia o lote parecer pátio.
    *
    * FONTE ÚNICA da função do lote: setado SÓ em `blockBuilding` (buildings.ts), antes do
@@ -80,7 +89,6 @@ export class Lot {
     return Lot.FRONT + Math.max(0, this.cap - 3.8) * 0.85;
   }
 
-  /** Função do lote. `buildHouses` promove para 'house'; prédio/praça/quadra seguem seus donos. */
   kind: string = 'building';
 
   /**

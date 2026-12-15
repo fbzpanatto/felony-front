@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { GroundAtlasBuilder } from './ground-atlas';
+import { FACADE_TILE_CELL } from '../../../../tools/organic-city-drive/buildings/facades';
 import { cityBatch } from './facade-lookup';
-import { FacadeAtlasBuilder } from './facade-atlas';
+import { FacadeAtlasBuilder } from '../../../../tools/organic-city-drive/buildings/facade-atlas';
 
 describe('facade atlas texture semantics', () => {
   let textures: Record<string, THREE.Texture>;
@@ -18,6 +20,16 @@ describe('facade atlas texture semantics', () => {
     for (const texture of Object.values(textures)) texture.dispose();
   });
 
+  it('builds only the ground atlas for Campos and reuses it in previews', () => {
+    const runtime = new GroundAtlasBuilder(builder.ctx);
+    runtime.buildGroundAtlas();
+    const ground = textures['groundAtlas'];
+    expect(Object.keys(textures)).toEqual(['groundAtlas']);
+    const preview = new FacadeAtlasBuilder(runtime.ctx, runtime.atlas, runtime.paintedMats);
+    preview.buildGroundAtlas();
+    expect(textures['groundAtlas']).toBe(ground);
+  });
+
   it('resolves the original numbered slots through the procedural atlas', () => {
     for (let tile = 0; tile < 6; tile++) {
       expect(cityBatch(builder, 'facade_' + tile).key).toBe('facade');
@@ -33,6 +45,10 @@ describe('facade atlas texture semantics', () => {
     }
     expect(builder.atlas['facadeRoughness']).toBe(builder.atlas['facade']);
     expect(builder.atlas['facadeGlow']).toBe(builder.atlas['facade']);
+    const layout = builder.atlas['facade'];
+    FACADE_TILE_CELL.forEach((cell, tile) => {
+      expect(cityBatch(builder, 'facade_' + tile).uvRect).toEqual(layout.rect[cell]);
+    });
     const diffuse = textures['facadeAtlas'].image as HTMLCanvasElement;
     const rough = textures['facadeRoughnessAtlas'].image as HTMLCanvasElement;
     expect([rough.width, rough.height]).toEqual([Math.round(diffuse.width / 2), Math.round(diffuse.height / 2)]);

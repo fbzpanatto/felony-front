@@ -4,7 +4,7 @@ import { PauseMenuComponent } from '../hud/pause-menu/pause-menu.component';
 import { GameStateService } from '../../services/game-state.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterRender, inject, viewChild } from '@angular/core';
 import { ChallengeService } from '../../services/challenges/challenge.service';
-import { COURSES, FIRST_C_COURSE, MEDALS, mark, stars } from '../../services/challenges/course';
+import { MEDALS } from '../../services/challenges/course';
 
 @Component({
   selector: 'app-challenges',
@@ -16,14 +16,8 @@ import { COURSES, FIRST_C_COURSE, MEDALS, mark, stars } from '../../services/cha
 })
 export class ChallengesComponent {
   readonly game = inject(ChallengeService);
-  readonly licenses = [
-    { name: 'D', start: 0, courses: COURSES.slice(0, FIRST_C_COURSE) },
-    { name: 'C', start: FIRST_C_COURSE, courses: COURSES.slice(FIRST_C_COURSE) },
-  ] as const;
   readonly medals = MEDALS;
-  readonly mark = mark;
   readonly settings = inject(GameStateService);
-  readonly stars = stars;
   private readonly action = viewChild<ElementRef<HTMLButtonElement>>('primary');
   constructor() {
     let focused: HTMLButtonElement | undefined;

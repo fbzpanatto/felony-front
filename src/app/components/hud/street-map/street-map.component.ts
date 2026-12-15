@@ -2,7 +2,7 @@ import { CAMPOS_TOP, TAUBATE } from '../../../models/world-descriptor';
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { DistrictPoint } from '../../../models/organic-district-geometry';
 import type { StreetServiceSpot } from '../../../services/city/street-services';
-import type { StreetWorld } from '../../../services/city/street-world';
+import type { DriveWorld } from '../../../services/city/drive-world';
 import { GPS_ICONS, GameStateService } from '../../../services/game-state.service';
 import { PoliceService } from '../../../services/police.service';
 import { StreetGps, streetServiceGpsTarget } from '../../../services/game/street-gps';
@@ -27,7 +27,7 @@ const RIM = 0.94;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StreetMapComponent {
-  readonly world = input.required<StreetWorld>();
+  readonly world = input.required<DriveWorld>();
   private readonly state = inject(GameStateService);
   private readonly police = inject(PoliceService);
   private readonly city = inject(CityService);

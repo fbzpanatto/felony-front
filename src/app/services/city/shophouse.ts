@@ -25,8 +25,6 @@ export { FLOOR_H } from './building-kit';
 export { GROUND_H } from './facade-parts';
 export type { BuildingType } from './styles/style';
 
-export const SHOPHOUSE: boolean = typeof localStorage === 'undefined' || localStorage.getItem('shophouse') !== '0';
-
 export interface ShopRow {
   readonly rect: Rect;
   readonly onZ: boolean;

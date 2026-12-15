@@ -62,5 +62,3 @@ export interface Seat {
   x: number; z: number; yaw: number; h: number; ax: number; az: number;
   brk: BreakableRef | null; occupant: number;
 }
-
-export const seatAlive = (s: Seat): boolean => s.brk === null || !isDestroyed(s.brk.x, s.brk.z, s.brk.entity);

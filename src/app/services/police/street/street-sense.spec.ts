@@ -1,3 +1,4 @@
+import { buildStreetWorld, DEFAULT_STREET_SEED } from '../../city/street-world';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import { Vehicle } from '../../../models/vehicle';
@@ -19,7 +20,7 @@ const graphics = {
 
 function streetCity(): CityService {
   const city = new CityService(graphics, {} as GameStateService);
-  city.init(new THREE.Scene());
+  city.initStreetPreview(new THREE.Scene(), buildStreetWorld(graphics, DEFAULT_STREET_SEED, true));
   return city;
 }
 

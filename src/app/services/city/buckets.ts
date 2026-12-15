@@ -4,7 +4,6 @@ import { MergeEntry, hash2 } from '../../models/utils';
 import { GREENERY } from '../../models/greenery';
 import { SOLIDS } from '../../models/solids';
 import { LAYER } from './geometry';
-import { KitBudget } from './city-kit';
 import { FICUS, OAK, TreeKind, crownGeo, shapeFit, shrubGeo, trunkGeo } from './flora';
 import { PILOT_TILE_M } from '../graphics/pilot-art';
 import { pilotShrub, pilotTree } from './pilot-flora';
@@ -52,7 +51,6 @@ export class Buckets {
   remap: Readonly<Record<string, string>> | null = null;
   architecture: ((part: { key: string; geo: THREE.BufferGeometry }) => { key: string; geo: THREE.BufferGeometry; color?: number }) | null = null;
 
-  readonly kit = new KitBudget();
 
   private static readonly m = new THREE.Matrix4();
   private static readonly p = new THREE.Vector3();

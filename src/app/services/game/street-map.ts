@@ -2,7 +2,7 @@ import type { DistrictBounds, DistrictPoint } from '../../models/organic-distric
 import type { StreetZone } from '../../models/organic-street-landuse';
 import type { DistrictSurface } from '../../models/organic-district-surfaces';
 import type { StreetPlacement } from '../../models/organic-street-parcels';
-import type { StreetTileView, StreetWorld } from '../city/street-world';
+import type { StreetTileView, DriveWorld } from '../city/drive-world';
 import { nearestOnPaths, type PathHit, type StreetLaneGraph } from '../traffic/street/lane-graph';
 import { riverBedRing } from '../../models/world-rivers';
 
@@ -20,7 +20,7 @@ const WATER_COLOR = '#2b6280';
 
 export interface StreetMapView extends DistrictPoint { readonly scale: number }
 export interface StreetMapLayer { readonly canvas: HTMLCanvasElement; readonly bounds: DistrictBounds }
-const layers = new WeakMap<StreetWorld, StreetMapLayer>();
+const layers = new WeakMap<DriveWorld, StreetMapLayer>();
 const tileLayers = new WeakMap<StreetTileView, StreetMapLayer | null>();
 
 const roadLayers = new WeakMap<StreetLaneGraph, { version?: number; view: StreetMapView; roads: Path2D }>();
@@ -48,11 +48,11 @@ export function streetMapRoads(graph: StreetLaneGraph, view: StreetMapView): Pat
   return roads;
 }
 
-export function streetMapBounds(world: StreetWorld): DistrictBounds {
-  return world.tiles ? world.extent : world.source.physical.coverage[0] ?? world.extent;
+export function streetMapBounds(world: DriveWorld): DistrictBounds {
+  return world.tiles ? world.extent : world.source?.physical.coverage[0] ?? world.extent;
 }
 
-export function streetMapTileLayers(world: StreetWorld, document: Document): readonly StreetMapLayer[] {
+export function streetMapTileLayers(world: DriveWorld, document: Document): readonly StreetMapLayer[] {
   const found: StreetMapLayer[] = [];
   let built = 0;
   for (const view of world.tiles?.values() ?? []) {
@@ -93,7 +93,8 @@ export function streetMapTarget(graph: StreetLaneGraph, origin: DistrictPoint, x
   return streetMapContains(origin, target.x, target.z) ? target : null;
 }
 
-export function streetMapLayer(world: StreetWorld, document: Document): StreetMapLayer | null {
+export function streetMapLayer(world: DriveWorld, document: Document): StreetMapLayer | null {
+  if (!world.source) return null;
   const cached = layers.get(world);
   if (cached) return cached;
   const layer = renderLayer(streetMapBounds(world), world.source.physical.surfaces, world.buildings, document, world.seed, world.river === true);

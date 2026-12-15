@@ -4,7 +4,7 @@ import type { ServiceZone, Landmark } from '../city.service';
 import { CONFIG } from '../../models/constants';
 import { perfBegin, perfEnd } from '../../models/perf-probe';
 import { ChunkMesh, Chunk, PreparoDeChunk } from './chunk-mesh';
-import type { OrganicChunkFeed } from './organic-district-chunks';
+import type { OrganicChunkFeed } from './chunk-feed';
 
 const VIS_R = 2;
 // Per-frame CPU slice for preparing/assembling the one chunk in flight (ms). At least one step always runs.

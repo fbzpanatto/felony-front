@@ -6,15 +6,10 @@ import { VAULT_BANK_SIGNS, vaultBankSignMaterial } from './vault-bank-signs';
 import { CENTRAL_OFFICE_GLASS, centralOfficeGlassMaterial } from './glass-surface';
 import { GROUND, wallSurfaceShader } from './wall-surface';
 import { loadLawnSurface } from './lawn-surface';
-import { loadFacadeSurface } from './facade-surface';
 import { CONFIG } from '../../models/constants';
 import { PALETTE } from '../../models/palette';
-import {
-  drawApronTile, drawRoofClayRepeat, drawRoofDeckRepeat, drawRoofDeckWoodRepeat, drawRoofGravelTopRepeat,
-  drawRoofSlateRepeat, drawRoofTopRepeat,
-} from './tiles';
-import { normalFromCanvas } from './facades';
-import type { FacadeAtlasBuilder } from './facade-atlas';
+import { drawApronTile } from './ground-painters';
+import { normalFromCanvas } from './normal-map-canvas';
 import { makeCanvas, toTex, canvasTexture } from './canvas-texture';
 import { ensureIndexed } from './corner-awning-geometry';
 import { POLE_BASE, buildSignalPole, buildLampPost, buildLampHead, buildLampLens } from './signal-lamp-geometry';
@@ -26,7 +21,6 @@ export interface BaseResourcesContext {
   readonly mat: Record<string, THREE.Material>;
   readonly matSprite: Record<string, THREE.SpriteMaterial>;
   readonly foliage: Foliage;
-  readonly facadeAtlas: FacadeAtlasBuilder;
   readonly bushVariants: number;
   renderer(): THREE.WebGLRenderer;
 }
@@ -386,7 +380,6 @@ function flagstone(mat: THREE.MeshStandardMaterial, aniso: number): void {
 export function buildMats(ctx: BaseResourcesContext): void {
   const renderer = ctx.renderer();
   void loadLawnSurface(renderer.capabilities.getMaxAnisotropy());
-  void loadFacadeSurface(renderer.capabilities.getMaxAnisotropy());
   const m = ctx.mat;
   m[VAULT_BANK_SIGNS] = vaultBankSignMaterial();
   m['solid'] = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.83, metalness: 0 });
@@ -397,58 +390,6 @@ export function buildMats(ctx: BaseResourcesContext): void {
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
   });
   buildCityNightMaterials(m, ctx.tex['glow']);
-  m['maspRed'] = new THREE.MeshStandardMaterial({
-    map: ctx.tex['maspRedConcrete'],
-    roughness: 0.95,
-    metalness: 0.0,
-    envMapIntensity: 0.08,
-  });
-  m['facade'] = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    map: ctx.tex['facadeAtlas'],
-    emissive: 0xffffff,
-    emissiveMap: ctx.tex['facadeGlowAtlas'],
-    emissiveIntensity: 0.0,
-    roughnessMap: ctx.tex['facadeRoughnessAtlas'],
-    roughness: 1.0,
-    metalness: 0.0,
-    envMapIntensity: 0.10,
-    normalMap: ctx.tex['facadeNormalAtlas'],
-    normalScale: new THREE.Vector2(0.75, 0.75),
-  });
-  ctx.facadeAtlas.buildPaintedFacades();
-  m['roof'] = new THREE.MeshStandardMaterial({ map: ctx.tex['roofAtlas'], roughness: 0.9, metalness: 0.0, envMapIntensity: 0.10 });
-  // Telhado de casa: textura PRÓPRIA e repetível (o atlas é célula única e esticaria a telha
-  // pela água inteira). `uvScale` de quem desenha divide pela metragem da água, então a
-  // fiada sai no mesmo tamanho em casa pequena e grande. Uma repetição cobre ROOF_TEX_M.
-  const roofPanel = (cv: HTMLCanvasElement, strength: number): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({
-    map: canvasTexture(ctx.renderer(), cv, true, true),
-    normalMap: canvasTexture(ctx.renderer(), normalFromCanvas(cv, strength, 0.5), true, false),
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.90,
-    metalness: 0.0,
-    envMapIntensity: 0.10,
-  });
-  const S_ROOF = 512;
-  const cvClay = makeCanvas(S_ROOF, S_ROOF);
-  drawRoofClayRepeat(cvClay.getContext('2d')!, S_ROOF, S_ROOF, 7311);
-  const cvSlate = makeCanvas(S_ROOF, S_ROOF);
-  drawRoofSlateRepeat(cvSlate.getContext('2d')!, S_ROOF, S_ROOF, 9137);
-  m['roofClay'] = roofPanel(cvClay, 2.6);
-  m['roofSlate'] = roofPanel(cvSlate, 2.2);
-  const cvDeck = makeCanvas(S_ROOF, S_ROOF);
-  drawRoofDeckRepeat(cvDeck.getContext('2d')!, S_ROOF, S_ROOF, 5519);
-  m['roofDeck'] = roofPanel(cvDeck, 1.2);
-  const cvDeckWood = makeCanvas(S_ROOF, S_ROOF);
-  drawRoofDeckWoodRepeat(cvDeckWood.getContext('2d')!, S_ROOF, S_ROOF, 4423);
-  m['roofDeckWood'] = roofPanel(cvDeckWood, 1.4);
-  // topo de prédio: manta asfáltica e brita — coberturas de laje, não telha
-  const cvTop = makeCanvas(S_ROOF, S_ROOF);
-  drawRoofTopRepeat(cvTop.getContext('2d')!, S_ROOF, S_ROOF, 3391);
-  m['roofTop'] = roofPanel(cvTop, 1.6);
-  const cvGravel = makeCanvas(S_ROOF, S_ROOF);
-  drawRoofGravelTopRepeat(cvGravel.getContext('2d')!, S_ROOF, S_ROOF, 8867);
-  m['roofGravel'] = roofPanel(cvGravel, 1.5);
   m['ground'] = new THREE.MeshStandardMaterial({ map: ctx.tex['groundAtlas'], roughness: 0.9, metalness: 0.0, envMapIntensity: 0.10 });
   wallSurfaceShader(m['ground'], GROUND);
   const S_APRON = 512;

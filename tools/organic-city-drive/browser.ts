@@ -6,6 +6,8 @@ import { Vehicle } from '../../src/app/models/vehicle';
 import { AssetsService } from '../../src/app/services/assets.service';
 import { GameStateService } from '../../src/app/services/game-state.service';
 import { GraphicsService } from '../../src/app/services/graphics.service';
+import { FacadeAtlasBuilder } from './buildings/facade-atlas';
+import { buildMaspConcreteTexture, buildPreviewBuildings } from './buildings/materials';
 import { PostProcessingService } from '../../src/app/services/post-processing.service';
 import { StreetCityChunkSource } from '../../src/app/services/city/organic-street-chunks';
 import { VehicleFactoryService } from '../../src/app/services/vehicle-factory.service';
@@ -25,9 +27,13 @@ async function startDrive() {
     AssetsService, GameStateService, GraphicsService, PostProcessingService,
   ], null as never);
   const graphics = injector.get(GraphicsService);
-  const assets = injector.get(AssetsService);
   const state = injector.get(GameStateService);
   graphics.init(canvas);
+  const { ctx, atlas, paintedMats } = graphics.cityAtlas;
+  const buildings = new FacadeAtlasBuilder(ctx, atlas, paintedMats);
+  buildings.buildAtlas();
+  ctx.tex['maspRedConcrete'] = buildMaspConcreteTexture();
+  buildPreviewBuildings(buildings);
   graphics.setQuality('high');
   const gl = canvas.getContext('webgl2');
   if (!gl) throw new Error('The Organic development drive requires WebGL2');
@@ -49,7 +55,7 @@ async function startDrive() {
     sedan.mesh.visible = false;
     return sedan;
   };
-  const runtime = new OrganicDriveRuntime({ graphics, state, assets, createPlayer }, {
+  const runtime = new OrganicDriveRuntime({ graphics, state, createPlayer }, {
     seed: query.get('seed') ?? undefined, signed: query.get('fixture') === 'signed',
     world: query.get('world') === 'street' ? 'street' : 'organic',
   });

@@ -1,7 +1,7 @@
 import { sacredPortal } from '../sacred-portal';
 import { residentialFront } from './street-front';
 import { blockGlyphRow, sweptHipRoof } from '../building-kit';
-import { Job, GROUND_H, band, eaveRect, entrance, entrySign, groundFaces, recessedCore, shellFaces, upperFaces } from '../facade-parts';
+import { Job, band, eaveRect, entrance, entrySign, groundFaces, recessedCore, shellFaces, upperFaces } from '../facade-parts';
 import { JAPANESE } from './japanese';
 import { culturalMix } from './cultural-parts';
 import type { BuildingStyle } from './style';

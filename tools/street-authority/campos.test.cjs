@@ -21,7 +21,10 @@ test('Campos spawn, service respawns and traffic observations agree at road heig
   assert.equal((await ask('homeForChunk', 100, -600)).y, 969.883);
   assert.equal((await ask('homeForChunk', 87, -613)).y, 974.94);
   assert.equal(await ask('movementClear', [[{ x: 34, z: -1643 }, { x: 34, z: -1638 }]]), false);
-  const car = { id: '13:-133:967:7', x: 6053.519, y: 979.57, z: -47715.395, angle: 2.588527, speed: 0 };
+  assert.equal(await ask('movementClear', [[{ x: -1765, z: -1456.27 }, { x: -1757, z: -1456.27 }]]), false);
+  const stale = { id: '13:-133:967:7', x: 6053.519, y: 979.57, z: -47715.395, angle: 2.588527, speed: 0 };
+  assert.deepEqual(await ask('validateTraffic', spawn, 0, [stale], []), []);
+  const car = { id: '13:-133:933:6', x: 6056.818, y: 979.602, z: -47719.633, angle: 2.591841, speed: 0 };
   const first = await ask('validateTraffic', spawn, 0, [car], []);
   assert.deepEqual(first.map(c => c.id), [car.id]);
   const next = await ask('validateTraffic', spawn, 1, [car], first);

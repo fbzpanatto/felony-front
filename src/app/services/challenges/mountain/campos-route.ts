@@ -5,8 +5,8 @@ import { groundHeight, roadMeters, mountainOrigin, surveys, camposSurvey, localA
 export const camposChallenge: Challenge = {
   name: 'Campos do Jordão',
   goal: 'Ligue duas derrapagens de lados opostos. Vale a melhor sequência.',
-  targets: [15, 35, 65], turns: [], drift: 'switch',
-  get length() { return surveys.down.properties.axisMeters; }, timeLimit: Infinity,
+  targets: [15, 35, 65],
+  get length() { return surveys.down.properties.axisMeters; },
   build: { type: 'bavarian', upgrades: { maxSpeed: 2, accel: 6 }, parts: ['engine-cam', 'turbo-junk', 'drift'] },
 };
 
@@ -24,7 +24,7 @@ export function camposRoute(direction: SerraDirection = 'down', short = false) {
   const spine = road.sections.slice(1, -1).map(({ p }) => p);
   const course: Course = {
     ...camposChallenge, length: spine.reduce((sum, p, i) => i ? sum + Math.hypot(p.x - spine[i - 1].x, p.z - spine[i - 1].z) : 0, 0), start: points[0], gates: points.slice(1),
-    cones: new Map(), gateWidths: road.layout.slice(1).map(lane => lane.radius),
+    gateWidths: road.layout.slice(1).map(lane => lane.radius),
   };
   return { ...road, course };
 }

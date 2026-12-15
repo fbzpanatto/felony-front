@@ -2,7 +2,6 @@ import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { GraphicsService } from './graphics.service';
 import { GameStateService } from './game-state.service';
-import { streetServiceGpsTarget } from './game/street-gps';
 import { setPlaceRoad } from './game/place-support';
 import { setStreetDeck } from './game/vehicle-support';
 import { setStreetOverpass } from './game/street-overpass-support';
@@ -16,9 +15,9 @@ import { PILOT_REMAP } from './city/pilot-remap';
 import { ChunkStreaming } from './city/streaming';
 import { CityCollision } from './city/city-collision';
 import { organicSurfaceContains, organicSurfaceY, type DistrictSurface } from '../models/organic-district-surfaces';
-import type { OrganicChunkFeed, OrganicChunkInspection } from './city/organic-district-chunks';
-import { buildStreetWorld, DEFAULT_STREET_SEED, streetSeed, type StreetWorld } from './city/street-world';
-import { StreetStreamWorld } from './city/street-stream-world';
+import type { OrganicChunkFeed, OrganicChunkInspection } from './city/chunk-feed';
+import type { DriveWorld, PreviewWorld } from './city/drive-world';
+import { CamposWorld } from './places/campos-town/campos-world';
 import { OpenGround } from './city/open-ground';
 import { CAMPOS_LANE_KEY, townLanes } from './places/campos-town/town-lanes';
 import { CAMPOS_HOME, CAMPOS_SERVICES } from './places/campos-town/town-services';
@@ -33,7 +32,6 @@ import type { TollArms } from './places/sp070/sp070-sites-mesh';
 import { sp070ExitX } from './places/sp070/sp070-road';
 import { placeBuckets } from './places/sp070/sp070-sites-mesh';
 import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../models/world-descriptor';
-import type { StreamCounters } from './city/street-tile-stream';
 
 export interface ServiceZone { type: 'safe' | 'repair' | 'home'; x: number; z: number; r: number }
 export interface Landmark { name: string;x: number;z: number;h: number }
@@ -52,14 +50,14 @@ export class CityService {
   private readonly streaming: ChunkStreaming;
   private readonly collision: CityCollision;
   private organicPreview: OrganicChunkFeed | null = null;
-  private street: StreetWorld | null = null;
+  private street: DriveWorld | null = null;
   private openGround: OpenGround | null = null;
-  private stream: StreetStreamWorld | null = null;
+  private campos: CamposWorld | null = null;
   town: TownPlace | null = null;
   private place: Sp070Stream | null = null;
   private sceneInitialized = false;
 
-  constructor(private graphics: GraphicsService, private gameState: GameStateService) {
+  constructor(private graphics: GraphicsService, gameState: GameStateService) {
     this.signals = new Signals(graphics);
     this.mesh = new ChunkMesh(graphics, this.services);
     this.streaming = new ChunkStreaming(gameState, this.mesh, this.services, this.landmarks, (cx, cy, key) => {
@@ -69,13 +67,9 @@ export class CityService {
     this.collision = new CityCollision(this.streaming, this.signals, graphics);
   }
 
-  get streetWorld(): StreetWorld | null { return this.street; }
+  get streetWorld(): DriveWorld | null { return this.street; }
 
   get placeExit(): { readonly x: number; readonly z: number } | null { return this.place?.exitMarker ?? null; }
-
-  init(sc: THREE.Scene) {
-    this.mountStreet(sc, buildStreetWorld(this.graphics, streetSeed(), true));
-  }
 
   async initAsync(sc: THREE.Scene): Promise<void> {
     await this.mountStream(sc);
@@ -85,29 +79,20 @@ export class CityService {
     if (this.town?.holds(x,z)) return true;
     if (this.place?.place?.covers(x,z) && !this.place.failed &&
       !this.place.covered(Math.round(x/TILE_WIDTH_M), Math.round(z/TILE_DEPTH_M))) return true;
-    if (!this.stream?.inStreetCity(x, z)) return false;
-    if (this.stream.holds(x, z)) return true;
-    return !this.streaming.chunks.get(`${Math.round(x / CONFIG.CHUNK)},${Math.round(z / CONFIG.CHUNK)}`)?.group.visible;
+    return false;
   }
 
   isOpenLand(x: number, z: number): boolean {
-    return this.stream !== null && tileKind(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M)) === 'open';
-  }
-
-  get streamCounters(): StreamCounters | null { return this.stream?.counters() ?? null; }
-
-  pinStreetRespawn(chunk: { readonly cx: number; readonly cy: number } | null): ReturnType<StreetStreamWorld['pinRespawn']> {
-    return this.stream?.pinRespawn(chunk) ?? null;
+    return this.campos !== null && tileKind(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M)) === 'open';
   }
 
   private async mountStream(sc: THREE.Scene): Promise<void> {
-    const host = new StreetStreamWorld(this.graphics, DEFAULT_STREET_SEED);
-    const world = host.bootCampos();
-    this.stream = host;
+    const world = new CamposWorld();
+    this.campos = world;
     this.place = new Sp070Stream(sc, this.graphics.mat, sp070ExitX(world.seed), {
       ports: () => [],
-      add: (key, lanes) => host.addPlaceLanes(key, lanes),
-      drop: key => host.dropPlaceLanes(key),
+      add: (key, lanes) => world.addPlaceLanes(key, lanes),
+      drop: key => world.dropPlaceLanes(key),
       site: (draw, at) => {
         const bk = new Buckets(this.graphics, true, { x: 0, z: 0 });
         bk.remap = PILOT_REMAP;
@@ -119,15 +104,14 @@ export class CityService {
     this.town = new TownPlace(sc, this.graphics.mat);
     this.openGround = new OpenGround(sc, (i,j) => !!this.place?.covered(i,j) || !!this.town?.covered(i,j));
     this.graphics.floatingOrigin = true;
-    host.source.onChange = () => this.streaming.invalidate();
-    host.onServiceMoved = (from, spot) => {
-      if (this.gameState.gpsTarget()?.key === `street:${from.x}:${from.z}`) this.gameState.setStreetGpsTarget(streetServiceGpsTarget(spot));
-    };
+    this.initScene(sc);
+    setStreetDeck(null);
+    setStreetOverpass(null);
     this.mountStreet(sc, world);
     if (!await this.town.prepare(world.spawn.x, world.spawn.z)) throw new Error('Campos indisponível');
     const graph = this.town.pursuitAt(CAMPOS_HOME.x, CAMPOS_HOME.z);
     if (!graph) throw new Error('Ruas de Campos indisponíveis');
-    const install = host.atlas.add(CAMPOS_LANE_KEY, townLanes(graph.traffic));
+    const install = world.lanes.add(CAMPOS_LANE_KEY, townLanes(graph.traffic));
     let deadline = performance.now() + 6;
     while (!install.next().done) {
       if (performance.now() < deadline) continue;
@@ -143,22 +127,30 @@ export class CityService {
     }
   }
 
-  private mountStreet(sc: THREE.Scene, world: StreetWorld): void {
+  initStreetPreview(sc: THREE.Scene, world: PreviewWorld): void {
     this.initOrganicPreview(sc, world.source);
-    this.street = world;
     setStreetDeck((x, z, out) => world.source.riverDeckAt(x, z, out));
     setStreetOverpass((x, z, out) => world.source.overpassAt(x, z, out));
+    this.mountStreet(sc, world);
+  }
+
+  private mountStreet(sc: THREE.Scene, world: DriveWorld): void {
+    this.street = world;
     selectBreakableRun(true);
     this.signals.initStreet(sc, world.signals, world.ground);
   }
 
   initOrganicPreview(scene: THREE.Scene, source: OrganicChunkFeed): void {
-    if (this.sceneInitialized) throw new Error('Organic preview needs a fresh CityService');
-    this.sceneInitialized = true;
+    this.initScene(scene);
     this.organicPreview = source;
+    this.streaming.setOrganicPreview(source);
+  }
+
+  private initScene(scene: THREE.Scene): void {
+    if (this.sceneInitialized) throw new Error('City scene already initialized');
+    this.sceneInitialized = true;
     this.mesh.setScene(scene);
     this.streaming.setScene(scene);
-    this.streaming.setOrganicPreview(source);
   }
 
   private world: RunWorld | null = null;
@@ -178,14 +170,14 @@ export class CityService {
   }
 
   update(px: number, pz: number): void {
-    this.stream?.update(px, pz);
+    this.campos?.update();
     if (this.place) {
       if (this.place.update(px, pz)) this.openGround?.refresh();
       if (this.town?.update(px,pz)) this.openGround?.refresh();
       setPlaceRoad(this.roadAt(px,pz));
     }
     this.openGround?.update(px, pz);
-    this.streaming.update(px, pz, this.stream !== null);
+    if (this.organicPreview) this.streaming.update(px, pz, false);
   }
 
   setNight(isNight: boolean): void {
@@ -215,7 +207,7 @@ export class CityService {
   }
 
   wheelSurface(x: number, z: number): { y: number; absoluteY?: boolean; grass: boolean; finish: DistrictSurface['finish'] } {
-    if (this.stream && !this.stream.inStreetCity(x, z)) {
+    if (this.campos) {
       const road = this.roadAt(x,z);
       const paved = !!road?.onRoad(x,z);
       return { y: road?.groundY(x,z) ?? 0, absoluteY: true, grass: !paved, finish: paved ? 'asphalt' : 'grass' };
@@ -247,8 +239,8 @@ export class CityService {
   private pushInsideEdge(pos: THREE.Vector2, radius: number, out: THREE.Vector2, hit: THREE.Vector2 | null): THREE.Vector2 | null {
     let nx = hit ? out.x : 0, nz = hit ? out.y : 0;
     let pushed = false;
-    if (this.stream) {
-      const wall = this.stream.pushOut(pos, radius);
+    if (this.campos) {
+      const wall = this.campos.pushOut(pos, radius);
       if (wall) { nx += wall.nx; nz += wall.nz; pushed = true; }
     } else {
       const { minX, maxX, minZ, maxZ } = this.street!.extent;

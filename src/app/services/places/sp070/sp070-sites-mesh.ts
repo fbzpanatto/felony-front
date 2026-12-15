@@ -6,7 +6,7 @@ import { letterText } from '../../city/building-kit/signs';
 import { LAYER } from '../../city/geometry';
 import { buildFuelStation } from '../../city/fuel-station';
 import { Lot } from '../../city/lot';
-import { LATIN } from '../../city/styles/latin';
+import { LATIN_ROOF_DECKS } from '../../city/styles/latin-roofs';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { surface } from '../real-road/road-mesh';
 import { SEPARATOR_REACH_M, type Sp070Obb, type Sp070Plaza, type Sp070Sites, type Sp070Station } from './sp070-sites';
@@ -118,7 +118,7 @@ function worldBox(at: Sp070Station, lx: number, lz: number, hx: number, hz: numb
 export function drawStation(bk: Buckets, at: Sp070Station): Sp070Obb[] {
   const lot = new Lot(0, 0, LOT_ACROSS_M, LOT_ALONG_M, [0, 0], 5, false, false);
   const ctx = { b: lot.bounds, onZ: false, dir: 1, axis: 'x' as const, cx: 0, cy: 0, qi: 0 };
-  buildFuelStation(bk, lot, lot.bounds, ctx, LATIN);
+  buildFuelStation(bk, lot, lot.bounds, ctx, { key: 'latin', roofDecks: LATIN_ROOF_DECKS });
   bk.in(LAYER.mobiliario, () => {
     bk.box('kitMetal', PYLON_X, 3.4, PYLON_Z, 0.4, 6.8, 0.4);
     bk.box('gasBlue', PYLON_X, 6.4, PYLON_Z, 0.3, 1.7, 2.6);

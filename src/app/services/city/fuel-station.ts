@@ -2,17 +2,18 @@ import { SIDEWALK_PAINT_Y } from '../../models/city-levels';
 import type { StationCanopy } from '../graphics/station-lights';
 import { Placer, letterRow, signIndex } from './building-kit';
 import type { Buckets } from './buckets';
-import { GROUND_H, type Job, roofCap, vitrine } from './facade-parts';
+import { GROUND_H } from './facade-core';
+import { roofCap } from './facade-roof';
+import { recessedVitrine } from './storefront';
 import { LAYER, type Rect } from './geometry';
-import type { HouseContext } from './houses';
-import { Lot } from './lot';
+import { Lot, type HouseContext } from './lot';
 import { GROUND, type Frame, rectOf, box } from './squares';
 import type { BuildingStyle } from './styles/style';
 
 const POSTO = signIndex('POSTO');
 const MARKET = signIndex('MERCADO');
 
-export function buildFuelStation(bk: Buckets, lot: Lot, bounds: Rect, ctx: HouseContext, style: BuildingStyle): void {
+export function buildFuelStation(bk: Buckets, lot: Lot, bounds: Rect, ctx: HouseContext, style: Pick<BuildingStyle, 'key' | 'roofDecks'>): void {
   const f: Frame = { cx: bounds.x, cz: bounds.z, alongX: ctx.onZ };
   const width = ctx.onZ ? bounds.sx : bounds.sz;
   const depth = ctx.onZ ? bounds.sz : bounds.sx;
@@ -36,7 +37,7 @@ export function buildFuelStation(bk: Buckets, lot: Lot, bounds: Rect, ctx: House
   bk.in(LAYER.construcao, () => {
     const p = new Placer(bk, store, ctx.onZ, dir, ctx.cx * 13 + ctx.cy * 7 + ctx.qi);
     const wall = 'gasCanopy';
-    const job: Job = { p, wall, trim: 'gasBlue', accent: 'gasGold', floors: 1, h: GROUND_H, left: true, right: true, back: true, freeLeft: true, freeRight: true, style };
+    const job = { p, wall, trim: 'gasBlue', style };
     const openH = 2.78;
     const open = shopWidth - 1.7;
     const face = p.d / 2;
@@ -60,7 +61,7 @@ export function buildFuelStation(bk: Buckets, lot: Lot, bounds: Rect, ctx: House
     p.box('gasBlue', 0, (openH + GROUND_H) / 2, face - 0.13, shopWidth, GROUND_H - openH, 0.32);
     p.box('gasGold', 0, openH + 0.07, face + 0.047, shopWidth - 0.04, 0.11, 0.05);
     p.box('shopWood', 0, (GROUND + openH) / 2, face - 0.318, open, openH - GROUND, 0.015);
-    vitrine(job, open, openH, 0, MARKET);
+    recessedVitrine(job, open, openH, 0, MARKET);
     roofCap(job, 0, 0, shopWidth - 0.15, shopDepth - 0.15, GROUND_H, 0.2);
   });
 

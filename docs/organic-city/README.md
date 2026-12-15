@@ -8,13 +8,12 @@ The engine reuses [WorldHit](../../src/app/services/game/world-hit.ts), [wave an
 
 From the repository root, run `node tools/street-police/soak.cjs`.
 
-## World streaming
+## Organic City preview and tools
 
-The game always streams the city in 480 x 360 m tiles around the player instead of building the whole region up front. Each tile is built from the seed alone, so the server can regenerate any tile the same way.
+Gameplay starts in [Campos do Jordão](../../src/app/services/places/campos-town/campos-world.ts). [Town buildings](../../src/app/services/places/campos-town/town-houses.ts) use GLB assets. The SP-070 toll plazas and fuel stations still use procedural geometry. The former Organic City generator remains available for offline tools and previews.
 
 - **Descriptor:** [world-descriptor.ts](../../src/app/models/world-descriptor.ts) fixes the 100 km disc, the coast, the regions and the city tile box. `tileKind(i, j)` returns `street-city`, `open` or `sea`.
-- **Tiles:** [organic-street-tile-city.ts](../../src/app/models/organic-street-tile-city.ts) builds one tile with a read-only halo of its neighbours. Ids come from position, and every road, junction, lot and collider that crosses a seam has a single owner tile. If a tile cannot be built, `plainStreetTileCity` gives a deterministic lawn instead.
-- **Streaming:** [street-tile-stream.ts](../../src/app/services/city/street-tile-stream.ts) schedules worker jobs ahead of the player, keeps an LRU cache and drops stale jobs. [street-stream-world.ts](../../src/app/services/city/street-stream-world.ts) activates tiles in sliced steps. A tile becomes drivable only when its geometry, collision and lanes are all in. Until then the car is held at its edge, and each hold counts as a streaming failure. Delivered tiles activate nearest-first; while the player's cell, or the cell 80 m ahead, is not ready, activation gets 14 ms per frame instead of 3 ms. The 3 x 3 tiles around home are never evicted, and restart waits until the player is no longer held.
+- **Tiles:** [organic-street-tile-city.ts](../../src/app/models/organic-street-tile-city.ts) builds one tile with a read-only halo of its neighbours. Ids come from position, and every road, junction, lot and collider that crosses a seam has a single owner tile.
 - **Traffic, police and signals:** each tile ships its own lanes. [lane-atlas.ts](../../src/app/services/traffic/street/lane-atlas.ts) stitches them at the seams and bumps `version` on every change. Traffic, police, [signals](../../src/app/services/city/street-signals-hub.ts), GPS and the minimap resync on that version.
 - **Floating origin:** [render-origin.ts](../../src/app/services/graphics/render-origin.ts) moves the render origin on a 4.8 km grid and shifts `scene.position` to match. It stays at (0, 0) while any city tile can be resident, because city wall shaders use world positions. Gameplay and physics stay in float64 world metres. Open and sea tiles get flat [ground quads](../../src/app/services/city/open-ground.ts); sea tiles and unloaded city tiles act as walls. The DEV menu has teleport buttons to 50 km and about 97 km.
 
@@ -22,6 +21,15 @@ Checks, run from the repository root:
 
 - `node tools/street-traffic/soak.cjs 120 --stream` drives traffic and police over a 5 x 5 tile atlas while tiles load and unload.
 - `.phase-notes/stage4-origin-probe.cjs` (local, not tracked) checks render precision and the coast wall at both teleport targets against a running dev server.
+
+## Lessons from retiring procedural buildings
+
+The original checkout rendered the parks in Campos even though Git ignored their GLBs. A clean worktree exposed the missing files. [Park placement](../../src/app/services/places/campos-town/town-parks.ts) builds URLs from model names at runtime, so a successful TypeScript build cannot prove the assets will ship.
+
+- **Check the release from a clean worktree.** Keep concurrent tasks in separate worktrees. Record the base commit and compare the same routes in the same browser before updating a geometry fingerprint.
+- **Follow dynamic asset paths.** Resolve park names and the [building catalog](../../src/app/services/places/campos-town/town-lots.ts), including each urban LOD. Check Git tracking and compare file contents against the production output. Scope ignore exceptions to the asset directory.
+- **Separate preview and gameplay dependencies.** Keep [facade painters](../../tools/organic-city-drive/buildings/) and [wall map loading](../../tools/city-preview/facade-maps.ts) in the preview tools. Check production bundle inputs and copied assets separately. Shared ground materials, fuel stations, toll booths and bridge physics still have runtime consumers.
+- **Verify server behavior independently.** The [street worker](../../tools/street-authority/world.ts) uses [collision bounds](../../tools/street-authority/collision-bounds.json) tied to the world seed. Compare movement and traffic decisions against the previous worker when changing those data. The [payload test](../../tools/street-authority/payload.contract.ts) captures serialized requests at the HTTP client and parses them with the backend schema. It does not exercise authentication or database writes.
 
 ## Rivers, bridges and the flyover
 
@@ -45,7 +53,7 @@ Known limits:
 
 Checks:
 
-- Specs: `world-rivers`, `organic-street-river`, `world-overpasses` (no roundabout or junction at the crossing, continuous spine, 4.5 m clearance over the spine band, level-1 continuity), `street-overpass-support`, `street-tile-stream`, `street-stream-world`.
+- Specs: `world-rivers`, `organic-street-river`, `world-overpasses` (no roundabout or junction at the crossing, continuous spine, 4.5 m clearance over the spine band, level-1 continuity), `street-overpass-support`.
 - `STREAM_SEED=deadbeef00000000000000000000000c node tools/street-traffic/soak.cjs 120 --stream`: this seed has a flyover inside the soak window, and the soak reports cars on the deck.
 - `node tools/street-river/deck-probe.cjs` checks wheel and walker heights on a bridge.
 
@@ -60,5 +68,5 @@ The first real place is a stretch of the SP-070 (Ayrton Senna / Carvalho Pinto) 
 
 Checks:
 
-- Specs: `places/**` (including `serra-identity`, which pins the serra byte for byte), `sp070-lanes`, `sp070-pack`, `lane-graph`, `world-hit`, `street-stream-world`.
+- Specs: `places/**` (including `serra-identity`, which pins the serra byte for byte), `sp070-lanes`, `sp070-pack`, `lane-graph`, `world-hit`.
 - `node tools/places/sp070-drive-probe.cjs` drives city → exit → highway → back against a dev server on port 4300, then watches the junction parked for 120 s. Its driver does not avoid cars or police, so trust the parked watch for traffic and use the driving legs only with police off.

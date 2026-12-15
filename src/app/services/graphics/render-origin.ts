@@ -1,6 +1,5 @@
 import { Object3D, Vector3, Vector4 } from 'three';
 import { CITY_TILE_RADIUS, TILE_DEPTH_M, TILE_WIDTH_M } from '../../models/world-descriptor';
-import { RESIDENT_RADIUS } from '../city/street-tile-stream';
 
 const GRID_M = 4800;
 const TRIGGER_M = 2800;
@@ -11,8 +10,7 @@ export const renderOrigin: RenderOrigin = { x: 0, z: 0 };
 
 export const worldOriginUniform = { value: new Vector4() };
 
-// O stays 0 while any city tile can be resident, so city frames stay byte-identical.
-export const HOME_TILES = CITY_TILE_RADIUS + RESIDENT_RADIUS + 1;
+export const HOME_TILES = CITY_TILE_RADIUS + 3;
 
 // Scene-child lights take their direction from world position, so it must cancel the scene offset.
 export function pinLightToWorld(light: Object3D, base: Vector3, origin: RenderOrigin): void {

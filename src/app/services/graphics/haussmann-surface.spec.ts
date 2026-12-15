@@ -7,7 +7,8 @@ import { buildUnit, ShopSink } from '../city/shophouse';
 import { EUROPEAN } from '../city/styles/european';
 import { cityBatch } from './facade-lookup';
 import { HAUSSMANN_COLORS, HAUSSMANN_GLASS, HAUSSMANN_PLASTER, HAUSSMANN_STONE, HAUSSMANN_SURFACES, HAUSSMANN_WINDOW } from './haussmann-surface';
-import { loadFacadeSurface, facadeSurfaceUniforms } from './facade-surface';
+import { facadeSurfaceUniforms } from './facade-surface';
+import { loadFacadeSurface } from '../../../../tools/city-preview/facade-maps';
 import { WALL_PLASTER, WALL_SURFACES, wallSurfaceAlpha, wallSurfaceShader } from './wall-surface';
 
 describe('Haussmann surfaces', () => {

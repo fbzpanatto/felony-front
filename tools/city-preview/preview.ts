@@ -2,7 +2,7 @@ import { CITY_STYLES } from '../../src/app/services/city/styles/catalog';
 import * as THREE from 'three';
 import { SHOP_SIGNS } from '../../src/app/models/palette';
 import { WALL_SURFACES, wallSurfaceShader } from '../../src/app/services/graphics/wall-surface';
-import { loadFacadeSurface } from '../../src/app/services/graphics/facade-surface';
+import { loadFacadeSurface } from './facade-maps';
 import { BuildingType, ShopPlan, ShopSink, buildUnit, shopRow } from '../../src/app/services/city/shophouse';
 import { HOUSE_TYPES, houseBody } from '../../src/app/services/city/house-body';
 import { cornerHouse } from '../../src/app/services/city/corner-house';

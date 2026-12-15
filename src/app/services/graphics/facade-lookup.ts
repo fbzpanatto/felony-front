@@ -1,28 +1,26 @@
 import { ARCHITECTURAL_WALL_COLORS, TRIM_TONES } from './architectural-wall-colors';
 import { CENTRAL_OFFICE_LIGHT, NIGHT_HALO_COLORS, NIGHT_SIGN_COLORS } from './pilot-night';
-import { DistrictProgram } from '../../models/types';
-import { ART_STYLE } from '../../models/art-style';
 import { PALETTE, SHOP_SIGNS, SHOP_SOLIDS } from '../../models/palette';
-import {
-  FACADE_ATLAS, FACADE_FAMILY_TILE, FACADE_SEEDS, FACADE_TILE_CELL, FACADE_TILE_COUNT, PAINTED_SLOTS,
-  DENSE_TILE, MEDICAL_TILE, MASP_TILE, BAY_M, FLOOR_M, HOUSE_ART, HOUSE_SEEDS, HOUSE_TILE_BASE,
-} from './facades';
 import { HAUSSMANN_COLORS, HAUSSMANN_ROOF } from './haussmann-surface';
 import { ROOF_MEMBRANE, ROOF_SEAM, ROOF_TILE, WALL_BRICK, WALL_PLASTER, WALL_ROUGHCAST, WALL_SURFACE, WALL_SURFACES } from './wall-surface';
 import { PILOT_KEYS } from './pilot-art';
 import { VAULT_BANK_COLORS, VAULT_BANK_SIGNS } from './vault-bank-signs';
 import { CENTRAL_OFFICE_GLASS } from './glass-surface';
-import { AtlasLayout, PAINTED_GRID, STORE_STYLE_KEY, STORE_STYLE_KEYS } from './facade-atlas';
+import type { AtlasLayout } from './ground-atlas';
 
-/** Fachada resolvida: grade da arte, medida em metros (baía x pavimento) e célula do atlas. */
-export interface FacadeLook {
-  readonly key: string;
-  readonly cols: number;
-  readonly rows: number;
-  readonly bayM: number;
-  readonly floorM: number;
-  readonly cell: [number, number, number, number] | null;
-}
+/** Faixas térreas procedurais (desenhadas no canvas): lojas harmonizadas por família, lobby corporativo e docas industriais. */
+const STORE_STYLE_KEYS = [
+  'paint_store',
+  'paint_store_alt',
+  'paint_store_yellow',
+  'paint_store_brick',
+  'paint_store_stone',
+  'paint_store_burgundy',
+  'paint_store_teal',
+  'paint_store_concrete',
+  'paint_lobby',
+  'paint_dock',
+] as const;
 
 export interface CityBatch {
   key: string;
@@ -137,98 +135,6 @@ const CITY_LOTS: Readonly<Record<string, boolean>> = {
   apron: false, lampLens: false, windowGlow: false, nightSign: false, nightHalo: false, stationPool: false, [CENTRAL_OFFICE_LIGHT]: false,
 };
 
-export function facadeMat(i: number): string {
-  return 'facade_' + (i % PAINTED_SLOTS);
-}
-
-/** Fachada lisa do atlas: os 6 slots originais dividem 2 células lisas. */
-export function plainMat(i: number): string {
-  return 'facade_' + (i % 2);
-}
-
-/** Família do atlas (`FACADE_FAMILY_TILE`): `FACADE_SEEDS` sementes por família. */
-export function familyMat(id: string, seed: number): string {
-  const base = FACADE_FAMILY_TILE[id];
-  if (base === undefined) return 'facade_0';
-  return 'facade_' + (base + (((seed % FACADE_SEEDS) + FACADE_SEEDS) % FACADE_SEEDS));
-}
-
-/**
- * Construção de CASA (`facade-houses`): `HOUSE_ART` construções x `HOUSE_SEEDS` sementes de
- * parede. É o que separa casa de prédio — as famílias de prédio não são usadas em casa.
- */
-export function houseMat(i: number): string {
-  const n = HOUSE_ART.length * HOUSE_SEEDS;
-  return 'facade_' + (HOUSE_TILE_BASE + (((i % n) + n) % n));
-}
-
-/** Material sólido da casa (embasamento, oitão, alpendre, garagem) da mesma semente. */
-export function houseTrim(i: number): string {
-  const n = HOUSE_ART.length * HOUSE_SEEDS;
-  return HOUSE_ART[Math.floor((((i % n) + n) % n) / HOUSE_SEEDS)].trim;
-}
-
-/** Térreo com vitrine/toldo/portão. No modo legacy devolve a cor chapada antiga. */
-export function storefrontMat(fallback: string): string {
-  return ART_STYLE.paintedFacades ? STORE_STYLE_KEY : fallback;
-}
-
-/**
- * Textura do térreo conforme o programa e perfil do edifício:
- * - 'warehouse' -> docas industriais ('paint_dock')
- * - torres corporativas / escritórios altos -> lobby de vidro ('paint_lobby')
- * - comercial baixo / lojas -> lojas com variação ('paint_store' ou 'paint_store_alt')
- * - civil / residencial -> fallback (usa base própria / fachada residencial)
- */
-export function groundMat(program: DistrictProgram, family: string, styleKeyOrH: string | number, hOrSeed?: number, seedOrFallback?: number | string, fallbackArg?: string): string {
-  const styleKey = typeof styleKeyOrH === 'string' ? styleKeyOrH : '';
-  const h = typeof styleKeyOrH === 'number' ? styleKeyOrH : (hOrSeed ?? 14);
-  const seed = typeof seedOrFallback === 'number' ? seedOrFallback : (hOrSeed ?? 0);
-  const fallback = typeof fallbackArg === 'string' ? fallbackArg : (typeof seedOrFallback === 'string' ? seedOrFallback : 'concrete');
-
-  if (!ART_STYLE.paintedFacades) return fallback;
-  if (program === 'civil') return fallback;
-  if (family === 'warehouse') return 'paint_dock';
-  if (family === 'glasstower' || (program === 'comercial' && h >= 22)) {
-    return 'paint_lobby';
-  }
-  const isCommercial = program === 'comercial' || family === 'shoplow' || (program === 'residencial' && h >= 16 && seed % 4 !== 0);
-  if (!isCommercial) return fallback;
-
-  if (styleKey === 'paint_yellow' || family === 'deco' || family === 'shuttered') {
-    return 'paint_store_yellow';
-  }
-  if (styleKey === 'paint_brick' || family === 'tenement' || family === 'rowhouse' || family === 'dense') {
-    return 'paint_store_brick';
-  }
-  if (styleKey === 'paint_stone' || family === 'office' || family === 'veranda') {
-    return 'paint_store_stone';
-  }
-  if (styleKey === 'paint_burgundy') {
-    return 'paint_store_burgundy';
-  }
-  if (styleKey === 'paint_teal') {
-    return 'paint_store_teal';
-  }
-  if (styleKey === 'paint_concrete' || family === 'plain' || family === 'shoplow') {
-    return 'paint_store_concrete';
-  }
-
-  return seed % 2 === 0 ? 'paint_store_yellow' : 'paint_store_stone';
-}
-
-export function denseMat(): string {
-  return 'facade_' + DENSE_TILE;
-}
-
-export function medicalMat(): string {
-  return 'facade_' + MEDICAL_TILE;
-}
-
-export function maspMat(): string {
-  return 'facade_' + MASP_TILE;
-}
-
 export function cityBatch(src: FacadeLookupSource, key: string): CityBatch {
   // every walkway shares the flagstone paving (see base-resources `flagstone`)
   if (key === 'sidewalk') return cityBatch(src, 'apron');
@@ -261,41 +167,12 @@ export function cityBatch(src: FacadeLookupSource, key: string): CityBatch {
   return { key: 'solid', color: SOLID_COLORS['concrete'], shadow: CITY_LOTS['solid'] };
 }
 
-export function facadeLook(src: FacadeLookupSource, key: string): FacadeLook | null {
-  const batch = cityBatch(src, key);
-  const doAtlas = batch.uvRect !== undefined && /^facade_(\d+)$/.test(key);
-  const gridKey = doAtlas ? key : batch.key;
-  const grid = facadeGrid(gridKey);
-  if (!grid) return null;
-  return { key: batch.key, cols: grid.cols, rows: grid.rows, bayM: BAY_M, floorM: FLOOR_M, cell: facadeCell(src, gridKey) };
-}
-
-/** Grade do tile (colunas x pavimentos) para alinhar as janelas à face do prédio. */
-function facadeGrid(key: string): { cols: number; rows: number } | null {
-  const facade = /^facade_(\d+)$/.exec(key);
-  if (facade) {
-    const tile = FACADE_ATLAS[Number(facade[1])];
-    if (tile === undefined) return null;
-    return { cols: tile.cols, rows: tile.rows };
-  }
-  return PAINTED_GRID[key] ?? null;
-}
-
-/** Célula do atlas (rect uv) do tile, ou null para estilo pintado. */
-function facadeCell(src: FacadeLookupSource, key: string): [number, number, number, number] | null {
-  const facade = /^facade_(\d+)$/.exec(key);
-  if (!facade) return null;
-  const tile = Number(facade[1]);
-  if (tile >= FACADE_TILE_COUNT) return null;
-  return cityTileRect(src, 'facade', tile);
-}
-
 function cityTileRect(src: FacadeLookupSource, atlas: string, i: number): [number, number, number, number] {
   const l = src.atlas[atlas];
   if (!l) return [0, 0, 1, 1];
   // No atlas de fachada o índice é o tile (`facade_N`), que pode apontar para uma célula
   // compartilhada: os 6 slots originais dividem 2 células lisas.
-  const cell = atlas === 'facade' ? FACADE_TILE_CELL[i] : i;
+  const cell = l.cells ? l.cells[i] : i;
   if (cell === undefined || cell < 0 || cell >= l.rect.length) return [0, 0, 1, 1];
   return l.rect[cell];
 }
