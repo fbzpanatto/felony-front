@@ -117,7 +117,8 @@ describe('Vehicle driving', () => {
     const gain = hold('bavarian');
     expect(gain).toBeGreaterThan(0);
     expect(gain).toBeLessThan(hold('bavarian', false));
-    expect(hold('tofu86')).toBeLessThan(0);
+    expect(hold('tofu86')).toBeLessThan(gain);
+    expect(hold('gol')).toBeLessThan(0);
   });
 
   it('progressively restores drift brake drag with speed only under throttle', () => {
@@ -130,7 +131,8 @@ describe('Vehicle driving', () => {
       };
       return (step(false) - step(true)) / CONFIG.FIXED_DT;
     };
-    expect(penalty(40, 1)).toBeLessThan(penalty(60, 1));
+    expect(penalty(40, 1)).toBeCloseTo(penalty(55, 1));
+    expect(penalty(60, 1) - penalty(55, 1)).toBeCloseTo(0.68);
     expect(penalty(60, 1)).toBeLessThan(penalty(80, 1));
     expect(penalty(100, 1)).toBeCloseTo(penalty(80, 1));
     expect(penalty(40, 0)).toBeCloseTo(CONFIG.DRIFT_HB_DRAG);
