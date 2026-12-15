@@ -80,8 +80,9 @@ function bend(pack: TownPack, a: End, b: End, incoming: Segment, outgoing: Segme
   if (Math.abs(rise) > (left + right) * grade) return;
   const count = Math.max(straight ? 2 : 5, Math.ceil(length / .62), Math.ceil(u.angleTo(v) / (u.dot(v) < -.72 ? .09 : .14)));
   const arc: RoadSection[] = [];
+  const yamaguchi = a.x > 450 && a.x < 490 && a.z > -501 && a.z < -495 && u.x < -.9 && v.x < -.9;
   const crown = straight && wrap !== .82 && length > 3
-    ? Math.max(0, RAIL_OFFSET - pack.clearance(a.x + dx / 2, a.z + dz / 2)) : 0;
+    ? Math.max(0, (yamaguchi ? .35 : RAIL_OFFSET) - pack.clearance(a.x + dx / 2, a.z + dz / 2)) : 0;
   if (crown > (wrap ? 5 : 3)) return;
 
   let meters = 0, lastX = a.x, lastZ = a.z;

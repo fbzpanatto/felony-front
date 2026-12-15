@@ -18,7 +18,7 @@ export function camposRoute(direction: SerraDirection = 'down', short = false) {
   const stations = points.map((_, i) => 'meters' in survey ? survey.meters[i]
     : i === points.length - 1 ? surveyInfo.axisMeters : i * surveyInfo.stepMeters);
   const road = realRoad({
-    points, heights, stations, sections: surveyInfo.sections, bendAxis: localAxis(surveyInfo.axisXY), origin: mountainOrigin,
+    gutters: true, points, heights, stations, sections: surveyInfo.sections, bendAxis: localAxis(surveyInfo.axisXY), origin: mountainOrigin,
     heightAt: groundHeight, kilometerMarks: surveyInfo.kilometerMarks, altitude: y => roadMeters[0][2] + (y - mountainOrigin.y),
   });
   const spine = road.sections.slice(1, -1).map(({ p }) => p);

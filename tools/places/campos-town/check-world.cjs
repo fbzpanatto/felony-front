@@ -46,6 +46,7 @@ assert.equal(pack.degree.get(2734763785),2,'Araponga must continue past the form
 assert.equal(pack.degree.get(12992601091),3,'Missing Araponga side street');
 assert.equal(pack.degree.get(3875784639),3,'Missing connection to Rua Canário');
 const world = new TownWorld(pack);
+require('./check-junction-grade.cjs')(world,require(outfile));
 require('./check-pursuit.cjs')(world,require(outfile));
 assert.equal(world.covers(0, 0), false);
 assert.equal(world.groundY(0, 0), null);

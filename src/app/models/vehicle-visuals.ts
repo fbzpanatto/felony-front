@@ -151,28 +151,29 @@ export class VehicleVisuals {
    */
   private followGround(vehicle: Vehicle, dt: number, distant: boolean): void {
     const ground = vehicle.groundAt;
-    if (!ground || this.wheelRest.length === 0) return;
+    if ((!ground && !vehicle.gutterProbe) || this.wheelRest.length === 0) return;
     const sin = Math.sin(vehicle.angle), cos = Math.cos(vehicle.angle);
     const steerSin = Math.sin(vehicle.angle + vehicle.steer), steerCos = Math.cos(vehicle.angle + vehicle.steer);
     const drop = 1 - Math.exp(-30 * dt);
     const bike = vehicle.spec.cls === 'bike';
     let front = 0, rear = 0, left = 0, right = 0, nf = 0, nr = 0, nl = 0, nrt = 0;
     let zFront = 0, zRear = 0, xLeft = 0, xRight = 0;
-    for (const w of this.wheelRest) {
+    for (let i = 0; i < this.wheelRest.length; i++) {
+      const w = this.wheelRest[i];
       const wx = vehicle.pos.x + cos * w.x + sin * w.z;
       const wz = vehicle.pos.y - sin * w.x + cos * w.z;
       // Sweep the tire footprint along the wheel's own heading (front wheels steer) and across its width.
       const fx = w.z > 0 ? steerSin : sin, fz = w.z > 0 ? steerCos : cos;
       const half = w.r * 0.38;
-      let support = 0;
-      for (let k = distant ? -2 : -3; k <= 3; k += distant ? 2 : 1) {
+      let support = -(vehicle.gutter?.drops[i] ?? 0);
+      if (ground && !vehicle.gutterProbe) for (let k = distant ? -2 : -3; k <= 3; k += distant ? 2 : 1) {
         const s = (k / 3) * w.r * 0.95;
         for (let j = -1; j <= 1; j++) {
           const h = ground(wx + fx * s + fz * half * j, wz + fz * s - fx * half * j);
           if (h > 0) support = Math.max(support, h - w.r + Math.sqrt(w.r * w.r - s * s));
         }
       }
-      w.lift = support >= w.lift ? support : w.lift + (support - w.lift) * drop;
+      w.lift = vehicle.gutterProbe || support >= w.lift ? support : w.lift + (support - w.lift) * drop;
       if (!bike) w.node.position.y = w.y + w.lift;
       if (w.z > 0) { front += w.lift; zFront += w.z; nf++; } else { rear += w.lift; zRear += w.z; nr++; }
       if (w.x > 0) { left += w.lift; xLeft += w.x; nl++; } else { right += w.lift; xRight += w.x; nrt++; }

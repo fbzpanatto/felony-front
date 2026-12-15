@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { VEHICLE_PAINTS } from './vehicle-paints';
 import { BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from './constants';
 import { VehiclePhysics, type VehicleControls, type VehicleDriveAdapter } from './vehicle-physics';
+import { GutterContact, type GutterProbe } from './gutter';
 import { VehicleVisuals, type VehicleEngineEffects } from './vehicle-visuals';
 import { DriverProfile, GridNode, PoliceUnitKind, VehicleRole, VehicleSpec, VehicleType } from './types';
 import {
@@ -113,6 +114,8 @@ export class Vehicle {
   // --- Apoio de via elevada (viaduto; plano drivable-viaduct) ---
   /** Elevação da superfície que sustenta o veículo (0 = solo). */
   public roadY: number = 0;
+  public gutterProbe?: GutterProbe;
+  public gutter?: GutterContact;
   public onPlaceRoad = false;
   /** Estação no viaduto (-1 = fora dele). */
   public roadSegS: number = -1;
@@ -125,7 +128,7 @@ export class Vehicle {
   /** 1 on the street-city flyover (ramp or deck), 0 at grade. */
   public deckLevel: 0 | 1 = 0;
   /** Limpa o apoio (pool/reset). */
-  public clearSupport(): void { this.onPlaceRoad = false; this.roadY = 0; this.roadSegS = -1; this.roadGrade = 0; this.roadCurv = 0; this.deckLevel = 0; }
+  public clearSupport(): void { this.gutterProbe = undefined; this.gutter = undefined; this.onPlaceRoad = false; this.roadY = 0; this.roadSegS = -1; this.roadGrade = 0; this.roadCurv = 0; this.deckLevel = 0; }
   /**
    * Escolha na bifurcação do viaduto (tráfego; T06): 0 = sem escolha pendente,
    * 1 = segue na avenida (faixa 0), 2 = entra na rampa (faixa 1). Consumida na
@@ -306,6 +309,9 @@ export class Vehicle {
   }
 
   public step(dt: number, ctl: VehicleControls, isOnRoad: boolean, grade: number = 0, adapter?: VehicleDriveAdapter): number {
+    if (this.gutterProbe && this.role === 'player' && dt > 0) {
+      (this.gutter ??= new GutterContact()).step(this, this.visuals.wheelContacts, this.gutterProbe, dt);
+    } else this.gutter = undefined;
     return this.physics.step(this, this.visuals.wheelContacts, dt, ctl, isOnRoad, grade, adapter);
   }
 

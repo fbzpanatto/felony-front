@@ -1,11 +1,27 @@
 import { RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { railCellKey } from '../real-road/road-rails';
+import type { GutterHit } from '../../../models/gutter';
 
 const CELL = 16;
 
 interface Strip {
   a: RoadSection;
   b: RoadSection;
+}
+
+export class DeckContact {
+  sum = 0;
+  weight = 0;
+  top = -Infinity;
+  asphalt = false;
+
+  reset() {
+    this.sum = this.weight = 0;
+    this.top = -Infinity;
+    this.asphalt = false;
+  }
+
+  get height() { return this.weight > 0 ? this.sum / this.weight : this.top; }
 }
 
 export class TownDeck {
@@ -24,7 +40,7 @@ export class TownDeck {
     }
   }
 
-  height(x: number, z: number, shoulder = RAIL_OFFSET) {
+  height(x: number, z: number, shoulder = RAIL_OFFSET, hit?: GutterHit, contact?: DeckContact) {
     const bucket = this.cells.get(railCellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     let y = -Infinity;
     if (!bucket) return y;
@@ -36,7 +52,32 @@ export class TownDeck {
       const dx = x - a.p.x - (b.p.x - a.p.x) * t;
       const dz = z - a.p.z - (b.p.z - a.p.z) * t;
       const radius = a.radius + (b.radius - a.radius) * t + shoulder;
-      if (dx * dx + dz * dz <= radius * radius) y = Math.max(y, a.p.y + (b.p.y - a.p.y) * t);
+      if (dx * dx + dz * dz > radius * radius) continue;
+      const level = a.p.y + (b.p.y - a.p.y) * t;
+      if (contact && !hit) {
+        // Fade each overlapping strip before its edge leaves the tire footprint.
+        const margin = 1 - (dx*dx + dz*dz) / (radius*radius);
+        const weight = margin * margin;
+        contact.sum += level * weight;
+        contact.weight += weight;
+        contact.top = Math.max(contact.top, level);
+      }
+      y = Math.max(level, y);
+      if (!hit) continue;
+      const nx = a.tz + (b.tz-a.tz)*t, nz = -a.tx - (b.tx-a.tx)*t;
+      const side = Math.sign(dx*nx + dz*nz);
+      const offset = Math.hypot(dx,dz) - radius + shoulder;
+      if (offset <= 0) {
+        if (contact) contact.asphalt = true;
+        hit.offset = -Infinity;
+        return y;
+      }
+      if (level < y) continue;
+      if ((a.gutters ?? 0) & (side < 0 ? 1 : 2)) {
+        hit.nx = nx*side;
+        hit.nz = nz*side;
+        hit.offset = offset;
+      } else hit.offset = -Infinity;
     }
     return y;
   }

@@ -92,3 +92,34 @@ def irineu_junction(roads: list[Edge], points: dict[int, Point]) -> None:
             def component(k: int) -> float:
                 return (1-t)**3*start[k] + 3*t*(1-t)**2*a[k] + 3*t*t*(1-t)*b[k] + t**3*target[k]
             points[node] = component(0), component(1)
+
+
+def adhemar_access(roads: list[Edge], xyz: dict[int, tuple[int, int, int]]) -> None:
+    """Use a single avenue entrance and a separate four-way neighborhood crossing."""
+    avenue, bend, crossing = 2377098415, 2377098422, 2734763734
+    treze, pinho, beija = 229073109, 268120286, 268120251
+    legs = {(e.way, e.a): i for i, e in enumerate(roads) if e.way in (treze, pinho, beija)}
+    west = legs[treze, bend]
+    roads[west] = roads[west]._replace(a=crossing)
+    neck = legs[pinho, bend]
+    if roads[neck].b != crossing:
+        raise ValueError('Recheck Pinho access')
+    # Move one Beija Flor sample to the longer avenue approach.
+    south = legs[beija, crossing]
+    extra = roads[south].b
+    following = legs[beija, extra]
+    roads[neck] = roads[neck]._replace(way=treze, b=extra)
+    roads[south] = roads[neck]._replace(a=extra, b=crossing)
+    roads[following] = roads[following]._replace(a=crossing)
+    next_node = {(e.way, e.a): e.b for e in roads if e.way in (treze, pinho, beija)}
+
+    def align(way: int, node: int, samples: list[tuple[int, int]]) -> None:
+        for x, z in samples:
+            node = next_node[way, node]
+            xyz[node] = x, xyz[node][1], z
+
+    align(treze, avenue, [(62979,-123120), (62739,-122170), (62499,-121220), (62259,-120270)])
+    align(treze, crossing, [(61660,-120290), (61080,-120120), (60610,-119840)])
+    align(pinho, crossing, [(63150,-120190), (64010,-120180), (64800,-120030), (65480,-119680),
+                           (66020,-119180), (66420,-118640)])
+    align(beija, crossing, [(62330,-119820), (62350,-119330), (62280,-118830)])

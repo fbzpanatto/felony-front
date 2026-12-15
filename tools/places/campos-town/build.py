@@ -11,11 +11,14 @@ from pathlib import Path
 import numpy as np
 
 from avenues import CAPIVARI, avenue_network
+from street_approaches import BAUMGART_LINK, TURNAROUND, approaches, open_return
 from block_grading import grade_blocks
 from earthworks import envelope, fit_banks
-from terraces import place_terraces
+from terraces import girardi_frontage, place_terraces
 from street_bends import round_bends
-from through_streets import irineu_junction
+from street_cleanup import align_streets, join_streets, retired_ways
+from vidal_access import agripino_bend, vidal_crossing, vidal_frontage, yamaguchi_median
+from through_streets import adhemar_access, irineu_junction
 from street_links import street_links
 from street_profile import junction_limits, smooth_deck
 from network import APPROACH, JOIN, PERIMETER, PORTAL, Edge, Point, inside, select
@@ -152,11 +155,15 @@ def split(a: XYZ, b: XYZ) -> list[XYZ]:
     return list(dict.fromkeys(tuple(round(p + t * (q - p)) for p, q in zip(a, b)) for t in sorted(cuts)))
 
 
-def partition(edges: list[Edge], xyz: dict[int, XYZ]) -> dict[Tile, list]:
+def partition(edges: list[Edge], xyz: dict[int, XYZ], skip: set[int]) -> dict[Tile, list]:
     pieces = defaultdict(list)
     seam = min(xyz) - 1
     for wid, a, b, _ in edges:
         path = split(xyz[a], xyz[b])
+        # Reserve seam IDs on removed streets to keep unrelated tiles stable.
+        if wid in skip:
+            seam -= len(path) - 2
+            continue
         start = a
         for u, v in zip(path, path[1:]):
             key = tile((u[0] + v[0]) / 200, (u[2] + v[2]) / 200)
@@ -219,12 +226,33 @@ def main() -> None:
 
     edges = street_links(edges, ways, points, levels, barriers, terrain_profile)
     edges = avenue_network(edges, points)
+    apex = points[8099244578]
     rounded = round_bends(edges, points)
     align_roundabouts(rounded, points, ways)
     sampled = densify(rounded, points)
     irineu_junction(sampled, points)
+    agripino_bend(sampled, points, apex)
     xyz = profile(dem, points, sampled, ways)
-    tiles = terrain(dem, partition(sampled, xyz))
+    # Keep survey elevations and sample IDs stable when retiring redundant loops.
+    katzenstein = {266394059, 266394068, 270272803}
+    benedito_freitas = {384278002, 742733100, 976560516}
+    link, = {e.way for e in edges if e.way < 0 and 3875784628 in (e.a, e.b)}
+    codorna_link, = {e.way for e in edges if e.way < 0 and 2734763730 in (e.a, e.b)}
+    retired = {268120261, codorna_link} | katzenstein | benedito_freitas | {384277998, link}
+    edges = [e for e in edges if e.way not in retired]
+    sampled = [e for e in sampled if e.way not in retired]
+    edges = [e for e in edges if e.way != TURNAROUND] + [BAUMGART_LINK]
+    open_return(sampled, xyz)
+    approaches(sampled, xyz)
+    adhemar_access(sampled, xyz)
+    vidal_crossing(sampled, xyz)
+    yamaguchi_median(sampled, xyz)
+    skip = retired_ways(edges)
+    edges = join_streets([e for e in edges if e.way not in skip])
+    sampled = join_streets(sampled)
+    align_streets([e for e in sampled if e.way not in skip], xyz)
+    tiles = terrain(dem, partition(sampled, xyz, skip))
+    sampled = [e for e in sampled if e.way not in skip]
     fields = ('name', 'ref', 'highway', 'surface', 'bridge', 'tunnel', 'layer', 'junction', 'maxspeed')
     streets = {}
     for wid, _, _, one_way in edges:
@@ -236,6 +264,8 @@ def main() -> None:
         tags = ways[wid]['tags']
         streets[wid] = {k: tags[k] for k in fields if k in tags}
         streets[wid].update(oneWay=one_way, lanes=1 if one_way else 2, inferredLanes='lanes' not in tags)
+    girardi_frontage(tiles, tile)
+    vidal_frontage(tiles, tile)
     place_terraces(tiles, streets, ways, points, barriers, tile, terrain_profile)
     features = landmarks(ways, points)
     graded = grade_blocks(tiles, streets, features, STEP, geo.GRID_ROWS, geo.GRID_COLS)

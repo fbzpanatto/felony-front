@@ -1,5 +1,5 @@
-import { parkTrees } from './park-gardens';
-import { capivariTile, gazeboTile } from './park-surfaces';
+import { girardiTrees, parkTrees } from './park-gardens';
+import { chavesTile, capivariTile, gazeboTile } from './park-surfaces';
 import { townParks } from './town-parks';
 import { townWaterMesh } from './town-water-mesh';
 import { roadView, landscapeView } from '../real-road/road-view';
@@ -132,7 +132,13 @@ export class TownStream {
           landscapeView(group, landscape);
           if (plants && this.assets) {
             plants.thicken(rect,canPlant,floor);
-            if (gazeboTile(tile) || capivariTile(tile)) parkTrees(plants,rect,floor,gazeboTile(tile));
+            if (ix === 4 && iz === -13) {
+              for (const [x,z,h] of [[1069,-2201,6],[1062,-2209,8],[1067,-2191,7],[1080,-2201,7]]) {
+                plants.treeAt(0,x,floor(x,z)-.17,z,x,h);
+              }
+            }
+            if (ix === 10 && iz === -13) girardiTrees(plants, floor);
+            if (gazeboTile(tile) || capivariTile(tile) || chavesTile(tile)) parkTrees(plants,rect,floor,gazeboTile(tile),chavesTile(tile));
             forestSector(group, landscape, plants, this.assets, THREE.MathUtils.smoothstep((iz + .5) * D/2, 0, D));
           }
           group.add(landscape);

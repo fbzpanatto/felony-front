@@ -63,6 +63,10 @@ export class PlayerDriving extends DriveControls {
     const onRoad = player.onViaduct || this.city.isOnRoad(player.pos.x, player.pos.y, 0) || onRampApron(player.pos.x, player.pos.y);
     this.input.reverseThrottle = this.city.streetWorld ? 1 : undefined;
     const distance = player.step(dt, this.input, onRoad, player.roadGrade, this.terrain);
+    if (player.gutter?.impact) {
+      this.audio.gutter(player.gutter.impact);
+      this.graphics.addShake(.08 * player.gutter.impact);
+    }
     stepSpin(player, dt);
     updateVehicleSupport(player);
     if (!player.temporaryPolice) this.host.distance += distance;

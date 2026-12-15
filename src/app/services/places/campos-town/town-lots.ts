@@ -39,6 +39,8 @@ type Floor = (x: number, z: number) => number;
 
 function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: number): Building {
   // Pin unique landmarks to surveyed terraces, independent of tile iteration order.
+  if (site[0] === 244743 && site[2] === -225328) return 'chocolateria';
+  if (site[0] === 246460 && site[2] === -228387) return 'loja-com-apartamentos';
   if (site[0] === 223430 && site[2] === -234978) return 'casa-serrana';
   if (site[0] === 400814 && site[2] === -274313) return 'oficina-urbana';
   if (site[0] === 333892 && site[2] === -333208) return 'edificio-comercial';

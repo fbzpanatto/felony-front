@@ -19,7 +19,7 @@ const greens = [0x345e31, 0x4f7838, 0x668747, 0x395c33];
 const blooms = [0xb3a6ee, 0x849cdd, 0xe8e2ec, 0x727cc9];
 const rocks = [0x867b68, 0x948c7f, 0x6d675a, 0x797569];
 
-export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: TownWater) {
+export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: TownWater, chaves = false) {
   const items: T.Matrix4[] = [];
   const colors: number[] = [];
   const scale = new T.Vector3();
@@ -39,7 +39,18 @@ export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: T
     }
   }
 
-  if (plaza) {
+  if (chaves) {
+    for (let k=0;k<38;k++) {
+      const r = 3.1*Math.sqrt(k/38), a = k*2.4;
+      bush(2004+r*Math.cos(a),-2474+r*Math.sin(a),.68+hash2(k,7)*.46,true);
+    }
+    for (const side of [-1,1]) for (const row of [-1,1]) {
+      for (let k=0;k<16;k++) {
+        const a = .34+k*.06;
+        bush(2004+side*9.75*Math.cos(a),-2474+row*9.75*Math.sin(a),.56+hash2(k,8)*.25,k%3!==0);
+      }
+    }
+  } else if (plaza) {
     for (let k=0;k<108;k++) {
       const a = k*Math.PI/54, r = 9.55+hash2(k,7)*.42;
       const u = r*Math.sin(a), v = r*Math.cos(a);
@@ -73,8 +84,23 @@ export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: T
   parkBatch(root,plaza ? 'Campos · Hortênsias' : 'Campos · Margens',foliage,finish,items,42,colors);
 }
 
-export function parkTrees(plants: ForestPlanting, rect: RoadRect, floor: Floor, plaza: boolean) {
-  const layout = plaza ? [
+export function girardiTrees(plants: ForestPlanting, floor: Floor) {
+  const gaps = [[2456, -2269], [2473, -2300], [2493, -2335]] as const;
+  for (const [x,z] of gaps) {
+    for (const side of [-1,1]) {
+      const a = x + side*6, b = z + side*3;
+      if (plants.trees.some(tree => !tree.low && (tree.base.x-a)**2 + (tree.base.z-b)**2 < 16)) continue;
+      plants.treeAt(side > 0 ? 2 : 0, a, floor(a,b)-.17, b, x, side > 0 ? 6 : 9);
+    }
+  }
+}
+
+export function parkTrees(plants: ForestPlanting, rect: RoadRect, floor: Floor, plaza: boolean, chaves = false) {
+  const layout = chaves ? [
+    [1984,-2482,9], [1992,-2483,7], [1986,-2465,8], [1993,-2467,6],
+    [2016,-2482,8], [2026,-2481,10], [2036,-2480,7], [2042,-2467.5,8],
+    [2016,-2466,7], [2025,-2467,9], [2035,-2468,6],
+  ] : plaza ? [
     [1427,-1118,9], [1435,-1128,12], [1444,-1128,8], [1451,-1120,10], [1429,-1109,7],
   ] : [
     [4227,-3604,6], [4236,-3590,9], [4199,-3577,7], [4193,-3576,9], [4188,-3575,7],

@@ -21,7 +21,7 @@ import type { VehicleType } from '../models/types';
 import { loadMusicSamples, musicStepSeconds, playMusicStep } from './audio/music';
 import { ProceduralEngine, supportsProceduralEngine, type ProceduralEngineTelemetry } from './audio/procedural-engine';
 import { PursuitAmbience } from './audio/pursuit-ambience';
-import { playBlip, playCrash, playExplosion, playNitroBurst, playPlayerHorn, playTrafficHorn, playWhoosh } from './audio/sfx';
+import { playBlip, playCrash, playGutter, playExplosion, playNitroBurst, playPlayerHorn, playTrafficHorn, playWhoosh } from './audio/sfx';
 
 export interface AudioState {
   speed: number;
@@ -55,6 +55,10 @@ const MUSIC_PREF_KEY = 'game_music_enabled';
   providedIn: 'root'
 })
 export class AudioService {
+  gutter(power: number) {
+    if (this.canPlay()) playGutter(this.ctx!, this.master!, this.noiseBuf, power);
+  }
+
   private readonly gameState = inject(GameStateService);
   public readonly proceduralEngineEnabled = typeof window !== 'undefined';
   private proceduralEngine: ProceduralEngine | undefined;

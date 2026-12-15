@@ -3,7 +3,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { parkBatch, parkLevels } from './park-lod';
 import type { TownTile } from './town-pack';
-import { gazeboTile, capivariTile } from './park-surfaces';
+import { domingosTile, chavesTile, gazeboTile, capivariTile } from './park-surfaces';
 import type { TownBarriers } from './town-walls';
 import type { TownWater } from './town-water';
 
@@ -43,11 +43,12 @@ function fence(edges: TownBarriers, [x,,z,yaw]: Placement, w: number, d: number)
 
 export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: number) => number,
                           water: TownWater, edges: TownBarriers) {
-  const plaza = gazeboTile(tile);
+  const domingos = domingosTile(tile), chaves = chavesTile(tile);
+  const plaza = domingos || gazeboTile(tile) || chaves;
   if (!plaza && !capivariTile(tile)) return;
   let retired = false;
   root.addEventListener('removed', () => { retired = true; });
-  gardenBeds(root,plaza,floor,water);
+  if (!domingos) gardenBeds(root,plaza,floor,water,chaves);
 
   function place(name: string, size: number, spots: Placement[], w: number, d: number, draft = 0) {
     asset(name,draft/size).then(model => {
@@ -63,12 +64,25 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
   }
 
   if (plaza) {
-    const x = 1439, z = -1116;
+    const x = domingos ? 1069 : chaves ? 2004 : 1439;
+    const z = domingos ? -2201 : chaves ? -2474 : -1116;
     const ring = (r: number, angles: number[]): Placement[] => angles.map(angle => {
       const yaw = angle*Math.PI/180;
       const u = x-r*Math.sin(yaw), v = z-r*Math.cos(yaw);
       return [u,floor(u,v)-.078,v,yaw];
     });
+    if (domingos) {
+      place('banco-serrano', 1.84, ring(5.1, [-90,30,150]), .9,.32);
+      place('lampiao-da-praca', 3.8, ring(5.6, [-110,10,130]), .19,.19);
+      place('floreira-hortensias', 1.55, ring(1.4, [0,90,180,270]), .76,.43);
+      return;
+    }
+    if (chaves) {
+      place('banco-serrano', 1.84, ring(7.25, [-135,-45,45,135]), .9,.32);
+      place('lampiao-da-praca', 3.8, ring(8, [-157,-67,23,113]), .19,.19);
+      place('floreira-hortensias', 1.55, ring(7.6, [-113,-23,67,157]), .76,.43);
+      return;
+    }
     place('gazebo-abernessia', 8.7, [[x,floor(x,z)-.09,z,0]], 3.4,3.55);
     place('banco-serrano', 1.84, ring(7.2, [-90,0,90]), .9,.32);
     place('lampiao-da-praca', 3.8, ring(8, [-123,-32,32,123]), .19,.19);

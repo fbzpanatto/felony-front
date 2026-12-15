@@ -1,0 +1,110 @@
+import { Group, Mesh, MeshStandardMaterial } from 'three';
+import { GUTTER, type GutterHit } from '../../../models/gutter';
+import { Vehicle } from '../../../models/vehicle';
+import { realRoad, RAIL_OFFSET } from '../real-road/real-road';
+import { pavement } from '../real-road/road-mesh';
+import { TownDeck } from './town-deck';
+
+describe('Campos gutter contact', () => {
+  const road = realRoad({
+    gutters: true, points: [[0,0],[0,50],[0,100],[0,150]], heights: [0,0,0,0], stations: [0,50,100,150],
+    sections: [{fromIndex: 0, lanes: 2, travelLanes: 1, structure: 'road'},
+      {fromIndex: 2, lanes: 2, travelLanes: 1, structure: 'bridge'}],
+    bendAxis: [[0,0],[0,150]], origin: {x:0,z:0}, heightAt: () => 0,
+    kilometerMarks: [[0,0],[150,1]], altitude: y => y,
+  });
+  const edge = road.sections[1].radius;
+  const dt = 1/60;
+  const idle = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+
+  function player() {
+    const car = new Vehicle('player','sedan',0xffffff,{});
+    car.mesh = new Group();
+    car.body = new Group();
+    car.mesh.add(car.body);
+    for (const x of [-.85,.85]) for (const z of [-1.4,1.4]) {
+      const wheel = new Mesh();
+      wheel.position.set(x,.34,z);
+      car.body.add(wheel);
+      car.wheels.push(wheel);
+    }
+    car.rigSuspension();
+    car.pos.set(edge-.85+.35,25);
+    road.support(car);
+    car.groundAt = x => x > edge ? .16 : 0;
+    return car;
+  }
+
+  it('uses the rendered profile on both sides and leaves bridges flat', () => {
+    expect(RAIL_OFFSET - 2*GUTTER.ramp).toBeGreaterThan(.2);
+    const mesh = pavement(road,[1]);
+    const pos = mesh.geometry.getAttribute('position');
+    const deck = new TownDeck();
+    const [a,b] = road.sections.slice(1,3);
+    deck.add(a,b);
+    for (const side of [-1,1]) {
+      const hit: GutterHit = { offset: -Infinity, nx: 0, nz: 0 };
+      const x = side*(edge+.35);
+      deck.height(x,(a.p.z+b.p.z)/2,RAIL_OFFSET,hit);
+      expect(hit.offset).toBeCloseTo(.35);
+      expect(hit.nx).toBeCloseTo(side);
+      const low = Array.from({length: pos.count}, (_,i) => i).some(i =>
+        Math.abs(pos.getX(i)-side*(edge+GUTTER.ramp)) < .001 && Math.abs(pos.getY(i)+GUTTER.depth) < .001);
+      expect(low).toBeTrue();
+      hit.offset = -Infinity;
+      road.gutterProbe(x,125,hit);
+      expect(hit.offset).toBe(-Infinity);
+    }
+  });
+
+  it('lets one side fall under gravity, settle below the road and climb out', () => {
+    const car = player();
+    const mat = new MeshStandardMaterial();
+    car.step(dt,idle,true);
+    expect(car.gutter!.drops[2]).toBeCloseTo(.5*9.81*dt*dt,5);
+    expect(car.gutter!.grip).toBeLessThan(1);
+    let landed = false;
+    for (let i = 0; i < 30; i++) {
+      car.step(dt,idle,true);
+      car.syncMesh(mat,mat,dt);
+      landed ||= car.gutter!.impact > 0;
+    }
+    expect(landed).toBeTrue();
+    expect(car.wheels[0].position.y).toBeCloseTo(.34);
+    expect(car.wheels[2].position.y).toBeCloseTo(.26);
+    expect(car.chassisPivot!.rotation.z).toBeLessThan(0);
+    car.pos.x = 0;
+    car.step(dt,idle,true);
+    expect(car.gutter!.drops[2]).toBe(0);
+    expect(car.gutter!.impact).toBeGreaterThan(0);
+    expect(car.gutter!.grip).toBeLessThan(1);
+    car.step(dt,idle,true);
+    expect(car.gutter!.grip).toBe(1);
+    car.clearSupport();
+    expect(car.gutterProbe).toBeUndefined();
+  });
+
+  it('unloads a fast crossing and resists a slide on the outer bank', () => {
+    const car = player();
+    car.speed = 25;
+    car.vel.set(3,25);
+    car.step(dt,idle,true);
+    expect(car.gutter!.grip).toBeCloseTo(.5);
+    expect(car.gutter!.lateral).toBe(0);
+    expect(car.gutter!.drops[2]).toBeLessThan(.01);
+    car.pos.x = edge-.85+.47;
+    car.vel.set(0,25);
+    for (let i=0; i<12; i++) car.step(dt,idle,true);
+    expect(car.gutter!.lateral).toBeLessThan(0);
+    expect(car.vel.x).toBeLessThan(0);
+  });
+
+  it('pushes toward the channel from either bank without steering on the flat bottom', () => {
+    const car = player();
+    for (const offset of [.2,.35,.5]) {
+      car.pos.x = edge-.85+offset;
+      for (let i=0; i<20; i++) car.step(dt,idle,true);
+      expect(Math.sign(car.gutter!.lateral)).toBe(Math.sign(.35-offset));
+    }
+  });
+});

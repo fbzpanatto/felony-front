@@ -259,6 +259,10 @@ export class ChallengeService {
         if (this.stage) car.speedMult = this.controls.speedMultiplier(car);
         const oldX = car.pos.x, oldZ = car.pos.y, oldAngle = car.angle;
         distance += car.step(CONFIG.FIXED_DT, this.controls.input, true, car.roadGrade);
+        if (car.gutter?.impact) {
+          this.audio.gutter(car.gutter.impact);
+          this.graphics.addShake(.08 * car.gutter.impact);
+        }
         if (this.stage) {
           this.stage.route.collide(car, oldX, oldZ, oldAngle);
           this.controls.advanceBoost(CONFIG.FIXED_DT, car);

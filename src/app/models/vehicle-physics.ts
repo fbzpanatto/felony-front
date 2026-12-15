@@ -244,7 +244,7 @@ export class VehiclePhysics {
 
     const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad, adapter?.surfaceAt);
     const terrainSpeed = vmax * terrainSpeedScale(offroad);
-    const surfaceGrip = terrainGrip(offroad);
+    const surfaceGrip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1);
     const drag = accel / (terrainSpeed * terrainSpeed);
     const brakeLoad = (1 + towMassRatio * CONFIG.TRAILER_BRAKE_EFFICIENCY) / (1 + towMassRatio);
     const brake = (S.brake || CONFIG.BRAKE_DECEL) * surfaceGrip * brakeLoad;
@@ -261,11 +261,11 @@ export class VehiclePhysics {
       if (ctl.throttle) {
         const offroadLoad = S.cls === 'heavy' && S.drivetrain === 'rwd' ? offroad * clamp(S.offroadMult, 0, 2) : 0;
         const recoveryMult = speedSign < 0 && !ctl.brake && !ctl.handbrake ? CONFIG.REVERSE_RECOVERY_MULT : 1;
-        a += ctl.throttle * accel * recoveryMult * driveLaunchFactor(S, vAbs) * (1 - CONFIG.HEAVY_OFFROAD_DRIVE_LOSS * offroadLoad);
+        a += ctl.throttle * accel * (vehicle.gutter?.grip ?? 1) * recoveryMult * driveLaunchFactor(S, vAbs) * (1 - CONFIG.HEAVY_OFFROAD_DRIVE_LOSS * offroadLoad);
       }
       if (ctl.brake) {
         // Ré: no carro é marcha (fração da aceleração); na moto é o piloto empurrando.
-        a -= vehicle.braking ? brake * clamp(ctl.brake, 0, 1) : isBike ? CONFIG.REVERSE_BIKE_ACCEL : accel * (ctl.reverseThrottle ?? (S.cls === 'heavy' ? 0.75 : 0.55));
+        a -= vehicle.braking ? brake * clamp(ctl.brake, 0, 1) : isBike ? CONFIG.REVERSE_BIKE_ACCEL : accel * (vehicle.gutter?.grip ?? 1) * (ctl.reverseThrottle ?? (S.cls === 'heavy' ? 0.75 : 0.55));
       }
     }
 
@@ -313,6 +313,7 @@ export class VehiclePhysics {
 
     if (vehicle.contact > 0) vehicle.contact = Math.max(0, vehicle.contact - dt);
 
+    if (vehicle.gutter && vAbs > .05) a += vehicle.gutter.longitudinal;
     const before = vehicle.speed;
     vehicle.speed += a * dt;
     if (spaceBrake && before * vehicle.speed <= 0) vehicle.speed = 0;
@@ -338,14 +339,17 @@ export class VehiclePhysics {
     const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
     let powerSlipAngle = 0;
     let yaw = rawYaw;
+    let bankForce = vehicle.gutter?.lateral ?? 0;
     if (vAbs > 2.0) {
       // O pneu já está DENTRO do spec (é uma peça como motor/freio). Misturar
       // um multiplicador extra aqui aplicaria o pneu duas vezes.
       const maxG = (S.maxLateralG || 0.80) * surfaceGrip;
-      const lateralLimit = maxG * 9.81;
+      const support = Math.sign(rawYaw * vehicle.speed) * bankForce;
+      const lateralLimit = Math.max(.001, maxG * 9.81 + support);
       const maxYaw = lateralLimit / vAbs;
       const powerOversteer = S.drivetrain === 'rwd' || !S.drivetrain ? S.powerOversteer ?? 0 : 0;
       yaw = clamp(rawYaw, -maxYaw, maxYaw);
+      if (support > 0) bankForce -= Math.sign(bankForce)*Math.max(0, Math.abs(yaw)*vAbs - maxG*9.81);
       if ((powerOversteer > 0 || S.drivetrain === 'fwd') && vehicle.speed > CONFIG.DRIFT_MIN_SPEED
         && !ctl.handbrake && !vehicle.drifting && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0) {
         const cornerLoad = clamp(Math.abs(rawYaw) / maxYaw, 0, 1);
@@ -428,6 +432,7 @@ export class VehiclePhysics {
     const lateralTarget = powerSlipAngle > 0 ? -Math.sign(yaw) * vehicle.speed * Math.sin(powerSlipAngle) : 0;
     const lateralRetention = Math.exp(-grip * dt);
     vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
+    if (vAbs > .05) vl += bankForce * dt;
     vehicle.lateral = vl;
 
     // Roll — rolagem da carroceria sobre as molas. Moto inclina inteira (e mais);

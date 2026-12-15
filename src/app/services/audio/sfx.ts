@@ -198,3 +198,7 @@ export function playPlayerHorn(ctx: AudioContext, master: GainNode) {
   osc1.stop(t + 0.4);
   osc2.stop(t + 0.4);
 }
+
+export function playGutter(ctx: AudioContext, master: GainNode, noise: AudioBuffer, power: number) {
+  playNoiseBurst(ctx, master, noise, { filter: 'lowpass', from: 680, to: 85, sweep: .07, peak: .32*power, decay: .11, stop: .13 });
+}

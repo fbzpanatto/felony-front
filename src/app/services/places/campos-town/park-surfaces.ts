@@ -8,17 +8,15 @@ export function capivariTile(tile: TownTile) {
   return tile.i === 9 && tile.j === -10;
 }
 
-export const gazeboPaving = `
-  vec2 plaza = vGround.xz - vec2(1439., -1116.);
-  float radius = length(plaza);
-  vec2 localPath = vec2(dot(plaza, vec2(.707107,-.707107)),dot(plaza,vec2(.707107,.707107)));
-  float pathEdge = max(abs(localPath.x)-1.32, abs(localPath.y+12.)-5.);
-  vec2 link = plaza - vec2(0.,7.);
-  float run = clamp(dot(link,vec2(5.,5.))/50.,0.,1.);
-  pathEdge = min(pathEdge,length(link-run*vec2(5.,5.))-1.48);
-  vec2 exitPath = plaza - vec2(5.,12.);
-  float along = clamp(dot(exitPath,vec2(13.,6.))/205.,0.,1.);
-  pathEdge = min(pathEdge,length(exitPath-along*vec2(13.,6.))-1.48);
+export function chavesTile(tile: TownTile) {
+  return tile.i === 4 && tile.j === -7;
+}
+
+export function domingosTile(tile: TownTile) {
+  return tile.i === 2 && tile.j === -6;
+}
+
+const plazaStone = `
   float rim = min(radius-8.82,pathEdge);
   float aaPark = clamp(fwidth(rim),.015,.16);
   vec2 stoneUv = plaza * .28;
@@ -41,6 +39,38 @@ export const gazeboPaving = `
     relief += bump * coveragePark * .32;
   }
 `;
+
+export const gazeboPaving = `
+  vec2 plaza = vGround.xz - vec2(1439., -1116.);
+  float radius = length(plaza);
+  vec2 localPath = vec2(dot(plaza, vec2(.707107,-.707107)),dot(plaza,vec2(.707107,.707107)));
+  float pathEdge = max(abs(localPath.x)-1.32, abs(localPath.y+12.)-5.);
+  vec2 link = plaza - vec2(0.,7.);
+  float run = clamp(dot(link,vec2(5.,5.))/50.,0.,1.);
+  pathEdge = min(pathEdge,length(link-run*vec2(5.,5.))-1.48);
+  vec2 exitPath = plaza - vec2(5.,12.);
+  float along = clamp(dot(exitPath,vec2(13.,6.))/205.,0.,1.);
+  pathEdge = min(pathEdge,length(exitPath-along*vec2(13.,6.))-1.48);
+${plazaStone}`;
+
+export const chavesPaving = `
+  vec2 plaza = vGround.xz - vec2(2004., -2474.);
+  float radius = length(plaza);
+  float across = max(abs(plaza.y)-1.5, abs(plaza.x-9.)-37.);
+  float along = max(abs(plaza.x)-1.5, abs(plaza.y+.5)-15.);
+  float pathEdge = min(across,along);
+${plazaStone}`;
+
+export const domingosPaving = `
+  vec2 plaza = (vGround.xz - vec2(1069., -2201.)) * 1.4;
+  float radius = length(plaza);
+  float pathEdge = 100.;
+  for (int i = 0; i < 3; ++i) {
+    vec2 endPoint = i == 0 ? vec2(10.,13.) : i == 1 ? vec2(-13.5,4.) : vec2(6.5,-11.);
+    float t = clamp(dot(plaza,endPoint)/dot(endPoint,endPoint),0.,1.);
+    pathEdge = min(pathEdge,length(plaza-t*endPoint)-1.45);
+  }
+${plazaStone}`;
 
 export const lakePaving = `
   vec2 path = vGround.xz - vec2(4215.,-3597.);

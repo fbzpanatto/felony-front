@@ -1,3 +1,4 @@
+import { GUTTER } from '../../../models/gutter';
 import { fanHeight, refineTerrain } from './terrain-detail';
 import { roadView, landscapeView } from './road-view';
 import { terrainCover } from '../../graphics/land-cover';
@@ -93,6 +94,7 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
 
 const highway = pavementFinish(material);
 const asphalt = new THREE.Color(0x45494a), shoulder = new THREE.Color(0x82796b);
+const gutterBank = new THREE.Color(0xa6a39c), channel = new THREE.Color(0x696660);
 const white = new THREE.Color(0xe7e3d6), yellow = new THREE.Color(0xf1bf50), concrete = new THREE.Color(0x868783);
 
 export const pavementTones = { asphalt, white, yellow };
@@ -126,7 +128,11 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
       s.p.x + s.tz * right, s.p.y + top, s.p.z - s.tx * right);
     color.toArray(colors, colors.length);
     color.toArray(colors, colors.length);
-    if (uv) {
+    const gutter = color === gutterBank || color === channel;
+    if (uv && gutter) {
+      uv.push(s.meters, 9 + (Math.abs(left)-s.radius)/RAIL_OFFSET,
+        s.meters, 9 + (Math.abs(right)-s.radius)/RAIL_OFFSET);
+    } else if (uv) {
       // Each band spans one unit from the road towards the verge (bottom to top on the face).
       const band = color === shoulder ? 1 : color === kerbFace ? 3 : color === kerb ? 5 :
         color === walk || color.r < 0 ? 7 : 0;
@@ -135,7 +141,7 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
     }
     if (!finish) return;
     const paint = color === white || color === yellow;
-    const layer = paint ? -2 : color === shoulder ? -1 : color === asphalt ? s.radius : 0;
+    const layer = paint ? -2 : color === shoulder || gutter ? -1 : color === asphalt ? s.radius : 0;
     finish.push(left - s.divider, s.meters, paint ? -1 : left, layer,
       right - s.divider, s.meters, paint ? 1 : right, layer);
   }
@@ -172,9 +178,23 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
       if (reverse) indices.push(k, k+1, k+2, k+1, k+3, k+2);
       else indices.push(k, k+2, k+1, k+1, k+2, k+3);
     }
-    if (!streets || !skipEdge?.(a, -1)) strip(-a.radius - 0.7, -a.radius, -b.radius - 0.7, -b.radius, shoulder);
+    function verge(side: -1 | 1) {
+      if (streets && skipEdge?.(a,side)) return;
+      const x = side*a.radius, z = side*b.radius;
+      const edge = side*RAIL_OFFSET;
+      if (!((a.gutters ?? 0) & (side < 0 ? 1 : 2))) {
+        if (side < 0) strip(x+edge,x,z+edge,z,shoulder);
+        else strip(x,x+edge,z,z+edge,shoulder);
+        return;
+      }
+      const ramp = side*GUTTER.ramp, y = -GUTTER.depth;
+      strip(x,x+ramp,z,z+ramp,gutterBank,0,y);
+      strip(x+ramp,x+edge-ramp,z+ramp,z+edge-ramp,channel,y);
+      strip(x+edge-ramp,x+edge,z+edge-ramp,z+edge,gutterBank,y,0);
+    }
+    verge(-1);
     strip(-a.radius, a.radius, -b.radius, b.radius, asphalt);
-    if (!streets || !skipEdge?.(a, 1)) strip(a.radius, a.radius + 0.7, b.radius, b.radius + 0.7, shoulder);
+    verge(1);
     for (const side of [-1, 1] as const) {
       if (streets && skipEdge?.(a, side)) continue;
       const p = streets?.edgeLine?.(a,side) ?? side * (a.radius - EDGE_INSET);

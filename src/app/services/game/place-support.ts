@@ -15,6 +15,7 @@ const NORMAL = new THREE.Vector2();
 
 /** Real-place roads carry their own height field: the car follows the road, or the carved terrain beside it. */
 export function ridePlaceRoad(v: Vehicle): boolean {
+  v.gutterProbe = undefined;
   v.onPlaceRoad = !!placeRoad?.covers(v.pos.x, v.pos.y);
   if (!v.onPlaceRoad || !placeRoad) return false;
   placeRoad.support(v);

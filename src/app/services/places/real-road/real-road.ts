@@ -1,11 +1,12 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
 import { arcLengthCm, pointAt, STREET_CLASS_PROFILES, travelAt, type Piece } from '../../../models/organic-street-network';
 import { ROAD_PROFILES } from '../../../models/road-profile';
+import { GUTTER, type GutterHit } from '../../../models/gutter';
 import type { Vehicle } from '../../../models/vehicle';
 import { railCellKey, resolveRailContact } from './road-rails';
 import { laneTapers } from './road-taper';
 
-export const RAIL_OFFSET = 0.7;
+export const RAIL_OFFSET: number = GUTTER.width;
 export const LANE_WIDTH = ROAD_PROFILES[STREET_CLASS_PROFILES.P1].laneWidth;
 export const EDGE_INSET = 0.3;
 export const ROAD_BED_M = 0.32;
@@ -30,6 +31,7 @@ export interface RealRoadInput {
   heightAt: (x: number, z: number) => number;
   kilometerMarks: readonly (readonly number[])[];
   altitude: (y: number) => number;
+  gutters?: boolean;
   taperMetersPerLane?: number;
   openEnd?: 'start' | 'end';
 }
@@ -171,7 +173,7 @@ function* build(input: RealRoadInput) {
     const crossfall = (side: number) => a.structure === 'road'
       ? MathUtils.smoothstep(relief(side, 34), 3, 13) * MathUtils.smoothstep(-relief(-side, 48), 3, 14) : 0;
     const leftCut = crossfall(-1), rightCut = crossfall(1);
-    return { p, leftCut, rightCut, tx: tangent.x, tz: tangent.z, layout: a, radius,
+    return { ...(input.gutters && a.structure === 'road' ? { gutters: 3 } : {}), p, leftCut, rightCut, tx: tangent.x, tz: tangent.z, layout: a, radius,
       divider: a.divider + (b.divider - a.divider) * t, meters: metersAt(station) };
   };
   const sections: ReturnType<typeof measureSection>[] = [];
@@ -216,7 +218,7 @@ function* build(input: RealRoadInput) {
     memo = measure(x, z);
     return memo;
   }
-  function measure(x: number, z: number) {
+  function measure(x: number, z: number, hit?: GutterHit) {
     let nearest = Infinity, index = 0;
     const candidates = cells.get(railCellKey(Math.floor(x / SAMPLE_CELL), Math.floor(z / SAMPLE_CELL)));
     if (!candidates) return { cut: 0, along: 0, grade: 0, gate: 0, height: 0, offset: Infinity, radius: 0, structure: 'road' };
@@ -239,6 +241,12 @@ function* build(input: RealRoadInput) {
     const grade = (spine[index + 1].y - spine[index].y) * Math.sqrt(spans[index].invLengthSq);
     const a = sections[index], b = sections[index + 1];
     const side = (x - a.p.x) * a.tz - (z - a.p.z) * a.tx;
+    if (hit && a.gutters) {
+      const sign = Math.sign(side);
+      hit.nx = sign * MathUtils.lerp(a.tz,b.tz,t);
+      hit.nz = -sign * MathUtils.lerp(a.tx,b.tx,t);
+      hit.offset = (x-MathUtils.lerp(a.p.x,b.p.x,t))*hit.nx + (z-MathUtils.lerp(a.p.z,b.p.z,t))*hit.nz - MathUtils.lerp(a.radius,b.radius,t);
+    }
     const cut = Math.sign(side) * MathUtils.lerp(a.rightCut - a.leftCut, b.rightCut - b.leftCut, t);
     return { cut, along, grade, gate: Math.floor(position), height: spine[index].y + t * (spine[index + 1].y - spine[index].y), offset: Math.sqrt(nearest),
       radius: sections[index].radius + t * (sections[index + 1].radius - sections[index].radius), structure: sections[index].layout.structure };
@@ -267,6 +275,7 @@ function* build(input: RealRoadInput) {
       MathUtils.smoothstep(road.offset, road.radius + 0.7, road.radius + 3));
   }
   function support(car: Vehicle, practice = false) {
+    car.gutterProbe = input.gutters ? measure : undefined;
     const dx = Math.sin(car.angle) * car.halfLen, dz = Math.cos(car.angle) * car.halfLen;
     const front = supportHeight(car.pos.x + dx, car.pos.y + dz, practice);
     const rear = supportHeight(car.pos.x - dx, car.pos.y - dz, practice);
@@ -288,7 +297,7 @@ function* build(input: RealRoadInput) {
       grade: road.grade * 100,
     };
   }
-  return { points, heights, layout, sections, rails, sample, collide, support, terrainHeight, telemetry, heightAt, kilometerMarks };
+  return { points, heights, layout, sections, rails, sample, gutterProbe: measure, collide, support, terrainHeight, telemetry, heightAt, kilometerMarks };
 }
 
 type Built = ReturnType<typeof build> extends Generator<unknown, infer R, unknown> ? R : never;

@@ -6,6 +6,27 @@ from network import inside
 from street_links import cells, protected
 
 
+def girardi_frontage(tiles, tile_at):
+    """Face the former Katzenstein loop lots toward Avenida Frei Orestes Girardi."""
+    stations = {-224200, -227300, -230400, -234900}
+    for tile in tiles.values():
+        for way, _, _, x, y, z, u, v, w in tile['roads']:
+            if way != 268472873:
+                continue
+            for station in sorted(stations):
+                if not z <= station < w:
+                    continue
+                t = (station-z)/(w-z)
+                length = hypot(u-x, w-z)
+                fx, fz = (w-z)/length, (x-u)/length
+                a, b = round(x+t*(u-x)-2300*fx), round(station-2300*fz)
+                owner = tiles[tile_at(a/100, b/100)]
+                owner.setdefault('terraces', []).append([a, round(y+t*(v-y)), b, way, round(fx*1000), round(fz*1000)])
+                stations.remove(station)
+    if stations:
+        raise ValueError('Recheck Girardi frontage against the street survey')
+
+
 def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain):
     """Store one survey anchor per buildable bench. No extra terrain grid."""
     blocked, reserves = defaultdict(list), defaultdict(list)

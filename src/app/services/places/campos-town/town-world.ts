@@ -1,8 +1,9 @@
 import { TownWater } from './town-water';
 import { SummitBlend } from './summit-blend';
-import { TownDeck } from './town-deck';
+import { DeckContact, TownDeck } from './town-deck';
 import { MathUtils, type Vector2 } from 'three';
 import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
+import type { GutterHit, GutterProbe } from '../../../models/gutter';
 import type { Vehicle } from '../../../models/vehicle';
 import { mountain } from './town-mountain';
 import type { PlaceRoad } from '../../game/place-support';
@@ -49,9 +50,9 @@ export class TownWorld implements PlaceRoad {
 
   onRoad(worldX: number, worldZ: number) {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
-    if (this.pack.clearance(x,z) <= 0 || Number.isFinite(this.deckHeight(x,z,0))) return true;
+    if (this.pack.clearance(x,z) <= 0 || Number.isFinite(this.deckHeight(x,z,RAIL_OFFSET))) return true;
     const s = this.route.sample(x,z);
-    return s.offset <= s.radius;
+    return s.offset <= s.radius + RAIL_OFFSET;
   }
 
   terrain(tile: TownTile, x: number, z: number) {
@@ -66,15 +67,19 @@ export class TownWorld implements PlaceRoad {
     return carve === 1 ? mountain : MathUtils.lerp(urban, mountain, carve);
   }
 
-  private deckHeight(x: number, z: number, shoulder: number) {
-    let deck = -Infinity;
+  private readonly contact = new DeckContact();
+
+  private deckHeight(x: number, z: number, shoulder: number, hit?: GutterHit) {
+    this.contact.reset();
     for (let u = Math.round((x-REACH)/W); u <= Math.round((x+REACH)/W); u++) {
       for (let v = Math.round((z-REACH)/D); v <= Math.round((z+REACH)/D); v++) {
         const owner = this.pack.tile(u,v);
-        if (owner) deck = Math.max(deck, this.decks.get(owner)?.height(x,z,shoulder) ?? -Infinity);
+        if (!owner) continue;
+        const level = this.decks.get(owner)?.height(x,z,shoulder,hit,this.contact);
+        if (hit && this.contact.asphalt) return level!;
       }
     }
-    return deck;
+    return this.contact.height;
   }
 
   groundY(worldX: number, worldZ: number): number | null {
@@ -91,7 +96,14 @@ export class TownWorld implements PlaceRoad {
     return TOP.y + (this.floors.get(tile)?.(x,z) ?? this.water.shape(x,z,this.terrain(tile,x,z)));
   }
 
+  private readonly gutterProbe: GutterProbe = (worldX, worldZ, hit) => {
+    const x = worldX - TOP.x, z = worldZ - TOP.z;
+    if (z >= 0) this.route.gutterProbe(x,z,hit);
+    if (z < REACH) this.deckHeight(x,z,RAIL_OFFSET,hit);
+  };
+
   support(v: Vehicle) {
+    v.gutterProbe = this.gutterProbe;
     const half = v.wheelbase / 2;
     const dx = Math.sin(v.angle) * half, dz = Math.cos(v.angle) * half;
     const front = this.groundY(v.pos.x + dx, v.pos.y + dz) ?? v.roadY;

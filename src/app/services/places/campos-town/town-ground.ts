@@ -1,4 +1,4 @@
-import { gazeboTile, capivariTile, gazeboPaving, lakePaving } from './park-surfaces';
+import { domingosPaving, domingosTile, chavesPaving, chavesTile, gazeboTile, capivariTile, gazeboPaving, lakePaving } from './park-surfaces';
 import { stoneFinish, stoneMaps } from './town-stone';
 import { townGrass } from './town-habitat';
 import { townBank } from './town-bank';
@@ -13,7 +13,7 @@ export function townGroundMaterial(materials: Record<string, THREE.Material>, ov
   const base = roadGroundMaterial(materials);
   const material = base.clone();
   const paving = materials['apron'] as THREE.MeshStandardMaterial | undefined;
-  const pavingCode = gazeboTile(tile) ? gazeboPaving : capivariTile(tile) ? lakePaving : '';
+  const pavingCode = domingosTile(tile) ? domingosPaving : chavesTile(tile) ? chavesPaving : gazeboTile(tile) ? gazeboPaving : capivariTile(tile) ? lakePaving : '';
   material.customProgramCacheKey = () => 'town-ground-' + pavingCode;
   material.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer);

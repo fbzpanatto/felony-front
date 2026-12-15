@@ -139,7 +139,11 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   // A removed median still needs asphalt and wheel support between the two axes.
   for (let j = 0; j < approaches; j++) {
     const i = spans[j];
-    if (!blocked.has(sections[i])) continue;
+    const start = sections[i];
+    if (start.layout.structure === 'road' && !rings.has(start)) {
+      start.gutters = 3 & ~(blocked.get(start) ?? 0);
+    }
+    if (!blocked.has(start)) continue;
     const a = sections[i], b = sections[i+1];
     for (const side of sides) {
       if (!skipEdge(a,side)) continue;
@@ -147,7 +151,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       const fill = (s: RoadSection) => {
         const r = side * (s.radius + radius - .18);
         const p = new Vector3(s.p.x + s.tz*r, s.p.y - .035, s.p.z - s.tx*r);
-        return { ...s, p, tx: s.tx*side, tz: s.tz*side, radius, layout: { ...s.layout, radius, lanes: 1 } };
+        return { ...s, gutters: 0, p, tx: s.tx*side, tz: s.tz*side, radius, layout: { ...s.layout, radius, lanes: 1 } };
       };
       const u = fill(side > 0 ? a : b), v = fill(side > 0 ? b : a);
       if (pack.clearance(u.p.x,u.p.z) < -.5 && pack.clearance(v.p.x,v.p.z) < -.5) continue;

@@ -53,6 +53,12 @@ function checkPaint(pack, tile, TownBarriers, townRoad, centers) {
 }
 
 module.exports = function checkCorners({ TownPack, TownBarriers, townRoad }, town) {
+  checkJoints(town, town.tile(1,-1), TownBarriers, townRoad, 477, -496, 24);
+  checkJoints(town, town.tile(2,-2), TownBarriers, townRoad, 766, -684, 32);
+  checkJoints(town, town.tile(0,0), TownBarriers, townRoad, 131, -175, 32, town.tile(0,-1));
+  assert.equal(town.degree.get(2376447866), 4);
+  assert(town.clearance(951,-815,26) > 20, 'Redundant Freitas loop');
+  assert(town.clearance(91,-165,26) > 15, 'Agripino hairpin overlaps the old apex');
   checkPaint(town, town.tile(5,-7), TownBarriers, townRoad, [[2225.74,-2402.19],[2233.87,-2402.15]]);
   checkPaint(town, town.tile(6,-8), TownBarriers, townRoad, [[2790,-2795]]);
   checkJoints(town, town.tile(5,-7), TownBarriers, townRoad, 2229, -2402, 48);
@@ -60,7 +66,11 @@ module.exports = function checkCorners({ TownPack, TownBarriers, townRoad }, tow
   checkJoints(town, town.tile(1,-3), TownBarriers, townRoad, 319, -1108, 16);
   checkJoints(town, town.tile(1,-3), TownBarriers, townRoad, 361, -1111, 16);
   checkJoints(town, town.tile(9,-9), TownBarriers, townRoad, 4140, -3401, 26);
-  checkJoints(town, town.tile(1,-3), TownBarriers, townRoad, 630, -1220, 15);
+  checkJoints(town, town.tile(1,-3), TownBarriers, townRoad, 625, -1220, 36);
+  assert.equal(town.degree.get(2377098415), 3);
+  assert.equal(town.degree.get(2734763734), 4);
+  assert.equal(town.degree.get(2734763728), 2);
+  assert(town.clearance(594,-1213,26) > 8, 'Redundant Codorna access');
   checkJoints(town, town.tile(9,-10), TownBarriers, townRoad, 4285, -3517, 14);
   checkJoints(town, town.tile(8,-3), TownBarriers, townRoad, 3926, -1129, 14);
   checkJoints(town, town.tile(3,-3), TownBarriers, townRoad, 1311, -1137, 14);

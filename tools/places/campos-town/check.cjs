@@ -37,7 +37,11 @@ for (const tile of tiles) {
       if (!avenues.has(s.corridor)) avenues.set(s.corridor, new Set());
       avenues.get(s.corridor).add(s);
     }
-    if (s.road.name) widths.set(s.road.name, [s.laneWidth, s.radius * 2]);
+    // Check the ordinary cross section regardless of tile order or flared junctions.
+    const width = 2 * Math.min(s.radius, s.endRadius);
+    if (s.road.name && width < (widths.get(s.road.name)?.[1] ?? Infinity)) {
+      widths.set(s.road.name, [s.laneWidth, width]);
+    }
   }
 }
 assert.deepEqual(widths.get('Rua Condelac Chaves de Andrade'), [5.94, 12.48]);

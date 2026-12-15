@@ -10,7 +10,11 @@ export const sidewalkFinish = `
     float weather = .29 * stain + .23 * damp;
     float speck = grain.x + .45 * grain.y;
     float edge = min(across, 1. - across);
-    if (band < 1.5) {
+    if (band > 4.5) {
+      float silt = smoothstep(.12,.43,edge + .06*stain);
+      float joint = 1. - smoothstep(.008,.018 + fwidth(vBorder.x),abs(fract(vBorder.x*.5+.5)-.5)*2.);
+      diffuseColor.rgb *= 1. + .55*speck + weather - .14*silt - .21*joint;
+    } else if (band < 1.5) {
       float grime = smoothstep(.42, 1., across + .32 * stain);
       diffuseColor.rgb = mix(vec3(.143,.136,.123), vec3(.067,.061,.051), grime)
         * (1. + .59 * speck + weather - .32 * smoothstep(.86, 1., across));

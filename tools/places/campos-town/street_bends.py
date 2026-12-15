@@ -4,7 +4,7 @@ from collections import defaultdict
 from network import APPROACH, Edge, Point, inside
 
 
-def tangent_arc(a: Point, b: Point, c: Point) -> list[Point]:
+def tangent_arc(a: Point, b: Point, c: Point, target_radius: float | None = None) -> list[Point]:
     incoming, outgoing = math.dist(a, b), math.dist(b, c)
     if min(incoming, outgoing) < .5:
         return []
@@ -14,6 +14,10 @@ def tangent_arc(a: Point, b: Point, c: Point) -> list[Point]:
     if abs(turn) < math.radians(14):
         return []
     trim = min(.46 * incoming, .46 * outgoing, 16., 4.5 / math.tan(abs(turn) / 4))
+    if target_radius is not None:
+        if target_radius * math.tan(abs(turn) / 2) >= min(incoming, outgoing):
+            raise ValueError("Insufficient tangent length")
+        trim = target_radius * math.tan(abs(turn) / 2)
     radius = trim / math.tan(turn / 2)
     x, y = b[0] - trim * ux, b[1] - trim * uy
     count = 2 * math.ceil(abs(turn) / math.radians(28))
