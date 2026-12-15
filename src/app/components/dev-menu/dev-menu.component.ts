@@ -1,6 +1,8 @@
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { PoliceService } from '../../services/police.service';
+import { TrafficService } from '../../services/traffic.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
 import { rollStreetSeed, streetSeed } from '../../services/city/street-world';
@@ -24,6 +26,8 @@ export class DevMenuComponent implements OnDestroy {
   public readonly gameLoop = inject(GameLoopService);
   public readonly gameState = inject(GameStateService);
 
+  readonly traffic = inject(TrafficService);
+  readonly police = inject(PoliceService);
   readonly campos = inject(TownTeleportService);
   public readonly open = signal(false);
   private readonly document = inject(DOCUMENT);

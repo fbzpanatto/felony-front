@@ -26,7 +26,7 @@ describe('street cop classes', () => {
     expect(classes.heavy.patrolSpec.hp).toBeGreaterThan(classes.medium.patrolSpec.hp);
     expect(classes.fast.patrolSpec.hp).toBeLessThan(classes.medium.patrolSpec.hp);
     expect(classes.heavy.pit).toBeFalse();
-    expect(classes.heavy.boxPull).toBeGreaterThan(classes.medium.boxPull);
+    expect(classes.heavy.type).toBe('swat');
   });
 
   it('builds pursuit specs that steer harder than the patrol spec', () => {

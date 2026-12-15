@@ -1,7 +1,7 @@
 import { TownCorners } from './town-corners';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
-import { MathUtils, Vector3 } from 'three';
-import type { RoadSection } from '../real-road/real-road';
+import { MathUtils, Vector2, Vector3 } from 'three';
+import { EDGE_INSET, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { ENTRANCE_SPLIT as SPLIT, type TownPack, type TownSpan, type TownTile } from './town-pack';
 import type { TownBarriers } from './town-walls';
 
@@ -10,6 +10,9 @@ const sides = [-1, 1] as const;
 function continuation(links: TownSpan[], span: TownSpan, node: number) {
   if (links.length === 2) return links[0] === span ? links[1] : links[0];
   if (links.length < 3 || node === SPLIT) return;
+  if (span.road.junction === 'roundabout') {
+    return links.find(s => s !== span && s.road.junction === 'roundabout');
+  }
   function straightest(from: TownSpan) {
     let best = .5;
     let match: TownSpan | undefined;
@@ -35,12 +38,18 @@ function endpoint(pack: TownPack, span: TownSpan, end: boolean, summit?: RoadSec
   const tangent = new Vector3(span.dx * scale, 0, span.dz * scale);
   let slope = span.dy * scale;
   let radius = end ? span.endRadius : span.radius;
+  let widthSlope = 0;
   const other = continuation(links, span, node);
   if (other) {
     const factor = Math.sqrt(other.invLengthSq) * (end === (node === other.a) ? 1 : -1);
     tangent.add(new Vector3(other.dx * factor, 0, other.dz * factor)).normalize();
     slope = (slope + other.dy * factor) / 2;
-    radius = (radius + (node === other.a ? other.radius : other.endRadius)) / 2;
+    if (links.length === 2) {
+      radius = Math.max(radius, node === other.a ? other.radius : other.endRadius);
+      const before = (span.endRadius-span.radius)*scale;
+      const after = (other.endRadius-other.radius)*factor;
+      if (before*after > 0) widthSlope = 2*before*after/(before+after);
+    }
   }
   const junction = links.length > 2 && node !== SPLIT;
   if (junction) slope = 0;
@@ -49,22 +58,28 @@ function endpoint(pack: TownPack, span: TownSpan, end: boolean, summit?: RoadSec
   tangent.y = slope;
   const p = new Vector3(span.x, span.y, span.z);
   if (end) p.add(new Vector3(span.dx, span.dy, span.dz));
-  return { p, tangent, radius, junction, gap: pack.markingGaps.get(node) ?? 0 };
+  const cap = junction && (span.road.junction === 'roundabout' || !links.some(s => s.road.junction === 'roundabout'));
+  return { p, tangent, radius, widthSlope, junction: cap, gap: pack.markingGaps.get(node) ?? 0 };
 }
 
-function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>, span: TownSpan, length: number, t: number): RoadSection {
+function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>, span: TownSpan, length: number, index: number, count: number): RoadSection {
+  const t = index / count;
   const p = a.p.clone().lerp(b.p, t * t * (3 - 2 * t))
     .addScaledVector(a.tangent, length * t * (1 - t) ** 2)
     .addScaledVector(b.tangent, -length * t * t * (1 - t));
   const tangent = a.tangent.clone().lerp(b.tangent, t);
   tangent.y = 0;
   tangent.normalize();
-  const radius = MathUtils.lerp(a.radius, b.radius, t);
+  const radius = span.corridor || span.road.oneWay || a.radius === b.radius
+    ? MathUtils.lerp(a.radius, b.radius, t)
+    : MathUtils.lerp(a.radius, b.radius, t*t*(3-2*t)) +
+      length*t*(1-t)*((1-t)*a.widthSlope - t*b.widthSlope);
   const meters = span.station + length * t;
-  const crossing = t * length < a.gap || (1 - t) * length < b.gap;
-  const lanes = crossing || span.road.oneWay ? 1 : span.road.lanes;
-  const layout = { radius, lanes, travelLanes: lanes / 2, divider: 0, structure: 'road' };
-  return { p, tx: tangent.x, tz: tangent.z, radius, meters, layout, divider: 0, leftCut: 0, rightCut: 0 };
+  const crossing = t * length < a.gap || Math.max(0, count - index - 1) * length / count < b.gap;
+  const lanes = crossing ? 1 : span.road.lanes;
+  const divider = span.road.oneWay && span.road.lanes === 2 ? span.laneWidth : 0;
+  const layout = { radius, lanes, travelLanes: span.road.oneWay ? lanes : lanes / 2, divider, structure: span.road.bridge && span.road.bridge !== 'no' ? 'bridge' : 'road' };
+  return { p, tx: tangent.x, tz: tangent.z, radius, meters, layout, divider, leftCut: 0, rightCut: 0 };
 }
 
 export interface TownRoad {
@@ -72,6 +87,10 @@ export interface TownRoad {
   spans: number[];
   caps: Map<number, RoadSection>;
   forks: RoadSection[][];
+  parapet: (x: number, z: number) => number;
+  edgeLine: (s: RoadSection, side: -1 | 1) => number;
+  walkWidth: (s: RoadSection, side: -1 | 1) => number;
+  laneCount: (s: RoadSection) => number;
   laneWidth: (s: RoadSection) => number;
   skipEdge: (s: RoadSection, side: -1 | 1) => boolean;
 }
@@ -79,38 +98,80 @@ export interface TownRoad {
 export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers, summit?: RoadSection): Generator<void, TownRoad> {
   const sections: RoadSection[] = [], spans: number[] = [];
   const forks: RoadSection[][] = [[], []];
-  const widths = new Map<RoadSection, number>();
+  const widths = new Map<RoadSection, TownSpan>();
+  const rings = new Set<RoadSection>();
   const blocked = new Map<RoadSection, number>();
   const corners = new TownCorners(pack, blocked);
   const caps = new Map<number, RoadSection>();
   const skipEdge = (s: RoadSection, side: -1 | 1) => !!((blocked.get(s) ?? 0) & (side < 0 ? 1 : 2));
+  const halo = 64;
   let work = 0;
   for (const span of pack.spans(tile)) {
     const x = span.x + span.dx / 2, z = span.z + span.dz / 2;
     const local = x >= tile.minX && x < tile.minX + W && z >= tile.minZ && z < tile.minZ + D;
-    if (x < tile.minX - 19 || x > tile.minX + W + 19 || z < tile.minZ - 19 || z > tile.minZ + D + 19) continue;
+    if (x < tile.minX - halo || x > tile.minX + W + halo || z < tile.minZ - halo || z > tile.minZ + D + halo) continue;
     if (++work % 40 === 0) yield;
     const a = endpoint(pack, span, false, summit), b = endpoint(pack, span, true, summit);
     const fork = span.road === pack.manifest.roads[229002366] ? forks[0]
       : span.road === pack.manifest.roads[258848034] ? forks[1] : undefined;
     const length = 1 / Math.sqrt(span.invLengthSq);
-    const count = Math.ceil(length / 1.25);
-    let prev = section(a, b, span, length, 0);
+    const count = Math.ceil(length / (span.road.junction === 'roundabout' ? .7 : 1.25));
+    let prev = section(a, b, span, length, 0, count);
     if (local) sections.push(prev);
     if (local && a.junction && prev.radius > (caps.get(span.a)?.radius ?? 0)) caps.set(span.a, prev);
     for (let i = 1; i <= count; i++) {
-      const next = section(a, b, span, length, i / count);
+      const next = section(a, b, span, length, i, count);
       if (local) {
         spans.push(sections.length - 1);
         sections.push(next);
-        widths.set(prev, span.laneWidth);
+        widths.set(prev, span);
+        if (span.road.junction === 'roundabout') rings.add(prev).add(next);
         if (fork) fork.push(span.dz < 0 ? prev : next);
       }
-      for (const side of sides) corners.add(prev, next, side, local, !!fork && side === 1 && prev.p.z > -73);
+      for (const side of sides) corners.add(prev, next, side, local, !!fork && side === 1 && prev.p.z > -73, span.road.lanes === 4);
       prev = next;
     }
     if (local && b.junction && prev.radius > (caps.get(span.b)?.radius ?? 0)) caps.set(span.b, prev);
   }
+  const approaches = spans.length;
+  const normal = new Vector2();
   yield* corners.finish(sections, spans, barriers);
-  return { sections, spans, skipEdge, caps, forks, laneWidth: (s: RoadSection) => widths.get(s)! };
+  // A removed median still needs asphalt and wheel support between the two axes.
+  for (let j = 0; j < approaches; j++) {
+    const i = spans[j];
+    if (!blocked.has(sections[i])) continue;
+    const a = sections[i], b = sections[i+1];
+    for (const side of sides) {
+      if (!skipEdge(a,side)) continue;
+      const radius = a.layout.travelLanes === 1 && Math.abs(a.p.y - b.p.y) < .035 ? .87 : .51;
+      const fill = (s: RoadSection) => {
+        const r = side * (s.radius + radius - .18);
+        const p = new Vector3(s.p.x + s.tz*r, s.p.y - .035, s.p.z - s.tx*r);
+        return { ...s, p, tx: s.tx*side, tz: s.tz*side, radius, layout: { ...s.layout, radius, lanes: 1 } };
+      };
+      const u = fill(side > 0 ? a : b), v = fill(side > 0 ? b : a);
+      if (pack.clearance(u.p.x,u.p.z) < -.5 && pack.clearance(v.p.x,v.p.z) < -.5) continue;
+      const far = (s: RoadSection) => pack.clearance(s.p.x + s.tz*radius,s.p.z - s.tx*radius);
+      if (Math.min(far(u),far(v)) > .78) continue;
+      if (barriers.push(u.p.x,u.p.z,radius,normal) || barriers.push(v.p.x,v.p.z,radius,normal)) continue;
+      blocked.set(u,3);
+      spans.push(sections.length);
+      sections.push(u,v);
+    }
+  }
+  function edgeLine(s: RoadSection, side: -1 | 1) {
+    const reach = side * (s.radius + RAIL_OFFSET);
+    // Allow for the chord between samples and the paint width at tight returns.
+    const room = pack.clearance(s.p.x + s.tz*reach, s.p.z - s.tx*reach, RAIL_OFFSET, !rings.has(s));
+    const correction = MathUtils.clamp(RAIL_OFFSET - room + .13, 0, .81);
+    return side * (s.radius - EDGE_INSET + correction);
+  }
+  function walkWidth(s: RoadSection, side: -1 | 1) {
+    const reach = side * (s.radius + RAIL_OFFSET);
+    const outer = reach + side * 1.4;
+    const room = pack.clearance(s.p.x + s.tz*outer, s.p.z - s.tx*outer);
+    return MathUtils.lerp(.25, 1.4, MathUtils.smoothstep(room,.1,1.9));
+  }
+  return { sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
+    laneCount: s => widths.get(s)!.road.lanes, laneWidth: s => widths.get(s)?.laneWidth ?? 0 };
 }

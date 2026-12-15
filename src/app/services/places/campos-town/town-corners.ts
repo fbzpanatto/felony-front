@@ -1,12 +1,19 @@
-import { Vector3 } from 'three';
+import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
+import { MathUtils, Vector3 } from 'three';
 import { railCellKey } from '../real-road/road-rails';
-import { RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
+import { RAIL_OFFSET, ROAD_BED_M, type RoadSection } from '../real-road/real-road';
 import type { TownPack } from './town-pack';
 import type { TownBarriers } from './town-walls';
 
-const JOIN_LIMIT = 3.6;
-const TRIMS = [[3.2,3.2], [4.8,4.8], [2,2], [1,1], [6,6], [0,0],
-  [2,4.8], [4.8,2], [1,3.2], [3.2,1], [0,1], [1,0], [6,3.2], [3.2,6]] as const;
+const JOIN_LIMIT = 21;
+const FIT = [0, 0, .82, .48, .3, .18] as const;
+const TRIMS = [[6,6], [4.8,4.8], [3.2,3.2], [2,2], [1,1], [7,7], [0,0],
+  [2,4.8], [4.8,2], [1,3.2], [3.2,1], [0,1], [1,0], [6,3.2], [3.2,6],
+  [8,8], [10,10], [12,12], [9,10], [10,9], [14,14], [16,16], [3,7], [7,3], [4,9], [9,4], [5,12], [12,5],
+  [18,18], [20,20], [24,24], [28,28], [18,17], [17,18], [24,23], [23,24],
+  [0,9], [9,0], [0,11], [11,0], [1,12], [12,1], [0,13], [13,0], [2,14], [14,2], [27,27], [26,26], [22,22]] as const;
+
+const AVENUE_TRIMS = [[9,9], [8,8], [7,7], [6,6], [3.2,3.2], ...TRIMS] as const;
 
 type Side = -1 | 1;
 interface End {
@@ -22,6 +29,7 @@ interface Segment {
   side: Side;
   owner: RoadSection;
   local: boolean;
+  boulevard: boolean;
 }
 
 function tip(section: RoadSection, side: Side): End {
@@ -30,7 +38,11 @@ function tip(section: RoadSection, side: Side): End {
   return { x, z, section, key: Math.round(x * 1000) * 2 ** 25 + Math.round(z * 1000) };
 }
 
-function tangent(end: End, side: Side) {
+function tangent(end: End, segment: Segment) {
+  const { side, start, end: last } = segment;
+  if (Math.abs(last.section.radius - start.section.radius) > .001) {
+    return new Vector3(last.x-start.x,0,last.z-start.z).normalize();
+  }
   return new Vector3(end.section.tx * side, 0, end.section.tz * side);
 }
 
@@ -45,26 +57,32 @@ function retreat(first: Segment, chain: Map<number, Segment>, reverse: boolean, 
     current = chain.get(reverse ? start.key : end.key);
   }
   if (!current) return;
-  return { trim, point: reverse ? current.end : current.start, side: current.side };
+  return { trim, point: reverse ? current.end : current.start, segment: current };
 }
 
-function bend(pack: TownPack, a: End, b: End, incoming: Side, outgoing: Side) {
+function bend(pack: TownPack, a: End, b: End, incoming: Segment, outgoing: Segment, fallback: boolean, wrap: number) {
   const u = tangent(a, incoming), v = tangent(b, outgoing);
   const dx = b.x - a.x, dz = b.z - a.z;
   const cross = u.x * v.z - u.z * v.x;
   const length = Math.hypot(dx,dz);
-  const straight = u.dot(v) > .94;
-  if (straight && Math.min(dx*u.x + dz*u.z, dx*v.x + dz*v.z) < length * .9) return;
-  const nose = u.dot(v) < -.96 && cross < 0 && dx * u.z - dz * u.x > .65;
+  if (length < 1e-6) return;
+  const straight = wrap > 0 || u.dot(v) > (fallback ? -.25 : .94);
+  const forward = Math.min(dx*u.x + dz*u.z, dx*v.x + dz*v.z);
+  if (straight && !wrap && forward < length * (fallback ? .25 : .8)) return;
+  const nose = !wrap && u.dot(v) < (fallback ? -.25 : -.78) && (fallback || cross < .48) && dx * u.z - dz * u.x > (fallback ? .08 : .65);
   if (!straight && !nose && cross > -.26) return;
   const cubic = straight || nose;
-  const left = nose ? length : straight ? length / 2 : (dx * v.z - dz * v.x) / cross;
-  const right = nose ? length : straight ? length / 2 : (u.x * dz - u.z * dx) / cross;
-  if (Math.min(left, right) < (straight ? .03 : .65) || Math.max(left, right) > 8) return;
+  const left = wrap ? length * wrap : nose ? length : straight ? length / 2 : (dx * v.z - dz * v.x) / cross;
+  const right = wrap ? length * wrap : nose ? length : straight ? length / 2 : (u.x * dz - u.z * dx) / cross;
+  if (Math.min(left, right) < (straight ? .01 : .35) || Math.max(left, right) > (fallback ? 21 : straight ? 14 : 10)) return;
+  const grade = fallback ? .27 : .14;
   const rise = b.section.p.y - a.section.p.y;
-  if (Math.abs(rise) > (left + right) * .14) return;
-  const count = Math.max(straight ? 2 : 5, Math.ceil(length / .72), Math.ceil(u.angleTo(v) / (u.dot(v) < -.72 ? .10 : .18)));
+  if (Math.abs(rise) > (left + right) * grade) return;
+  const count = Math.max(straight ? 2 : 5, Math.ceil(length / .62), Math.ceil(u.angleTo(v) / (u.dot(v) < -.72 ? .09 : .14)));
   const arc: RoadSection[] = [];
+  const crown = straight && wrap !== .82 && length > 3
+    ? Math.max(0, RAIL_OFFSET - pack.clearance(a.x + dx / 2, a.z + dz / 2)) : 0;
+  if (crown > (wrap ? 5 : 3)) return;
 
   let meters = 0, lastX = a.x, lastZ = a.z;
   for (let i = 0; i <= count; i++) {
@@ -72,18 +90,24 @@ function bend(pack: TownPack, a: End, b: End, incoming: Side, outgoing: Side) {
     const along = cubic ? t*t*(3 - 2*t) : t*t;
     const start = 2*q*t * left * (cubic ? q : 1);
     const end = cubic ? 2*q*t*t * right : 0;
-    const x = a.x + along*dx + start*u.x - end*v.x;
-    const z = a.z + along*dz + start*u.z - end*v.z;
+    const lift = 16 * t*t*q*q * crown / length;
+    const x = a.x + along*dx + start*u.x - end*v.x + lift*dz;
+    const z = a.z + along*dz + start*u.z - end*v.z - lift*dx;
     const clearance = pack.clearance(x,z);
-    if (clearance < .049 || clearance > 3.2) return;
+    if (clearance < .049 || clearance > (fallback ? 4.5 : 3.2)) return;
     const dir = cubic
       ? new Vector3(dx,0,dz).multiplyScalar(6*q*t).addScaledVector(u,2*left*q*(1-3*t)).addScaledVector(v,2*right*t*(3*t-2)).normalize()
       : u.clone().multiplyScalar(q * left).addScaledVector(v, t * right).normalize();
 
+    if (crown) {
+      const slope = 32 * t*q*(1-2*t) * crown / (length * length);
+      dir.set(dir.x + slope*dz, 0, dir.z - slope*dx).normalize();
+    }
+
     // On acute corners the inner edge must reach the approach diagonally.
     let radius = .72;
     while (pack.clearance(x - dir.z * (2 * radius + RAIL_OFFSET), z + dir.x * (2 * radius + RAIL_OFFSET)) > -.32) {
-      if (radius >= 2.8) return;
+      if (radius >= (fallback ? 5 : nose ? 4 : 2.8)) return;
       radius += .2;
     }
     const p = new Vector3(x - dir.z * (radius + RAIL_OFFSET), a.section.p.y, z + dir.x * (radius + RAIL_OFFSET));
@@ -99,8 +123,32 @@ function bend(pack: TownPack, a: End, b: End, incoming: Side, outgoing: Side) {
     arc.push({ ...a.section, p, radius, meters, tx: dir.x, tz: dir.z,
       layout: { ...a.section.layout, lanes: 1, radius } });
   }
-  if (!meters || Math.abs(rise) > meters * .14) return;
-  for (const s of arc) s.p.y += rise * (s.meters / meters);
+  if (!meters || Math.abs(rise) > meters * grade) return;
+  let crest = 0, raise = 0;
+  for (const s of arc) {
+    const t = s.meters / meters;
+    s.p.y += rise * t;
+    if ((meters < 4 && s.radius <= 1.2) || t === 0 || t === 1) continue;
+    const { x, z } = s.p;
+    const tile = pack.tile(Math.round(x / W), Math.round(z / D));
+    if (!tile) continue;
+    const level = pack.height(tile,x,z);
+    if (meters >= 4) s.p.y += (level - s.p.y) * (16*t*t*(1-t)*(1-t));
+    if (s.radius <= 1.2) continue;
+    const inside = pack.height(tile,x - s.tz*s.radius,z + s.tx*s.radius);
+    const lift = inside - ROAD_BED_M - s.p.y;
+    if (lift <= raise) continue;
+    crest = s.meters;
+    raise = lift;
+  }
+  // A long diagonal at a splitter can reach the uphill arm before the kerb does.
+  if (raise > 0) {
+    const reach = Math.min(crest, meters - crest, 6);
+    if (raise > reach * .22) return;
+    for (const s of arc) {
+      s.p.y += raise * (1 - MathUtils.smoothstep(Math.abs(s.meters - crest), 0, reach));
+    }
+  }
   return arc;
 }
 
@@ -110,9 +158,10 @@ export class TownCorners {
 
   constructor(private readonly pack: TownPack, private readonly blocked: Map<RoadSection, number>) {}
 
-  add(a: RoadSection, b: RoadSection, side: Side, local: boolean, median: boolean) {
+  add(a: RoadSection, b: RoadSection, side: Side, local: boolean, median: boolean, boulevard: boolean) {
     // Orient both edges with the pavement on the same side.
     const start = tip(side === 1 ? a : b, side), end = tip(side === 1 ? b : a, side);
+    if (a.layout.structure === 'bridge' && this.pack.clearance(start.x + side*a.tz*1.4, start.z - side*a.tx*1.4) < .85) median = true;
     if (median || (b.p.x - a.p.x) ** 2 + (b.p.z - a.p.z) ** 2 < 1e-12 ||
         ((end.x - start.x) * a.tx + (end.z - start.z) * a.tz) * side <= 0 ||
         this.pack.clearance(start.x,start.z) < .05 || this.pack.clearance(end.x,end.z) < .05 ||
@@ -120,7 +169,7 @@ export class TownCorners {
       if (local) this.hide(a,side);
       return;
     }
-    const segment = { start, end, owner: a, side, local };
+    const segment = { start, end, owner: a, side, local, boulevard };
     this.starts.set(start.key, segment);
     this.ends.set(end.key, segment);
   }
@@ -130,12 +179,26 @@ export class TownCorners {
   }
 
   *finish(sections: RoadSection[], spans: number[], barriers: TownBarriers) {
+    const fragments: Segment[][] = [];
     for (const s of this.starts.values()) {
-      if (this.ends.has(s.start.key) || this.starts.has(s.end.key)) continue;
-      if (Math.hypot(s.start.x-s.end.x, s.start.z-s.end.z) > 1.3) continue;
-      if (s.local) this.hide(s.owner, s.side);
-      this.starts.delete(s.start.key);
-      this.ends.delete(s.end.key);
+      if (this.ends.has(s.start.key)) continue;
+      const chain: Segment[] = [];
+      let length = 0;
+      let part: Segment | undefined = s;
+      while (part && length < 7) {
+        chain.push(part);
+        length += Math.hypot(part.start.x - part.end.x, part.start.z - part.end.z);
+        part = this.starts.get(part.end.key);
+      }
+      if (length >= 5) {
+        if (!part) fragments.push(chain);
+        continue;
+      }
+      for (const edge of chain) {
+        if (edge.local) this.hide(edge.owner, edge.side);
+        this.starts.delete(edge.start.key);
+        this.ends.delete(edge.end.key);
+      }
     }
     const openings = new Map<number, Segment[]>();
     for (const s of this.starts.values()) {
@@ -155,43 +218,57 @@ export class TownCorners {
       const tip = incoming.end;
       if (removed.has(incoming)) continue;
       if (++work % 32 === 0) yield;
-      let nearest = JOIN_LIMIT ** 2, outgoing: Segment | undefined;
+      const options: { outgoing: Segment; distance: number }[] = [];
       for (let x = Math.floor((tip.x - JOIN_LIMIT) / 4); x <= Math.floor((tip.x + JOIN_LIMIT) / 4); x++) {
         for (let z = Math.floor((tip.z - JOIN_LIMIT) / 4); z <= Math.floor((tip.z + JOIN_LIMIT) / 4); z++) {
           const cell = openings.get(railCellKey(x,z));
           if (!cell) continue;
           for (const candidate of cell) {
             const d = (candidate.start.x - tip.x) ** 2 + (candidate.start.z - tip.z) ** 2;
-            if (candidate === incoming || d >= nearest || joined.has(candidate) || removed.has(candidate)) continue;
-            nearest = d;
-            outgoing = candidate;
+            if (candidate === incoming || d >= JOIN_LIMIT ** 2 || joined.has(candidate) || removed.has(candidate)) continue;
+            options.push({ outgoing: candidate, distance: d });
           }
         }
       }
-      if (!outgoing) continue;
-      for (const [before,after] of TRIMS) {
-        const a = retreat(incoming, this.ends, true, before);
-        const b = retreat(outgoing, this.starts, false, after);
-        if (!a || !b) continue;
-        const trim = [...a.trim, ...b.trim];
-        if (a.trim.some(s => b.trim.includes(s))) continue;
-        if (trim.some(s => removed.has(s))) continue;
-        const arc = bend(this.pack, a.point, b.point, a.side, b.side);
-        if (!arc) continue;
-        joined.add(outgoing);
-        for (const s of trim) {
-          if (s.local) this.hide(s.owner,s.side);
-          removed.add(s);
+      if (tip.section.p.x === 0 && tip.section.p.z === 0) continue;
+      options.sort((a,b) => a.distance - b.distance);
+      candidates: for (const { outgoing } of options) {
+        const trims = incoming.boulevard !== outgoing.boulevard ? AVENUE_TRIMS : TRIMS;
+        for (let attempt = 0; attempt < trims.length * FIT.length; attempt++) {
+          const [before,after] = trims[attempt % trims.length];
+          const a = retreat(incoming, this.ends, true, before);
+          const b = retreat(outgoing, this.starts, false, after);
+          if (!a || !b) continue;
+          const trim = [...a.trim, ...b.trim];
+          if (a.trim.some(s => b.trim.includes(s))) continue;
+          if (trim.some(s => removed.has(s))) continue;
+          if (attempt < trims.length && before > 3.2 && !incoming.boulevard && !outgoing.boulevard &&
+              (!retreat(incoming, this.ends, true, before * 1.8) || !retreat(outgoing, this.starts, false, after * 1.8))) continue;
+          const arc = bend(this.pack, a.point, b.point, a.segment, b.segment, attempt >= trims.length, FIT[Math.floor(attempt / trims.length)]);
+          if (!arc) continue;
+          joined.add(outgoing);
+          joined.add(incoming);
+          for (const s of trim) {
+            if (s.local) this.hide(s.owner,s.side);
+            removed.add(s);
+          }
+          if (!incoming.local) break candidates;
+          for (let i = 0; i < arc.length - 1; i++) {
+            this.hide(arc[i], -1);
+            spans.push(sections.length + i);
+            const u = arc[i], v = arc[i+1], reach = u.radius + RAIL_OFFSET, next = v.radius + RAIL_OFFSET;
+            barriers.add(u.p.x + u.tz * reach, u.p.z - u.tx * reach, v.p.x + v.tz * next, v.p.z - v.tx * next);
+          }
+          sections.push(...arc);
+          break candidates;
         }
-        if (!incoming.local) break;
-        for (let i = 0; i < arc.length - 1; i++) {
-          this.hide(arc[i], -1);
-          spans.push(sections.length + i);
-          const u = arc[i], v = arc[i+1], reach = u.radius + RAIL_OFFSET, next = v.radius + RAIL_OFFSET;
-          barriers.add(u.p.x + u.tz * reach, u.p.z - u.tx * reach, v.p.x + v.tz * next, v.p.z - v.tx * next);
-        }
-        sections.push(...arc);
-        break;
+      }
+    }
+    for (const chain of fragments) {
+      if (chain.some(s => joined.has(s) || removed.has(s))) continue;
+      for (const s of chain) {
+        if (s.local) this.hide(s.owner,s.side);
+        removed.add(s);
       }
     }
     for (const s of this.starts.values()) {

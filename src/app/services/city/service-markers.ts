@@ -157,7 +157,7 @@ export class ServiceMarkers {
 export const SERVICE_ZONE_R = 6.5;
 
 export function drawServiceMarker(bk: Buckets, graphics: GraphicsService, type: ServiceZone['type'],
-                                  gx: number, gz: number, isXRoad: boolean, yaw = 0): void {
+                                  gx: number, gz: number, isXRoad: boolean, yaw = 0, zoneHeight = 0.06): void {
   const isHome = type === 'home', isSafe = type === 'safe', isRepair = type === 'repair';
   const color = isHome ? 'neonYellow' : (isSafe ? 'neonGreen' : 'neonCyan');
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
@@ -168,7 +168,7 @@ export function drawServiceMarker(bk: Buckets, graphics: GraphicsService, type: 
   };
   const cyl = graphics.geo['cyl'];
 
-  bk.quad(`${type}Zone`, gx, 0.06, gz, MARKER_SIZE, MARKER_SIZE, yaw);
+  bk.quad(`${type}Zone`, gx, zoneHeight, gz, MARKER_SIZE, MARKER_SIZE, yaw);
 
   if (isXRoad) {
     bk.box(color, gx, 4.2, gz, 0.5, 0.5, 9, yaw);

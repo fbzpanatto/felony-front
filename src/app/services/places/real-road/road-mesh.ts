@@ -1,9 +1,21 @@
+import { fanHeight, refineTerrain } from './terrain-detail';
+import { roadView, landscapeView } from './road-view';
+import { terrainCover } from '../../graphics/land-cover';
+import { forestTerrain } from '../campos-town/forest-frame';
+import { pavementFinish } from './pavement-finish';
+import { GuardBeam } from './guard-beam';
+import { bridgeBarrier, kerb, kerbFace, sidewalk, walk, type StripCut, type WalkAccess } from './road-border';
+import type { GuardPost } from './guard-post';
+import { mountainTrees, type MountainForest } from '../campos-town/mountain-forest';
+import { ForestPlanting } from '../campos-town/forest-planting';
+import { forestSector } from '../campos-town/forest-sector';
 import { FlatPavement } from './flat-pavement';
 import * as THREE from 'three';
 import { bankSoilWeight, EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad, type RoadSection, type roadChunks } from './real-road';
 import { roadLandscape, type RoadRect } from './road-landscape';
 
 const STEP = 4;
+export { STEP as TERRAIN_STEP };
 // The city exit arm overlaps the first metres of the lead at the same height: the highway asphalt must win.
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
 
@@ -22,11 +34,14 @@ export function surface(vertices: number[], indices: number[], colors: number[],
 
 const TERRAIN_ROWS_PER_STEP = 6;
 
-export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terrainHeight'>, rect: RoadRect, grassMaterial: THREE.MeshStandardMaterial) {
+export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terrainHeight'>, rect: RoadRect, grassMaterial: THREE.MeshStandardMaterial,
+  tint?: (color: THREE.Color, x: number, z: number, distance: number, slope: number) => void,
+  refine?: (x: number, z: number) => boolean) {
   const { ix, iz, sizeX, sizeZ } = rect;
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
   const countX = sizeX / STEP, countZ = sizeZ / STEP, color = new THREE.Color();
-  const elevations: number[] = [], exposure: number[] = [], earth: number[] = [];
+  let castsShadow = false;
+  const exposure: number[] = [], earth: number[] = [];
   const grass = new THREE.Color(0x808956), moss = new THREE.Color(0x3c5942), stone = new THREE.Color(0xaa9783);
   for (let j = 0; j <= countZ; j++) for (let i = 0; i <= countX; i++) {
     if (!i && j && j % TERRAIN_ROWS_PER_STEP === 0) yield;
@@ -34,7 +49,6 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
     const near = road.sample(x, z);
     const y = road.terrainHeight(x, z, near);
     vertices.push(x, y, z);
-    elevations.push(y);
     const slope = Math.hypot(road.heightAt(x + STEP, z) - road.heightAt(x - STEP, z),
       road.heightAt(x, z + STEP) - road.heightAt(x, z - STEP)) / (2 * STEP);
     color.copy(grass).lerp(moss, 0.45 + 0.24 * Math.cos(x / 46) + 0.22 * Math.sin(z / 57));
@@ -42,60 +56,120 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
     const clearance = near.offset - near.radius;
     const rockFace = Math.max(0, near.cut) * THREE.MathUtils.smoothstep(clearance, 4, 9)
       * (1 - THREE.MathUtils.smoothstep(clearance, 13, 21));
+    if (near.radius > 0 && rockFace > .2) castsShadow = true;
     exposure.push(rockFace);
     color.lerp(stone, rockFace);
     const fill = Math.max(0, y - road.heightAt(x, z));
-    earth.push(near.structure === 'road' ? bankSoilWeight(x, z, clearance, fill) : 0);
+    earth.push(near.structure === 'road' ? bankSoilWeight(x, z, clearance, fill, near.radius === 0 && Number.isFinite(clearance)) : 0);
+    tint?.(color, x, z, clearance, slope);
     color.multiplyScalar(0.94 + 0.06 * Math.cos(x / 23 + z / 48)).toArray(colors, colors.length);
     const k = j * (countX + 1) + i;
-    if (i && j) indices.push(k-countX-2, k-1, k-countX-1, k-countX-1, k-1, k);
+    if (!refine && i && j) indices.push(k-countX-2, k-1, k-countX-1, k-countX-1, k-1, k);
   }
+  const fans = refine ? yield* refineTerrain(vertices, colors, exposure, earth, indices, countX+1, refine,
+    (x,z) => road.terrainHeight(x,z)) : undefined;
   // Match the terrain triangles so plants sit on the visible ground even on steep cuts.
   function floor(x: number, z: number) {
     if (x < ix * sizeX || x > (ix + 1) * sizeX || z < iz * sizeZ || z > (iz + 1) * sizeZ) return road.terrainHeight(x, z);
     const u = (x - ix * sizeX) / STEP, v = (z - iz * sizeZ) / STEP;
     const i = Math.min(countX - 1, Math.floor(u)), j = Math.min(countZ - 1, Math.floor(v));
     const k = j * (countX + 1) + i, dx = u - i, dz = v - j;
-    const a = elevations[k], b = elevations[k + 1], c = elevations[k + countX + 1], d = elevations[k + countX + 2];
+    const fan = fans?.get(k);
+    if (fan !== undefined) return fanHeight(fan, mesh.geometry.index!, position, x,z);
+    const a = position.getY(k), b = position.getY(k+1);
+    const c = position.getY(k+countX+1), d = position.getY(k+countX+2);
     return dx + dz <= 1 ? a + dx * (b - a) + dz * (c - a) : d + (1 - dx) * (c - d) + (1 - dz) * (b - d);
   }
   const mesh = surface(vertices, indices, colors, grassMaterial);
+  const position = mesh.geometry.attributes['position'];
   const uv = [];
   for (let k = 0; k < vertices.length; k += 3) uv.push(vertices[k] / 10, vertices[k + 2] / 10);
   mesh.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   mesh.geometry.setAttribute('rockExposure', new THREE.Float32BufferAttribute(exposure, 1));
   mesh.geometry.setAttribute('soilExposure', new THREE.Float32BufferAttribute(earth, 1));
-  mesh.castShadow = exposure.some(value => value > 0.2);
+  mesh.castShadow = castsShadow;
   return { mesh, floor };
 }
 
+const highway = pavementFinish(material);
 const asphalt = new THREE.Color(0x45494a), shoulder = new THREE.Color(0x82796b);
 const white = new THREE.Color(0xe7e3d6), yellow = new THREE.Color(0xf1bf50), concrete = new THREE.Color(0x868783);
 
-const rail = new THREE.Color(0xb0aaa0), lamp = new THREE.Color(0xffc36e);
+export const pavementTones = { asphalt, white, yellow };
+const lamp = new THREE.Color(0xffc36e);
+
+function trimStrip(values: number[], stride: number, from: number, to: number): void {
+  if (from === 0 && to === 1) return;
+  for (let i = values.length - 2 * stride; i < values.length - stride; i++) {
+    const first = values[i], delta = values[i + stride] - first;
+    values[i] = first + delta * from;
+    values[i + stride] = first + delta * to;
+  }
+}
 
 export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip,
-  streets?: { laneWidth: (section: RoadSection) => number }) {
+  streets?: {
+    access?: WalkAccess;
+    edgeLine?: (s: RoadSection, side: -1 | 1) => number;
+    parapet?: (x: number, z: number) => number;
+    laneWidth: (section: RoadSection) => number;
+    walkWidth: (section: RoadSection, side: -1 | 1) => number;
+    paintLift?: (section: RoadSection, offset: number) => number;
+  }) {
+  const beam = new GuardBeam();
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
-  const flat = streets ? new FlatPavement(vertices, colors, indices) : undefined;
+  const finish: number[] | undefined = streets ? undefined : [];
+  const uv: number[] | undefined = streets ? [] : undefined;
+  const flat = streets ? new FlatPavement(vertices, colors, indices, uv) : undefined;
   function pair(s: RoadSection, left: number, right: number, color: THREE.Color, lift: number, top = lift) {
     vertices.push(s.p.x + s.tz * left, s.p.y + lift, s.p.z - s.tx * left,
       s.p.x + s.tz * right, s.p.y + top, s.p.z - s.tx * right);
     color.toArray(colors, colors.length);
     color.toArray(colors, colors.length);
+    if (uv) {
+      // Each band spans one unit from the road towards the verge (bottom to top on the face).
+      const band = color === shoulder ? 1 : color === kerbFace ? 3 : color === kerb ? 5 :
+        color === walk || color.r < 0 ? 7 : 0;
+      const flip = color === shoulder && left < 0;
+      uv.push(s.meters, flip ? 2 : band, s.meters, flip ? 1 : band ? band + 1 : 0);
+    }
+    if (!finish) return;
+    const paint = color === white || color === yellow;
+    const layer = paint ? -2 : color === shoulder ? -1 : color === asphalt ? s.radius : 0;
+    finish.push(left - s.divider, s.meters, paint ? -1 : left, layer,
+      right - s.divider, s.meters, paint ? 1 : right, layer);
   }
   for (const i of spans) {
     const a = road.sections[i], b = road.sections[i + 1];
-    function strip(l0: number, r0: number, l1: number, r1: number, color: THREE.Color, lift = 0, top = lift) {
+    function strip(l0: number, r0: number, l1: number, r1: number, color: THREE.Color, lift = 0, top = lift, reverse = r0 < l0, endLift = lift, endTop = top,
+                   endColor = color, cut?: StripCut) {
       const k = vertices.length / 3;
       pair(a, l0, r0, color, lift, top);
-      pair(b, l1, r1, color, lift, top);
+      pair(b, l1, r1, endColor, endLift, endTop);
+      if (cut) {
+        trimStrip(vertices, 6, cut.from, cut.to);
+        trimStrip(colors, 6, cut.from, cut.to);
+        if (uv) trimStrip(uv, 4, cut.from, cut.to);
+        if (cut.wall) {
+          const first = cut.close === 'start';
+          const edge = k + (first ? 0 : 2);
+          const bottom = THREE.MathUtils.lerp(a.p.y, b.p.y, first ? cut.from : cut.to) - 1.1;
+          const start = vertices.length / 3;
+          for (const y of [undefined, bottom]) for (let n = edge*3; n < (edge+2)*3; n += 3) {
+            vertices.push(vertices[n], y ?? vertices[n+1], vertices[n+2]);
+            uv?.push(0,0);
+            cut.wall.toArray(colors, colors.length);
+          }
+          if (reverse === first) indices.push(start,start+2,start+1,start+1,start+2,start+3);
+          else indices.push(start,start+1,start+2,start+1,start+3,start+2);
+        }
+      }
       if (flat && color === asphalt && Math.fround(a.p.y) === Math.fround(b.p.y)) {
         flat.add(k, k + 2, k + 1);
         flat.add(k + 1, k + 2, k + 3);
         return;
       }
-      if (r0 < l0) indices.push(k, k+1, k+2, k+1, k+3, k+2);
+      if (reverse) indices.push(k, k+1, k+2, k+1, k+3, k+2);
       else indices.push(k, k+2, k+1, k+1, k+2, k+3);
     }
     if (!streets || !skipEdge?.(a, -1)) strip(-a.radius - 0.7, -a.radius, -b.radius - 0.7, -b.radius, shoulder);
@@ -103,8 +177,11 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
     if (!streets || !skipEdge?.(a, 1)) strip(a.radius, a.radius + 0.7, b.radius, b.radius + 0.7, shoulder);
     for (const side of [-1, 1] as const) {
       if (streets && skipEdge?.(a, side)) continue;
-      const p = side * (a.radius - EDGE_INSET), q = side * (b.radius - EDGE_INSET);
-      strip(p - 0.07, p + 0.07, q - 0.07, q + 0.07, white, 0.025);
+      const p = streets?.edgeLine?.(a,side) ?? side * (a.radius - EDGE_INSET);
+      const q = streets?.edgeLine?.(b,side) ?? side * (b.radius - EDGE_INSET);
+      const startLift = streets?.paintLift?.(a,p) ?? .025;
+      const endLift = streets?.paintLift?.(b,q) ?? .025;
+      strip(p - .07, p + .07, q - .07, q + .07, white, startLift, startLift, false, endLift, endLift);
       if (!streets && skipEdge?.(a, side)) continue;
       const outerA = side * (a.radius + RAIL_OFFSET), outerB = side * (b.radius + RAIL_OFFSET);
       if (a.layout.structure === 'tunnel') {
@@ -114,21 +191,18 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
         }
         continue;
       }
-      const backA = outerA + side * 0.28, backB = outerB + side * 0.28;
-      const low = side > 0 ? 0.52 : 0.98, high = side > 0 ? 0.98 : 0.52;
-      strip(outerA, outerA, outerB, outerB, rail, low, high);
-      strip(backA, backA, backB, backB, rail, high, low);
-      strip(outerA, backA, outerB, backB, rail, 0.98);
-      if (a.layout.structure === 'bridge') {
-        strip(outerA, backA, outerB, backB, concrete);
-        strip(backA, backA, backB, backB, concrete, side > 0 ? 0 : -0.85, side > 0 ? -0.85 : 0);
+      if (a.layout.structure === 'bridge' && !streets?.parapet) {
+        bridgeBarrier(a,b,side,strip);
+      } else if (streets) {
+        sidewalk(a,b,side,strip,streets.walkWidth,streets.parapet,streets.access);
       } else {
+        beam.add(a,b,side);
         strip(outerA, outerA, outerB, outerB, shoulder, side > 0 ? 0 : -1, side > 0 ? -1 : 0);
       }
     }
     for (let lane = 1; lane < a.layout.lanes; lane++) {
       const opposing = lane === a.layout.travelLanes;
-      if (!opposing && Math.floor(a.meters / 4) % 2) continue;
+      if (streets && !opposing && Math.floor(a.meters / 4) % 2) continue;
       const laneWidth = streets?.laneWidth(a) ?? LANE_WIDTH;
       const p = a.divider + (lane - a.layout.travelLanes) * laneWidth;
       const q = b.divider + (lane - a.layout.travelLanes) * laneWidth;
@@ -138,11 +212,29 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
       if (opposing) {
         strip(p - 0.18, p - 0.06, q - 0.18, q - 0.06, yellow, 0.025);
         strip(p + 0.06, p + 0.18, q + 0.06, q + 0.18, yellow, 0.025);
-      } else strip(p - 0.07, p + 0.07, q - 0.07, q + 0.07, white, 0.025);
+        continue;
+      }
+      if (!finish) {
+        strip(p - 0.07, p + 0.07, q - 0.07, q + 0.07, white, 0.025);
+        continue;
+      }
+      const length = b.meters - a.meters;
+      for (let start = Math.floor(a.meters / 12) * 12; start < b.meters; start += 12) {
+        if (start + 4 <= a.meters || length <= 0) continue;
+        strip(p - 0.07, p + 0.07, q - 0.07, q + 0.07, white, 0.025);
+        const from = Math.max(0, (start - a.meters) / length);
+        const to = Math.min(1, (start + 4 - a.meters) / length);
+        trimStrip(vertices, 6, from, to);
+        trimStrip(finish, 8, from, to);
+      }
     }
   }
   flat?.finish();
-  return surface(vertices, indices, colors);
+  const deck = surface(vertices, indices, colors, streets ? material : highway);
+  if (uv) deck.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  if (finish) deck.geometry.setAttribute('pavement', new THREE.Float32BufferAttribute(finish, 4));
+  beam.attach(deck);
+  return deck;
 }
 
 const groundMaterials = new WeakMap<Record<string, THREE.Material>, THREE.MeshStandardMaterial>();
@@ -152,25 +244,7 @@ export function roadGroundMaterial(materials: Record<string, THREE.Material>): T
   if (cached) return cached;
   const grassMaterial = material.clone();
   grassMaterial.map = (materials['pilotGrass'] as THREE.MeshStandardMaterial).map;
-  grassMaterial.onBeforeCompile = shader => {
-    shader.vertexShader = 'attribute float rockExposure; attribute float soilExposure; varying float vEarth; varying float vRock; varying vec3 vGround;\n' + shader.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vEarth = soilExposure; vRock = rockExposure; vGround = position;');
-    shader.fragmentShader = 'varying float vEarth; varying float vRock; varying vec3 vGround;\n' + shader.fragmentShader
-      .replace('#include <map_fragment>', `vec4 baseColor = diffuseColor;
-        #include <map_fragment>
-        #ifdef USE_MAP
-          vec3 grain = texture2D(map, vMapUv * 2.7 + vec2(0.37, 0.19)).rgb;
-          float grit = clamp(dot(grain, vec3(0.3, 0.55, 0.15)) * 3.2, 0.0, 1.0);
-          float patches = 0.16 * sin(vGround.x * 0.91 + sin(vGround.z * 0.72)) + 0.27 * (grit - 0.5);
-          float soil = smoothstep(0.08, 0.95, vEarth + patches);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.105, 0.073, 0.045), vec3(0.29, 0.21, 0.135), grit), soil * smoothstep(0.0, 0.2, vEarth));
-        #endif
-        float layer = sin(vGround.y * 3.6 + vGround.x * 0.19 + 0.6 * sin(vGround.z * 0.8));
-        vec3 stone = vec3(0.37, 0.34, 0.31) * (0.91 + 0.09 * layer);
-        diffuseColor.rgb = mix(diffuseColor.rgb, baseColor.rgb * stone, vRock);`);
-  };
-  // The city grass texture already contains its base colour.
-  grassMaterial.color.setRGB(2, 2.2, 1.9);
+  terrainCover(grassMaterial);
   groundMaterials.set(materials, grassMaterial);
   return grassMaterial;
 }
@@ -224,16 +298,25 @@ export function disposeRoadTile(tile: THREE.Group): void {
 }
 
 export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
-  materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip): Generator<void, THREE.Group, void> {
+  materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip, forest?: MountainForest, post?: GuardPost): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
   const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials));
   yield;
   const local = chunks.spans.get(key);
-  tile.add(ground.mesh, roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge));
+  const plants = forest && new ForestPlanting(forest.assets.groundCover);
+  const trees = plants && mountainTrees(plants, forest?.origin);
+  const landscape = roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, plants, post ?? forest?.assets.guardPost);
+  const root = forest?.root ?? tile;
+  roadView(root, ground.mesh);
+  landscapeView(root, landscape);
+  if (forest) forestTerrain(forest.root ?? tile, ground.mesh, forest.assets);
+  if (plants && forest) forestSector(forest.root ?? tile, landscape, plants, forest.assets, 1);
+  tile.add(ground.mesh, landscape);
   yield;
   if (local) {
     const pavedRoad = pavement(road, local, skipEdge);
     pavedRoad.castShadow = true;
+    roadView(root, pavedRoad);
     tile.add(pavedRoad);
   }
   for (const { section, km } of chunks.signs.get(key) ?? []) tile.add(kilometerSign(section, km, label));
@@ -241,8 +324,8 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
 }
 
 export function roadTile(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
-  materials: Record<string, THREE.Material>, label: string): THREE.Group {
-  const steps = roadTileSteps(road, rect, key, chunks, materials, label);
+  materials: Record<string, THREE.Material>, label: string, forest?: MountainForest): THREE.Group {
+  const steps = roadTileSteps(road, rect, key, chunks, materials, label, undefined, forest);
   let step = steps.next();
   while (!step.done) step = steps.next();
   return step.value;

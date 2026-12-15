@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RIM_FINISH, TIRE_FINISH } from '../finish';
 
-export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo';
+export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo' | 'rally';
 
 // Unit wheel for a kit wheel mesh scaled (w, r, r): radius 1 in YZ, width 1 along X, spun by rotation.x.
 // Rim radius over tire radius: 0.66 is a real 18" on the game's tire; above ~0.8 the sidewall vanishes.
@@ -82,6 +82,25 @@ function boloWheel(ri: number, side: number): THREE.BufferGeometry {
   return side < 0 ? wheel.rotateY(Math.PI) : wheel;
 }
 
+function rallyWheel(ri: number, side: number): THREE.BufferGeometry {
+  const vents = 14;
+  const hub = ri * 0.53;
+  const face = [
+    disc(ri * 0.84, ri, 0.445, 1), tube(ri * 0.84, 0.34, 0.445),
+    new THREE.CylinderGeometry(hub, hub * 1.12, 0.1, 28).rotateZ(-Math.PI / 2).translate(0.34, 0, 0),
+  ];
+  for (let i = 0; i < vents; i++) {
+    const a = i * Math.PI * 2 / vents;
+    face.push(spoke(hub * 0.96, a, ri * 0.87, a, ri * 0.14, 0.085, 0.348));
+  }
+  const details = [disc(0, 0.12, 0.398, 1, 16), disc(0, ri, 0.14, 1), tube(ri, -0.44, 0.44)];
+  for (let i = 0; i < 5; i++) {
+    details.push(disc(0, 0.038, 0.399, 1, 6).translate(0, hub * 0.65, 0).rotateX(i * Math.PI * 2 / 5));
+  }
+  const wheel = mergeGeometries([tire(ri), mergeGeometries(face)!, mergeGeometries(details)!], true)!;
+  return side < 0 ? wheel.rotateY(Math.PI) : wheel;
+}
+
 function steelFace(radius: number, side: number): THREE.BufferGeometry {
   const plate = new THREE.Shape();
   plate.absarc(0, 0, radius * 0.94, 0, Math.PI * 2, false);
@@ -142,8 +161,8 @@ export function proceduralWheel(style: RimStyle, side: number, widthScale: numbe
   const key = `${style}:${side}:${widthScale.toFixed(4)}:${ri}`;
   let geo = cache.get(key);
   if (geo) return geo;
-  if (style === 'hubcap' || style === 'bolo') {
-    const build = style === 'bolo' ? boloWheel : hubcapWheel;
+  if (style === 'hubcap' || style === 'bolo' || style === 'rally') {
+    const build = { bolo: boloWheel, hubcap: hubcapWheel, rally: rallyWheel }[style];
     geo = build(ri, side).scale(widthScale, 1, 1);
     cache.set(key, geo);
     return geo;

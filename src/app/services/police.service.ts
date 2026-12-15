@@ -91,10 +91,15 @@ export class PoliceService {
     return this.street?.witnessCrime(x, z, radius) ?? false;
   }
 
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    if (!on) this.street?.clear();
+  }
+
   update(dt: number, ctx: PoliceContext) {
-    if (!this.street) return;
-    if (this.enabled) this.street.update(dt, ctx);
-    else this.street.clear();
+    if (!this.enabled || !this.street) return;
+    this.street.useGraph(this.city.town?.pursuitAt(ctx.player.pos.x, ctx.player.pos.y));
+    this.street.update(dt, ctx);
   }
 
   stun(cop: Vehicle, seconds: number) {

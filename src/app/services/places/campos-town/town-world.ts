@@ -1,3 +1,4 @@
+import { TownWater } from './town-water';
 import { SummitBlend } from './summit-blend';
 import { TownDeck } from './town-deck';
 import { MathUtils, type Vector2 } from 'three';
@@ -9,13 +10,17 @@ import { roadChunks, RAIL_OFFSET, ROAD_BED_M } from '../real-road/real-road';
 import { TownPack, type TownTile } from './town-pack';
 import { TownBarriers } from './town-walls';
 
+// The tile that owns a corner can be across the seam from the far end of its arc.
+const REACH = 26;
 const key = (i: number, j: number) => i * 4096 + j;
 export const halfKey = (i: number, j: number) => i + ',' + j;
 
 export class TownWorld implements PlaceRoad {
   readonly route = mountain();
   readonly blend: SummitBlend;
+  readonly water: TownWater;
   readonly chunks = roadChunks(this.route, (x, z) => halfKey(Math.floor(x / (W/2)), Math.floor(z / (D/2))));
+  readonly floors = new Map<TownTile, (x: number, z: number) => number>();
   readonly decks = new Map<TownTile, TownDeck>();
   readonly barriers = new Map<TownTile, TownBarriers>();
   private readonly rails = new TownBarriers();
@@ -30,6 +35,7 @@ export class TownWorld implements PlaceRoad {
       const i = Math.round(x/W), j = Math.round(z/D);
       for (let a = i-1; a <= i+1; a++) for (let b = j-1; b <= j+1 && b < 37; b++) this.corridor.add(key(a,b));
     }
+    this.water = new TownWater(pack);
     this.blend = new SummitBlend(pack, (i,j) => this.has(i,j));
   }
 
@@ -43,14 +49,14 @@ export class TownWorld implements PlaceRoad {
 
   onRoad(worldX: number, worldZ: number) {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
-    if (this.pack.clearance(x,z) <= 0) return true;
+    if (this.pack.clearance(x,z) <= 0 || Number.isFinite(this.deckHeight(x,z,0))) return true;
     const s = this.route.sample(x,z);
     return s.offset <= s.radius;
   }
 
   terrain(tile: TownTile, x: number, z: number) {
     const urban = this.pack.height(tile,x,z,ROAD_BED_M);
-    if (z <= 0 || !this.corridor.has(key(tile.i, tile.j))) return urban;
+    if (z <= 0) return urban;
     const near = this.route.sample(x,z);
     const clearance = near.offset - near.radius;
     const shoulder = (1 - MathUtils.smoothstep(clearance, 2, 19)) * MathUtils.smoothstep(z, 0, 2.5);
@@ -58,6 +64,17 @@ export class TownWorld implements PlaceRoad {
     if (carve === 0) return urban;
     const mountain = this.route.terrainHeight(x,z,near);
     return carve === 1 ? mountain : MathUtils.lerp(urban, mountain, carve);
+  }
+
+  private deckHeight(x: number, z: number, shoulder: number) {
+    let deck = -Infinity;
+    for (let u = Math.round((x-REACH)/W); u <= Math.round((x+REACH)/W); u++) {
+      for (let v = Math.round((z-REACH)/D); v <= Math.round((z+REACH)/D); v++) {
+        const owner = this.pack.tile(u,v);
+        if (owner) deck = Math.max(deck, this.decks.get(owner)?.height(x,z,shoulder) ?? -Infinity);
+      }
+    }
+    return deck;
   }
 
   groundY(worldX: number, worldZ: number): number | null {
@@ -68,15 +85,10 @@ export class TownWorld implements PlaceRoad {
     const near = this.route.sample(x,z);
     if (z >= 0 && near.offset <= near.radius + RAIL_OFFSET) return TOP.y + near.height;
     if (!tile) return TOP.y + this.route.terrainHeight(x,z,near);
-    let deck = -Infinity;
-    for (let u = Math.round((x-12)/W); u <= Math.round((x+12)/W); u++) {
-      for (let v = Math.round((z-12)/D); v <= Math.round((z+12)/D); v++) {
-        const owner = this.pack.tile(u,v);
-        if (owner) deck = Math.max(deck, this.decks.get(owner)?.height(x,z) ?? -Infinity);
-      }
-    }
+    const deck = this.deckHeight(x,z,RAIL_OFFSET);
     if (Number.isFinite(deck)) return TOP.y + deck;
-    return TOP.y + (this.pack.clearance(x,z) <= RAIL_OFFSET ? this.pack.height(tile,x,z) : this.terrain(tile,x,z));
+    if (this.pack.clearance(x,z) <= RAIL_OFFSET) return TOP.y + this.pack.height(tile,x,z);
+    return TOP.y + (this.floors.get(tile)?.(x,z) ?? this.water.shape(x,z,this.terrain(tile,x,z)));
   }
 
   support(v: Vehicle) {
@@ -92,8 +104,8 @@ export class TownWorld implements PlaceRoad {
   collide(pos: { x: number; y: number }, radius: number, out: Vector2) {
     const x = pos.x - TOP.x, z = pos.y - TOP.z;
     let depth = this.rails.push(x,z,radius,out);
-    for (let i = Math.round((x-radius-12)/W); !depth && i <= Math.round((x+radius+12)/W); i++) {
-      for (let j = Math.round((z-radius-12)/D); !depth && j <= Math.round((z+radius+12)/D); j++) {
+    for (let i = Math.round((x-radius-REACH)/W); !depth && i <= Math.round((x+radius+REACH)/W); i++) {
+      for (let j = Math.round((z-radius-REACH)/D); !depth && j <= Math.round((z+radius+REACH)/D); j++) {
         const tile = this.pack.tile(i,j);
         if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out) ?? 0;
       }

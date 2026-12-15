@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { CollectiblesService } from '../../services/collectibles.service';
 import { SEMI_LIVERIES } from '../../models/vehicle-liveries';
 import { stickerImage } from '../../models/collectibles';
-import { artworkImage } from './artwork-image';
 
 const CONFETTI_COLORS = ['#ffcf54', '#ed1534', '#40d9ef', '#ffeac1', '#ab8aff'];
 const CONFETTI = Array.from({ length: 36 }, (_, index) => ({
@@ -39,16 +38,10 @@ const CONFETTI = Array.from({ length: 36 }, (_, index) => ({
              [style.--reward-duration]="collectibles.rewardDurationMs + 'ms'" role="status">
           <div class="foil">
             <span>Parabéns!</span>
-            <strong>{{ item.complete ? (item.item.kind === 'sticker' ? 'Álbum completo!' : 'Coleção completa!') :
-              item.item.kind === 'cinema' ? 'Cartaz novo' : item.item.kind === 'mural' ? 'Mural novo' : 'Figurinha nova' }}</strong>
-            @if (item.item.kind === 'sticker') {
-              @if (brandFor(item.item.id); as brand) {
-                <img [src]="imageFor(brand)" [alt]="brand.name">
-                <p class="sticker-slogan">{{ brand.slogan }}</p>
-              }
-            } @else {
-              @let art = artworkFor(item.item.kind, +item.item.id);
-              <img class="reward-artwork" [class.portrait]="item.item.kind === 'mural'" [src]="art.src" [alt]="art.label">
+            <strong>{{ item.complete ? 'Álbum completo!' : 'Figurinha nova' }}</strong>
+            @if (brandFor(item.item.id); as brand) {
+              <img [src]="imageFor(brand)" [alt]="brand.name">
+              <p class="sticker-slogan">{{ brand.slogan }}</p>
             }
           </div>
         </div>
@@ -60,7 +53,6 @@ const CONFETTI = Array.from({ length: 36 }, (_, index) => ({
 })
 export class StickerRewardComponent {
   readonly collectibles = inject(CollectiblesService);
-  readonly artworkFor = artworkImage;
   readonly brandFor = (id: string) => SEMI_LIVERIES.find(brand => brand.id === id);
   readonly imageFor = stickerImage;
   readonly confetti = CONFETTI;

@@ -2,8 +2,6 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { firstValueFrom } from 'rxjs';
 import type { CollectibleItem, CollectibleKind } from '../models/collectibles';
 import { SEMI_LIVERIES } from '../models/vehicle-liveries';
-import { CINEMA_ATLAS } from './graphics/cinema-posters';
-import { MURAL_GRID } from './graphics/mural-art';
 import { PlayerApiService } from './api/player-api.service';
 import { AuthService } from './auth.service';
 import type { StreetEventReceipt } from './game/street-world-authority';
@@ -17,8 +15,7 @@ interface CollectibleReward {
   complete: boolean;
 }
 
-const EMPTY_COLLECTION: Collection = { sticker: new Set(), cinema: new Set(), mural: new Set() };
-const TOTAL = { sticker: SEMI_LIVERIES.length, cinema: CINEMA_ATLAS.films, mural: MURAL_GRID ** 2 };
+const EMPTY_COLLECTION: Collection = { sticker: new Set() };
 
 @Injectable({ providedIn: 'root' })
 export class CollectiblesService {
@@ -68,7 +65,7 @@ export class CollectiblesService {
   }
 
   celebrate(item: CollectibleItem, x: number, y: number): boolean {
-    const complete = this.collection()[item.kind].size === TOTAL[item.kind];
+    const complete = this.collection()[item.kind].size === SEMI_LIVERIES.length;
     clearTimeout(this.rewardTimer);
     this.reward.set({ item, x, y, complete });
     this.rewardTimer = setTimeout(() => this.reward.set(null), this.rewardDurationMs);
@@ -84,10 +81,8 @@ export class CollectiblesService {
     const existing = this.collection();
     const next = {
       sticker: new Set(existing.sticker),
-      cinema: new Set(existing.cinema),
-      mural: new Set(existing.mural),
     };
-    for (const { kind, id } of items) next[kind].add(id);
+    for (const { kind, id } of items) if (kind === 'sticker') next.sticker.add(id);
     this.account.set({ id: accountId, items: next });
   }
 }

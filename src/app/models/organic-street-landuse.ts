@@ -4,10 +4,10 @@ import { hash2 } from './utils';
 import { inRiverBed } from './world-rivers';
 
 export type StreetZone = 'downtown' | 'commercial' | 'residential' | 'suburb' | 'industrial' | 'civic';
-export type StreetTier = 'full' | 'low' | 'small' | 'smallLow' | 'narrow' | 'yard' | 'villa' | 'corner' | 'garden' | 'muralLeft' | 'muralRight';
+export type StreetTier = 'full' | 'low' | 'small' | 'smallLow' | 'narrow' | 'yard' | 'villa' | 'corner' | 'garden';
 
 export const STREET_ZONES: readonly StreetZone[] = ['downtown', 'commercial', 'residential', 'suburb', 'industrial', 'civic'];
-export const STREET_TIERS: readonly StreetTier[] = ['full', 'low', 'small', 'smallLow', 'narrow', 'yard', 'villa', 'corner', 'garden', 'muralLeft', 'muralRight'];
+export const STREET_TIERS: readonly StreetTier[] = ['full', 'low', 'small', 'smallLow', 'narrow', 'yard', 'villa', 'corner', 'garden'];
 
 export type StreetUse = `street/${number}/${string}/${string}`;
 

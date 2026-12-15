@@ -232,7 +232,7 @@ export const SHOP_SOLIDS: Readonly<Record<string, number>> = {
   shopWallRust: 0x87533a, shopTrimRust: 0xa8876f,
   shopWallPale: 0x7c919d, shopTrimPale: 0xa5b4bc,
   shopWallMustard: 0xa58745, shopTrimMustard: 0xc2ab74,
-  cinemaBronze: 0xae8050,
+  facadeBronze: 0xae8050,
   houseWhite: 0xdcd4c0, houseCream: 0xd6bf90, houseSage: 0x8d9a80, houseSky: 0x8ca3b0,
   houseBlush: 0xbd978a, houseClay: 0xa4684c, houseWood: 0x69493a,
   houseTrimWhite: 0xe2dccf, houseTrimCream: 0xd2c5aa, houseTrimWood: 0x54392b, houseTrimDark: 0x34353a,

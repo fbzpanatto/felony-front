@@ -1,3 +1,5 @@
+import { LANE_WIDTH } from '../places/real-road/real-road';
+import { townGpsGraph } from '../places/campos-town/town-gps';
 import { StreetRouteField } from '../police/street/street-route';
 import { SERVICE_ZONE_R } from '../city/service-markers';
 import type { StreetServiceSpot } from '../city/street-services';
@@ -19,7 +21,8 @@ export function streetServiceGpsTarget(spot: StreetServiceSpot): StreetGpsTarget
 function targetLane(graph: StreetLaneGraph, target: StreetGpsTarget, out: PathHit): boolean {
   const yaw = target.accessYaw;
   if (yaw === undefined) return nearestOnPaths(graph, target.x, target.z, true, SNAP_M, 0, 0, out);
-  return nearestOnPaths(graph, target.x, target.z, true, 1, Math.sin(yaw), Math.cos(yaw), out);
+  if (!nearestOnPaths(graph, target.x, target.z, true, LANE_WIDTH / 2, Math.sin(yaw), Math.cos(yaw), out)) return false;
+  return out.dist < 1 || graph.paths[out.path]!.edgeId.startsWith('campos|');
 }
 
 export function streetServiceGpsArrived(graph: StreetLaneGraph, target: StreetGpsTarget, x: number, z: number): boolean {
@@ -30,7 +33,7 @@ export function streetServiceGpsArrived(graph: StreetLaneGraph, target: StreetGp
 }
 
 export class StreetGps {
-  private readonly field: StreetRouteField;
+  private field?: StreetRouteField;
   private paths: Int32Array;
   private version = 0;
   private readonly start: PathHit = { path: -1, s: 0, dist: 0, seg: 0 };
@@ -44,7 +47,6 @@ export class StreetGps {
   get hasRoute(): boolean { return this.count > 0; }
 
   constructor(private readonly graph: StreetLaneGraph) {
-    this.field = new StreetRouteField(graph);
     this.paths = new Int32Array(graph.paths.length + 1);
   }
 
@@ -52,6 +54,7 @@ export class StreetGps {
     if ((this.graph.version ?? 0) !== this.version) {
       this.version = this.graph.version ?? 0;
       this.paths = new Int32Array(this.graph.paths.length + 1);
+      this.field = undefined;
       this.target = null;
       this.count = 0;
       this.lastStart = -1;
@@ -60,12 +63,13 @@ export class StreetGps {
       this.target = target;
       this.count = 0;
       this.lastStart = -1;
-      this.field.invalidate();
+      this.field?.invalidate();
       if (target && targetLane(this.graph, target, this.end)) {
+        this.field ??= new StreetRouteField(townGpsGraph(this.graph));
         this.field.build(this.end.path, this.end.s);
       }
     }
-    if (!this.field.valid) return;
+    if (!this.field?.valid) return;
     if (!nearestOnPaths(this.graph, x, z, false, SNAP_M, Math.sin(angle), Math.cos(angle), this.start)) {
       this.count = 0;
       this.lastStart = -1;
@@ -96,7 +100,7 @@ export class StreetGps {
         this.count = i + 1;
         return;
       }
-      at = this.field.next(at);
+      at = this.field!.next(at);
     }
   }
 

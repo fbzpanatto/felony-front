@@ -4,10 +4,10 @@ import { camposStage } from '../../challenges/mountain/campos-scene';
 import type { SerraDirection } from '../../challenges/mountain/campos-data';
 
 const EXPECTED: Record<string, string> = {
-  'down-false': '7e28fc70',
-  'up-false': '51c934b7',
-  'down-true': '8598f795',
-  'up-true': 'b5df8efb',
+  'down-false': '342e2754',
+  'up-false': '520051b7',
+  'down-true': 'b4fc8144',
+  'up-true': '5fb9dd7f',
 };
 
 class Fnv {

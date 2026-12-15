@@ -1,20 +1,33 @@
+import { townAsphalt } from './town-asphalt';
+import type { TownAccess } from './town-access';
+import { roadView } from '../real-road/road-view';
 import { forkMarkings } from './town-fork';
 import * as THREE from 'three';
-import { pavement, surface } from '../real-road/road-mesh';
-import { RAIL_OFFSET } from '../real-road/real-road';
+import { pavement, pavementTones, surface } from '../real-road/road-mesh';
+import type { TownDeck } from './town-deck';
+import type { RoadSection } from '../real-road/real-road';
 import type { TownRoad } from './town-road';
 
-const post = new THREE.BoxGeometry(.2, 2.48, .2);
-const steel = new THREE.MeshStandardMaterial({ color: 0x736e62, roughness: 1 });
-const asphalt = new THREE.Color(0x45494a);
+const { asphalt } = pavementTones;
 
-export function townPavement(group: THREE.Group, road: TownRoad) {
+export function townPavement(group: THREE.Group, road: TownRoad, support: TownDeck, summit: RoadSection, access?: TownAccess, paving?: THREE.MeshStandardMaterial) {
   if (!road.spans.length) return;
-  const deck = pavement(road, road.spans, road.skipEdge, road);
+  // A sloped approach can cover part of the paint on the adjacent return.
+  function paintLift(s: RoadSection, offset: number) {
+    const y = support.height(s.p.x + s.tz*offset, s.p.z - s.tx*offset, 0);
+    return .025 + THREE.MathUtils.clamp(y - s.p.y, 0, .12);
+  }
+  const deck = pavement(road, road.spans, road.skipEdge, { ...road, paintLift, access });
+  deck.material = townAsphalt(deck.material, summit, paving);
   deck.castShadow = true;
   group.add(deck);
+  roadView(group, deck);
   const fork = forkMarkings(road.forks);
-  if (fork) group.add(fork);
+  if (fork) {
+    fork.material = deck.material;
+    roadView(group, fork);
+    group.add(fork);
+  }
   const vertices: number[] = [], indices: number[] = [], colors: number[] = [];
   for (const { p, radius } of road.caps.values()) {
     // The disk fills gaps under the approaches. Keep it below their pavement.
@@ -29,22 +42,5 @@ export function townPavement(group: THREE.Group, road: TownRoad) {
       indices.push(base, base + 1 + (i + 1) % 32, base + 1 + i);
     }
   }
-  if (indices.length) group.add(surface(vertices, indices, colors));
-  const posts = new THREE.InstancedMesh(post, steel, road.spans.length * 2);
-  const matrix = new THREE.Matrix4();
-  let count = 0;
-  for (const i of road.spans) {
-    const a = road.sections[i], b = road.sections[i + 1];
-    if (Math.floor(a.meters / 4) === Math.floor(b.meters / 4)) continue;
-    for (const side of [-1, 1] as const) {
-      if (road.skipEdge(a, side)) continue;
-      const offset = side * (a.radius + RAIL_OFFSET + .14);
-      matrix.makeRotationY(Math.atan2(a.tx, a.tz));
-      matrix.setPosition(a.p.x + a.tz * offset, a.p.y - .46, a.p.z - a.tx * offset);
-      posts.setMatrixAt(count++, matrix);
-    }
-  }
-  posts.count = count;
-  posts.receiveShadow = true;
-  group.add(posts);
+  if (indices.length) group.add(surface(vertices, indices, colors, deck.material));
 }

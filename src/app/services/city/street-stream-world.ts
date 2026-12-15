@@ -1,8 +1,9 @@
+import { CAMPOS_HOME, CAMPOS_SERVICES } from '../places/campos-town/town-services';
 import { CONFIG } from '../../models/constants';
 import type { StreetNetwork } from '../../models/organic-street-network';
 import type { StreetTileCity } from '../../models/organic-street-tile-city';
 import { gridServiceAt } from '../../models/service-grid';
-import { CITY_TILE_RADIUS, cityBoundsM, TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../../models/world-descriptor';
+import { CITY_TILE_RADIUS, cityBoundsM, WORLD_RADIUS_M, TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../../models/world-descriptor';
 import type { StreetFlyover } from '../../models/world-overpasses';
 import type { GraphicsService } from '../graphics.service';
 import { LaneAtlas } from '../traffic/street/lane-atlas';
@@ -97,6 +98,18 @@ export class StreetStreamWorld {
     return this.active.has(tileKeyOf(i, j));
   }
 
+  private camposOnly = false;
+
+  bootCampos(): StreetWorld {
+    this.camposOnly = true;
+    this.services.splice(0, this.services.length, ...CAMPOS_SERVICES);
+    for (const spot of this.services) this.refined.add(spot);
+    const spawn = { x: CAMPOS_HOME.x, z: CAMPOS_HOME.z, angle: CAMPOS_HOME.yaw };
+    return { seed: this.seed, source: this.source, spawn, ground: this.ground, lanes: this.atlas,
+      extent: { minX: -WORLD_RADIUS_M, maxX: WORLD_RADIUS_M, minZ: -WORLD_RADIUS_M, maxZ: WORLD_RADIUS_M },
+      signals: this.signals, services: this.services, buildings: [], tiles: this.tiles };
+  }
+
   async boot(): Promise<StreamBoot> {
     const started = performance.now();
     const ring = [-1, 0, 1].flatMap(j => [-1, 0, 1].map(i => tileKeyOf(i, j)));
@@ -117,6 +130,7 @@ export class StreetStreamWorld {
     if (this.last && step >= MIN_HEADING_STEP_M) this.heading = { x: (x - this.last.x) / step, z: (z - this.last.z) / step };
     if (!this.last || step >= MIN_HEADING_STEP_M) this.last = { x, z };
     const { i, j } = tileOf(x, z);
+    if (this.camposOnly) return this.activate(ACTIVATION_MS, x, z);
     this.stream.respawnPin = this.respawn && tileOf(this.respawn.x, this.respawn.z);
     this.stream.update(i, j, this.heading.x, this.heading.z, RESIDENT_RADIUS);
     this.refreshWanted(x, z);

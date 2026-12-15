@@ -1,3 +1,4 @@
+import { returnBeforeWorks } from './sp070-closure';
 import { connectCampos } from '../taubate/corridor-lanes';
 import { MathUtils } from 'three';
 import { DRIVE_SIDE } from '../../../models/road-profile';
@@ -420,6 +421,7 @@ function* layoutSteps(road: Sp070Road, ports: readonly Sp070Port[]): Generator<v
   }
   if (road.reverseTurn) yield* connectCampos(chains, road, tangentsOf);
   else turnAround(chains, road.uturn);
+  if (road.reverseTurn && !ports.length) returnBeforeWorks(chains, tangentsOf);
   const pieces: Piece[] = [];
   const firstOf: number[] = [], lastOf: number[] = [];
   let stationJoin: { chain: number; inHead: number; outTail: number } | null = null;

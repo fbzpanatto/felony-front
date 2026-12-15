@@ -138,8 +138,8 @@ export class PostProcessingService {
 
     const size = renderer.getSize(this._size);
     const pixelRatio = renderer.getPixelRatio();
-    const bufW = size.x * pixelRatio;
-    const bufH = size.y * pixelRatio;
+    const bufW = Math.floor(size.x * pixelRatio);
+    const bufH = Math.floor(size.y * pixelRatio);
 
     const target = new THREE.WebGLRenderTarget(bufW, bufH, {
       type: THREE.HalfFloatType,
@@ -148,16 +148,16 @@ export class PostProcessingService {
     });
 
     this.composer = new EffectComposer(renderer, target);
-    this.composer.setPixelRatio(pixelRatio);
-    this.composer.setSize(size.x, size.y);
+    this.composer.setPixelRatio(1);
 
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
     this.profilePass(this.renderPass, 'post.scene');
 
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.15, 0.4, BLOOM.threshold);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW / 2, bufH / 2), 0.15, 0.4, BLOOM.threshold);
     guardBloomInput(this.bloomPass);
     this.composer.addPass(this.bloomPass);
+    this.bloomPass.setSize(bufW / 2, bufH / 2);
 
     this.speedBlurPass = new ShaderPass(SpeedBlurShader);
     this.composer.addPass(this.speedBlurPass);
@@ -190,11 +190,10 @@ export class PostProcessingService {
 
   setSize(width: number, height: number, pixelRatio: number): void {
     if (!this.active) return;
-    this.composer.setPixelRatio(pixelRatio);
-    this.composer.setSize(width, height);
-    this.bloomPass.setSize(width / 2, height / 2);
-    this.ssrPass?.setSize(width, height);
-    this.smaaPass.setSize(width, height);
+    const bufW = Math.floor(width * pixelRatio);
+    const bufH = Math.floor(height * pixelRatio);
+    this.composer.setSize(bufW, bufH);
+    this.bloomPass.setSize(bufW / 2, bufH / 2);
   }
 
   render(delta: number): void {

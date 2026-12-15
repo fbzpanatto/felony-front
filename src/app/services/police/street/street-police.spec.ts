@@ -545,6 +545,42 @@ describe('street police', () => {
     }
   });
 
+  it('leaves room for another cop to finish passing or reversing in the same scan', () => {
+    const rig = new Rig(3), p = rig.police;
+    for (const z of [0, 15]) p['makeCop'](0, z, graphOf().paths[0]!, 0, 0, 3);
+    const unit = p['list'][0]!, leader = p['list'][1]!;
+    unit.car.angle = leader.car.angle = 0;
+    unit.car.speed = 12;
+    let scans = 0;
+    rig.ctx.forEachVehicleInto = (_x, _z, out) => { scans++; out.push(leader.car); };
+    const follow = () => {
+      unit.want = 30;
+      p['limitByLeader'](unit, DT, rig.ctx);
+      return unit.want;
+    };
+    const normal = follow();
+    leader.passing = true;
+    expect(follow()).toBeLessThan(normal);
+    leader.passing = false;
+    leader.mode = 'reverse';
+    expect(follow()).toBeLessThan(normal);
+    expect(scans).toBe(3);
+  });
+
+  it('starts steering for reverse while the car rolls to a stop', () => {
+    const rig = new Rig(3), p = rig.police;
+    p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 3);
+    const unit = p['list'][0]!;
+    unit.mode = 'reverse';
+    unit.car.angle = 0;
+    unit.car.speed = 1;
+    unit.car.vel.set(0, 1);
+    unit.escapeSide = 1;
+    p['plan'](unit, DT, rig.ctx, 30);
+    p['move'](unit, DT);
+    expect(unit.car.steer).toBeLessThan(0);
+  });
+
   it('checks for an occupied rear before backing up around a wall', () => {
     const rig = new Rig(3), p = rig.police;
     p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 3);
@@ -603,6 +639,48 @@ describe('street police', () => {
     expect(police['rerouteDue'](wing)).toBeTrue();
     police['chooseNext'](wing);
     expect(wing.next).toBe(first.id);
+  });
+
+  for (const speed of [0, 2, -1]) {
+    it(`drives the SWAT into a visible player moving at ${speed} m/s`, () => {
+      const rig = new Rig(3), p = rig.police, player = rig.player;
+      rig.roll = 0.6;
+      player.pos.set(0, 0);
+      player.angle = 0;
+      player.speed = speed;
+      player.vel.set(0, speed);
+      p['makeCop'](0, -14, graphOf().paths[0]!, 0, 0, 3);
+      const unit = p['list'][0]!, car = unit.car;
+      expect(car.type).toBe('swat');
+      car.angle = 0;
+      for (let frame = 0; frame < 240; frame++) {
+        unit.seenAge = 0;
+        p['stepCop'](unit, DT, rig.ctx, 3, car.pos.distanceTo(player.pos));
+        player.pos.addScaledVector(player.vel, DT);
+        if (checkOBBCollision(car.pos, car.halfLen, car.spec.wid / 2, car.angle,
+          player.pos, player.halfLen, player.spec.wid / 2, player.angle).collide) {
+          expect(car.speed).toBeGreaterThan(8);
+          return;
+        }
+      }
+      fail('SWAT kept a following gap');
+    });
+  }
+
+  it('leaves front containment to the next eligible interceptor', () => {
+    const rig = new Rig(3), p = rig.police, lane = graphOf().paths[0]!;
+    rig.player.pos.set(0, 0);
+    rig.player.angle = 0;
+    rig.roll = 0.6;
+    p['makeCop'](0, 12, lane, 0, 0, 3);
+    rig.roll = 0;
+    for (const z of [18, -12]) p['makeCop'](0, z, lane, 0, 0, 3);
+    for (const unit of p['list']) {
+      unit.car.angle = 0;
+      unit.seenAge = 0;
+    }
+    p['containment'].update(p['list'], rig.ctx, escalationFor(1));
+    expect(p['containment'].front).toBe(p['list'][1]!);
   });
 
   it('assigns one front unit to contain a slow player and releases the box during drift', () => {
@@ -774,6 +852,42 @@ describe('street police', () => {
     expect(unit.passing).toBeTrue();
     expect(unit.passAngle).toBeCloseTo(taxi.angle, 5);
   });
+
+  for (const [clearance, closing] of [[0.08, 0], [-0.3, 0], [0.4, 0.5]] as const) {
+    it(`checks body clearance ${clearance} m and inward motion ${closing} m/s without another traffic scan`, () => {
+      const rig = new Rig(3), p = rig.police;
+      rig.player.pos.set(0, 55);
+      p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 3);
+      const unit = p['list'][0]!, car = unit.car;
+      car.angle = 0;
+      car.speed = 7;
+      car.vel.set(0, 7);
+      const cars = [-1, 1].map(side => {
+        const other = new Vehicle('traffic', 'sedan', 0);
+        other.angle = 0;
+        other.pos.set(side * (car.spec.wid + other.spec.wid + clearance) / 2, 16);
+        other.vel.x = -side * closing;
+        return other;
+      });
+      let scans = 0;
+      rig.ctx.forEachVehicleInto = (_x, _z, out) => { scans++; out.push(...cars, rig.player); };
+      p['deps'].city.collideBuildings = (pos, radius, normal) =>
+        Math.abs(pos.x) + radius > 3.65 ? normal.set(-Math.sign(pos.x) || 1, 0) : null;
+      for (let frame = 0; frame < 150; frame++) {
+        unit.seenAge = 0;
+        p['stepCop'](unit, DT, rig.ctx, 3, car.pos.distanceTo(rig.player.pos));
+        for (const other of cars) other.pos.addScaledVector(other.vel, DT);
+      }
+      expect(scans).toBe(150 + p.stats.reverses);
+      if (clearance > 0 && !closing) {
+        expect(p.stats.reverses).toBe(0);
+        expect(car.pos.y).toBeGreaterThan(21);
+      } else {
+        expect(p.stats.reverses).toBe(2);
+        expect(car.pos.y).toBeLessThan(11);
+      }
+    });
+  }
 
   it('picks a free slot beside a stopped queue and its own line once clear', () => {
     const rig = new Rig(2);

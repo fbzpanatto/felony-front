@@ -8,7 +8,7 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | --- | --- | --- | --- |
 | `sedan` | Installed GLB | Black Civic EG coupe with smoked glass and large, thin five-point star rims, awaiting review | [Installed model](../../public/assets/cars/sedan/model.glb) |
 | `hatch` | Finished vehicle | In progress | [Status](vehicles/hatch.md) |
-| `delta` | Installed GLB | Lancia Delta Integrale with fixed REPSOLTO rally livery and original wheels, awaiting review | [Installed model](../../public/assets/cars/delta/model.glb) |
+| `delta` | Installed GLB | Lancia Delta Integrale with fixed REPSOLTO rally livery and white procedural rally wheels, awaiting review | [Installed model](../../public/assets/cars/delta/model.glb) |
 | `gol` | Installed GLB | Blue two-door street hatch, awaiting review | [Installed model](../../public/assets/cars/gol/model.glb) |
 | `escort` | Installed GLB | Vau Rally RS with fixed MARTINHO rally livery, awaiting review | [Installed model](../../public/assets/cars/escort/model.glb) |
 | `muscle` | — | Unassessed | — |

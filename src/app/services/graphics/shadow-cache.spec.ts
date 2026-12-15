@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Vehicle } from '../../models/vehicle';
+import { CanopyShadow, canopyShadowMaterial } from './canopy-shadow';
 import { ChunkViewCull } from './chunk-view-cull';
 import { markStaticShadowDirty, ShadowCache, STATIC_SHADOW } from './shadow-cache';
 
@@ -32,13 +33,32 @@ function fixture() {
 }
 
 describe('Sun shadow passes', () => {
-  it('skips low and retains a static map without a depth copy until the scene or light changes', () => {
+  it('batches roadside crowns and draws them only in the static shadow pass', () => {
+    const { city, renderer, draw } = fixture();
+    const canopy = new CanopyShadow();
+    for (const x of [-1, 1]) {
+      canopy.leaf(x, 2, 0, 1, 1, 1);
+      canopy.leaf(x, 3, 0, 2, 1, 2);
+      canopy.finishTree();
+    }
+    canopy.attach(city);
+    const mesh = city.children[0] as THREE.Mesh;
+    expect(city.children.length).toBe(1);
+    expect(mesh.geometry.index?.count).toBe(36);
+    expect(mesh.castShadow).toBeTrue();
+    expect(mesh.material).toBe(canopyShadowMaterial);
+    const visible: boolean[] = [];
+    spyOn(renderer, 'clear').and.callFake(() => { visible.push(canopyShadowMaterial.visible); });
+    draw();
+    draw();
+    expect(visible).toEqual([true]);
+    expect(canopyShadowMaterial.visible).toBeFalse();
+    mesh.geometry.dispose();
+  });
+
+  it('retains a static map at low quality without a depth copy until the scene or light changes', () => {
     const { sun, city, renderer, cache, draw, draws, copies } = fixture();
     cache.setQuality(renderer.shadowMap, sun, 'low');
-    expect(sun.castShadow).toBeFalse();
-    draw();
-    expect(draws.length).toBe(0);
-    cache.setQuality(renderer.shadowMap, sun, 'medium');
     expect(sun.castShadow).toBeTrue();
     for (let i = 0; i < 120; i++) draw();
     expect(draws.length).toBe(1);
@@ -52,9 +72,13 @@ describe('Sun shadow passes', () => {
     expect(draws.length).toBe(4);
     expect(draws[3]).toEqual([]);
     expect(copies()).toBe(0);
-    cache.setQuality(renderer.shadowMap, sun, 'low');
-    expect(sun.shadow.map).toBeNull();
-    expect(renderer.shadowMap.enabled).toBeFalse();
+    for (const tier of ['medium', 'high', 'low'] as const) {
+      cache.setQuality(renderer.shadowMap, sun, tier);
+      expect(sun.shadow.map).toBeNull();
+      expect(renderer.shadowMap.enabled).toBeTrue();
+      draw();
+      expect(sun.shadow.map).toBeTruthy();
+    }
   });
 
   it('ignores distant streamed roots and refreshes local casters on arrival and removal', () => {
@@ -78,44 +102,80 @@ describe('Sun shadow passes', () => {
     expect(draws.length).toBe(3);
   });
 
-  it('projects only the current vehicle and restores contacts when switching or leaving', () => {
+  it('updates traffic and police shadows on foot without redrawing the static city', () => {
+    const { scene, city, traffic, cache, draw, draws } = fixture();
+    const police = new THREE.Group();
+    scene.add(police);
+    const car = (mesh: THREE.Group) => ({ mesh, spec: { wid: 2, hgt: 1.5, len: 4 } } as Vehicle);
+    cache.traffic.setSources([car(traffic)], [car(police)]);
+    draw();
+    draw();
+    expect(draws.length).toBe(2);
+    expect(draws[0]).toEqual([city]);
+    expect(draws[1].length).toBe(2);
+    traffic.matrixWorld.makeTranslation(3, 0, 0);
+    police.visible = false;
+    draw();
+    expect(draws[2].length).toBe(1);
+    expect(draws[2][0].matrixWorld.elements[12]).toBe(3);
+    scene.remove(traffic);
+    draw();
+    expect(draws[3]).toEqual([city]);
+  });
+
+  it('skips depth copies for distant motion and restores shadows at the sun boundary', () => {
+    const { scene, traffic, cache, draw, draws, copies } = fixture();
+    const police = new THREE.Group();
+    scene.add(police);
+    const car = (mesh: THREE.Group) => ({ mesh, spec: { wid: 2, hgt: 1.5, len: 4 } } as Vehicle);
+    cache.traffic.setSources([car(traffic)], [car(police)]);
+    for (let x = 100; x < 160; x++) {
+      police.matrixWorld.makeTranslation(x, 0, 0);
+      draw();
+    }
+    expect(copies()).toBe(2);
+    expect(draws.length).toBe(2);
+    police.matrixWorld.makeTranslation(5.5, 0, 0);
+    draw();
+    expect(draws[2].length).toBe(2);
+    police.matrixWorld.makeTranslation(100, 0, 0);
+    draw();
+    expect(draws[3].length).toBe(1);
+    expect(copies()).toBe(4);
+  });
+
+  it('projects the current vehicle when switching and stops projecting it when leaving', () => {
     const { scene, cache, draw, draws, copies, city, traffic } = fixture();
     const makeVehicle = () => {
-      const mesh = new THREE.Group(), body = new THREE.Group(), blob = new THREE.Mesh();
-      blob.userData['isBlob'] = true;
-      mesh.add(body, blob);
+      const mesh = new THREE.Group(), body = new THREE.Group();
+      mesh.add(body);
       scene.add(mesh);
-      return { vehicle: { mesh, body, wheels: [] } as unknown as Vehicle, blob };
+      return { mesh, body, wheels: [] } as unknown as Vehicle;
     };
     const a = makeVehicle(), b = makeVehicle();
-    cache.setVehicle(a.vehicle);
+    cache.setVehicle(a);
     draw();
     draw();
     expect(draws.length).toBe(2);
     expect(copies()).toBe(2);
-    a.vehicle.body.position.y += 0.1;
-    a.vehicle.mesh.updateMatrixWorld(true);
+    a.body.position.y += 0.1;
+    a.mesh.updateMatrixWorld(true);
     draw();
-    expect(a.blob.visible).toBeFalse();
-    expect(b.blob.visible).toBeTrue();
     expect(draws[0]).toEqual([city]);
-    expect(draws[1]).toEqual([a.vehicle.mesh]);
-    expect(draws[2]).toEqual([a.vehicle.mesh]);
+    expect(draws[1]).toEqual([a.mesh]);
+    expect(draws[2]).toEqual([a.mesh]);
     expect(copies()).toBe(3);
-    cache.setVehicle(b.vehicle);
+    cache.setVehicle(b);
     draw();
-    expect(draws[3]).toEqual([b.vehicle.mesh]);
-    expect(a.blob.visible).toBeTrue();
-    expect(b.blob.visible).toBeFalse();
+    expect(draws[3]).toEqual([b.mesh]);
     cache.setVehicle(null);
     draw();
     draw();
-    expect(b.blob.visible).toBeTrue();
     expect(draws.length).toBe(5);
     expect(draws[4]).toEqual([city]);
     expect(copies()).toBe(4);
     expect(traffic.visible).toBeTrue();
-    expect(a.vehicle.mesh.parent).toBe(scene);
+    expect(a.mesh.parent).toBe(scene);
     expect(city.parent).toBe(scene);
   });
 });

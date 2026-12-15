@@ -1,6 +1,7 @@
 import { Vector2 } from 'three';
 import type { Vehicle } from '../../../models/vehicle';
 import type { CityService } from '../../city.service';
+import { placeBarrier } from '../../game/place-support';
 import { WALL_IMPACT_MIN } from '../../game/world-hit';
 import { steeredHeading, type AimPoint } from '../../traffic/car-step-motion';
 
@@ -10,13 +11,28 @@ export const WALL_SCAN_PERIOD = 0.1;
 const ENDS = [-1, 1] as const;
 
 export class StreetWallSight {
+  steering = 0;
   private readonly probe = new Vector2();
   private readonly normal = new Vector2();
 
   constructor(private readonly city: Pick<CityService, 'collideBuildings'>) {}
 
-  clearPath(x: number, z: number, toX: number, toZ: number, radius: number, lots = false): boolean {
+  blocked(car: Vehicle, x: number, z: number, radius: number, lots = false): boolean {
+    this.probe.set(x, z);
+    return car.onPlaceRoad ? placeBarrier(this.probe, radius, this.normal)
+      : this.city.collideBuildings(this.probe, radius, this.normal, lots) !== null;
+  }
+
+  clearPath(car: Vehicle, toX: number, toZ: number, radius: number, lots = false, railSteps = 1): boolean {
+    const x = car.pos.x, z = car.pos.y;
     const dx = toX - x, dz = toZ - z;
+    if (car.onPlaceRoad) {
+      for (let i = 0; i < railSteps; i++) {
+        const t = (i + 0.5) / railSteps;
+        if (this.blocked(car, x + dx * t, z + dz * t, radius)) return false;
+      }
+      return true;
+    }
     const distance = Math.hypot(dx, dz);
     if (this.city.collideBuildings(this.probe.set(x + dx / 2, z + dz / 2), distance / 2 + radius, this.normal, lots) === null) return true;
     const steps = Math.ceil(distance / radius);
@@ -27,6 +43,7 @@ export class StreetWallSight {
   }
 
   speedLimit(car: Vehicle, aim: AimPoint, want: number, grip: number): number {
+    this.steering = 0;
     if (want < 0 || car.onViaduct) return Infinity;
     const speed = Math.max(1, car.speed, Math.min(want, car.speed + car.spec.accel * (WALL_SCAN_PERIOD + Math.abs(car.speed) / car.spec.brake)));
     const brake = car.spec.brake * grip * 0.8;
@@ -35,6 +52,17 @@ export class StreetWallSight {
     const radius = car.spec.wid / 2;
     const reach = car.halfLen - radius;
     let x = car.pos.x, z = car.pos.y, angle = car.angle;
+    if (car.onPlaceRoad) {
+      const fx = Math.sin(angle), fz = Math.cos(angle);
+      const extra = Math.max(0, speed - 20);
+      const ahead = reach + Math.min(14, speed * (0.3 + Math.min(0.05, extra * 0.005)));
+      const margin = Math.min(0.35, extra * 0.03);
+      if (!this.blocked(car, x + fx * ahead, z + fz * ahead, radius + margin)) return Infinity;
+      const closing = -(fx * this.normal.x + fz * this.normal.y);
+      if (closing <= 0) return Infinity;
+      this.steering = fz * this.normal.x - fx * this.normal.y;
+      return closing * speed > WALL_IMPACT_MIN ? Math.sqrt(2 * brake * (ahead - reach)) : Infinity;
+    }
     const drift = Math.hypot(car.push.x, car.push.y);
     const searchRadius = car.halfLen + horizon * (1 + drift / speed) + radius;
     if (!this.city.collideBuildings(this.probe.set(x, z), searchRadius, this.normal)) return Infinity;
@@ -74,6 +102,8 @@ export class StreetWallSight {
 
   private dangerAt(x: number, z: number, radius: number, vx: number, vz: number): boolean {
     if (!this.city.collideBuildings(this.probe.set(x, z), radius, this.normal)) return false;
-    return -(vx * this.normal.x + vz * this.normal.y) > WALL_IMPACT_MIN;
+    if (-(vx * this.normal.x + vz * this.normal.y) <= WALL_IMPACT_MIN) return false;
+    this.steering = (vz * this.normal.x - vx * this.normal.y) / Math.max(1, Math.hypot(vx, vz));
+    return true;
   }
 }

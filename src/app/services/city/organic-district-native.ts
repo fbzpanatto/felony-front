@@ -32,7 +32,7 @@ import { pausableDraw } from './building-kit/geometry';
 
 type BuildingUse = 'home' | 'workshop' | 'bank' | 'police' | 'shop';
 type BuildingRecipe = Pick<ShopPlan, 'type' | 'floors' | 'zone'> & { width: number; depth: number; style?: BuildingStyle; house?: HouseType; attached?: boolean; yard?: number; plot?: boolean; villa?: boolean; cornerSide?: number; cornerArc?: number; cornerTurn?: number };
-type StreetRecipe = BuildingRecipe & { readonly id: string; readonly style: BuildingStyle; readonly garden?: number; readonly muralSide?: -1 | 1; readonly roundedCorner?: boolean };
+type StreetRecipe = BuildingRecipe & { readonly id: string; readonly style: BuildingStyle; readonly garden?: number; readonly roundedCorner?: boolean };
 export type Pose = { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number };
 export type OrientedSolid = { readonly x: number; readonly z: number; readonly hw: number; readonly hd: number; readonly yaw: number };
 type Point3 = DistrictPoint & { readonly y: number };
@@ -190,12 +190,6 @@ function streetRecipe(use: NativeParcelUse, roll: (salt: number) => number): Str
   const { slot, zone, tier } = parsed;
   const style = CITY_STYLES[slot % CITY_STYLES.length]!;
   const id = `native-street-v1/${slot % CITY_STYLES.length}/${zone}`;
-  if (tier === 'muralLeft' || tier === 'muralRight') {
-    if (zone !== 'commercial' && zone !== 'downtown') return null;
-    const floors = 5 + Math.floor(roll(85) * 2);
-    const muralSide = tier === 'muralLeft' ? -1 : 1;
-    return { ...sizedRecipe('pencil', zone, floors, MAX_WIDTH_M, style, id, roll), muralSide, id: `${id}/mural-${muralSide}/${floors}` };
-  }
   const corner = tier === 'corner' ? cornerRecipe(style, zone, id, roll, parsed.cornerTurn) : null;
   if (corner) return corner;
   const tall = TALL[zone];
@@ -340,7 +334,7 @@ function buildLocalNative(use: NativeParcelUse, seed: number, reservation?: Pick
   } else if (building) {
     const { type, zone, width: sx, depth: sz, floors, style, attached, cornerSide, cornerArc } = building;
     const arc = renderFacade && cornerArc !== undefined ? [undefined, cornerArc, Math.min(sx, sz) * 0.45][Math.floor(roll(132) * 3)] : cornerArc;
-    buildUnit(buckets, { type, zone, rect: { x: 0, z: -shift, sx, sz }, floors, cornerSide, cornerArc: arc, muralSide: street?.muralSide, streetFrontage: true, streetLobby: renderFacade && !garden, reservationGeometry: !renderFacade },
+    buildUnit(buckets, { type, zone, rect: { x: 0, z: -shift, sx, sz }, floors, cornerSide, cornerArc: arc, streetFrontage: true, streetLobby: renderFacade && !garden, reservationGeometry: !renderFacade },
       true, 1, seed, true, true, true, style ?? LATIN, !attached, !attached);
   } else if (use === 'court') {
     const lot = new Lot(0, 0, COURT_WIDTH, COURT_DEPTH, [0, 1], 0, false, false);
@@ -389,11 +383,6 @@ function buildLocalNative(use: NativeParcelUse, seed: number, reservation?: Pick
     const lawn = gardenParts(building.width, building.depth / 2 - shift, garden, frontage?.point.x ?? 0);
     parts.push(...lawn);
     for (const part of measuredParts(lawn)) bounds.union(part.bounds);
-  }
-  if (street?.muralSide) {
-    const clearance = 2;
-    bounds.min.x -= clearance;
-    bounds.max.x += clearance;
   }
   const seatAccess = buckets.seats.map(({ ax, az }) => rectBounds(ax, az, WALK_MARGIN / 2, WALK_MARGIN / 2));
   const reservationBounds = [...colliders, ...seatAccess].reduce((all, part) => ({

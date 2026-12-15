@@ -1,3 +1,4 @@
+import { EDGE_INSET } from '../real-road/real-road';
 import type { TownPack, TownSpan } from './town-pack';
 
 const INBOUND = 229002366;
@@ -17,7 +18,8 @@ export function entranceLane(way: number, distance: number, halfWidth: number, l
   const slope = inbound ? 1.45 / 7.98 : -.45 / 6.94;
   const x = start + (end - start) * t * t * (3 - 2 * t)
     + length * t * (1 - t) * ((1 - t) * SLOPE - t * slope);
-  const radius = (halfWidth - (halfWidth - laneWidth) * t) / 2;
+  const startWidth = halfWidth + EDGE_INSET;
+  const radius = (startWidth + (laneWidth - startWidth) * t*t*(3-2*t)) / 2;
   return { x, radius };
 }
 

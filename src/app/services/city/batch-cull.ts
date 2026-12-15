@@ -5,7 +5,6 @@ import { LAYER } from './geometry';
 
 const SLOTS = 8;
 const BASE_MARGIN = 4;
-const ARTWORK_PREFETCH_MARGIN = 12;
 const SHADOW_SNAP_MARGIN = 4;
 const MAX_DRIFT = 8;
 const LOW_CASTER_TOP = 0.6;
@@ -35,7 +34,7 @@ interface BatchInternals {
 }
 
 function castsCityShadow(box: THREE.Box3, matrix: THREE.Matrix4, layer?: number): boolean {
-  if (layer === LAYER.arvore || layer === LAYER.tronco || layer === LAYER.detalhe || layer === LAYER.mobiliario) return false;
+  if (layer === LAYER.detalhe || layer === LAYER.mobiliario) return false;
   const width = (box.max.x - box.min.x) * _axis.setFromMatrixColumn(matrix, 0).length();
   const depth = (box.max.z - box.min.z) * _axis.setFromMatrixColumn(matrix, 2).length();
   if (Math.min(width, depth) < 0.45) return false;
@@ -78,7 +77,7 @@ class CulledBatch {
   private mainCount = 0;
   private shadowCount = 0;
 
-  constructor(readonly mesh: THREE.BatchedMesh, private whenVisible?: () => void, layers?: Uint8Array, private readonly models?: BatchModels) {
+  constructor(readonly mesh: THREE.BatchedMesh, layers?: Uint8Array, private readonly models?: BatchModels) {
     this.batch = mesh as unknown as BatchInternals;
     const infos = this.batch._instanceInfo;
     const n = infos.length;
@@ -150,7 +149,7 @@ class CulledBatch {
   }
 
   rebuild(renderer: THREE.WebGLRenderer, view: Float32Array | null, shadow: Float32Array | null,
-    margin: number, artworkView: Float32Array, pixelScale: number): void {
+    margin: number, cameraPlanes: Float32Array, pixelScale: number): void {
     const infos = this.batch._instanceInfo, geos = this.batch._geometryInfo;
     const texture = this.batch._indirectTexture as THREE.DataTexture;
     const data = texture.image.data as unknown as Uint32Array;
@@ -180,8 +179,8 @@ class CulledBatch {
         const alternate = this.models.distant.get(geometry);
         if (alternate !== undefined) {
           const offset = i * 6;
-          const depth = view ? 1 : Math.max(1, artworkView[20] * aabb[offset] + artworkView[21] * aabb[offset + 1]
-            + artworkView[22] * aabb[offset + 2] + artworkView[23] - Math.hypot(aabb[offset + 3], aabb[offset + 4], aabb[offset + 5]));
+          const depth = view ? 1 : Math.max(1, cameraPlanes[20] * aabb[offset] + cameraPlanes[21] * aabb[offset + 1]
+            + cameraPlanes[22] * aabb[offset + 2] + cameraPlanes[23] - Math.hypot(aabb[offset + 3], aabb[offset + 4], aabb[offset + 5]));
           this.distant[i] = pixelScale < depth * (this.distant[i] ? 9 : 7) ? 1 : 0;
           if (this.distant[i]) geometry = alternate;
         }
@@ -191,15 +190,6 @@ class CulledBatch {
       this.batch._multiDrawCounts[k] = g.count;
     }
     this.mainCount = shadowFirst ? total : head;
-    if (this.whenVisible) {
-      for (let i = 0; i < this.mainCount; i++) {
-        if (!hits(artworkView, aabb, order[i] * 6, ARTWORK_PREFETCH_MARGIN)) continue;
-        const request = this.whenVisible;
-        this.whenVisible = undefined;
-        request();
-        break;
-      }
-    }
     this.shadowCount = shadowFirst ? head : total;
     this.batch._multiDrawCount = this.mainCount;
     this.batch._visibilityChanged = false;
@@ -231,8 +221,8 @@ export class BatchCuller {
   private lastPerspective = false;
   private lastShadows = false;
 
-  attach(mesh: THREE.BatchedMesh, whenVisible?: () => void, layers?: Uint8Array, models?: BatchModels): void {
-    this.batches.push(new CulledBatch(mesh, whenVisible, layers, models));
+  attach(mesh: THREE.BatchedMesh, layers?: Uint8Array, models?: BatchModels): void {
+    this.batches.push(new CulledBatch(mesh, layers, models));
   }
 
   /** Traffic runs before the camera, so after a cut the planes are stale until the next tick. */
@@ -258,9 +248,9 @@ export class BatchCuller {
     let moved = pixelScale !== this.lastScale;
     this.lastScale = pixelScale;
     for (let i = 0; i < PLANE_FLOATS && !moved; i++) moved = this.view[i] !== this.lastView[i];
-    if (moved) {
+    if (moved || drift > 0) {
       this.lastView.set(this.view);
-      this.settle = SLOTS;
+      this.settle = SLOTS + 1;
     } else if (this.settle) this.settle--;
     const force = drift > MAX_DRIFT || perspective !== this.lastPerspective || shadows !== this.lastShadows;
     this.lastPerspective = perspective;

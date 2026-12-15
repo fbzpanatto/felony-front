@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SHOP_SIGNS, SHOP_SOLIDS } from '../../models/palette';
 import { HOUSE_BASE, HOUSE_FLOOR_H, HOUSE_TYPES, houseBody, houseLook } from './house-body';
 import { cornerHouse } from './corner-house';
-import { Placer, archHeadPanel, containerGeo, curtainPanel, doorLeaf, gablePrism, gableRoof, framePanel, latticeGeo, wallPanel, windowBox } from './building-kit';
+import { Placer, archHeadPanel, containerGeo, curtainPanel, doorLeaf, gablePrism, gableRoof, framePanel, latticeGeo, storefrontAwningGeo, wallPanel, windowBox } from './building-kit';
 import { outlinedSign } from './market-vila-sign';
 import { BuildingType, FLOOR_H, GROUND_H, MAX_FLOORS, MAX_OVERHANG, ShopRow, ShopSink, buildUnit, planRow, shopFloors, shopRow } from './shophouse';
 import type { Rect } from './geometry';
@@ -18,20 +18,18 @@ import { HAUSSMANN_COLORS } from '../graphics/haussmann-surface';
 import { CENTRAL_OFFICE_GLASS } from '../graphics/glass-surface';
 import { CENTRAL_OFFICE_LIGHT, NIGHT_HALO_COLORS, NIGHT_SIGN_COLORS } from '../graphics/pilot-night';
 import { WALL_SURFACES } from '../graphics/wall-surface';
-import { CINEMA_POSTERS } from '../graphics/cinema-posters';
-import { MURAL_ART } from '../graphics/mural-art';
 import { heartAt, pocketUses, styleAt } from './zones';
 
 interface Placed { k: string; x: number; z: number; sx: number; sz: number; tris: number; }
 
-const KNOWN = new Set([...Object.keys(SHOP_SOLIDS), ...Object.keys(ARCHITECTURAL_WALL_COLORS), ...Object.keys(TRIM_TONES), ...Object.keys(HAUSSMANN_COLORS), ...Object.keys(SHOP_SIGNS), ...Object.keys(NIGHT_SIGN_COLORS), ...Object.keys(NIGHT_HALO_COLORS), CINEMA_POSTERS, MURAL_ART, CENTRAL_OFFICE_GLASS, CENTRAL_OFFICE_LIGHT, 'windowGlow', 'lampLens', 'curb', 'streetCurb']);
+const KNOWN = new Set([...Object.keys(SHOP_SOLIDS), ...Object.keys(ARCHITECTURAL_WALL_COLORS), ...Object.keys(TRIM_TONES), ...Object.keys(HAUSSMANN_COLORS), ...Object.keys(SHOP_SIGNS), ...Object.keys(NIGHT_SIGN_COLORS), ...Object.keys(NIGHT_HALO_COLORS), CENTRAL_OFFICE_GLASS, CENTRAL_OFFICE_LIGHT, 'windowGlow', 'lampLens', 'curb', 'streetCurb']);
 const STYLES = CITY_STYLES;
 const ZONES: readonly Zone[] = ['downtown', 'commercial', 'residential', 'suburb', 'industrial', 'civic'];
 const TYPES: readonly BuildingType[] = [
   'shop', 'pencil', 'apartment', 'office', 'warehouse', 'parking', 'pitched', 'civic', 'tower', 'hotel', 'mall', 'market', 'school', 'museum',
   'stadium', 'factory', 'silos', 'containers', 'temple', 'clockTower', 'walkup', 'mainStreet', 'artDeco', 'diner', 'haussmann', 'palazzo',
   'gabled', 'colonial', 'casario', 'modernist', 'freightDepot', 'terraceFlats', 'observatory', 'memorial',
-  'rowHomes', 'gardenVilla', 'slabBlock', 'setbackTower', 'supermarket', 'cinema', 'bank', 'cornerRestaurant', 'shoppingParade',
+  'rowHomes', 'gardenVilla', 'slabBlock', 'setbackTower', 'supermarket', 'bank', 'cornerRestaurant', 'shoppingParade',
   'workshop', 'logisticsCenter', 'hospital', 'library', 'theater', 'policeStation', 'busTerminal', 'waterTower',
   'fachwerk', 'rathaus', 'russianBlock', 'orthodoxHall', 'haveli', 'chhatriHall', 'chineseShop', 'guildHall',
   'hanok', 'hanokHall', 'frenchCafe', 'chateau', 'pombaline', 'azulejoHall',
@@ -222,7 +220,7 @@ describe('shophouse', () => {
   it('generates the district buildings on eligible lots in each regional style', () => {
     const expected = {
       downtown: ['setbackTower'],
-      commercial: ['mall', 'supermarket', 'cinema', 'bank', 'shoppingParade', 'cornerRestaurant'],
+      commercial: ['mall', 'supermarket', 'bank', 'shoppingParade', 'cornerRestaurant'],
       residential: ['terraceFlats', 'rowHomes', 'gardenVilla', 'slabBlock'],
       industrial: ['freightDepot', 'workshop', 'logisticsCenter', 'waterTower'],
       civic: ['observatory', 'memorial', 'hospital', 'library', 'theater', 'policeStation', 'busTerminal', 'waterTower'],
@@ -593,19 +591,19 @@ describe('placer', () => {
 });
 
 describe('awnings', () => {
-  it('keep every striped awning above head height', () => {
+  for (const storefrontPilot of ['legacy', undefined] as const) it(`keeps ${storefrontPilot ?? 'current'} awnings above head height`, () => {
     let seen = 0;
     for (const style of STYLES) for (const type of TYPES) for (let seed = 1; seed <= 12; seed++) {
       const sink: ShopSink = {
         box: () => undefined,
         geo: (k, g, _x, y, _z, _sx, sy) => {
-          if (!k.startsWith('shopAwning')) return;
+          if (!k.startsWith('shopAwning') && g !== storefrontAwningGeo()) return;
           g.computeBoundingBox();
           seen++;
           expect(y + (g.boundingBox as THREE.Box3).min.y * sy).withContext(`${style.key} ${type} ${seed}`).toBeGreaterThanOrEqual(2.29);
         },
       };
-      buildUnit(sink, { type, rect: { x: 0, z: 0, sx: 14, sz: 16 }, floors: 3 }, true, 1, seed, true, true, true, style);
+      buildUnit(sink, { type, storefrontPilot, rect: { x: 0, z: 0, sx: 14, sz: 16 }, floors: 3 }, true, 1, seed, true, true, true, style);
     }
     expect(seen).toBeGreaterThan(0);
   });

@@ -1,5 +1,8 @@
+import { roadworks, worksApproach } from './sp070-closure';
+import { loadGuardPost, type GuardPost } from '../real-road/guard-post';
+import { mountainAssets, type ForestAssets } from '../campos-town/forest-assets';
 import * as THREE from 'three';
-import { cityBoundsM, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
+import { CAMPOS_TOP, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
 import type { Buckets } from '../../city/buckets';
 import type { Chunk } from '../../city/chunk-mesh';
@@ -14,6 +17,7 @@ import { assembleSp070, buildCarriageway, HALF_TILE_D, HALF_TILE_W, SP070_LABEL,
 import type { Sp070Obb, Sp070Sites } from './sp070-sites';
 import { drawStation, drawTollPlaza, padMesh, TollArms, tollSign, uturnMesh, type SitePlacement } from './sp070-sites-mesh';
 
+const SERRA_HALF_TILE = -144;
 const LOAD_Z = -900;
 const KEEP_TILES = 1;
 const EVICT_TILES = 2;
@@ -50,6 +54,9 @@ export class Sp070Stream {
   private pack: Sp070Pack | null = null;
   private job: Generator<void, void, void> | null = null;
   private west: RealRoad | null = null;
+  private guardPost?: GuardPost;
+  private forest?: ForestAssets | null;
+  private forestRequested = false;
   private tileJob: { readonly key: string; readonly steps: Generator<void, THREE.Group, void> } | null = null;
   private road: Sp070Road | null = null;
   private last: { x: number; z: number } | null = null;
@@ -69,8 +76,8 @@ export class Sp070Stream {
   private night = false;
   private preparing = false;
 
-  constructor(scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>, private readonly exitX: number, private readonly host?: Sp070LaneHost) {
-    this.exitPoint = Object.freeze({ x: exitX, z: cityBoundsM().minZ });
+  constructor(private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>, private readonly exitX: number, private readonly host?: Sp070LaneHost) {
+    this.exitPoint = Object.freeze(worksApproach(exitX));
     this.root.userData[STATIC_SHADOW] = true;
     scene.add(this.root);
   }
@@ -150,7 +157,8 @@ export class Sp070Stream {
   private load(): void {
     this.phase = 'loading';
     this.started = performance.now();
-    loadCorridor().then(pack => {
+    Promise.all([loadCorridor(), loadGuardPost()]).then(([pack, post]) => {
+      this.guardPost = post;
       this.pack = pack;
       this.phase = 'pack';
     }).catch((error: unknown) => {
@@ -199,7 +207,8 @@ export class Sp070Stream {
         if (!step.done) continue;
         this.tileJob = null;
         this.tiles.set(job.key, step.value);
-        this.root.add(step.value);
+        step.value.userData[STATIC_SHADOW] = true;
+        this.scene.add(step.value);
         return true;
       } while (performance.now() < until);
     } catch (error: unknown) {
@@ -223,6 +232,7 @@ export class Sp070Stream {
     const east = yield* buildCarriageway(pack, 'e', this.exitX, (x, z) => west.terrainHeight(x, z));
     this.road = yield* assembleSp070(pack, east, west, this.exitX);
     this.addUTurn(this.road);
+    this.root.add(roadworks(this.exitX));
     this.phase = 'ready';
     console.info(`SP-070: ready ${Math.round(performance.now() - this.started)} ms after the first request`);
   }
@@ -253,7 +263,7 @@ export class Sp070Stream {
     for (const [key, tile] of this.tiles) {
       if (!this.outOfRange(key, i, j)) continue;
       this.tiles.delete(key);
-      this.root.remove(tile);
+      tile.removeFromParent();
       disposeRoadTile(tile);
       removed = true;
     }
@@ -337,7 +347,10 @@ export class Sp070Stream {
     for (const key of this.laneTiles) this.host?.drop(key);
     this.laneTiles.clear();
     this.laneJob = null;
-    for (const tile of this.tiles.values()) disposeRoadTile(tile);
+    for (const tile of this.tiles.values()) {
+      tile.removeFromParent();
+      disposeRoadTile(tile);
+    }
     this.tiles.clear();
     this.root.removeFromParent();
   }
@@ -378,6 +391,10 @@ export class Sp070Stream {
 
   private buildNearest(px: number, pz: number, here: { i: number; j: number }): boolean {
     if (this.tileJob) return this.pumpTile(here);
+    if (!this.forestRequested && here.j * 2 <= SERRA_HALF_TILE + 10) {
+      this.forestRequested = true;
+      void mountainAssets().then(assets => { this.forest = assets; });
+    }
     const road = this.road!, pack = this.pack!;
     const wanted = this.wanted(px, pz, here);
     let best: { ix: number; iz: number; distance: number } | null = null;
@@ -392,7 +409,11 @@ export class Sp070Stream {
     if (!best) return false;
     const key = halfKey(best.ix, best.iz);
     const rect = { ix: best.ix, iz: best.iz, sizeX: HALF_TILE_W, sizeZ: HALF_TILE_D };
-    this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials, best.iz < -144 ? 'SP-123' : SP070_LABEL, road.sites.skipEdge) };
+    const serra = best.iz < SERRA_HALF_TILE;
+    if (serra && this.forest === undefined) return false;
+    const forest = serra && this.forest ? { assets: this.forest, origin: CAMPOS_TOP } : undefined;
+    this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials,
+      serra ? 'SP-123' : SP070_LABEL, road.sites.skipEdge, forest, this.guardPost) };
     return this.pumpTile(here);
   }
 }

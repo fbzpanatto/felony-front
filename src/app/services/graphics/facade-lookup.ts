@@ -10,8 +10,6 @@ import {
 import { HAUSSMANN_COLORS, HAUSSMANN_ROOF } from './haussmann-surface';
 import { ROOF_MEMBRANE, ROOF_SEAM, ROOF_TILE, WALL_BRICK, WALL_PLASTER, WALL_ROUGHCAST, WALL_SURFACE, WALL_SURFACES } from './wall-surface';
 import { PILOT_KEYS } from './pilot-art';
-import { CINEMA_POSTERS } from './cinema-posters';
-import { MURAL_ART } from './mural-art';
 import { VAULT_BANK_COLORS, VAULT_BANK_SIGNS } from './vault-bank-signs';
 import { CENTRAL_OFFICE_GLASS } from './glass-surface';
 import { AtlasLayout, PAINTED_GRID, STORE_STYLE_KEY, STORE_STYLE_KEYS } from './facade-atlas';
@@ -129,8 +127,6 @@ const GROUND_TILES: Readonly<Record<string, number>> = { court: 2, pitch: 4, ska
 
 const CITY_LOTS: Readonly<Record<string, boolean>> = {
   solid: true, metal: true, facade: true, roof: false, ground: false,
-  [CINEMA_POSTERS]: false,
-  [MURAL_ART]: false,
   [VAULT_BANK_SIGNS]: false,
   // telhado de casa: material próprio, textura repetida por `uvScale` (ver base-resources)
   roofClay: false, roofSlate: false, roofDeck: false, roofDeckWood: false,

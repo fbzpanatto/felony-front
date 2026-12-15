@@ -13,6 +13,31 @@ function straightRoad() {
 }
 
 describe('realRoad on a straight 200 m axis', () => {
+  it('clips four-metre dashes across tiles in the same draw as the deck', () => {
+    const road = straightRoad();
+    const spans = road.sections.map((_, i) => i).filter(i => {
+      const { meters } = road.sections[i];
+      return meters >= 130 && meters < 149;
+    });
+    const first = pavement(road, spans.slice(0, 3)), next = pavement(road, spans.slice(3));
+    expect(first.material).toBe(next.material);
+    const runs: number[][] = [];
+    for (const deck of [first, next]) {
+      expect(deck.geometry.groups.length).toBe(0);
+      const finish = deck.geometry.getAttribute('pavement');
+      const positions = deck.geometry.getAttribute('position');
+      expect(finish.count).toBe(positions.count);
+      for (let i = 0; i < positions.count; i += 4) {
+        if (positions.getY(i) < 0.02 || Math.abs(positions.getZ(i)) > 0.1) continue;
+        const start = positions.getX(i), end = positions.getX(i + 2);
+        const run = runs.at(-1);
+        if (run && run[1] === start) run[1] = end;
+        else runs.push([start, end]);
+      }
+    }
+    expect(runs).toEqual([[132, 136], [144, 148]]);
+  });
+
   it('ends the double yellow line before it reaches either solid edge', () => {
     const [a, b] = straightRoad().sections;
     const count = (divider: number) => pavement({ sections: [

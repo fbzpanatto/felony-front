@@ -20,6 +20,15 @@ function path(id: number, rank: number, x: number, length: number, kind: StreetP
 }
 
 describe('StreetPopulation', () => {
+  it('seeds traffic on both Campos streets and the highway', () => {
+    const town = { ...path(0, 1, 0, 500), edgeId: 'campos|0' };
+    const highway = { ...path(1, 1, 500, 500), edgeId: 'sp070|e|sp123|s0' };
+    const population = new StreetPopulation([town, highway], { seed: 'demo', laneKey: id => '13:-133:' + id });
+    population.seed(() => 'sedan');
+    expect(population.cars.some(car => car.path === 0)).toBeTrue();
+    expect(population.cars.some(car => car.path === 1)).toBeTrue();
+  });
+
   it('seeds each road class by weighted lane length', () => {
     spyOn(Math, 'random').and.returnValue(0.5);
     const population = new StreetPopulation(Array.from({ length: 4 }, (_, id) => path(id, id, id * 4500, 4500)));

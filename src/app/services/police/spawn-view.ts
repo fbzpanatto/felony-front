@@ -1,6 +1,7 @@
+import { renderOrigin } from '../graphics/render-origin';
 import * as THREE from 'three';
 
-export type SpawnHidden = (x: number, z: number, radius: number) => boolean;
+export type SpawnHidden = (x: number, z: number, radius: number, y?: number) => boolean;
 
 /** Conservative visibility: the entire padded volume must be offscreen or behind one solid. */
 export class SpawnView {
@@ -17,7 +18,7 @@ export class SpawnView {
     private readonly chunks: () => Iterable<{ spawnOccluders?: readonly THREE.Box3[] }>,
   ) {}
 
-  readonly hidden: SpawnHidden = (x, z, radius) => {
+  readonly hidden: SpawnHidden = (x, z, radius, y = 0) => {
     const camera = this.camera();
     // Wait for a rendered camera after initialization, switching, orbiting or resizing.
     if (!camera) return false;
@@ -26,8 +27,10 @@ export class SpawnView {
     this.frustum.setFromProjectionMatrix(this.matrix);
     // Covers the whole vehicle (including the SWAT roof), plus camera/fixed-step motion.
     const r = radius + 6;
-    this.bounds.min.set(x - r, -1, z - r);
-    this.bounds.max.set(x + r, 6, z + r);
+    x -= renderOrigin.x;
+    z -= renderOrigin.z;
+    this.bounds.min.set(x - r, y - 1, z - r);
+    this.bounds.max.set(x + r, y + 6, z + r);
     if (!this.frustum.intersectsBox(this.bounds)) return true;
 
     for (const chunk of this.chunks()) {

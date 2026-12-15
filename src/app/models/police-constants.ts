@@ -272,7 +272,6 @@ export interface CopClassTuning {
   readonly driftMin: number;
   readonly driftMax: number;
   readonly pit: boolean;
-  readonly boxPull: number;
   readonly spec: Partial<VehicleSpec>;
 }
 
@@ -282,21 +281,21 @@ export const COP_CLASSES: Readonly<Record<CopClassId, CopClassTuning>> = {
     capMin: POLICE_CONFIG.COP_CHASE_SPEED_MIN, capMax: POLICE_CONFIG.COP_CHASE_SPEED_MAX,
     trailMin: POLICE_CONFIG.COP_TRAIL_MIN_M, trailMax: POLICE_CONFIG.COP_TRAIL_MAX_M,
     driftMin: POLICE_CONFIG.COP_TRAIL_DRIFT_MIN, driftMax: POLICE_CONFIG.COP_TRAIL_DRIFT_MAX,
-    pit: true, boxPull: 0, spec: {},
+    pit: true, spec: {},
   },
   heavy: {
     type: 'swat',
     capMin: 0.85, capMax: 0.95,
     trailMin: 4, trailMax: 12,
     driftMin: 0.15, driftMax: 0.3,
-    pit: false, boxPull: 14, spec: { maxSpeed: 48, accel: 5, hp: 520, mass: 8 },
+    pit: false, spec: { maxSpeed: 48, accel: 5, hp: 520, mass: 8 },
   },
   fast: {
     type: 'interceptor-c5',
     capMin: 1.08, capMax: 1.15,
     trailMin: 14, trailMax: 34,
     driftMin: 0.3, driftMax: 0.6,
-    pit: true, boxPull: 0, spec: { maxSpeed: 75, accel: 9.0, hp: 70, mass: 1 },
+    pit: true, spec: { maxSpeed: 75, accel: 9.0, hp: 70, mass: 1 },
   },
 };
 

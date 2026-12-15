@@ -36,6 +36,7 @@ import { buildCopClasses, pickCopClass, type CopClass, type CopClasses } from '.
 import { inSpawnCone, isHeadOn } from './street-head-on';
 import { StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
 
+import { leadTurn, pursuitBrake, racingLine, slideRecovery } from './pursuit-driving';
 import { StreetWallSight, WALL_SCAN_PERIOD } from './street-wall-sight';
 
 type CopMode = Extract<PoliceState, 'patrol' | 'chase' | 'search' | 'reverse'>;
@@ -99,6 +100,7 @@ const GAP_OWN_M = 0.6;
 const GAP_PASS_EXTRA = 12;
 const GAP_CURB_BIAS = 2.5;
 const GAP_PAD = 0.5;
+const SQUEEZE_SPEED = 12;
 const GAP_ONCOMING_BIAS = 1.5;
 const GAP_ONCOMING_LOOK = 1.5;
 const GAP_ENTRY_MIN = 6;
@@ -176,6 +178,7 @@ class StreetCop implements Watcher, PitCop {
   rebindT = 0;
   offset = 0;
   passing = false;
+  squeezing = false;
   // Keep the bypass line fixed while the car turns around the queue.
   passAngle = NaN;
   aimX = 0;
@@ -187,6 +190,10 @@ class StreetCop implements Watcher, PitCop {
   desire = 0;
   wallScan = 0;
   wallLimit = Infinity;
+  wallSteer = 0;
+  grip = 1;
+  bend = 0;
+  bendDistance = Infinity;
   fieldSeq = -1;
   pitCd = 0;
   pitRoll = 0;
@@ -197,7 +204,6 @@ class StreetCop implements Watcher, PitCop {
   warnT = 0;
   warnHorn = false;
   cls!: CopClass;
-  boxPull = 0;
   capScale = 1;
   trailPhase = 0;
   trailRate = 0;
@@ -212,8 +218,9 @@ export class StreetPolice {
   readonly classes: CopClasses;
   get topCap(): number { return CONFIG.VEHICLES.interceptor.maxSpeed; }
 
-  private readonly paths: readonly StreetPath[];
-  private readonly field: StreetRouteField;
+  private graph: StreetLaneGraph;
+  private paths: readonly StreetPath[];
+  private field: StreetRouteField;
   private readonly hitWorld: WorldHit;
   private readonly walls: StreetWallSight;
   private readonly turnaround: StreetTurnaround;
@@ -251,6 +258,7 @@ export class StreetPolice {
 
   constructor(private readonly deps: StreetPoliceDeps) {
     this.foot = new FootPursuit(deps.city, (car, ride, ctx) => this.changeCar(car, ride, ctx));
+    this.graph = deps.graph;
     this.paths = deps.graph.paths;
     this.classes = buildCopClasses();
     this.field = new StreetRouteField(deps.graph, this.classes.medium.pursuitSpec);
@@ -258,6 +266,22 @@ export class StreetPolice {
     this.walls = new StreetWallSight(deps.city);
     this.turnaround = new StreetTurnaround(deps.city);
     this.sense = new StreetSense(deps.city);
+  }
+
+  useGraph(graph = this.deps.graph): void {
+    if (graph === this.graph) return;
+    this.graph = graph;
+    this.paths = graph.paths;
+    this.field = new StreetRouteField(graph, this.classes.medium.pursuitSpec);
+    this.searchSplit = null;
+    this.interceptPath = -1;
+    this.routeLook = 0;
+    for (const sc of this.list) {
+      sc.onRail = sc.roadOk = false;
+      sc.next = -1;
+      sc.rebindT = 0;
+      this.rebind(sc, 0);
+    }
   }
 
   get leadState(): PoliceState | null {
@@ -362,7 +386,7 @@ export class StreetPolice {
       if (approach.kind !== 'lane' || approach.succ.length !== 2 || approach.length - lead.s > SEARCH_SPLIT_REACH_M) continue;
       const primary = this.paths[lead.next];
       if (!primary || !approach.succ.includes(primary.id) || primary.kind !== 'connector' ||
-        this.deps.graph.junctions[primary.junction]?.kind !== 'junction') continue;
+        this.graph.junctions[primary.junction]?.kind !== 'junction') continue;
       const alternate = this.paths[approach.succ[0] === primary.id ? approach.succ[1]! : approach.succ[0]!]!;
       const mainRoad = this.paths[primary.succ[0]!], sideRoad = this.paths[alternate.succ[0]!];
       if (alternate.kind !== 'connector' || alternate.junction !== primary.junction || mainRoad?.kind !== 'lane' ||
@@ -399,7 +423,7 @@ export class StreetPolice {
     const fresh = this.sense.anchorAge < 1 && speed > ROUTE_HEADING_SPEED;
     const hx = fresh ? velocity.x / speed : 0, hz = fresh ? velocity.y / speed : 0;
     const lead = fresh ? Math.min(32, speed * (0.7 + this.sense.anchorAge)) : 0;
-    const graph = this.deps.graph, y = this.sense.observedY;
+    const graph = this.graph, y = this.sense.observedY;
     this.interceptPath = -1;
     if (lead && nearestOnPaths(graph, anchor.x + hx * lead, anchor.y + hz * lead, true, ROUTE_SNAP_M, hx, hz, this.hit, y)) {
       this.interceptPath = this.hit.path;
@@ -442,7 +466,7 @@ export class StreetPolice {
       const ang = heat >= 1 ? behind + Math.random() * arc : Math.random() * TAU;
       const dist = lerp(CONFIG.SPAWN_MIN, CONFIG.SPAWN_MAX, Math.random());
       const rx = anchor.x + Math.cos(ang) * dist, rz = anchor.y + Math.sin(ang) * dist;
-      if (!nearestOnPaths(this.deps.graph, rx, rz, true, SPAWN_SNAP_M, 0, 0, this.hit)) continue;
+      if (!nearestOnPaths(this.graph, rx, rz, true, SPAWN_SNAP_M, 0, 0, this.hit)) continue;
       const lane = this.paths[this.hit.path]!;
       if (lane.terminal || lane.portalBound) continue;
       const k = this.hit.seg, span = lane.cum[k + 1]! - lane.cum[k]!;
@@ -451,7 +475,8 @@ export class StreetPolice {
       const dpc = Math.hypot(x - player.pos.x, z - player.pos.y);
       if (dpc > far || dpc < CONFIG.SPAWN_MIN) continue;
       if (heat >= 1 && dpc < CONFIG.COP_SPAWN_AHEAD_FAR && inSpawnCone(x, z, player.pos.x, player.pos.y, hx / hl, hz / hl)) continue;
-      if (!this.deps.hidden(x, z, HIDDEN_R) || this.crowded(ctx, x, z)) continue;
+      const y = lerp(lane.ys[k]!, lane.ys[k + 1]!, u);
+      if (!this.deps.hidden(x, z, HIDDEN_R, y) || this.crowded(ctx, x, z)) continue;
       this.makeCop(x, z, lane, this.hit.s, k, heat);
       return true;
     }
@@ -485,6 +510,7 @@ export class StreetPolice {
     car.kind = 'patrol';
     car.pos.set(x, z);
     car.angle = lane.angle[seg]!;
+    if (this.graph !== this.deps.graph) updateVehicleSupport(car);
     car.stun = 0;
     car.contact = 0;
     car.pursuing = false;
@@ -505,6 +531,7 @@ export class StreetPolice {
     sc.lostT = 0;
     sc.roadOk = false;
     sc.wallLimit = Infinity;
+    sc.grip = 1;
     sc.slot = this.list.length;
     sc.mode = heat >= 1 ? 'chase' : 'patrol';
     sc.direct = false;
@@ -512,7 +539,6 @@ export class StreetPolice {
     sc.stuckT = 0; sc.jamT = 0; sc.reverseT = 0; sc.rebindT = 0; sc.offset = 0; sc.passing = false; sc.passAngle = NaN;
     sc.pitCd = 0; sc.pitRoll = 0; sc.pitWind = 0; sc.pitArmed = false; sc.warnT = 0; sc.warnHorn = false;
     sc.cls = cls;
-    sc.boxPull = cls.boxPull;
     sc.capScale = lerp(cls.capMin, cls.capMax, Math.random());
     sc.trailPhase = Math.random() * TAU;
     sc.trailRate = lerp(cls.driftMin, cls.driftMax, Math.random());
@@ -730,7 +756,7 @@ export class StreetPolice {
   }
 
   private patrolStop(sc: StreetCop): number {
-    const signals = this.deps.signals;
+    const signals = this.graph === this.deps.graph ? this.deps.signals : undefined;
     if (!signals || sc.mode !== 'patrol' || !sc.onRail || sc.next < 0) return Infinity;
     const remaining = this.paths[sc.path]!.length - sc.s - sc.car.halfLen;
     signals.demand(sc.path, remaining);
@@ -771,13 +797,18 @@ export class StreetPolice {
     const dx = this.aim.x - c.pos.x, dz = this.aim.z - c.pos.y;
     const radius = c.spec.wid * 0.5;
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2));
-    for (let i = 1; i <= steps; i++) {
-      const x = c.pos.x + dx * i / steps, z = c.pos.y + dz * i / steps;
-      const road = city.isOnRoad(x, z, 0);
-      onGrass ||= !road;
-      if (!crossingGrass && !road) { sc.grassPursuit = false; sc.direct = false; return; }
+    if (c.onPlaceRoad) {
+      onGrass = !city.isOnRoad(c.pos.x + dx / 2, c.pos.y + dz / 2, 0);
+      if (onGrass && !crossingGrass) { sc.grassPursuit = false; sc.direct = false; return; }
+    } else {
+      for (let i = 1; i <= steps; i++) {
+        const x = c.pos.x + dx * i / steps, z = c.pos.y + dz * i / steps;
+        const road = city.isOnRoad(x, z, 0);
+        onGrass ||= !road;
+        if (!crossingGrass && !road) { sc.grassPursuit = false; sc.direct = false; return; }
+      }
     }
-    if (!c.onViaduct && !this.walls.clearPath(c.pos.x, c.pos.y, this.aim.x, this.aim.z, radius)) {
+    if (!c.onViaduct && !this.walls.clearPath(c, this.aim.x, this.aim.z, radius, false, steps)) {
       sc.grassPursuit = false;
       sc.direct = false;
       return;
@@ -794,6 +825,7 @@ export class StreetPolice {
     const lead = drifting ? 0 : clamp(dist / Math.max(Math.abs(sc.car.speed), 10), 0, LEAD_MAX_S);
     this.aim.x = pos.x + velocity.x * lead;
     this.aim.z = pos.y + velocity.y * lead;
+    if (!sc.radioAim && !ctx.onFoot) leadTurn(player, lead, this.aim);
     sc.predicting = lead > 0 && velocity.lengthSq() > 0;
   }
 
@@ -851,17 +883,17 @@ export class StreetPolice {
     if (sc.rebindT > 0) return;
     sc.rebindT = REBIND_EVERY;
     const c = sc.car;
-    sc.roadOk = sc.lostT > 0 && nearestOnPaths(this.deps.graph, c.pos.x, c.pos.y, true, LOST_ROAD_M, 0, 0, this.hit, c.roadY);
+    sc.roadOk = sc.lostT > 0 && nearestOnPaths(this.graph, c.pos.x, c.pos.y, true, LOST_ROAD_M, 0, 0, this.hit, c.roadY);
     if (sc.roadOk) {
       const path = this.paths[this.hit.path]!, k = this.hit.seg;
       const u = clamp((this.hit.s - path.cum[k]!) / (path.cum[k + 1]! - path.cum[k]! || 1), 0, 1);
       sc.roadX = lerp(path.xs[k]!, path.xs[k + 1]!, u);
       sc.roadZ = lerp(path.zs[k]!, path.zs[k + 1]!, u);
     }
-    if (!nearestOnPaths(this.deps.graph, c.pos.x, c.pos.y, true, REBIND_M, Math.sin(c.angle), Math.cos(c.angle), this.hit, c.roadY)) return;
+    if (!nearestOnPaths(this.graph, c.pos.x, c.pos.y, true, REBIND_M, Math.sin(c.angle), Math.cos(c.angle), this.hit, c.roadY)) return;
     const path = this.paths[this.hit.path]!, k = this.hit.seg;
     const u = clamp((this.hit.s - path.cum[k]!) / (path.cum[k + 1]! - path.cum[k]! || 1), 0, 1);
-    if (!c.onViaduct && !this.walls.clearPath(c.pos.x, c.pos.y, lerp(path.xs[k]!, path.xs[k + 1]!, u),
+    if (!c.onViaduct && !this.walls.clearPath(c, lerp(path.xs[k]!, path.xs[k + 1]!, u),
       lerp(path.zs[k]!, path.zs[k + 1]!, u), c.spec.wid / 2)) return;
     this.bind(sc, this.hit.path, this.hit.s, this.hit.seg);
   }
@@ -895,8 +927,13 @@ export class StreetPolice {
     } else if (sc.direct) {
       if (sc.radioAim) dist = c.pos.distanceTo(this.sense.anchor);
       this.predictAim(sc, dist, ctx);
-      const vPlayer = (sc.radioAim ? this.sense.observedVelocity : player.vel).length();
-      sc.want = ctx.onFoot === true && dist < HOLD_M ? 0 : clamp(vPlayer + (dist - this.trail(sc, vPlayer)) * HOLD_GAIN, 0, this.chaseCap(sc));
+      const cap = this.chaseCap(sc);
+      if (c.type === 'swat' && !ctx.onFoot && !ctx.hidden && !sc.radioAim) {
+        sc.want = cap;
+      } else {
+        const vPlayer = (sc.radioAim ? this.sense.observedVelocity : player.vel).length();
+        sc.want = ctx.onFoot && dist < HOLD_M ? 0 : clamp(vPlayer + (dist - this.trail(sc, vPlayer)) * HOLD_GAIN, 0, cap);
+      }
     } else if (sc.onRail) {
       sc.predicting = sc.mode === 'chase' && this.field.valid && this.field.target === this.interceptPath
         && Number.isFinite(this.field.cost[sc.path]) && this.sense.observedVelocity.lengthSq() > 0 && this.sense.anchorAge < 1;
@@ -904,7 +941,7 @@ export class StreetPolice {
       const look = LOOK_BASE + LOOK_PER_MPS * Math.abs(c.speed);
       this.aimRail(sc, look);
       if (!c.onViaduct && sc.next >= 0 && this.railAimDistance > this.paths[sc.path]!.length - sc.s &&
-        !this.walls.clearPath(c.pos.x, c.pos.y, this.aim.x, this.aim.z, c.spec.wid / 2, true)) this.aimRail(sc, Math.min(look, LOOK_BASE));
+        !this.walls.clearPath(c, this.aim.x, this.aim.z, c.spec.wid / 2, true)) this.aimRail(sc, Math.min(look, LOOK_BASE));
     } else {
       sc.predicting = false;
       this.offRailAim(sc);
@@ -922,7 +959,7 @@ export class StreetPolice {
     } else if (!sc.queueRecovery) {
       sc.passAngle = NaN;
     }
-    if (sc.direct && !sc.radioAim && !sc.passing && !ctx.onFoot && !ctx.hidden && c.stun <= 0) {
+    if (sc.direct && !sc.radioAim && !sc.passing && !sc.squeezing && !ctx.onFoot && !ctx.hidden && c.stun <= 0) {
       this.planTactic(sc, ctx, wasBoxing);
     }
     const blocker = this.scan.blocker;
@@ -992,7 +1029,7 @@ export class StreetPolice {
   }
 
   private tacticPathClear(c: Vehicle, aim: AimPoint): boolean {
-    return (c.onViaduct || this.walls.clearPath(c.pos.x, c.pos.y, aim.x, aim.z, c.spec.wid / 2)) &&
+    return (c.onViaduct || this.walls.clearPath(c, aim.x, aim.z, c.spec.wid / 2)) &&
       this.deps.city.isOnRoad(aim.x, aim.z, 0) && clearVehiclePath(c, this.neighbors, aim.x, aim.z, true);
   }
 
@@ -1011,7 +1048,7 @@ export class StreetPolice {
     for (let d = 0.5; d <= free; d += 0.5) {
       const back = c.halfLen - radius + d;
       const px = c.pos.x - fx * back, pz = c.pos.y - fz * back;
-      if (!c.onViaduct && (this.deps.city.collideBuildings(this.probe.set(px, pz), radius, this.probeN) !== null ||
+      if (!c.onViaduct && (this.walls.blocked(c, px, pz, radius) ||
         this.deps.city.collideSignals(this.probe.set(px, pz), radius, this.probeN) !== null)) { free = d - 0.5; break; }
     }
     if (sc.queueRecovery) {
@@ -1035,23 +1072,33 @@ export class StreetPolice {
     const c = sc.car;
     const path = this.paths[sc.path]!;
     const cap = sc.mode === 'chase' ? this.chaseCap(sc) : sc.mode === 'search' ? Math.min(SEARCH_SPEED, c.spec.maxSpeed) : Math.min(path.speedLimit * PATROL_SHARE, c.spec.maxSpeed);
-    const g = c.spec.maxLateralG;
-    const brake = 2 * c.spec.brake * (sc.mode === 'chase' ? 0.82 : CORNER_BRAKE_SHARE);
-    const reach = sc.mode === 'chase' ? cap * cap / brake : Math.min(CORNER_REACH_M, cap * cap / brake);
-    const limit = this.cornerCap(path, sc.seg, sc.s, 0, reach, g, brake, cap, sc.mode === 'chase');
+    const chase = sc.mode === 'chase';
+    sc.bend = 0;
+    sc.bendDistance = Infinity;
+    const g = c.spec.maxLateralG * (chase ? sc.grip : 1);
+    const brake = 2 * (chase ? pursuitBrake(c, sc.grip) : c.spec.brake * CORNER_BRAKE_SHARE);
+    const reach = chase ? cap * cap / (2 * c.spec.brake * 0.82) : Math.min(CORNER_REACH_M, cap * cap / brake);
+    const limit = this.cornerCap(path, sc.seg, sc.s, 0, reach, g, brake, cap, sc);
     const left = path.length - sc.s;
     if (sc.next < 0 || left >= reach) return limit;
-    return this.cornerCap(this.paths[sc.next]!, 0, 0, left, reach, g, brake, limit, sc.mode === 'chase');
+    return this.cornerCap(this.paths[sc.next]!, 0, 0, left, reach, g, brake, limit, sc);
   }
 
-  private cornerCap(path: StreetPath, seg: number, s: number, offset: number, reach: number, g: number, brake: number, limit: number, chase: boolean): number {
+  private cornerCap(path: StreetPath, seg: number, s: number, offset: number, reach: number, g: number, brake: number, limit: number, sc: StreetCop): number {
+    const chase = sc.mode === 'chase';
+    const reaction = chase ? 0.14 * Math.max(0, sc.car.speed) : 0;
+    const pace = !chase ? 1 : sc.car.type === 'interceptor-c5' ? 1.035 : sc.car.type === 'swat' ? 1.015 : 1.025;
     for (let k = seg; k < path.xs.length - 1; k++) {
       const d = offset + Math.max(0, path.cum[k]! - s);
       if (d > reach) break;
       const curv = chase ? this.field.pursuitCurvature(path, k) : this.field.curvature(path.id, k);
       if (curv <= MIN_CURV) continue;
-      const v = Math.max(CORNER_FLOOR, turnSpeedFor(1 / curv, g));
-      limit = Math.min(limit, Math.sqrt(v * v + brake * d));
+      if (chase && curv > 0.012 && d < sc.bendDistance && path.kind === 'lane') {
+        sc.bend = Math.sign(path.angle[k + 1]! - path.angle[k]!) * curv;
+        sc.bendDistance = d;
+      }
+      const v = Math.max(CORNER_FLOOR, turnSpeedFor(1 / curv, g) * pace);
+      limit = Math.min(limit, Math.sqrt(v * v + brake * Math.max(0, d - reaction)));
     }
     return limit;
   }
@@ -1086,13 +1133,16 @@ export class StreetPolice {
     while (k < last && target.cum[k + 1]! < at) k++;
     const span = target.cum[k + 1]! - target.cum[k]!;
     const u = span > 0 ? clamp((at - target.cum[k]!) / span, 0, 1) : 0;
-    this.aim.x = target.xs[k]! + (target.xs[k + 1]! - target.xs[k]!) * u - target.fz[k]! * sc.offset;
-    this.aim.z = target.zs[k]! + (target.zs[k + 1]! - target.zs[k]!) * u + target.fx[k]! * sc.offset;
+    const offset = sc.mode === 'chase' && !sc.passing && !sc.offset && !sc.car.onViaduct && target.kind === 'lane'
+      ? racingLine(sc.car, sc.bend, sc.bendDistance, look) : sc.offset;
+    this.aim.x = target.xs[k]! + (target.xs[k + 1]! - target.xs[k]!) * u - target.fz[k]! * offset;
+    this.aim.z = target.zs[k]! + (target.zs[k + 1]! - target.zs[k]!) * u + target.fx[k]! * offset;
   }
 
   private limitByLeader(sc: StreetCop, dt: number, ctx: PoliceContext): void {
     const c = sc.car;
     let target = 0;
+    sc.squeezing = false;
     if (ctx.forEachVehicleInto) {
       const scan = this.scan;
       const v = Math.abs(c.speed);
@@ -1114,8 +1164,12 @@ export class StreetPolice {
       if (canPass && (sc.queueRecovery || (slowed && blocker?.role !== 'police') || sc.passing)) {
         target = this.freeLane(sc, ctx, passLook, scan.gap);
       }
-      if (blocker && !ignored) {
-        const gap = Math.max(0, scan.gap - (canPass && slowed && target === 0 ? GAP_ENTRY_MIN : 0));
+      if (sc.squeezing) {
+        sc.want = Math.min(sc.want, SQUEEZE_SPEED);
+      } else if (blocker && !ignored) {
+        const teammate = sc.mode === 'chase' && blocker.role === 'police' ? this.states.get(blocker) : undefined;
+        const buffer = teammate?.passing || teammate?.mode === 'reverse' ? Math.min(3, v * 0.25) : 0;
+        const gap = Math.max(0, scan.gap - buffer - (canPass && slowed && target === 0 ? GAP_ENTRY_MIN : 0));
         const cap = along >= 0
           ? Math.sqrt(along * along + 2 * brake * gap)
           : Math.max(0, along + Math.sqrt(2 * brake * gap));
@@ -1124,7 +1178,8 @@ export class StreetPolice {
     }
     if (sc.queueRecovery && !target && !this.scan.blocker) sc.queueRecovery = false;
     sc.passing = target !== 0;
-    if (sc.onRail) sc.offset += clamp(target - sc.offset, -OVERTAKE_RATE * dt, OVERTAKE_RATE * dt);
+    const rate = sc.mode === 'chase' && c.type === 'interceptor-c5' ? OVERTAKE_RATE * 1.15 : OVERTAKE_RATE;
+    if (sc.onRail) sc.offset += clamp(target - sc.offset, -rate * dt, rate * dt);
     else sc.offset = target;
   }
 
@@ -1158,6 +1213,10 @@ export class StreetPolice {
     const pad = c.spec.wid * 0.5 + GAP_PAD;
     const pass = Math.min(look, Math.max(0, gap) + 2 * c.halfLen + GAP_PASS_EXTRA);
     const lo = this.gapLo, hi = this.gapHi;
+    const ax = this.aim.x - c.pos.x, az = this.aim.z - c.pos.y;
+    let fits = sc.direct && !sc.passing && !sc.queueRecovery && !ctx.onFoot && !sc.radioAim
+      && this.scan.blocker?.role === 'traffic' && Math.abs(sc.passAngle - c.angle) < 0.01
+      && ax * dx + az * dz > 0 && Math.abs(ax * lx + az * lz) < 0.25;
     let n = 0, entryGap = gap;
     for (const o of this.neighbors) {
       if (o === c || !o.alive || n === GAP_CARS) continue;
@@ -1171,7 +1230,13 @@ export class StreetPolice {
       const ofx = Math.sin(o.angle), ofz = Math.cos(o.angle);
       const ext = Math.abs(ofx * lx + ofz * lz) * o.halfLen + Math.abs(ofx * dx + ofz * dz) * o.spec.wid * 0.5;
       const lat = (o.pos.x - ox) * lx + (o.pos.y - oz) * lz;
-      const travel = (o.vel.x * lx + o.vel.y * lz) * 0.6;
+      const lateralSpeed = o.vel.x * lx + o.vel.y * lz;
+      if (fits) {
+        const untilClear = (fwd + o.halfLen + c.halfLen) / Math.max(1, Math.min(c.speed, SQUEEZE_SPEED) - along);
+        const closing = Math.max(0, -Math.sign(lat) * lateralSpeed);
+        if (Math.abs(lat) < ext + c.spec.wid * 0.5 + closing * Math.max(0.6, untilClear)) fits = false;
+      }
+      const travel = lateralSpeed * 0.6;
       const a = lat - ext - pad + Math.min(0, travel);
       const b = lat + ext + pad + Math.max(0, travel);
       if (b <= -GAP_RIGHT_M || a >= GAP_LEFT_M) continue;
@@ -1179,6 +1244,12 @@ export class StreetPolice {
       let k = n++;
       while (k > 0 && lo[k - 1]! > a) { lo[k] = lo[k - 1]!; hi[k] = hi[k - 1]!; k--; }
       lo[k] = a; hi[k] = b;
+    }
+    if (fits && n < GAP_CARS) {
+      sc.squeezing = true;
+      this.aim.x = c.pos.x + dx * look;
+      this.aim.z = c.pos.y + dz * look;
+      return 0;
     }
     let cur = -GAP_RIGHT_M;
     for (let k = 0; k < n; k++) {
@@ -1196,7 +1267,8 @@ export class StreetPolice {
         const inset = Math.min(GAP_INSET_MAX, (top - cur) * 0.5);
         const lat = clamp(preferred, cur + inset, top - inset);
         const open = this.laneOpen(c, ox, oz, dx, dz, lx, lz, lat, entry);
-        const score = Math.abs(lat - preferred) + (lat > pad ? GAP_ONCOMING_BIAS : 0) + (open === 2 ? GAP_CURB_BIAS : 0);
+        const switchCost = preferred * lat < 0 ? 1.5 : 0;
+        const score = switchCost + Math.abs(lat - preferred) + (lat > pad ? GAP_ONCOMING_BIAS : 0) + (open === 2 ? GAP_CURB_BIAS : 0);
         if (open > 0 && score < best && clearVehiclePath(c, this.neighbors,
           ox + dx * entry * 0.5 + lx * lat, oz + dz * entry * 0.5 + lz * lat, sc.direct)) {
           best = score;
@@ -1219,7 +1291,7 @@ export class StreetPolice {
     let road = true;
     for (let k = 1; k <= 2; k++) {
       const px = x + dx * entry * 0.5 * k, pz = z + dz * entry * 0.5 * k;
-      if (city.collideBuildings(this.probe.set(px, pz), c.spec.wid / 2, this.probeN, !c.onViaduct) !== null) return 0;
+      if (this.walls.blocked(c, px, pz, c.spec.wid / 2, !c.onViaduct)) return 0;
       if (!city.isOnRoad(px, pz, 0)) road = false;
     }
     return road ? 1 : 2;
@@ -1234,8 +1306,8 @@ export class StreetPolice {
     if (blocked || reversing) sc.jamT += dt;
     else if (c.speed > FOLLOW_SPEED) { sc.jamT = 0; sc.escapeSide = 0; }
     const noseBlocked = blocked && sc.stuckT >= 0.35 && (wallStop || (!c.onViaduct &&
-      this.deps.city.collideBuildings(this.probe.set(c.pos.x + Math.sin(c.angle) * c.halfLen,
-        c.pos.y + Math.cos(c.angle) * c.halfLen), c.spec.wid / 2, this.probeN) !== null));
+      this.walls.blocked(c, c.pos.x + Math.sin(c.angle) * c.halfLen,
+        c.pos.y + Math.cos(c.angle) * c.halfLen, c.spec.wid / 2)));
     const queueBlocked = blocked && sc.stuckT >= 0.65 && !!this.scan.blocker && this.scan.blocker.groundSpeed() < STUCK_SPEED;
     if (noseBlocked || queueBlocked || sc.stuckT > STUCK_S) {
       const lastSide = sc.escapeSide;
@@ -1284,18 +1356,26 @@ export class StreetPolice {
     const onRoad = c.groundAt(c.pos.x, c.pos.y) === 0;
     const offroad = c.offroadFraction(onRoad, (x, z) => this.hitWorld.surfaceAt(c, x, z)) * POLICE_OFFROAD_MULT;
     const grip = terrainGrip(offroad);
+    sc.grip = grip;
     if (sc.want < 0 || !(sc.wallScan > 0)) {
       sc.wallLimit = this.walls.speedLimit(c, this.aim, sc.want, grip);
+      sc.wallSteer = this.walls.steering;
       sc.wallScan = WALL_SCAN_PERIOD;
     }
     sc.wallScan -= dt;
     const target = Math.min(sc.want * terrainSpeedScale(offroad), sc.wallLimit);
     const error = wrapAngle(Math.atan2(this.aim.x - c.pos.x, this.aim.z - c.pos.y) - c.angle);
-    this.controls.steer = clamp(error * (c.speed < 0 || (target < 0 && c.speed <= 0.4) ? -2 : 2), -1, 1);
+    const backing = c.speed < 0 || (target < 0 && c.speed <= (sc.mode === 'reverse' ? 1.5 : 0.4));
+    const recovery = sc.mode === 'chase' && !sc.turnSide ? slideRecovery(c) : 0;
+    this.controls.steer = clamp(error * (backing ? -2 : 2) - recovery, -1, 1);
+    if (sc.wallSteer && sc.mode === 'chase' && !sc.turnSide && c.speed > 0 &&
+      (c.onPlaceRoad || (sc.direct && !sc.passing && !sc.squeezing)) && this.controls.steer * sc.wallSteer <= 0) {
+      this.controls.steer = 0.32 * sc.wallSteer;
+    }
     // Fade the pursuit launch boost before the factory top-speed equilibrium.
     const launch = sc.mode === 'chase' && target > 0
       ? 1 + 0.22 * clamp((0.85 - Math.abs(c.speed) / c.spec.maxSpeed) / 0.3, 0, 1) * (1 - offroad) : 1;
-    this.controls.throttle = clamp((target - c.speed) / (c.spec.accel * dt), 0, launch);
+    this.controls.throttle = clamp((target - c.speed) / (c.spec.accel * dt), 0, launch * (1 - Math.abs(recovery)));
     this.controls.brake = clamp((c.speed - target) / ((c.spec.brake || CONFIG.BRAKE_DECEL) * grip * dt), 0, 1);
     // Vehicle.step already integrates the impact velocity stored by applyImpulse.
     c.push.set(0, 0);

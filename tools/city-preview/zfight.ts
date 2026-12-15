@@ -10,7 +10,7 @@ const TYPES: [BuildingType | 'cornerHouse', number, number, number?, number?, bo
   ['tower', 18, 6], ['hotel', 18, 5], ['mall', 34, 3], ['market', 26, 1], ['school', 26, 2], ['museum', 26, 3], ['stadium', 36, 3], ['factory', 26, 1],
   ['silos', 16, 4], ['containers', 22, 1], ['temple', 22, 3], ['clockTower', 10, 5], ['walkup', 14, 4], ['mainStreet', 11, 2], ['artDeco', 20, 6], ['diner', 12, 1],
   ['haussmann', 20, 5], ['palazzo', 16, 4], ['gabled', 8, 4], ['freightDepot', 22, 1], ['terraceFlats', 16, 4], ['observatory', 20, 2], ['memorial', 16, 3],
-  ['rowHomes', 20, 2], ['gardenVilla', 14, 2], ['slabBlock', 24, 4], ['setbackTower', 20, 6], ['supermarket', 24, 1], ['cinema', 18, 2], ['bank', 18, 3],
+  ['rowHomes', 20, 2], ['gardenVilla', 14, 2], ['slabBlock', 24, 4], ['setbackTower', 20, 6], ['supermarket', 24, 1], ['bank', 18, 3],
   ['cornerRestaurant', 12, 1], ['shoppingParade', 24, 1], ['workshop', 18, 1], ['logisticsCenter', 30, 1], ['hospital', 28, 4], ['library', 22, 2], ['theater', 24, 3],
   ['policeStation', 18, 2], ['busTerminal', 28, 1], ['waterTower', 16, 4], ['fachwerk', 12, 3], ['rathaus', 24, 3], ['russianBlock', 22, 5], ['orthodoxHall', 24, 3],
   ['haveli', 18, 3], ['chhatriHall', 24, 3], ['chineseShop', 14, 3], ['guildHall', 24, 3], ['hanok', 18, 1], ['hanokHall', 24, 2], ['frenchCafe', 14, 3],

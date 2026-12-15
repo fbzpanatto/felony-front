@@ -1,14 +1,13 @@
 const assert = require('node:assert/strict');
 const { Vector2 } = require('three');
 
-function checkJoints(pack, tile, TownBarriers, townRoad, x, z, radius) {
+function collectJoints(pack, tile, TownBarriers, townRoad, x, z, radius, joints) {
   const barriers = new TownBarriers();
   const steps = townRoad(pack,tile,barriers);
   let result = steps.next();
   while (!result.done) result = steps.next();
   const road = result.value;
   const normal = new Vector2();
-  const joints = new Map();
   for (const i of road.spans) {
     const a = road.sections[i], b = road.sections[i+1];
     if (Math.hypot(a.p.x-x,a.p.z-z) > radius + 10) continue;
@@ -25,12 +24,39 @@ function checkJoints(pack, tile, TownBarriers, townRoad, x, z, radius) {
       }
     }
   }
+  return barriers;
+}
+
+function checkJoints(pack, tile, TownBarriers, townRoad, x, z, radius, neighbor) {
+  const joints = new Map();
+  const barriers = collectJoints(pack, tile, TownBarriers, townRoad, x, z, radius, joints);
+  if (neighbor) collectJoints(pack, neighbor, TownBarriers, townRoad, x, z, radius, joints);
   assert(joints.size > 0);
   for (const [key,count] of joints) assert.equal(count,2,'Loose rail at ' + key);
   return barriers;
 }
 
+function checkPaint(pack, tile, TownBarriers, townRoad, centers) {
+  const steps = townRoad(pack,tile,new TownBarriers());
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  const road = result.value;
+  for (const [x,z] of centers) {
+    let closest = Infinity;
+    for (const i of road.spans) {
+      const a = road.sections[i], b = road.sections[i+1];
+      if (a.layout.lanes < 2 || !road.laneWidth(a)) continue;
+      for (const s of [a,b]) closest = Math.min(closest, Math.hypot(s.p.x-x,s.p.z-z));
+    }
+    assert(closest >= 14 && closest < 18, 'Unexpected centerline setback at ' + [x,z,closest]);
+  }
+}
+
 module.exports = function checkCorners({ TownPack, TownBarriers, townRoad }, town) {
+  checkPaint(town, town.tile(5,-7), TownBarriers, townRoad, [[2225.74,-2402.19],[2233.87,-2402.15]]);
+  checkPaint(town, town.tile(6,-8), TownBarriers, townRoad, [[2790,-2795]]);
+  checkJoints(town, town.tile(5,-7), TownBarriers, townRoad, 2229, -2402, 48);
+  checkJoints(town, town.tile(6,-8), TownBarriers, townRoad, 2790, -2795, 48);
   checkJoints(town, town.tile(1,-3), TownBarriers, townRoad, 319, -1108, 16);
   checkJoints(town, town.tile(1,-3), TownBarriers, townRoad, 361, -1111, 16);
   checkJoints(town, town.tile(9,-9), TownBarriers, townRoad, 4140, -3401, 26);
@@ -39,6 +65,11 @@ module.exports = function checkCorners({ TownPack, TownBarriers, townRoad }, tow
   checkJoints(town, town.tile(8,-3), TownBarriers, townRoad, 3926, -1129, 14);
   checkJoints(town, town.tile(3,-3), TownBarriers, townRoad, 1311, -1137, 14);
   checkJoints(town, town.tile(7,-10), TownBarriers, townRoad, 3348, -3624, 14);
+  checkJoints(town, town.tile(5,-6), TownBarriers, townRoad, 2174, -2307, 16, town.tile(4,-6));
+  checkJoints(town, town.tile(4,-6), TownBarriers, townRoad, 2067, -2285, 21);
+  assert.equal(town.degree.get(593904389), 2);
+  assert.equal(town.degree.get(7742356611), 2);
+  assert(town.clearance(2119,-2282) > 10, 'Redundant branch across the square');
   const tile = { i: 0, j: 0, minX: -240, minZ: -180, h: Array(49 * 37).fill(0), roads: [] };
   let id = 1;
   for (const [dx, dz] of [[1,0],[0,1],[-1,0],[0,-1]]) {

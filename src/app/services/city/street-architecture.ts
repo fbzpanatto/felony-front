@@ -18,7 +18,7 @@ const industrial = new Set<BuildingType>(['warehouse', 'factory', 'silos', 'cont
 const sacred = new Set<BuildingType>(['temple', 'orthodoxHall', 'chhatriHall', 'hanokHall', 'azulejoHall', 'guildHall']);
 const housing = new Set<BuildingType>(['apartment', 'terraceFlats', 'rowHomes', 'gardenVilla', 'slabBlock', 'walkup', 'casario', 'pitched', 'hanok', 'haveli']);
 const streetRetail = new Set<BuildingType>(['shop', 'cornerRestaurant', 'mainStreet', 'frenchCafe', 'pombaline', 'colonial', 'shoppingParade']);
-const deco = new Set<BuildingType>(['artDeco', 'hotel', 'cinema', 'theater', 'bank']);
+const deco = new Set<BuildingType>(['artDeco', 'hotel', 'theater', 'bank']);
 const modern = new Set<BuildingType>(['modernist', 'tower', 'setbackTower', 'office', 'mall', 'parking']);
 const regionalLandmarks = new Set<BuildingType>(['chineseShop', 'fachwerk', 'rathaus', 'russianBlock', 'pombaline',
   'frenchCafe', 'chateau', 'haussmann', 'palazzo', 'gabled', 'colonial']);
@@ -48,7 +48,7 @@ const regional: Readonly<Record<StyleKey, Finishes>> = {
   latin: [['laRoughCream', 'laWallOchre', 'centralBrick'], ['centralCornice', 'laTrimYellow', 'shopTrimSand'], ['houseRoofClay', 'houseRoofBrown', 'laClay'], 'centralBronze'],
   german: [['houseCream', 'euWallLime', 'euOchre'], ['houseTrimWood', 'shopWood', 'houseTrimDark'], ['houseRoofSlate', 'houseRoofRed', 'houseRoofBrown'], 'houseTrimDark'],
   russian: [['laWallGreen', 'laWallBlue', 'laWallPink'], ['euTrimLime', 'laTrimBlue', 'euTrimGrey'], ['ruCopper', 'houseRoofSlate', 'houseRoofTeal'], 'centralBronze'],
-  indian: [['laWallPink', 'shopWallSand', 'euOchre'], ['euTrimHoney', 'centralCornice', 'euTrimLime'], ['euTerracotta', 'laDeckLime', 'houseRoofBrown'], 'cinemaBronze'],
+  indian: [['laWallPink', 'shopWallSand', 'euOchre'], ['euTrimHoney', 'centralCornice', 'euTrimLime'], ['euTerracotta', 'laDeckLime', 'houseRoofBrown'], 'facadeBronze'],
   chinese: [['shopWallCream', 'euWallLime', 'shopWallRust'], ['cnTimberRed', 'shopWood', 'houseTrimCream'], ['houseRoofTeal', 'houseRoofSlate', 'houseRoofBrown'], 'cnTimberRed'],
   korean: [['houseWhite', 'houseCream', 'shopWallStone'], ['houseTrimWood', 'houseTrimDark', 'shopWood'], ['houseRoofSlate', 'houseRoofBrown', 'amRoofDark'], 'houseTrimDark'],
   french: [['euWallLime', 'euWallGrey', 'euWallHoney'], ['euTrimLime', 'euTrimGrey', 'euTrimHoney'], ['euZinc', 'houseRoofSlate', 'euDeckLead'], 'euIron'],

@@ -1,4 +1,4 @@
-import { CONTACT_LENGTH, CONTACT_WIDTH } from './graphics/vehicle-contact';
+import { receiveHeadlights } from './places/campos-town/town-headlights';
 import { preloadTruckCab } from './vehicles/stylized/truck/glb';
 import { prepareTrafficLod, supportsTrafficLod } from './vehicles/traffic-lod';
 import { preloadMotoGlb } from './vehicles/stylized/moto/glb';
@@ -125,13 +125,8 @@ export class VehicleFactoryService implements OnDestroy {
   }
 
   public sharedFunction(v: Vehicle) {
-    const blob = new THREE.Mesh(this.graphics.geo['plane'], this.graphics.mat['blob']);
-    blob.scale.set(v.spec.wid * CONTACT_WIDTH, 1, v.spec.len * CONTACT_LENGTH);
-    blob.position.y = 0.04;
-    blob.renderOrder = 1;
-    blob.userData['isBlob'] = true;
-    v.mesh.add(blob);
     v.mesh.add(v.body);
+    receiveHeadlights(v.body);
   }
 
   attachCivilianSiren(v: Vehicle): void {

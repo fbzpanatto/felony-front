@@ -215,6 +215,28 @@ export class HudPublisher {
   private readonly markerAt = (cx: number, cy: number, out: { x: number; z: number }) => chunkMarkerWorld(this.gameState, cx, cy, out);
 
   private updateHudDistances(px: number, py: number): void {
+    if (this.city.town && this.city.streetWorld) {
+      const gs = this.gameState;
+      for (const spot of this.city.streetWorld.services) {
+        const dx = spot.x - px, dz = spot.z - py;
+        const distance = Math.hypot(dx, dz);
+        const bearing = 180 - Math.atan2(dx, dz) * 180 / Math.PI;
+        if (spot.type === 'home') {
+          gs.nearestHomeDist.set(distance);
+          gs.nearestHomeMarkDist.set(distance);
+          gs.nearestHomeBearing.set(bearing);
+        } else if (spot.type === 'safe') {
+          gs.nearestVaultDist.set(distance);
+          gs.nearestVaultMarkDist.set(distance);
+          gs.nearestVaultBearing.set(bearing);
+        } else {
+          gs.nearestWorkshopDist.set(distance);
+          gs.nearestWorkshopMarkDist.set(distance);
+          gs.nearestWorkshopBearing.set(bearing);
+        }
+      }
+      return;
+    }
     writeHudDistances(this.gameState, {
       elapsed: this.host.elapsed,
       homeChunkX: this.gameState.homeChunkX(),

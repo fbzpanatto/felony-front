@@ -645,6 +645,12 @@ export class StreetCityChunkSource {
     return this.owners.get(key) ?? [];
   }
 
+  directOwnerKeys(key: string): readonly string[] {
+    const owners = this.direct.get(key);
+    if (!owners) return [];
+    return owners.every(owner => this.cells.has(owner)) ? owners : owners.filter(owner => this.cells.has(owner));
+  }
+
   private certifyBuildingSolids(bk: Buckets, start: number, tile: TileData, origin: DistrictPoint): void {
     for (let i = start; i < bk.solids.length; i++) {
       const solid = bk.solids[i]!;

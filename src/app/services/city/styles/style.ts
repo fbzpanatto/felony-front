@@ -12,7 +12,7 @@ export type BuildingType =
   'shop' | 'pencil' | 'apartment' | 'office' | 'warehouse' | 'parking' | 'pitched' | 'civic' |
   'tower' | 'hotel' | 'mall' | 'market' | 'school' | 'museum' | 'stadium' | 'factory' | 'silos' | 'containers' |
   'temple' | 'clockTower' | 'freightDepot' | 'terraceFlats' | 'observatory' | 'memorial' |
-  'rowHomes' | 'gardenVilla' | 'slabBlock' | 'setbackTower' | 'supermarket' | 'cinema' | 'bank' | 'cornerRestaurant' | 'shoppingParade' |
+  'rowHomes' | 'gardenVilla' | 'slabBlock' | 'setbackTower' | 'supermarket' | 'bank' | 'cornerRestaurant' | 'shoppingParade' |
   'workshop' | 'logisticsCenter' | 'hospital' | 'library' | 'theater' | 'policeStation' | 'busTerminal' | 'waterTower' |
   'fachwerk' | 'rathaus' | 'russianBlock' | 'orthodoxHall' | 'haveli' | 'chhatriHall' | 'chineseShop' | 'guildHall' |
   'hanok' | 'hanokHall' | 'frenchCafe' | 'chateau' | 'pombaline' | 'azulejoHall' |

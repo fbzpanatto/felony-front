@@ -1,8 +1,7 @@
 import type { VehicleType } from './types';
 import { SEMI_LIVERIES, TRUCK_BRANDS, type SemiLivery } from './vehicle-liveries';
 
-export type CollectibleKind = 'sticker' | 'cinema' | 'mural';
-export type ArtworkKind = Exclude<CollectibleKind, 'sticker'>;
+export type CollectibleKind = 'sticker';
 export interface CollectibleItem { kind: CollectibleKind; id: string }
 
 export function stickerImage(brand: SemiLivery): string {

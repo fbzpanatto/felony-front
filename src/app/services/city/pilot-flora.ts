@@ -37,7 +37,7 @@ function crownCards(count = 11): THREE.BufferGeometry {
   return geo;
 }
 
-export const PILOT_CROWN = withDistanceModel(crownCards(), () => crownCards(8));
+export const PILOT_CROWN = withDistanceModel(crownCards(), () => crownCards(8), true);
 const LEAVES = 4;
 const TREE_CLUSTERS = [0, 1, 2, 3, 4, 6, 7, 8, 9, 10] as const;
 
@@ -46,7 +46,7 @@ export const PILOT_TRUNK = new THREE.CylinderGeometry(0.63, 1, 1, 6);
 type FloraBatch = Pick<Buckets, 'geo' | 'quad' | 'in'>;
 
 export function pilotTree(bk: FloraBatch, kind: TreeKind, x: number, y: number, z: number,
-  trunkH: number, width: number, height: number, turn: number): void {
+  trunkH: number, width: number, height: number, turn: number, seedX = x, seedZ = z): void {
   const column = kind.shape === 'column' || kind.shape === 'pine';
   const palm = kind.shape === 'palm';
   const spread = width * (column ? 0.24 : 0.38);
@@ -60,7 +60,7 @@ export function pilotTree(bk: FloraBatch, kind: TreeKind, x: number, y: number, 
       const a = turn + j * 2.3998, tier = j / 11;
       const ring = tier < 0.5 ? 1.18 : tier < 0.81 ? 0.83 : 0.45;
       const lift = tier < 0.5 ? 0 : tier < 0.81 ? 0.82 : 1.47;
-      const look = hash2(Math.round(x * 31) + j * 7, Math.round(z * 29) - j * 3);
+      const look = hash2(Math.round(seedX * 31) + j * 7, Math.round(seedZ * 29) - j * 3);
       const size = 0.62 + 0.49 * look;
       const tone = flower && j % 4 !== 0 ? 4 + j % 3 : Math.floor(look * LEAVES);
       // A distinct yaw step keeps adjacent clusters from repeating the cards' spiral.
@@ -72,9 +72,9 @@ export function pilotTree(bk: FloraBatch, kind: TreeKind, x: number, y: number, 
 }
 
 /** Low pilot shrub: a squat crown cluster. */
-export function pilotShrub(bk: FloraBatch, x: number, y: number, z: number, size: number): void {
+export function pilotShrub(bk: FloraBatch, x: number, y: number, z: number, size: number, seedX = x, seedZ = z): void {
   const s = size * PILOT_G;
-  const tone = Math.floor(hash2(Math.round(x * 13), Math.round(z * 19)) * LEAVES);
+  const tone = Math.floor(hash2(Math.round(seedX * 13), Math.round(seedZ * 19)) * LEAVES);
   bk.in(LAYER.arvore, () => {
     for (let j = 0; j < 3; j++) {
       const a = j * 2.1;

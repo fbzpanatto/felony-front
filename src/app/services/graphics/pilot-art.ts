@@ -1,3 +1,4 @@
+import { cityLandCover } from './land-cover';
 import * as THREE from 'three';
 import { makeCanvas } from './canvas-texture';
 import { CONFIG } from '../../models/constants';
@@ -217,7 +218,7 @@ export const PILOT_LEAF_TONES: readonly number[] = [0x7fa23a, 0xa9bb3f, 0x5f9433
 export const PILOT_KEYS: Readonly<Record<string, boolean>> = {
   pilotPave: false, pilotGrass: false, pilotCurb: false, pilotRoof: false, pilotTactile: false,
   pilotContact: false,
-  pilotLeaf0: false, pilotLeaf1: false, pilotLeaf2: false, pilotLeaf3: false, pilotLeaf4: false, pilotLeaf5: false, pilotLeaf6: false, pilotBark: false,
+  pilotLeaf0: true, pilotLeaf1: true, pilotLeaf2: true, pilotLeaf3: true, pilotLeaf4: true, pilotLeaf5: true, pilotLeaf6: true, pilotBark: true,
   pilotAsphaltTile: false, pilotWear: false, pilotPaintWhite: false, pilotPaintLane: false, pilotPaintYellow: false,
 };
 
@@ -235,6 +236,7 @@ export function registerPilotMaterials(mat: Record<string, THREE.Material>): voi
   seed = 71129;
   mat['pilotPave'] = std(0xffffff, { map: texture(512, 512, pavingPaint) });
   mat['pilotGrass'] = std(0xffffff, { map: texture(192, 192, groundPaint('#5f8a3c')), roughness: 0.95 });
+  cityLandCover(mat['pilotGrass'], mat['water']);
   mat['pilotRoof'] = std(0xffffff, { map: texture(512, 512, gravelPaint) });
   mat['pilotCurb'] = std(0xd3c4ad, { map: texture(192, 96, curbPaint), roughness: 0.92 });
   mat['pilotTactile'] = std(0xffffff, { map: texture(128, 48, tactilePaint, false) });

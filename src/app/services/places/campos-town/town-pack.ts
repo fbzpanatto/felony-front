@@ -1,21 +1,24 @@
+import { openCorners } from './town-junctions';
+import { smoothAlignment } from './town-alignment';
+import { taperSplits, widenTurns } from './town-turns';
+import { BANK_REACH, bankHeight, TERRACE_REACH, terraceHeight, type Terrace } from './town-earthworks';
 import { markingGaps } from './town-markings';
 import { entranceLane } from './town-entrance';
 import { avenueSections, type AvenueSection } from './town-avenues';
 import { MathUtils } from 'three';
 import { EDGE_INSET, LANE_WIDTH } from '../real-road/real-road';
-import { ROAD_PROFILES } from '../../../models/road-profile';
 import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 
 export const ENTRANCE_SPLIT = 2376435182;
 
 export const TOWN_WIDTHS = {
-  boulevardLane: ROAD_PROFILES['boulevard-v1'].laneWidth,
+  boulevardLane: LANE_WIDTH,
   avenueLane: LANE_WIDTH,
   avenueEdge: EDGE_INSET,
   residentialLane: LANE_WIDTH,
   oneWayLane: LANE_WIDTH,
-  narrowLane: ROAD_PROFILES['local-two-way-v1'].laneWidth,
-  narrowMainLane: ROAD_PROFILES['local-two-way-v3'].laneWidth,
+  narrowLane: LANE_WIDTH,
+  narrowMainLane: LANE_WIDTH,
 };
 
 export interface TownFeature {
@@ -30,6 +33,7 @@ interface Street {
   readonly oneWay: boolean;
   readonly lanes: number;
   readonly bridge?: string;
+  readonly junction?: string;
 }
 
 export interface TownManifest {
@@ -37,6 +41,7 @@ export interface TownManifest {
   readonly version: number;
   readonly transform: { readonly altitudeOffsetM: number };
   readonly roads: Readonly<Record<number, Street>>;
+  readonly capivariAxis?: readonly number[];
   readonly features: readonly TownFeature[];
   readonly tiles: readonly { i: number; j: number }[];
 }
@@ -50,6 +55,7 @@ export interface TownTile {
   readonly minZ: number;
   readonly h: readonly number[];
   readonly roads: readonly Row[];
+  readonly terraces?: readonly Terrace[];
 }
 
 export interface TownSpan {
@@ -64,6 +70,7 @@ export interface TownSpan {
   readonly invLengthSq: number;
   readonly radius: number;
   readonly endRadius: number;
+  readonly corridor?: number;
   readonly station: number;
   readonly laneWidth: number;
   readonly main: boolean;
@@ -77,22 +84,42 @@ const COLS = W / STEP + 1;
 const key = (i: number, j: number) => (i + 2048) * 4096 + j;
 
 export class TownPack {
+  private readonly sites = new Map<number, Terrace[]>();
+  private readonly bridges = new Map<number, TownSpan[]>();
   private readonly cells = new Map<number, TownSpan[]>();
   private readonly tiles = new Map<number, TownTile>();
+  private readonly circles = new Set<number>();
   readonly connections = new Map<number, TownSpan[]>();
   readonly markingGaps: ReadonlyMap<number, number>;
   readonly degree = new Map<number, number>();
 
   constructor(readonly manifest: TownManifest, tiles: readonly TownTile[], readonly widths: Readonly<typeof TOWN_WIDTHS> = TOWN_WIDTHS) {
     if (manifest.place !== 'campos-town' || manifest.version !== 1) throw new Error('Unsupported Campos pack');
-    const avenues = widths.boulevardLane ? avenueSections(tiles) : undefined;
+    const avenues = widths.boulevardLane ? avenueSections(tiles, manifest.capivariAxis) : undefined;
+    const spans: TownSpan[] = [];
     for (const tile of tiles) {
       if (tile.h.length !== COLS * (D / STEP + 1) || tile.minX !== tile.i * W - W / 2 || tile.minZ !== tile.j * D - D / 2) {
         throw new Error('Invalid Campos terrain grid');
       }
+      for (const site of tile.terraces ?? []) {
+        const x = site[0] / 100, z = site[2] / 100;
+        for (let i = Math.floor((x-TERRACE_REACH)/CELL); i <= (x+TERRACE_REACH)/CELL; i++) {
+          for (let j = Math.floor((z-TERRACE_REACH)/CELL); j <= (z+TERRACE_REACH)/CELL; j++) {
+            const id = key(i,j);
+            const bucket = this.sites.get(id) ?? [];
+            bucket.push(site);
+            this.sites.set(id,bucket);
+          }
+        }
+      }
       this.tiles.set(key(tile.i, tile.j), tile);
-      for (const row of tile.roads) this.index(row, avenues?.get(row));
+      for (const row of tile.roads) spans.push(this.index(row, avenues?.get(row)));
     }
+    smoothAlignment(this.connections, ENTRANCE_SPLIT);
+    openCorners(this.connections);
+    widenTurns(this.connections, widths.avenueEdge);
+    taperSplits(this.connections,manifest.roads);
+    for (const span of spans) this.indexCells(span);
     this.markingGaps = markingGaps(this.connections, ENTRANCE_SPLIT);
     if (this.tiles.size !== manifest.tiles.length || manifest.tiles.some(t => !this.tile(t.i, t.j))) {
       throw new Error('Incomplete Campos pack');
@@ -101,10 +128,10 @@ export class TownPack {
 
   tile(i: number, j: number) { return this.tiles.get(key(i, j)); }
 
-  private index([way, a, b, x, y, z, u, v, w]: Row, section?: AvenueSection): void {
+  private index([way, a, b, x, y, z, u, v, w]: Row, section?: AvenueSection): TownSpan {
     const source = this.manifest.roads[way];
     const wide = section && section.start === 1 && section.end === 1;
-    const road = wide ? { ...source, lanes: 4 } : source;
+    const road = wide ? { ...source, lanes: source.oneWay ? 2 : 4 } : source;
     const main = /^(primary|secondary|tertiary)/.test(road.highway);
     const twoWay = !road.oneWay && road.lanes > 1;
     const laneWidth = wide ? this.widths.boulevardLane
@@ -113,33 +140,57 @@ export class TownPack {
       : main ? this.widths.narrowMainLane
       : road.lanes === 1 ? this.widths.narrowLane
       : this.widths.residentialLane;
-    const base = this.widths.avenueLane + this.widths.avenueEdge;
-    const full = this.widths.boulevardLane * 2 + this.widths.avenueEdge;
-    const start = entranceLane(way, -z / 100, base, laneWidth);
-    const end = entranceLane(way, -w / 100, base, laneWidth);
+    const avenue = this.widths.avenueLane + this.widths.avenueEdge;
+    const base = source.oneWay ? this.widths.oneWayLane * .75 + this.widths.avenueEdge : avenue;
+    const full = this.widths.boulevardLane * (source.oneWay ? 1 : 2) + this.widths.avenueEdge;
+    const start = entranceLane(way, -z / 100, avenue, base * 2);
+    const end = entranceLane(way, -w / 100, avenue, base * 2);
     if (start) x = start.x * 100;
     if (end) u = end.x * 100;
-    const normal = laneWidth * road.lanes / 2 + (twoWay ? this.widths.avenueEdge : 0);
+    const normal = road.oneWay ? base : laneWidth * Math.max(2,road.lanes) / 2 + this.widths.avenueEdge;
     const radius = start?.radius ?? (section ? MathUtils.lerp(base, full, section.start) : normal);
     const endRadius = end?.radius ?? (section ? MathUtils.lerp(base, full, section.end) : normal);
     const dx = (u - x) / 100, dz = (w - z) / 100;
     const span = { a, b, x: x / 100, y: y / 100, z: z / 100, dx, dy: (v - y) / 100, dz,
-      invLengthSq: 1 / (dx * dx + dz * dz), radius, endRadius, station: section?.station ?? 0, laneWidth, main, road };
+      invLengthSq: 1 / (dx * dx + dz * dz), radius, endRadius, corridor: section?.corridor,
+      station: section?.station ?? 0, laneWidth, main, road };
     for (const node of [a, b]) {
+      if (road.junction === 'roundabout') this.circles.add(node);
       const links = this.connections.get(node) ?? [];
       links.push(span);
       this.connections.set(node, links);
       this.degree.set(node, links.length);
     }
-    const pad = Math.max(radius, endRadius) + BLEND;
-    for (let i = Math.floor((Math.min(x, u) / 100 - pad) / CELL); i <= (Math.max(x, u) / 100 + pad) / CELL; i++) {
-      for (let j = Math.floor((Math.min(z, w) / 100 - pad) / CELL); j <= (Math.max(z, w) / 100 + pad) / CELL; j++) {
+    return span;
+  }
+
+  private indexCells(span: TownSpan): void {
+    const { x, z, dx, dz, radius, endRadius } = span;
+    const pad = Math.max(radius, endRadius) + BANK_REACH;
+    for (let i = Math.floor((Math.min(x, x + dx) - pad) / CELL); i <= (Math.max(x, x + dx) + pad) / CELL; i++) {
+      for (let j = Math.floor((Math.min(z, z + dz) - pad) / CELL); j <= (Math.max(z, z + dz) + pad) / CELL; j++) {
         const id = key(i, j);
         let bucket = this.cells.get(id);
         if (!bucket) this.cells.set(id, bucket = []);
         bucket.push(span);
+        if (!span.road.bridge || span.road.bridge === 'no') continue;
+        let bridges = this.bridges.get(id);
+        if (!bridges) this.bridges.set(id, bridges = []);
+        bridges.push(span);
       }
     }
+  }
+
+  parapet(x: number, z: number): number {
+    const bridges = this.bridges.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!bridges) return 0;
+    let edge = Infinity;
+    for (const s of bridges) {
+      const u = x - s.x, v = z - s.z;
+      const t = MathUtils.clamp((u*s.dx + v*s.dz)*s.invLengthSq, 0, 1);
+      edge = Math.min(edge, Math.hypot(u-t*s.dx, v-t*s.dz) - MathUtils.lerp(s.radius,s.endRadius,t));
+    }
+    return .84 * (1 - MathUtils.smoothstep(edge, 1.1, 4.8));
   }
 
   spans(tile: TownTile): Set<TownSpan> {
@@ -152,17 +203,40 @@ export class TownPack {
     return spans;
   }
 
-  clearance(x: number, z: number): number {
+  clearance(x: number, z: number, limit = BLEND, includeCaps = false): number {
     const nearby = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-    if (!nearby) return BLEND;
-    let edge = BLEND;
+    if (!nearby) return limit;
+    let edge = limit;
     for (const s of nearby) {
       const rx = x - s.x, rz = z - s.z;
       const t = MathUtils.clamp((rx * s.dx + rz * s.dz) * s.invLengthSq, 0, 1);
       const d2 = (rx - t * s.dx) ** 2 + (rz - t * s.dz) ** 2;
-      edge = Math.min(edge, Math.sqrt(d2) - MathUtils.lerp(s.radius, s.endRadius, t));
+      let gap = Math.sqrt(d2) - MathUtils.lerp(s.radius, s.endRadius, t);
+      // A side road ends at the ring. Its round cap must not cut the inner island.
+      if (!includeCaps && (t === 0 || t === 1) && s.road.junction !== 'roundabout' && this.circles.has(t === 0 ? s.a : s.b)) {
+        const beyond = (rx*s.dx + rz*s.dz)*s.invLengthSq - t;
+        gap = Math.max(gap, Math.abs(beyond)/Math.sqrt(s.invLengthSq));
+      }
+      edge = Math.min(edge,gap);
     }
     return edge;
+  }
+
+  bankFloor(x: number, z: number) {
+    const nearby = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    let floor = -Infinity;
+    for (const s of nearby ?? []) {
+      const rx = x - s.x, rz = z - s.z;
+      const t = MathUtils.clamp((rx*s.dx + rz*s.dz)*s.invLengthSq, 0, 1);
+      const gap = Math.hypot(rx-t*s.dx, rz-t*s.dz) - MathUtils.lerp(s.radius,s.endRadius,t);
+      floor = Math.max(floor, s.y + t*s.dy - 1.62*(gap-4));
+    }
+    return floor;
+  }
+
+  onTerrace(x: number, z: number) {
+    const sites = this.sites.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    return sites?.some(s => (x - s[0]/100)**2 + (z - s[2]/100)**2 < 10**2) ?? false;
   }
 
   naturalHeight(tile: TownTile, x: number, z: number): number {
@@ -176,31 +250,35 @@ export class TownPack {
   height(tile: TownTile, x: number, z: number, bed = 0): number {
     if (x === 0 && z === 0) return -bed;
     const raw = this.naturalHeight(tile, x, z);
-    const nearby = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-    if (!nearby) return raw;
-    let sum = 0, weight = 0, clearance = BLEND, ceiling = Infinity;
+    const id = key(Math.floor(x / CELL), Math.floor(z / CELL));
+    const nearby = this.cells.get(id);
+    const sites = this.sites.get(id);
+    if (!nearby) return terraceHeight(sites,x,z,raw);
+    const reach = bed ? BANK_REACH : BLEND;
+    let sum = 0, weight = 0, clearance = reach, ceiling = Infinity;
     for (const s of nearby) {
       const rx = x - s.x, rz = z - s.z;
       const projection = (rx * s.dx + rz * s.dz) * s.invLengthSq;
       const t = MathUtils.clamp(projection, 0, 1);
       const d2 = (rx - t * s.dx) ** 2 + (rz - t * s.dz) ** 2;
       const radius = MathUtils.lerp(s.radius, s.endRadius, t);
-      if (d2 >= (radius + BLEND) ** 2) continue;
+      if (d2 >= (radius + reach) ** 2) continue;
       const edge = Math.sqrt(d2) - radius;
       clearance = Math.min(clearance, edge);
-      const influence = (1 - MathUtils.smoothstep(edge, 0, BLEND)) / (.75 + d2) ** 2;
+      const influence = (1 - MathUtils.smoothstep(edge, 0, reach)) / (.75 + d2) ** 2;
       // Carry the grade across sample boundaries instead of flattening every segment end.
       const beyond = projection - t;
       const extension = beyond && this.degree.get(t === 0 ? s.a : s.b) === 2
         ? beyond * (1 - MathUtils.smoothstep(beyond * beyond / s.invLengthSq, 9, 64)) : 0;
       const level = s.y + (t + extension) * s.dy;
       // A terrain triangle can span both sides of a cutting or two roads at different heights.
-      if (bed && edge < 8) ceiling = Math.min(ceiling, level - bed + Math.max(0, edge - 3) ** 2 * .28);
+      if (bed && edge < 8) ceiling = Math.min(ceiling, level - bed + Math.max(0, edge - 3) ** 2 * .24 + (beyond * beyond / s.invLengthSq) * .018);
       sum += level * influence;
       weight += influence;
     }
-    if (!weight) return raw;
-    const ground = MathUtils.lerp(sum / weight, raw, MathUtils.smoothstep(clearance, 1.5, BLEND));
-    return Math.min(ceiling, ground - bed * (1 - MathUtils.smoothstep(clearance, 2, 9)));
+    if (!weight) return terraceHeight(sites,x,z,raw);
+    const ground = bed ? bankHeight(raw, sum / weight, clearance, bed)
+      : MathUtils.lerp(sum / weight, raw, MathUtils.smoothstep(clearance, 1.5, BLEND));
+    return Math.min(ceiling, clearance < 5 ? ground : terraceHeight(sites,x,z,ground));
   }
 }

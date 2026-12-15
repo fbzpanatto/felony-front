@@ -30,8 +30,8 @@ it('renders the generated city and routes to the service marker access lanes', (
 
   const panel: HTMLElement = fixture.nativeElement;
   expect(panel.querySelector('.map-player')).not.toBeNull();
-  const exitPin = Array.from(panel.querySelectorAll<HTMLButtonElement>('.map-pin')).find(pin => pin.textContent?.includes('Rodovia SP-070'));
-  expect(exitPin).toBeDefined();
+  const exitPin = panel.querySelector<HTMLButtonElement>('[aria-label="Traçar rota para as obras da Rodovia SP-070"]');
+  expect(exitPin?.textContent).toContain('SP-070 · Em obras');
   expect(Array.from(panel.querySelectorAll('.map-pin')).some(pin => pin.textContent?.includes('Posto SP-070'))).toBeTrue();
   exitPin!.click();
   expect(state.gpsTarget()).toEqual(jasmine.objectContaining({ x: exit.x, z: exit.z }));

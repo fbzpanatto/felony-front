@@ -15,7 +15,8 @@ const NORMAL = new THREE.Vector2();
 
 /** Real-place roads carry their own height field: the car follows the road, or the carved terrain beside it. */
 export function ridePlaceRoad(v: Vehicle): boolean {
-  if (!placeRoad?.covers(v.pos.x, v.pos.y)) return false;
+  v.onPlaceRoad = !!placeRoad?.covers(v.pos.x, v.pos.y);
+  if (!v.onPlaceRoad || !placeRoad) return false;
   placeRoad.support(v);
   return true;
 }
@@ -43,6 +44,10 @@ export function placeRoadCollide(v: Vehicle, out: THREE.Vector2, contact?: { str
 /** Rails stop a walker from either side: a person behind a rail must not be thrown onto the asphalt. */
 export function placeRoadPush(pos: THREE.Vector2, radius: number, out: THREE.Vector2): boolean {
   return !!placeRoad?.covers(pos.x, pos.y) && placeRoad.collide(pos, radius, out, true);
+}
+
+export function placeBarrier(pos: THREE.Vector2, radius: number, out: THREE.Vector2): boolean {
+  return placeRoad?.collide(pos, radius, out, true) ?? false;
 }
 
 export function onPlaceRoad(x: number, z: number): boolean {

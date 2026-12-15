@@ -10,6 +10,7 @@ import { STORE_BAND_M, STORE_PERIOD_M } from './graphics/facades';
 import { FacadeAtlasBuilder } from './graphics/facade-atlas';
 import { CityBatch, FacadeLook, cityBatch, denseMat, facadeLook, facadeMat, familyMat, groundMat, houseMat, houseTrim, maspMat, medicalMat, plainMat, storefrontMat } from './graphics/facade-lookup';
 import { PILOT_FOG_DENSITY, PILOT_SUN_DIR, makePilotDaylight, pilotRooms, samplePilotDaylight } from '../models/pilot-daylight';
+import { waterPhase } from './graphics/water-surface';
 import { pilotNightUniforms, updateCityNightMaterials } from './graphics/pilot-night';
 import { StationLights } from './graphics/station-lights';
 import type { Chunk } from './city/chunk-mesh';
@@ -21,7 +22,7 @@ import { CornerAwningGeometry } from './graphics/corner-awning-geometry';
 import { BatchCuller } from './city/batch-cull';
 import { STOP_BAR, SIGNAL, STREET_LAMP } from './graphics/signal-lamp-geometry';
 import { envInfo, glInfo, sceneInfo } from './graphics/graphics-telemetry';
-import { renderRatioCap } from './graphics/render-scale';
+import { cappedPixelRatio, renderRatioCap } from './graphics/render-scale';
 import { Foliage } from './graphics/foliage';
 import { BaseResourcesContext, buildSprites, buildGeos, buildMats, buildSky } from './graphics/base-resources';
 import { ShadowCache, markStaticShadowDirty } from './graphics/shadow-cache';
@@ -221,6 +222,7 @@ export class GraphicsService implements OnDestroy {
 
     this.renderer = createRenderer(canvas);
     this.ratioCap = renderRatioCap(String(glInfo(this.renderer)['renderer'] ?? ''));
+    this.renderer.setDrawingBufferSize(window.innerWidth, window.innerHeight, this.pixelRatio());
     this.assets.init(this.renderer);
     configureTextureAnisotropy(this.renderer);
 
@@ -261,7 +263,7 @@ export class GraphicsService implements OnDestroy {
         this.camThirdPerson.updateProjectionMatrix();
       }
 
-      this.renderer.setSize(w, h);
+      this.renderer.setDrawingBufferSize(w, h, this.pixelRatio());
       this.post.setSize(w, h, this.renderer.getPixelRatio());
     });
 
@@ -402,9 +404,11 @@ export class GraphicsService implements OnDestroy {
     this.fx.fluxFlames(x, y, z, angle);
   }
 
-  render(dt: number = 0.016, vehicle: Vehicle | null = null) {
-    this.shadowCache.setVehicle(this.tier === 'high' && vehicle?.mesh?.visible && vehicle.mesh.parent === this.scene ? vehicle : null);
+  render(dt: number = 0.016, vehicle: Vehicle | null = null, traffic?: readonly Vehicle[], police?: readonly Vehicle[]) {
+    this.shadowCache.setVehicle(vehicle?.mesh?.visible && vehicle.mesh.parent === this.scene ? vehicle : null);
+    this.shadowCache.traffic.setSources(traffic, police);
     this.foliageTime.value += dt;
+    waterPhase.value = (this.foliageTime.value / 128) % 1;
     const probe = perfIsOn();
     this.renderer.info.autoReset = !probe;
     if (probe) this.renderer.info.reset();
@@ -413,7 +417,7 @@ export class GraphicsService implements OnDestroy {
     perfEnd('gfx.cull', cullStart);
     this.shadowViewMoved = false;
     const drawStart = perfBegin();
-    this.chunkViewCull.hide(this.scene, this.activeCamera);
+    this.chunkViewCull.hide(this.scene, this.activeCamera, this.activeCamera === this.camThirdPerson ? undefined : this.camFocus);
     try {
       this.post.render(dt);
     } finally {
@@ -742,7 +746,8 @@ export class GraphicsService implements OnDestroy {
 
   private pixelRatio(): number {
     const Q = CONFIG.QUALITY[this.tier] ?? CONFIG.QUALITY.medium;
-    return Math.min(Math.min(window.devicePixelRatio, 2) * Q.pixelRatio, this.ratioCap) * this.pixelScale;
+    const ratio = Math.min(Math.min(window.devicePixelRatio, 2) * Q.pixelRatio, this.ratioCap) * this.pixelScale;
+    return cappedPixelRatio(window.innerWidth, window.innerHeight, ratio);
   }
 
   private envInfo(): Record<string, unknown> {

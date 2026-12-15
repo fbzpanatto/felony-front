@@ -1,5 +1,7 @@
+import type { ForestAssets } from '../../places/campos-town/forest-assets';
+import { refreshTileViews } from '../../graphics/chunk-view-cull';
 import * as THREE from 'three';
-import { groundHeight, type SerraDirection } from './campos-data';
+import { groundHeight, mountainOrigin, type SerraDirection } from './campos-data';
 import { camposRoute } from './campos-route';
 import { STATIC_SHADOW, markStaticShadowDirty } from '../../graphics/shadow-cache';
 import { roadChunks } from '../../places/real-road/real-road';
@@ -8,7 +10,7 @@ import { disposeRoadTile, roadTile } from '../../places/real-road/road-mesh';
 const TILE = 160;
 const LABEL = 'SP-123';
 
-function build(direction: SerraDirection, short: boolean, materials: Record<string, THREE.Material>) {
+function build(direction: SerraDirection, short: boolean, materials: Record<string, THREE.Material>, assets?: ForestAssets) {
   const route = camposRoute(direction, short), mesh = new THREE.Group();
   mesh.userData[STATIC_SHADOW] = true;
   const tiles = new Map<string, THREE.Group>();
@@ -70,11 +72,13 @@ function build(direction: SerraDirection, short: boolean, materials: Record<stri
     for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
       const key = i + ',' + j;
       let tile = tiles.get(key);
-      if (!tile) tile = roadTile(route, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials, LABEL);
+      if (!tile) tile = roadTile(route, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials, LABEL,
+        assets ? { assets, origin: mountainOrigin } : undefined);
       tiles.delete(key);
       tiles.set(key, tile);
       mesh.add(tile);
     }
+    if (assets) refreshTileViews(mesh);
     while (tiles.size > 25) {
       const [key, tile] = tiles.entries().next().value!;
       tiles.delete(key);
@@ -85,16 +89,16 @@ function build(direction: SerraDirection, short: boolean, materials: Record<stri
 }
 
 const stageCaches = new WeakMap<Record<string, THREE.Material>, Map<string, ReturnType<typeof build>>>();
-export function camposStage(direction: SerraDirection, short: boolean, materials: Record<string, THREE.Material>) {
+export function camposStage(direction: SerraDirection, short: boolean, materials: Record<string, THREE.Material>, assets?: ForestAssets) {
   let cache = stageCaches.get(materials);
   if (!cache) {
     cache = new Map();
     stageCaches.set(materials, cache);
   }
-  const key = direction + short;
+  const key = direction + short + Boolean(assets);
   const existing = cache.get(key);
   if (existing) return existing;
-  const stage = build(direction, short, materials);
+  const stage = build(direction, short, materials, assets);
   cache.set(key, stage);
   return stage;
 }

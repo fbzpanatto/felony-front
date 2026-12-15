@@ -1,6 +1,7 @@
 import { parentPort } from 'node:worker_threads';
 import { DEFAULT_STREET_SEED, loadPlaces, makeWorld, stickerId } from './world';
-import { makeArtwork } from './world-art';
+import { streetServiceAt } from '../../src/app/services/city/street-services';
+import { CAMPOS_SERVICES } from '../../src/app/services/places/campos-town/town-services';
 
 if (!parentPort) throw new Error('Organic City requires a worker thread');
 const port = parentPort;
@@ -13,15 +14,21 @@ globalThis.fetch = (async (url: string) => {
 
 const world = makeWorld(DEFAULT_STREET_SEED);
 const places = loadPlaces(DEFAULT_STREET_SEED).catch((error: unknown) => console.warn('SP-070 lanes unavailable', error));
-const art = makeArtwork(DEFAULT_STREET_SEED);
 const methods = {
   spawn: () => world.spawn,
   homes: world.garageHomes,
+  canDeposit: ({ x, y, z }: { x: number; y: number; z: number }) => {
+    const zone = streetServiceAt(CAMPOS_SERVICES, x, z, y);
+    return zone?.type === 'home' || zone?.type === 'safe';
+  },
+  canRespawn: ({ x, y, z }: { x: number; y: number; z: number }, chunk: { cx: number; cy: number } | null) => {
+    const zone = streetServiceAt(CAMPOS_SERVICES, x, z, y);
+    return chunk ? zone?.chunk?.cx === chunk.cx && zone.chunk.cy === chunk.cy : zone?.type === 'home';
+  },
   homeForChunk: world.homeForChunk,
   validateTraffic: world.validateTraffic,
   movementClear: (segments: readonly (readonly [{ x: number; z: number }, { x: number; z: number }])[]) =>
     segments.every(([from, to]) => (1 - world.movementFraction(from, to)) * Math.hypot(to.x - from.x, to.z - from.z) <= 0.008),
-  artwork: art,
   stickerId,
 };
 type Request = { [Key in keyof typeof methods]: {
@@ -31,11 +38,12 @@ type Request = { [Key in keyof typeof methods]: {
 function dispatch(request: Request): unknown {
   switch (request.method) {
     case 'spawn': return methods.spawn();
+    case 'canRespawn': return methods.canRespawn(...request.args);
+    case 'canDeposit': return methods.canDeposit(...request.args);
     case 'homes': return methods.homes();
     case 'homeForChunk': return methods.homeForChunk(...request.args);
     case 'validateTraffic': return methods.validateTraffic(...request.args);
     case 'movementClear': return methods.movementClear(...request.args);
-    case 'artwork': return methods.artwork(...request.args);
     case 'stickerId': return methods.stickerId(...request.args);
   }
 }

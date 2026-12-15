@@ -1,7 +1,9 @@
+import type { GuardPost } from './guard-post';
 import * as THREE from 'three';
 import { hash3 } from '../../../models/utils';
 import { FICUS, PINE } from '../../city/flora';
 import { pilotShrub, pilotTree } from '../../city/pilot-flora';
+import { CanopyShadow } from '../../graphics/canopy-shadow';
 import { CONFIG } from '../../../models/constants';
 import { bankSoilWeight, RAIL_OFFSET, type RealRoad, type RoadSection } from './real-road';
 
@@ -31,11 +33,18 @@ export interface RoadRect {
 }
 
 export type RoadTree = (flora: Parameters<typeof pilotTree>[0], x: number, y: number, z: number,
-  size: number, width: number, height: number, yaw: number, roll: number) => void;
+  size: number, width: number, height: number, yaw: number, roll: number, verge?: RoadVerge) => void;
+
+export type RoadVerge = (x: number, z: number, kind: 'rock' | 'shrub' | 'sapling') =>
+  { x: number; y: number; z: number; size: number } | undefined;
+
+export interface RoadPlantBatch {
+  low(x: number, y: number, z: number, size: number, yaw: number): void;
+}
 
 export function roadLandscape(road: RealRoad, rect: RoadRect,
   floor: (x: number, z: number) => number, spans: readonly number[], materials: Record<string, THREE.Material>,
-  skipEdge?: (section: RoadSection, side: -1 | 1) => boolean, canPlant?: (x: number, z: number) => boolean, tree?: RoadTree) {
+  skipEdge?: (section: RoadSection, side: -1 | 1) => boolean, canPlant?: (x: number, z: number) => boolean, tree?: RoadTree, verge?: RoadVerge, plants?: RoadPlantBatch, post?: GuardPost) {
   const { ix, iz, sizeX, sizeZ } = rect;
   const group = new THREE.Group();
   const shadows: number[] = [], tones: number[] = [], indices: number[] = [];
@@ -65,8 +74,12 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
     batch.matrices.push(transform.matrix.clone());
     if (material === matte || material === grass) batch.colors.push(color);
   }
+  const canopy = new CanopyShadow();
   const flora: Parameters<typeof pilotTree>[0] = {
-    geo: (key, geo, x, y, z, w, h, d, yaw = 0) => place(geo, 0xffffff, x, y, z, w, h, d, yaw, 0, key, materials[key]),
+    geo: (key, geo, x, y, z, w, h, d, yaw = 0) => {
+      if (key.startsWith('pilotLeaf')) canopy.leaf(x, y, z, w, h, d);
+      place(geo, 0xffffff, x, y, z, w, h, d, yaw, 0, key, materials[key]);
+    },
     quad: (_key, x, _y, z, w) => contact(x, z, w * 0.6),
     in: (_layer, emit) => emit(),
   };
@@ -109,7 +122,7 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
           if (obscuresRoad(sx, sy, sz, size, size * 0.72)) continue;
           const yaw = roll(salt + 3) * Math.PI * 2, tone = roll(salt + 4);
           if (roll(salt + 5) < 0.18 + patch * 0.2) {
-            place(rock, tone < 0.5 ? 0x857c68 : 0x716f60, sx, sy + 0.06, sz, size * 1.2, size * 0.6, size, yaw);
+            if (!plants) place(rock, tone < 0.5 ? 0x857c68 : 0x716f60, sx, sy + 0.06, sz, size * 1.2, size * 0.6, size, yaw);
           } else {
             place(tuft, tone < 0.4 ? 0x978754 : 0x70783e, sx, sy - 0.06, sz, size, size, size, yaw, 0, tuft.uuid, grass);
           }
@@ -125,16 +138,29 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
     const width = (6.2 + woodland * 2.6) * size * canopyScale, height = (6 + woodland * 2) * size * canopyScale;
     if (obscuresRoad(x, y, z, width * 1.4, height * 1.9 + 5) || valley || roll(5) > 0.14 + woodland * 0.84) {
       if (obscuresRoad(x, y, z, size * 4, size * 4)) continue;
-      if (roll(6) < 0.37) pilotShrub(flora, x, y, z, size * 1.7);
-      else if (roll(6) > 0.91) place(rock, 0x887f70, x, y + 0.18, z, size * 3.2, size * 2.1, size * 3, yaw);
+      const kind = roll(6);
+      if (kind >= .37 && kind <= .91) continue;
+      const spot = verge?.(x, z, kind > .91 ? 'rock' : 'shrub');
+      const sx = spot?.x ?? x, sz = spot?.z ?? z;
+      const sy = spot?.y ?? y;
+      const scale = spot?.size ?? size;
+      if (plants) {
+        if (kind < .37) {
+          plants.low(sx,sy,sz,scale*1.7,yaw);
+        }
+      } else if (kind < .37) pilotShrub(flora, sx, sy, sz, scale * 1.7, x, z);
+      else place(rock, 0x887f70, sx, sy + .18, sz, scale * 3.2, scale * 2.1, scale * 3, yaw);
+      canopy.finishTree();
       continue;
     }
     if (tree) {
-      tree(flora, x, y, z, size, width, height, yaw, roll(8));
+      tree(flora, x, y, z, size, width, height, yaw, roll(8), verge);
+      canopy.finishTree();
       continue;
     }
     const pine = roll(8) < 0.2;
     pilotTree(flora, pine ? PINE : FICUS, x, y, z, 2.4 * size, width, height, yaw);
+    canopy.finishTree();
   }
   for (const i of spans) {
     const a = road.sections[i], b = road.sections[i + 1];
@@ -151,12 +177,19 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
       const bottom = road.heightAt(a.p.x, a.p.z) - 1, top = a.p.y - 0.15;
       if (top > bottom) place(box, 0x938c7e, a.p.x, (top + bottom) / 2, a.p.z, a.radius * 1.3, top - bottom, 1.3, Math.atan2(a.tx, a.tz));
     }
-    if (a.layout.structure === 'tunnel' || Math.floor(a.meters / 4) === Math.floor(b.meters / 4)) continue;
+    if (a.layout.structure !== 'road' || b.meters <= a.meters) continue;
+    const station = Math.ceil(a.meters / 4) * 4;
+    if (station >= b.meters) continue;
+    const t = (station - a.meters) / (b.meters - a.meters);
     for (const side of [-1, 1] as const) {
       if (skipEdge?.(a, side)) continue;
-      const offset = side * (a.radius + RAIL_OFFSET + 0.14);
-      place(box, 0x736e62, a.p.x + a.tz * offset, a.p.y + (a.layout.structure === 'bridge' ? 0.42 : -0.46), a.p.z - a.tx * offset,
-        0.20, a.layout.structure === 'bridge' ? 0.84 : 2.48, 0.20, Math.atan2(a.tx, a.tz));
+      const start = side * (a.radius + RAIL_OFFSET + .2), end = side * (b.radius + RAIL_OFFSET + .2);
+      const x = THREE.MathUtils.lerp(a.p.x + a.tz*start, b.p.x + b.tz*end, t);
+      const z = THREE.MathUtils.lerp(a.p.z - a.tx*start, b.p.z - b.tx*end, t);
+      const y = THREE.MathUtils.lerp(a.p.y,b.p.y,t);
+      const yaw = Math.atan2(THREE.MathUtils.lerp(a.tx,b.tx,t), THREE.MathUtils.lerp(a.tz,b.tz,t));
+      if (post) place(post.geometry, 0xffffff, x,y,z, 1,1,1, yaw + (side < 0 ? Math.PI : 0), 0, 'guard-post', post.material);
+      else place(box, 0x828889, x,y-.35,z, .2,2.56,.15,yaw);
     }
   }
   for (const { geometry, material, matrices, colors } of batches.values()) {
@@ -167,6 +200,8 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
     colors.forEach((tone, i) => mesh.setColorAt(i, color.setHex(tone)));
     group.add(mesh);
   }
+  canopy.attach(group);
+  if (plants && !indices.length) return group;
   const shadowGeo = new THREE.BufferGeometry();
   shadowGeo.setAttribute('position', new THREE.Float32BufferAttribute(shadows, 3));
   shadowGeo.setAttribute('color', new THREE.Float32BufferAttribute(tones, 4));

@@ -1,3 +1,4 @@
+import { camposRespawn } from './places/campos-town/town-services';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import { PlayerApiService } from './api/player-api.service';
@@ -48,7 +49,7 @@ export class PlayerSyncService {
       // Missões (estado por jogador vindo do servidor).
       this.missions.hidratar(state.missions);
       if (state.collectibles) this.collectibles.hydrate(accountId, state.collectibles);
-      this.gameState.streetRespawn.set(state.streetRespawn ?? null);
+      this.gameState.streetRespawn.set(camposRespawn(state.streetRespawn ?? null)?.chunk ?? null);
       return state.runStartGeneration;
     } catch {
       // Falha de rede no boot: jogo segue com estado local (offline).

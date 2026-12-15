@@ -3,6 +3,7 @@ import { CONFIG } from '../../../models/constants';
 import { checkOBBCollision } from '../../../models/utils';
 import type { Vehicle } from '../../../models/vehicle';
 import type { CityService } from '../../city.service';
+import { placeBarrier } from '../../game/place-support';
 import { streetDeckContains, streetOverpassBlocks } from '../../game/street-overpass-support';
 import { VERT_GATE } from '../../traffic/scan-passes';
 
@@ -52,6 +53,8 @@ export class StreetTurnaround {
       const x = this.pose.x + fx * reach * i, z = this.pose.y + fz * reach * i;
       if (car.onViaduct) {
         if (!streetDeckContains(x, z, radius)) return false;
+      } else if (car.onPlaceRoad) {
+        if (placeBarrier(this.probe.set(x, z), radius, this.normal)) return false;
       } else if (streetOverpassBlocks(x, z, radius) ||
         this.city.collideBuildings(this.probe.set(x, z), radius, this.normal) !== null ||
         this.city.collideSignals(this.probe.set(x, z), radius, this.normal) !== null) return false;

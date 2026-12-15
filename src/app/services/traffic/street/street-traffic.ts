@@ -12,7 +12,8 @@ import type { GraphicsService } from '../../graphics.service';
 import type { VehicleFactoryService } from '../../vehicle-factory.service';
 import { steerViaduct, syncTrailerVisuals, syncVisuals, type AimPoint } from '../car-step-motion';
 import { rideStreetDeck } from '../../game/vehicle-support';
-import { onPlaceRoad } from '../../game/place-support';
+import { driveTo, routeProgress, steeringLook } from './street-driver';
+import { onPlaceRoad, placeRoadCollide } from '../../game/place-support';
 import { stepSpin } from '../crash-react';
 import { nearestDir, removeCarAt } from '../grid-dir';
 import { PoliceYield } from '../police-yield';
@@ -45,7 +46,7 @@ export interface StreetTrafficDeps {
   readonly sensors: TrafficSensors;
   readonly graphics: GraphicsService;
   readonly vehicleFactory: VehicleFactoryService;
-  readonly city: Pick<CityService, 'collideBuildings'>;
+  readonly city: Pick<CityService, 'collideBuildings'> & Partial<Pick<CityService, 'isOnRoad'>>;
   readonly audio: Pick<AudioService, 'explosion' | 'horn'>;
   readonly scene: THREE.Scene;
   readonly inView: (x: number, z: number) => boolean;
@@ -215,6 +216,10 @@ export class StreetTraffic {
   private readonly hit: PathHit = { path: 0, s: 0, dist: 0, seg: 0 };
   private readonly normal = new THREE.Vector2();
   private readonly probe = new THREE.Vector2();
+  private readonly controls = { throttle: 0, brake: 0, reverseThrottle: 0, steer: 0, handbrake: false };
+  private readonly terrain = {
+    surfaceAt: (x: number, z: number) => this.deps.city.isOnRoad?.(x,z) === false ? 'grass' as const : 'asphalt' as const,
+  };
   private readonly aim: AimPoint = { x: 0, z: 0 };
   private readonly probeNormal = new THREE.Vector2();
   private readonly police = new PoliceYield();
@@ -419,9 +424,21 @@ export class StreetTraffic {
     if (dx * dx + dz * dz > DETACH_M * DETACH_M && t.push.x * t.push.x + t.push.y * t.push.y < 1 && !this.rebind(t, state)) return this.strand(t, dt, ctx);
     if (state.forceT > 0) state.forceT -= dt;
     if (t.honkCd > 0) t.honkCd -= dt;
-    this.accelerate(t, state, dt, ctx);
+    const physical = this.paths[state.path]!.turnRadius !== undefined;
+    const target = this.accelerate(t, state, dt, ctx, physical);
     this.curb(t, state, dt);
-    if (state.passing !== null || state.detourGoal !== 0 || state.detour !== 0 || state.yieldGoal !== 0) {
+    if (physical) {
+      const path = this.paths[state.path]!;
+      this.aimAt(path, state, steeringLook(t));
+      driveTo(t, this.aim, target, dt, this.controls, this.terrain);
+      if (this.advance(t, state, routeProgress(t, path, state.seg, state.s, dt))) return true;
+      const lane = this.paths[state.path]!;
+      while (state.seg < lane.fx.length-1 && lane.cum[state.seg+1]! <= state.s) state.seg++;
+      state.px = t.pos.x;
+      state.pz = t.pos.y;
+      state.detour = (t.pos.y-lane.zs[state.seg]!)*lane.fx[state.seg]! - (t.pos.x-lane.xs[state.seg]!)*lane.fz[state.seg]!;
+      if (placeRoadCollide(t, this.normal)) t.resolveWorldCollision(this.normal, dt);
+    } else if (state.passing !== null || state.detourGoal !== 0 || state.detour !== 0 || state.yieldGoal !== 0) {
       if (this.drive(t, state, dt)) return true;
     } else {
       if (this.advance(t, state, t.speed * dt)) return true;
@@ -472,7 +489,7 @@ export class StreetTraffic {
     return false;
   }
 
-  private accelerate(t: Vehicle, state: CarState, dt: number, ctx: StreetTrafficContext): void {
+  private accelerate(t: Vehicle, state: CarState, dt: number, ctx: StreetTrafficContext, physical = false): number {
     const path = this.paths[state.path]!;
     const remaining = path.length - state.s;
     const decelCap = decelCapOf(t);
@@ -510,11 +527,13 @@ export class StreetTraffic {
     }
     const decel = t.receivingShove ? CONFIG.ROLLING_RESIST : decelCap;
     const diff = target - t.speed;
+    if (physical) return Math.min(redLimit, gap/dt, Math.max(0,t.speed+clamp(diff,-decel*dt,t.accelCap*dt)));
     const previousSpeed = t.speed;
     t.speed = Math.max(0, t.speed + clamp(diff, -decel * dt, t.accelCap * dt));
     if (state.red && !t.receivingShove) t.speed = Math.min(t.speed, redLimit);
     if (!t.receivingShove) t.speed = Math.min(t.speed, gap / dt);
     t.braking = diff < -1.5 || (state.red && (previousSpeed > t.speed || t.speed < STOPPED));
+    return t.speed;
   }
 
   private yieldLimit(t: Vehicle, state: CarState, path: StreetPath, ctx: StreetTrafficContext): number {
@@ -732,9 +751,10 @@ export class StreetTraffic {
     const allowed = (state.forceT > 0 && !approach.ring) || this.canClaim(t, state, next);
     const blocksRing = !allowed && held?.rank === RING_RANK && approach.kind === 'lane'
       && approach.length < span && exit && exit.length < span;
-    const needsAlternate = blocksRing
+    const crowded = approach.turnRadius !== undefined && state.waitT >= CONFIG.TRAFFIC_YIELD_HOLD && !this.exitRoom(t,state,next);
+    const needsAlternate = blocksRing || crowded
       || this.deps.signals?.controlsLane(state.path) && state.waitT >= CONFIG.TRAFFIC_YIELD_HOLD && !this.exitRoom(t, state, next);
-    const alternate = needsAlternate ? this.freeExit(t, state, blocksRing ? span : 0) : -1;
+    const alternate = needsAlternate ? this.freeExit(t, state, blocksRing || crowded ? span : 0) : -1;
     if (alternate >= 0) state.next = alternate;
     if (alternate >= 0 || allowed) {
       state.claimed = state.next;
@@ -778,6 +798,7 @@ export class StreetTraffic {
       const id = options[i]!;
       const connector = this.paths[id]!;
       if (id === state.next || connector.kind !== 'connector' || connector.ring) continue;
+      if (connector.turnRadius !== undefined && connector.turnRadius < t.wheelbase/Math.tan(t.spec.steerMax)) continue;
       if (minLength > 0 && (this.paths[connector.succ[0]!]?.length ?? 0) < minLength) continue;
       if (this.canClaim(t, state, connector)) return id;
     }
@@ -945,6 +966,11 @@ export class StreetTraffic {
       target = this.paths[state.next]!;
       k = 0;
     }
+    if (at > target.length && target.kind === 'connector' && target.succ.length === 1) {
+      at -= target.length;
+      target = this.paths[target.succ[0]!]!;
+      k = 0;
+    }
     at = Math.min(at, target.length);
     const last = target.xs.length - 2;
     while (k < last && target.cum[k + 1]! < at) k++;
@@ -971,7 +997,7 @@ export class StreetTraffic {
 
   private hitSolids(t: Vehicle, state: CarState): boolean {
     const path = this.paths[state.path]!;
-    const fx = path.fx[state.seg]!, fz = path.fz[state.seg]!;
+    const fx = Math.sin(t.angle), fz = Math.cos(t.angle);
     const reach = Math.max(0, t.halfLen - t.radius);
     const onGround = path.level === 0;
     const probe = this.probe, m = this.probeNormal;

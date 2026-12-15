@@ -4,7 +4,7 @@ const path = require('node:path');
 
 function placePacks() {
   const packs = {};
-  for (const folder of ['sp070/v3', 'taubate/v1', 'sp123/v1']) {
+  for (const folder of ['sp070/v3', 'taubate/v1', 'sp123/v1', 'campos-town/v1']) {
     const dir = path.join(__dirname, '../../public/assets/places', folder);
     for (const name of fs.readdirSync(dir).filter(name => name.endsWith('.json'))) {
       packs[`/assets/places/${folder}/${name}`] = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));

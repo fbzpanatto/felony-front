@@ -34,9 +34,12 @@ export interface RealRoadInput {
   openEnd?: 'start' | 'end';
 }
 
-export function bankSoilWeight(x: number, z: number, clearance: number, fill: number): number {
+export function bankSoilWeight(x: number, z: number, clearance: number, fill: number, interpolate = false): number {
   const verge = 3 + 1.3 * Math.sin(x / 9 - z / 7);
-  const t = Math.max(0, Math.min(1, clearance / (verge + Math.min(11, Math.max(0, fill)))));
+  const width = verge + Math.min(11, Math.max(0, fill));
+  // Keep signed distances through interpolation when the verge is narrower than a grid cell.
+  if (interpolate) return 1 - clearance / Math.max(3.5, width);
+  const t = Math.max(0, Math.min(1, clearance / width));
   return 1 - t * t * (3 - 2 * t);
 }
 

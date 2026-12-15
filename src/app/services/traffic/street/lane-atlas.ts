@@ -108,7 +108,12 @@ export class LaneAtlas implements StreetLaneGraph {
   coverage(i: number, j: number, radius: number): Uint8Array {
     const covered = new Uint8Array(this.paths.length);
     for (const slab of this.slabs) {
-      if (!slab.lanes || Math.abs(slab.i - i) > radius || Math.abs(slab.j - j) > radius) continue;
+      if (!slab.lanes) continue;
+      if (slab.lanes.coverPaths) {
+        slab.lanes.coverPaths(i, j, radius, covered, slab.base);
+        continue;
+      }
+      if (Math.abs(slab.i - i) > radius || Math.abs(slab.j - j) > radius) continue;
       covered.fill(1, slab.base, slab.base + slab.count);
     }
     return covered;

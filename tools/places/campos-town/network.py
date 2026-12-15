@@ -28,10 +28,10 @@ class Edge(NamedTuple):
     one_way: bool
 
 
-def inside(point: Point) -> bool:
+def inside(point: Point, perimeter=PERIMETER) -> bool:
     x, y = point
     odd = False
-    for (u, v), (s, t) in zip(PERIMETER, PERIMETER[1:] + PERIMETER[:1]):
+    for (u, v), (s, t) in zip(perimeter, perimeter[1:] + perimeter[:1]):
         if (v > y) != (t > y) and x < u + (s - u) * (y - v) / (t - v):
             odd = not odd
     return odd

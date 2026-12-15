@@ -1,0 +1,26 @@
+import { MathUtils, type Group } from 'three';
+import type { RoadTree } from '../real-road/road-landscape';
+import type { ForestAssets } from './forest-assets';
+import type { ForestPlanting } from './forest-planting';
+import { grove } from './town-habitat';
+
+type Origin = { x: number; y: number; z: number };
+
+export interface MountainForest {
+  assets: ForestAssets;
+  origin?: Origin;
+  root?: Group;
+}
+
+export function mountainTrees(plants: ForestPlanting, origin: Origin = { x: 0, y: 0, z: 0 }): RoadTree {
+  return (flora, x, y, z, size, width, height, yaw, roll) => {
+    const elevation = y - origin.y;
+    const wood = grove(x - origin.x, z - origin.z);
+    const high = MathUtils.smoothstep(elevation, -680, -40);
+    const mixed = high * (.32 + .62 * wood);
+    if (roll < mixed) return plants.place(flora, 0, x, y - .4, z, yaw, width, height * 1.57 + .4);
+    const pine = roll < mixed + .12 + MathUtils.smoothstep(elevation, -940, -420) * (.06 + .12 * wood);
+    plants.place(flora, pine ? 1 : 2, x, y, z, yaw, pine ? width * .85 : width,
+      (pine ? 3.78 : 3.24) * size + height * (pine ? 1.03 : .81));
+  };
+}

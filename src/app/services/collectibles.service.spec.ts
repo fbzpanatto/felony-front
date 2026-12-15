@@ -1,6 +1,7 @@
 import { computed, provideExperimentalZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
+import { SEMI_LIVERIES } from '../models/vehicle-liveries';
 import type { CollectibleItem } from '../models/collectibles';
 import { PlayerApiService } from './api/player-api.service';
 import type { ApiUser } from './api/api.types';
@@ -8,7 +9,7 @@ import { AuthService } from './auth.service';
 import { CollectiblesService } from './collectibles.service';
 
 const proof = { runId: 'test-run', eventId: 'test-event' };
-const mural: CollectibleItem = { kind: 'mural', id: '4' };
+const second: CollectibleItem = { kind: 'sticker', id: 'sedeixa' };
 const sticker: CollectibleItem = { kind: 'sticker', id: 'corroios' };
 
 describe('CollectiblesService', () => {
@@ -31,30 +32,30 @@ describe('CollectiblesService', () => {
   it('saves a new item once before showing it in the album', async () => {
     const response = new Subject<{ inserted: number; collectibles: CollectibleItem[] }>();
     save.and.returnValue(response);
-    const result = service.collect(mural, proof);
-    expect(service.collection().mural.has(mural.id)).toBeFalse();
-    expect(await service.collect(mural, proof)).toBe('pending');
-    response.next({ inserted: 1, collectibles: [mural] });
+    const result = service.collect(second, proof);
+    expect(service.collection().sticker.has(second.id)).toBeFalse();
+    expect(await service.collect(second, proof)).toBe('pending');
+    response.next({ inserted: 1, collectibles: [second] });
     expect(await result).toBe('new');
-    expect(service.collection().mural.has(mural.id)).toBeTrue();
-    expect(await service.collect(mural, proof)).toBe('known');
+    expect(service.collection().sticker.has(second.id)).toBeTrue();
+    expect(await service.collect(second, proof)).toBe('known');
     expect(save).toHaveBeenCalledOnceWith(proof);
   });
 
   it('does not submit a collectible without a server receipt', async () => {
-    expect(await service.collect(mural, null)).toBe('error');
+    expect(await service.collect(second, null)).toBe('error');
     expect(save).not.toHaveBeenCalled();
-    expect(service.collection().mural.size).toBe(0);
+    expect(service.collection().sticker.size).toBe(0);
   });
 
   it('keeps a failed save retryable and requires an account', async () => {
     save.and.returnValue(throwError(() => new Error('offline')));
-    expect(await service.collect(mural, proof)).toBe('error');
-    expect(service.collection().mural.size).toBe(0);
-    save.and.returnValue(of({ inserted: 0, collectibles: [mural] }));
-    expect(await service.collect(mural, proof)).toBe('known');
+    expect(await service.collect(second, proof)).toBe('error');
+    expect(service.collection().sticker.size).toBe(0);
+    save.and.returnValue(of({ inserted: 0, collectibles: [second] }));
+    expect(await service.collect(second, proof)).toBe('known');
     usuario.set(null);
-    expect(service.collection().mural.size).toBe(0);
+    expect(service.collection().sticker.size).toBe(0);
     expect(await service.collect(sticker, null)).toBe('sign-in');
     expect(save.calls.count()).toBe(2);
   });
@@ -66,29 +67,29 @@ describe('CollectiblesService', () => {
     service.hydrate('one', [sticker]);
     expect(service.collection().sticker.has(sticker.id)).toBeTrue();
     expect(save).not.toHaveBeenCalled();
-    save.and.returnValue(of({ inserted: 1, collectibles: [sticker, mural] }));
-    expect(await service.collect(mural, proof)).toBe('new');
+    save.and.returnValue(of({ inserted: 1, collectibles: [sticker, second] }));
+    expect(await service.collect(second, proof)).toBe('new');
     expect(storage).not.toHaveBeenCalled();
   });
 
   it('ignores stale responses after changing accounts', async () => {
     const response = new Subject<{ inserted: number; collectibles: CollectibleItem[] }>();
     save.and.returnValue(response);
-    const result = service.collect(mural, proof);
+    const result = service.collect(second, proof);
     usuario.set(account('two'));
     service.hydrate('two', [sticker]);
-    response.next({ inserted: 1, collectibles: [mural] });
+    response.next({ inserted: 1, collectibles: [second] });
     expect(await result).toBe('pending');
-    expect(service.collection().mural.size).toBe(0);
+    expect(service.collection().sticker.has(second.id)).toBeFalse();
     expect(service.collection().sticker.has(sticker.id)).toBeTrue();
   });
 
-  it('celebrates a completed artwork collection for 4.6 seconds', () => {
-    service.hydrate('one', Array.from({ length: 100 }, (_, id) => ({ kind: 'cinema', id: String(id) })));
+  it('celebrates a completed truck collection for 4.6 seconds', () => {
+    service.hydrate('one', SEMI_LIVERIES.map(({ id }) => ({ kind: 'sticker', id })));
     jasmine.clock().withMock(() => {
-      expect(service.celebrate({ kind: 'cinema', id: '99' }, 25, 50)).toBeTrue();
+      expect(service.celebrate(sticker, 25, 50)).toBeTrue();
       jasmine.clock().tick(4599);
-      expect(service.reward()?.item.id).toBe('99');
+      expect(service.reward()?.item.id).toBe(sticker.id);
       jasmine.clock().tick(1);
       expect(service.reward()).toBeNull();
     });

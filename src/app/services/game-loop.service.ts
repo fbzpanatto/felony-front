@@ -1,3 +1,4 @@
+import { updateTownHeadlights } from './places/campos-town/town-headlights';
 import { Injectable, effect, inject, isDevMode } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { environment } from '../../environments/environment';
@@ -17,6 +18,7 @@ import { LoopClock } from './game/loop-clock';
 import { AutoQuality, QUALITY_LEVELS } from './game/auto-quality';
 import { SkyClock } from './game/sky-clock';
 import { PlayerDriving, DriveInput } from './game/player-driving';
+import { setPlaceRoad } from './game/place-support';
 import { GameOverFlow } from './game/game-over';
 import { HudPublisher } from './game/hud-publisher';
 import { streetServiceGpsArrived } from './game/street-gps';
@@ -27,10 +29,7 @@ import { StreetWorldAuthority, type StreetEventReceipt } from './game/street-wor
 import { TollGate } from './game/toll-gate';
 import { CollectiblesService } from './collectibles.service';
 import { truckStickerBrand, type CollectibleItem } from '../models/collectibles';
-import { pickCityArtwork } from './game/pick-city-artwork';
-import { CINEMA_POSTERS } from './graphics/cinema-posters';
 import { renderOrigin } from './graphics/render-origin';
-import { MURAL_ART } from './graphics/mural-art';
 import { StickerTargetHighlights } from './graphics/sticker-target-highlights';
 import { RenderInterpolator } from './graphics/render-interpolator';
 import { RunTelemetry } from './game/run-telemetry';
@@ -52,7 +51,7 @@ import { RunService } from './run.service';
 import { PlayerSyncService } from './player-sync.service';
 import { PlayerApiService } from './api/player-api.service';
 import { firstValueFrom } from 'rxjs';
-import { SERVICE_ZONE_R } from './city/service-markers';
+import { streetServiceAt } from './city/street-services';
 import { Vehicle, realTopSpeed } from '../models/vehicle';
 import { CONFIG } from '../models/constants';
 import { POLICE_CONFIG } from '../models/police-constants';
@@ -139,6 +138,9 @@ export class GameLoopService {
     if (angle !== undefined) this.player.angle = angle;
     this.player.speed = 0;
     this.player.vel.set(0, 0);
+    this.player.clearSupport();
+    // Physics runs before the next city streaming update.
+    setPlaceRoad(road);
     placeRoad?.support(this.player);
     this.traffic.reset();
     // dt 60, not 1: with dt 1 about 2% of a 50 km jump stays in the camera focus.
@@ -174,6 +176,7 @@ export class GameLoopService {
   private readonly city = inject(CityService);
   private readonly traffic = inject(TrafficService);
   readonly collectibles = inject(CollectiblesService);
+  private readonly canPickSticker = (vehicle: Vehicle) => this.streetAuthority.canPickSticker(vehicle, this.player);
   private readonly stickerHighlights = new StickerTargetHighlights();
   private readonly police = inject(PoliceService);
 
@@ -371,7 +374,7 @@ export class GameLoopService {
       await this.graphics.prewarmTrafficTextures([...this.traffic.list(), ...this.police.list()], stillLoading);
       if (!stillLoading()) return;
     }
-    this.graphics.render(0, this.onFoot ? null : this.player);
+    this.graphics.render(0, this.onFoot ? null : this.player, this.traffic.list(), this.police.list());
     const renderEpoch = this.worldEpoch;
     await loadingFrame();
     if (renderEpoch !== this.worldEpoch) return;
@@ -446,10 +449,20 @@ export class GameLoopService {
     const at = respawn?.settled ? { x: respawn.spot.x, z: respawn.spot.z, angle: respawn.spot.yaw } : street.spawn;
     this.player.pos.set(at.x, at.z);
     this.player.angle = at.angle;
+    const road = this.city.roadAt(at.x, at.z);
+    setPlaceRoad(road);
+    road?.support(this.player);
+    this.gameState.homeChunkX.set(at.x / CONFIG.CHUNK);
+    this.gameState.homeChunkY.set(at.z / CONFIG.CHUNK);
   }
 
   private async settleStreetRespawn(epoch: number): Promise<void> {
     const chunk = this.gameState.streetRespawn();
+    if (this.city.town) {
+      const spot = this.city.pinStreetRespawn(chunk)?.spot ?? this.city.streetWorld!.spawn;
+      if (!await this.city.town.prepare(spot.x, spot.z)) throw new Error('Campos indisponível');
+      return;
+    }
     const start = performance.now();
     for (let at = this.city.pinStreetRespawn(chunk); at && !at.settled; at = this.city.pinStreetRespawn(chunk)) {
       this.city.update(at.spot.x, at.spot.z);
@@ -464,10 +477,12 @@ export class GameLoopService {
     if (!this.auth.autenticado()) return this.gameState.toast('ENTRE NA SUA CONTA PARA ESCOLHER ONDE RENASCER', '#ff8a3d');
     if (!this.onFoot && Math.abs(this.player.speed) > 2) return this.gameState.toast('PARE O CARRO PARA ESCOLHER ONDE RENASCER', '#ff8a3d');
     const x = this.foot.actorX(), z = this.foot.actorZ();
-    const spot = street.services.find(s => Math.hypot(s.x - x, s.z - z) < SERVICE_ZONE_R);
+    const height = this.onFoot ? this.foot.footY : this.player.roadY;
+    const spot = streetServiceAt(street.services, x, z, height);
     if (!spot || spot.type !== 'home' && !spot.chunk) return this.gameState.toast('VÁ ATÉ UMA OFICINA OU COFRE PARA RENASCER LÁ', '#ff8a3d');
     const chunk = spot.type === 'home' ? null : spot.chunk!;
     try {
+      if (!await this.streetAuthority.syncRespawn()) return this.gameState.toast('O SERVIDOR NÃO SALVOU O PONTO DE RENASCIMENTO', '#ff2b2b');
       const { streetRespawn } = await firstValueFrom(this.api.setStreetRespawn(chunk));
       this.gameState.streetRespawn.set(streetRespawn);
       this.city.pinStreetRespawn(streetRespawn);
@@ -540,16 +555,16 @@ export class GameLoopService {
     if (!this.auth.autenticado()) return;
     const storedId = this.garage.getStoredCar(vehicleId)?.id ?? null;
     if (this.city.streetWorld?.seed !== DEFAULT_STREET_SEED) {
-      throw new Error('Use o mapa padrão da Organic City para jogar com sua conta.');
+      throw new Error('Use o mapa padrão para jogar com sua conta.');
     }
     const epoch = this.worldEpoch;
     if (!await this.runs.iniciar(storedId, 'street')) {
-      throw new Error('Não foi possível abrir a partida da Organic City no servidor.');
+      throw new Error('Não foi possível abrir a partida no servidor.');
     }
     const runId = this.runs.idAtual;
     if (!runId || epoch !== this.worldEpoch) return;
     const clockStart = this.runs.streetClockStart;
-    if (clockStart === undefined) throw new Error('Relógio da partida da Organic City indisponível.');
+    if (clockStart === undefined) throw new Error('Relógio da partida indisponível.');
     this.streetAuthority.start(runId, clockStart);
     this.collisions.rebuildGrid();
   }
@@ -630,6 +645,7 @@ export class GameLoopService {
 
     newCar.pos.set(this.foot.person.position.x, this.foot.person.position.z);
     newCar.angle = this.foot.person.rotation.y;
+    this.city.roadAt(newCar.pos.x, newCar.pos.y)?.support(newCar);
     newCar.vel.set(0, 0);
     newCar.speed = 0;
 
@@ -696,10 +712,7 @@ export class GameLoopService {
         this.player.dispose(scene);
       }
     }
-    if (this.city.streetWorld) {
-      this.gameState.homeChunkX.set(0);
-      this.gameState.homeChunkY.set(0);
-    } else if (newOrigin) rollSpawnOrigin(this.gameState, Math.random, this.devTools);
+    if (!this.city.streetWorld && newOrigin) rollSpawnOrigin(this.gameState, Math.random, this.devTools);
     this.audio.silencePursuit();
     this.city.reset();
     this.police.reset();
@@ -807,12 +820,11 @@ export class GameLoopService {
     raycaster.setFromCamera(position, camera);
     const runId = this.runs.idAtual;
     const chunks = this.city.chunks;
-    const artwork = pickCityArtwork(raycaster, () => chunks.values(), this.graphics.mat[CINEMA_POSTERS], this.graphics.mat[MURAL_ART]);
-    if (artwork) raycaster.far = artwork.distance;
     const occluders = Array.from(chunks.values(), chunk => chunk.spawnOccluders ?? []);
     const vehicle = pickTrafficVehicle(raycaster, [this.player, ...this.traffic.list(), ...this.police.list()], occluders, renderOrigin);
-    const brand = vehicle && truckStickerBrand(vehicle.type, vehicle.geoOpt.liveryId ?? -1);
-    let item: CollectibleItem | null | undefined = vehicle ? (brand ? { kind: 'sticker', id: brand.id } : null) : artwork?.item;
+    if (!vehicle || !this.canPickSticker(vehicle)) return;
+    const brand = truckStickerBrand(vehicle.type, vehicle.geoOpt.liveryId ?? -1);
+    let item: CollectibleItem | null | undefined = brand ? { kind: 'sticker', id: brand.id } : null;
     if (!item || this.collectibles.collection()[item.kind].has(item.id)) return;
     let receipt: StreetEventReceipt | null = null;
     if (this.city.streetWorld && this.collectibles.signedIn()) {
@@ -823,7 +835,7 @@ export class GameLoopService {
       const origin = raycaster.ray.origin.clone();
       origin.x += renderOrigin.x;
       origin.z += renderOrigin.z;
-      const picked = await this.streetAuthority.collect(origin, raycaster.ray.direction, item.kind === 'sticker');
+      const picked = await this.streetAuthority.collect(origin, raycaster.ray.direction);
       if (runId !== this.runs.idAtual) return;
       if (!picked) {
         this.gameState.toast('Coleta indisponível. Mire no item e tente de novo.', '#ffd369');
@@ -879,8 +891,7 @@ export class GameLoopService {
       this.graphics.setMouseLook(streetInput && !pickingCollectibles);
       if (streetInput && pickingCollectibles) {
         const collected = this.collectibles.collection();
-        this.stickerHighlights.update(this.scene, this.traffic.list(), this.player, collected.sticker);
-        this.stickerHighlights.updateArtwork(this.scene, this.city.chunks.values(), this.graphics.mat[CINEMA_POSTERS], this.graphics.mat[MURAL_ART], collected);
+        this.stickerHighlights.update(this.scene, this.traffic.list(), this.canPickSticker, collected.sticker);
       } else {
         this.stickerHighlights.hide();
       }
@@ -890,7 +901,7 @@ export class GameLoopService {
       this.quality.track(dt, this.elapsed);
       const _pg = perfBegin();
       this.foot.updateJackingBar();
-      this.graphics.render(dt, this.onFoot ? null : this.player);
+      this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list());
       perfEnd('gfx.render', _pg);
     } catch (e) {
       console.error('[GameLoop] exceção no frame — frame pulado, jogo continua:', e);
@@ -1040,6 +1051,7 @@ export class GameLoopService {
     }
     followTrailer(this.player);
     this.player.syncMesh(this.vehicleFactory.lampMatTail, this.vehicleFactory.lampMatBrake, dt);
+    updateTownHeadlights(this.player, this.city.town?.at(this.player.pos.x, this.player.pos.y));
     this.driving.syncNitro();
     updateNeon(this.player, dt);
     updateHydraulics(this.player, this.bindings.keys, !this.onFoot && this.state === 'PLAYING', dt);

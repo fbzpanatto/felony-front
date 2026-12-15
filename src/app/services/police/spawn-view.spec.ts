@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { renderOrigin } from '../graphics/render-origin';
 import { SpawnView } from './spawn-view';
 
 describe('Police spawn visibility', () => {
@@ -19,6 +20,19 @@ describe('Police spawn visibility', () => {
   it('rejects an open street ahead and allows an unseen street behind', () => {
     expect(view.hidden(0, 100, 5)).toBeFalse();
     expect(view.hidden(0, -100, 5)).toBeTrue();
+  });
+
+  it('checks visibility at the actual road height after rebasing in Campos', () => {
+    const saved = { ...renderOrigin };
+    try {
+      renderOrigin.x = 4800;
+      renderOrigin.z = -48000;
+      camera!.position.y += 982;
+      expect(view.hidden(4800, -47900, 5, 982)).toBeFalse();
+      expect(view.hidden(4800, -48100, 5, 982)).toBeTrue();
+    } finally {
+      Object.assign(renderOrigin, saved);
+    }
   });
 
   it('waits for a valid camera instead of spawning during a camera switch', () => {

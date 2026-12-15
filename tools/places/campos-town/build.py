@@ -1,7 +1,6 @@
 import argparse
 import gzip
 import hashlib
-import heapq
 import json
 import math
 import sys
@@ -11,7 +10,12 @@ from pathlib import Path
 
 import numpy as np
 
+from avenues import CAPIVARI, avenue_network
+from block_grading import grade_blocks
+from earthworks import envelope, fit_banks
+from terraces import place_terraces
 from street_bends import round_bends
+from through_streets import irineu_junction
 from street_links import street_links
 from street_profile import junction_limits, smooth_deck
 from network import APPROACH, JOIN, PERIMETER, PORTAL, Edge, Point, inside, select
@@ -74,6 +78,27 @@ def heights(dem: geo.Dem, x: np.ndarray, z: np.ndarray) -> np.ndarray:
     return dem.sample(*geo.utm_inverse(EAST + x, NORTH - z)) - ALT
 
 
+def align_roundabouts(edges: list[Edge], points: dict[int, Point], ways: dict) -> None:
+    rings = defaultdict(list)
+    for e in edges:
+        if e.way > 0 and ways[e.way]['tags'].get('junction') == 'roundabout':
+            rings[e.way].append(e)
+    for ring in rings.values():
+        nodes = [e.a for e in ring]
+        if len(nodes) < 6 or set(nodes) != {e.b for e in ring}:
+            continue
+        samples = np.array([points[n] for n in nodes])
+        origin = samples.mean(axis=0)
+        offsets = samples - origin
+        matrix = np.column_stack((2*offsets, np.ones(len(nodes))))
+        center = origin + np.linalg.lstsq(matrix, (offsets**2).sum(axis=1), rcond=None)[0][:2]
+        radii = np.linalg.norm(samples - center, axis=1)
+        if np.ptp(radii) > 1:
+            continue
+        for n, sample, radius in zip(nodes, samples, radii):
+            points[n] = tuple(center + (sample - center) * (radii.mean() / radius))
+
+
 def densify(edges: list[Edge], points: dict[int, Point]) -> list[Edge]:
     result = []
     sample = min(points) - 1
@@ -91,7 +116,7 @@ def densify(edges: list[Edge], points: dict[int, Point]) -> list[Edge]:
     return result
 
 
-def profile(dem: geo.Dem, points: dict[int, Point], edges: list[Edge]) -> dict[int, XYZ]:
+def profile(dem: geo.Dem, points: dict[int, Point], edges: list[Edge], ways: dict) -> dict[int, XYZ]:
     graph = defaultdict(list)
     for _, a, b, _ in edges:
         limit = math.dist(points[a], points[b]) * geo.SLOPE_MAX
@@ -101,29 +126,15 @@ def profile(dem: geo.Dem, points: dict[int, Point], edges: list[Edge]) -> dict[i
     raw = dict(zip(graph, heights(dem, x, -north).tolist()))
     raw[PORTAL] = 0.
 
-    # Two Lipschitz envelopes give every intersection one common deck height.
-    def envelope(sign: int, limits: dict[int, list[tuple[int, float]]]) -> dict[int, float]:
-        levels = {n: v * sign for n, v in raw.items()}
-        queue = [(v, n) for n, v in levels.items()]
-        heapq.heapify(queue)
-        while queue:
-            level, n = heapq.heappop(queue)
-            if level > levels[n]:
-                continue
-            for other, rise in limits[n]:
-                if level + rise < levels[other]:
-                    levels[other] = level + rise
-                    heapq.heappush(queue, (level + rise, other))
-        return levels
-
     def constrained(limits: dict[int, list[tuple[int, float]]]) -> dict[int, float]:
-        low, high = envelope(1, limits), envelope(-1, limits)
+        low, high = envelope(raw, 1, limits), envelope(raw, -1, limits)
         offset = low[PORTAL] - high[PORTAL]
         return {n: (low[n] - high[n] - offset) / 2 for n in graph}
 
     raw = smooth_deck(graph, constrained(graph), PORTAL)
-    raw = smooth_deck(graph, constrained(junction_limits(graph, geo.SLOPE_MAX, points)), PORTAL, iterations=6)
-    deck = constrained(graph)
+    limits = junction_limits(graph, geo.SLOPE_MAX, points)
+    raw = smooth_deck(graph, constrained(limits), PORTAL, iterations=6)
+    deck = fit_banks(graph, limits, constrained(graph), points, edges, ways, geo.SLOPE_MAX)
     return {n: (round(px * 100), round(deck[n] * 100), round(-py * 100))
             for n, px, py in zip(graph, x, north)}
 
@@ -207,8 +218,12 @@ def main() -> None:
         return heights(dem, east, -north)
 
     edges = street_links(edges, ways, points, levels, barriers, terrain_profile)
-    sampled = densify(round_bends(edges, points), points)
-    xyz = profile(dem, points, sampled)
+    edges = avenue_network(edges, points)
+    rounded = round_bends(edges, points)
+    align_roundabouts(rounded, points, ways)
+    sampled = densify(rounded, points)
+    irineu_junction(sampled, points)
+    xyz = profile(dem, points, sampled, ways)
     tiles = terrain(dem, partition(sampled, xyz))
     fields = ('name', 'ref', 'highway', 'surface', 'bridge', 'tunnel', 'layer', 'junction', 'maxspeed')
     streets = {}
@@ -221,12 +236,16 @@ def main() -> None:
         tags = ways[wid]['tags']
         streets[wid] = {k: tags[k] for k in fields if k in tags}
         streets[wid].update(oneWay=one_way, lanes=1 if one_way else 2, inferredLanes='lanes' not in tags)
+    place_terraces(tiles, streets, ways, points, barriers, tile, terrain_profile)
+    features = landmarks(ways, points)
+    graded = grade_blocks(tiles, streets, features, STEP, geo.GRID_ROWS, geo.GRID_COLS)
+    place_terraces(tiles, streets, ways, points, barriers, tile, graded)
     files = {f't_{i}_{j}.json': geo.dump(t) for (i, j), t in tiles.items()}
     sizes = {name: len(gzip.compress(body, mtime=0)) for name, body in files.items()}
     manifest = dict(version=1, place='campos-town', edgeCount=len(edges), sampleCount=len(sampled)-len(edges), sources=sources,
                     credits=['© OpenStreetMap contributors (ODbL)', 'Mapzen Terrain Tiles / AWS Open Data (Terrarium)', 'DER-SP (CC BY 4.0)'],
                     transform=dict(epsg=31983, utmOrigin=[EAST, NORTH], altitudeOffsetM=ALT, localAxes=['east', 'up', 'south']),
-                    access=[dict(node=PORTAL, ref='SP-123', km=46)], roads=streets, features=landmarks(ways, points),
+                    access=[dict(node=PORTAL, ref='SP-123', km=46)], roads=streets, capivariAxis=CAPIVARI, features=features,
                     roadColumns=['way', 'from', 'to', 'x1', 'y1', 'z1', 'x2', 'y2', 'z2'], coordinateUnit='cm',
                     terrain=dict(stepM=STEP, unit='dm', cols=geo.GRID_COLS, rows=geo.GRID_ROWS),
                     tiles=[dict(i=i, j=j, gzipBytes=sizes[f't_{i}_{j}.json']) for i, j in tiles])

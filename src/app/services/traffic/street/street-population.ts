@@ -3,6 +3,9 @@ import type { VehicleType } from '../../../models/types';
 import { clamp, lerp } from '../../../models/utils';
 import type { Vehicle } from '../../../models/vehicle';
 import { signalApproachBrake, STREET_STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
+import { SEMI_TRAIN_LEN } from '../../vehicles/stylized/semi/rig';
+import { minimumRadius } from '../../places/campos-town/town-clearance';
+import { CAMPOS_TRAFFIC } from '../../places/campos-town/town-lanes';
 import { placePath, type StreetPath } from './lane-graph';
 
 import { firstTrafficStation, populationSpacing, trafficAppearance } from './traffic-identity';
@@ -90,6 +93,7 @@ export class StreetPopulation {
         for (const id of path.succ) if (!paths[id]!.ring) exits.push(id);
         this.ringExits.set(path.junction, exits);
       }
+      if (!CAMPOS_TRAFFIC && path.edgeId.startsWith('campos|')) continue;
       if (path.kind !== 'lane' || path.portalBound && !placePath(path) || path.terminal || covered && !covered[path.id]) continue;
       const from = this.mass;
       this.mass += path.length * this.weightOf(path.id);
@@ -199,8 +203,9 @@ export class StreetPopulation {
     const source = lane && lane + ':' + Math.floor(s / populationSpacing(path.rank));
     const identity = source && this.roster ? { source, ...trafficAppearance(this.roster.seed, source) } : undefined;
     if (identity && this.identities.has(identity.source)) return;
-    if (identity) this.identities.add(identity.source);
     const type = identity?.type ?? pickType();
+    if (path.turnRadius !== undefined && path.turnRadius < minimumRadius(type)) return;
+    if (identity) this.identities.add(identity.source);
     const c: PopulationCar = {
       id: this.id++, identity, type, car: null, path: path.id, s,
       seg: 0, next: -1, ringExit: -1, speed: this.cruise(type, path), x: 0, z: 0, angle: 0, switchedAt: -Infinity,
@@ -270,14 +275,30 @@ export class StreetPopulation {
     }
   }
 
-  next(id: number, route: Pick<PopulationCar, 'ringExit'>): number {
+  next(id: number, route: Pick<PopulationCar, 'ringExit'> & Partial<Pick<PopulationCar, 'type' | 'car'>>): number {
     const path = this.paths[id]!;
     if (path.ring) {
       if (route.ringExit < 0) route.ringExit = this.pick(this.ringExits.get(path.junction)!);
       return path.succ.includes(route.ringExit) ? route.ringExit : path.succ[0] ?? -1;
     }
     route.ringExit = -1;
-    return this.pick(path.prefer);
+    const type = route.car?.type ?? route.type;
+    if (path.turnRadius === undefined || !type) return this.pick(path.prefer);
+    const radius = route.car ? route.car.wheelbase/Math.tan(route.car.spec.steerMax) : minimumRadius(type);
+    const length = type === 'semi' ? SEMI_TRAIN_LEN : CONFIG.VEHICLES[type].len;
+    let count = 0, selected = -1, best = -1;
+    for (const id of path.prefer) {
+      const turn = this.paths[id]!;
+      if ((turn.turnRadius ?? Infinity) < radius) continue;
+      const exit = turn.kind === 'connector' ? this.paths[turn.succ[0]!] : turn;
+      const room = (exit?.length ?? 0) >= length + STREET_STOP_MARGIN;
+      const score = (room ? 2 : 0) + ((turn.turnRadius ?? Infinity) >= radius*1.25 ? 1 : 0);
+      if (score < best) continue;
+      if (score > best) { best = score; count = 0; }
+      count++;
+      if (count === 1 || Math.random()*count < 1) selected = id;
+    }
+    return selected;
   }
 
   private pick(prefer: Int32Array | readonly number[]): number {
@@ -348,10 +369,15 @@ export class StreetPopulation {
 
   private restart(c: PopulationCar): void {
     const point = Math.random() * this.mass;
-    const source = this.sources.find(s => point < s.to);
+    let source = this.sources.find(s => point < s.to);
+    if (source?.path.turnRadius !== undefined && source.path.turnRadius < minimumRadius(c.type)) {
+      const radius = minimumRadius(c.type);
+      source = this.sources.find(s => (s.path.turnRadius ?? Infinity) >= radius);
+      if (!source) return;
+      c.s = Math.random()*source.path.length;
+    } else if (source) c.s = (point-source.from)/this.weightOf(source.path.id);
     if (!source) return;
     c.path = source.path.id;
-    c.s = (point - source.from) / this.weightOf(c.path);
     c.seg = 0;
     c.next = this.next(c.path, c);
     c.speed = this.cruise(c.type, source.path);

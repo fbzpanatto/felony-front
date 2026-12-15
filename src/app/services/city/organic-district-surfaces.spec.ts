@@ -1,6 +1,6 @@
 import type { DistrictBounds, DistrictPoint } from '../../models/organic-district-geometry';
 import type { DistrictSurface } from '../../models/organic-district-surfaces';
-import { organicSurfaceGeometry, type Paint, type SurfaceLift } from './organic-district-surfaces';
+import { organicSurfaceGeometry, organicSurfaceGeometrySteps, type Paint, type SurfaceLift } from './organic-district-surfaces';
 
 const CELL: DistrictBounds = { minX: 0, maxX: 80, minZ: 0, maxZ: 60 };
 const ORIGIN: DistrictPoint = { x: 0, z: 0 };
@@ -41,6 +41,28 @@ function heightAt(geo: import('three').BufferGeometry, x: number, z: number): nu
 }
 
 describe('ground seams', () => {
+  it('pauses between ground, seams and paint without changing the output buffers', () => {
+    const steps = organicSurfaceGeometrySteps(SURFACES, [], PAINT, CELL, ORIGIN);
+    let result = steps.next();
+    let pauses = 0;
+    while (!result.done) {
+      pauses++;
+      result = steps.next();
+    }
+    expect(pauses).toBeGreaterThanOrEqual(4);
+    const expected = organicSurfaceGeometry(SURFACES, [], PAINT, CELL, ORIGIN);
+    expect([...result.value.keys()]).toEqual([...expected.keys()]);
+    for (const [key, geo] of result.value) {
+      const original = expected.get(key)!;
+      expect(geo.index!.array).toEqual(original.index!.array);
+      for (const name of ['position', 'normal', 'uv']) {
+        expect(geo.getAttribute(name).array).toEqual(original.getAttribute(name).array);
+      }
+      geo.dispose();
+      original.dispose();
+    }
+  });
+
   it('keeps the same stripe gradient across clipped cells', () => {
     const stripe = [{ x: 2, z: 4 }, { x: 22, z: 4 }, { x: 22, z: 4.4 }, { x: 2, z: 4.4 }] as const;
     const paint: Paint = { material: 'pilotPaintLane', points: stripe, stripe };

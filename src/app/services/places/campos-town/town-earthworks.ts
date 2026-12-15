@@ -1,0 +1,26 @@
+import { MathUtils } from 'three';
+
+export const BANK_REACH = 26;
+
+export function bankHeight(raw: number, road: number, edge: number, bed: number) {
+  const relief = Math.abs(road - raw);
+  const run = Math.min(BANK_REACH, 14 + 1.6 * relief);
+  const shoulder = road - bed;
+  const t = MathUtils.clamp((edge - 3) / (run - 3), 0, 1);
+  const verge = MathUtils.lerp(t * t * (3 - 2 * t), t, MathUtils.smoothstep(relief, 6, 18) * MathUtils.smoothstep(edge, 5, 12));
+  return MathUtils.lerp(shoulder, raw, verge);
+}
+
+export type Terrace = readonly [xCm: number, yCm: number, zCm: number, street: number, facingX: number, facingZ: number];
+
+export const TERRACE_REACH = 16;
+
+export function terraceHeight(terraces: readonly Terrace[] | undefined, x: number, z: number, ground: number) {
+  if (!terraces) return ground;
+  for (const site of terraces) {
+    const d2 = (x - site[0] / 100) ** 2 + (z - site[2] / 100) ** 2;
+    if (d2 >= TERRACE_REACH ** 2) continue;
+    return MathUtils.lerp(site[1] / 100, ground, MathUtils.smoothstep(Math.sqrt(d2), 8, TERRACE_REACH));
+  }
+  return ground;
+}

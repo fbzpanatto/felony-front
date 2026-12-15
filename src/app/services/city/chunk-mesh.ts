@@ -15,10 +15,10 @@ import { faceAO, groundAO, isAoBatch } from './box-ao';
 import type { MergeEntry } from '../../models/utils';
 import type { StationCanopy } from '../graphics/station-lights';
 import { NIGHT_CITY_BATCHES } from '../graphics/pilot-night';
-import { artworkAtlasDemand } from '../graphics/artwork-atlas';
 import type { OrganicChunkInspection } from './organic-district-chunks';
 
 export interface PreparoDeChunk {
+  readonly omitGround?: boolean;
   key: string;
   cx: number;
   cy: number;
@@ -212,7 +212,7 @@ export class ChunkMesh {
 
     if (prep.organic) {
       group.userData['organic'] = prep.organic.inspection;
-    } else {
+    } else if (!prep.omitGround) {
       const ground = new THREE.Mesh(this.graphics.geo['roadPlane'], this.graphics.mat[this.graphics.pilotAsphalt()]);
       ground.receiveShadow = true;
       group.add(ground);
@@ -417,7 +417,7 @@ export class ChunkMesh {
     group.updateMatrixWorld(true);
     for (const batch of ownedBatches) {
       const mat = batch.material as THREE.Material;
-      if (!mat.transparent) this.graphics.batchCull.attach(batch, artworkAtlasDemand(mat), batch.userData['layers'], variants.get(batch));
+      if (!mat.transparent) this.graphics.batchCull.attach(batch, batch.userData['layers'], variants.get(batch));
     }
 
     group.userData['noCasters'] = !ownedBatches.some(batch => batch.castShadow);

@@ -18,19 +18,27 @@ export function townTexture(pack: TownPack, tile: TownTile, scale: number, close
   if (close) ctx.translate(close.size / 2 - close.x, close.size / 2 - close.z);
   else ctx.translate(PAD - tile.minX, PAD - tile.minZ);
   ctx.lineJoin = ctx.lineCap = 'round';
+  const water = '#4297a5';
   for (const { kind, p } of pack.manifest.features) {
     if (overlay && kind === 'park') continue;
     ctx.beginPath();
     for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i] / 100, p[i + 1] / 100);
     if (kind === 'stream' || kind === 'river') {
-      ctx.strokeStyle = '#476b46';
+      ctx.strokeStyle = overlay ? water : '#476b46';
       ctx.lineWidth = kind === 'river' ? 16 : 6;
       ctx.stroke();
-      ctx.strokeStyle = '#4297a5';
+      ctx.strokeStyle = water;
       ctx.lineWidth -= 4;
       ctx.stroke();
     } else {
-      ctx.fillStyle = kind === 'water' ? '#4297a5' : kind === 'square' ? '#d1ba98' : '#55954f';
+      if (overlay && kind === 'water') {
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.strokeStyle = water;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      ctx.fillStyle = kind === 'water' ? water : kind === 'square' ? '#d1ba98' : '#55954f';
       ctx.fill();
     }
   }
@@ -75,16 +83,18 @@ export function townTexture(pack: TownPack, tile: TownTile, scale: number, close
     }
     for (const s of spans) band(s, !s.road.oneWay ? s.radius - .38 : s.radius, '#45494a');
     for (const s of spans) {
-      if (s.road.oneWay || s.road.lanes < 2) continue;
-      stroke(s, .23, '#f1bf50');
-      if (scale >= 4) stroke(s, .07, '#45494a');
-      if (s.road.lanes !== 4) continue;
+      if (s.road.lanes < 2) continue;
+      if (!s.road.oneWay) {
+        stroke(s, .23, '#f1bf50');
+        if (scale >= 4) stroke(s, .07, '#45494a');
+        if (s.road.lanes !== 4) continue;
+      }
       ctx.save();
       ctx.setLineDash([4, 4]);
       ctx.lineDashOffset = s.station % 8;
       ctx.lineWidth = .18;
       ctx.strokeStyle = '#e7e3d6';
-      for (const side of [-1, 1]) {
+      for (const side of s.road.oneWay ? [0] : [-1, 1]) {
         const offset = side * s.laneWidth * Math.sqrt(s.invLengthSq);
         const x = s.x - offset * s.dz, z = s.z + offset * s.dx;
         ctx.beginPath();

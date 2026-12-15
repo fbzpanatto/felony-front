@@ -11,9 +11,21 @@
     <div class="dev-panel">
       <h2 class="dev-title">DESENVOLVIMENTO</h2>
 
+      <button type="button" class="dev-row" [attr.aria-pressed]="traffic.enabled"
+              (click)="traffic.setEnabled(!traffic.enabled)">
+        <span>TRÁFEGO</span>
+        <span>{{ traffic.enabled ? 'LIGADO' : 'DESLIGADO' }}</span>
+      </button>
+      <button type="button" class="dev-row" [attr.aria-pressed]="police.enabled"
+              (click)="police.setEnabled(!police.enabled)">
+        <span>POLÍCIA</span>
+        <span>{{ police.enabled ? 'LIGADA' : 'DESLIGADA' }}</span>
+      </button>
+
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('summit')">{{ campos.busy() ? 'CARREGANDO CAMPOS…' : 'CAMPOS · SP-123 KM 46' }}</button>
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('capivari')">CAMPOS · CAPIVARI</button>
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('adhemar')">CAMPOS · ADHEMAR DE BARROS</button>
+      <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('macedo')">CAMPOS · MACEDO SOARES</button>
       <button class="dev-row" (click)="teleport(49920)">TELEPORTE 50 KM</button>
       <button class="dev-row" (click)="teleport(96960)">TELEPORTE 100 KM</button>
       <button class="dev-row" (click)="teleportSp070('exit')">SP-070: SAÍDA DA CIDADE</button>

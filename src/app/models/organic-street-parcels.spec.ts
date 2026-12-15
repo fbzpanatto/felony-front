@@ -1,5 +1,4 @@
 import { materializeOrganicDistrictNative, measureOrganicDistrictNative } from '../services/city/organic-district-native';
-import { MURAL_ART } from '../services/graphics/mural-art';
 import type { NativeParcelAsset, NativeParcelMeasure } from './organic-district-parcels';
 import { generateStreetNetwork, type StreetNetwork } from './organic-street-network';
 import { buildStreetGeometry, type StreetGeometry } from './organic-street-geometry';
@@ -108,37 +107,14 @@ describe('organic street parcels', () => {
     expect(low).toBeGreaterThan(2 * full);
   });
 
-  it('keeps buildings of each artwork kind at least one kilometre apart across independently generated tiles', () => {
-    const net = network(MAIN), geometry = geometryOf(net);
-    const offsets = [[0, 0], [-144000, 0], [0, 36000], [144000, 0], [-48000, 0], [0, -144000]] as const;
-    const placements = offsets.flatMap(([dx, dz]) => {
-      const faces = geometry.faces.map(face => ({
-        ...face, outer: face.outer.map(p => ({ x: p.x + dx, z: p.z + dz })),
-      }));
-      const parcels = buildStreetParcels(net, { ...geometry, faces }, measure, [], () => ({ zone: 'commercial', styleSlot: 0 }));
-      return parcels.placements;
-    });
-    for (const pattern of [/[/-]cinema\//, /\/mural(Left|Right)$/]) {
-      const buildings = placements.filter(p => pattern.test(p.recipeId) || pattern.test(p.use));
-      expect(buildings.length).withContext(String(pattern)).toBeGreaterThan(1);
-      for (const [i, a] of buildings.entries()) for (const b of buildings.slice(i + 1)) {
-        const gap = Math.hypot(a.xCm - b.xCm, a.zCm - b.zCm) -
-          Math.hypot(a.halfWidthCm, a.halfDepthCm) - Math.hypot(b.halfWidthCm, b.halfDepthCm);
-        expect(gap).withContext(String(pattern)).toBeGreaterThanOrEqual(100_000);
-      }
-    }
-  });
-
-  it('places open garden approaches and camera-facing murals among ordinary commercial frontages', () => {
+  it('places open garden approaches among ordinary commercial frontages', () => {
     for (const seed of MAIN_SEEDS) {
       const net = network(seed), geometry = geometryOf(net);
       const parcels = buildStreetParcels(net, geometry, measure, [], () => ({ zone: 'commercial', styleSlot: 0 }));
       expect(validateStreetParcels(net, geometry, parcels)).withContext(seed).toEqual([]);
       const gardens = parcels.placements.filter(placement => placement.use.endsWith('/garden'));
-      const murals = parcels.placements.filter(placement => /\/mural(Left|Right)$/.test(placement.use));
       expect(gardens.length).withContext(seed).toBeGreaterThan(0);
-      expect(murals.length).withContext(seed).toBeGreaterThan(0);
-      expect(gardens.length + murals.length).withContext(seed).toBeLessThan(parcels.placements.length);
+      expect(gardens.length).withContext(seed).toBeLessThan(parcels.placements.length);
       for (const placement of gardens) {
         const native = materializeOrganicDistrictNative(placement.use, placement.seed, { x: 0, y: 0, z: 0, yaw: 0 })!;
         const grass = native.parts.filter(part => part.key === 'pilotGrass');
@@ -147,12 +123,6 @@ describe('organic street parcels', () => {
           const lawnCenterZ = part.matrix.elements[14];
           expect(native.colliders.every(collider => collider.maxZ < lawnCenterZ)).withContext(placement.id).toBeTrue();
         }
-      }
-      for (const placement of murals) {
-        const native = materializeOrganicDistrictNative(placement.use, placement.seed, { x: 0, y: 0, z: 0, yaw: placement.yaw })!;
-        const art = native.parts.filter(part => part.key === MURAL_ART);
-        expect(art.length).withContext(placement.id).toBe(1);
-        expect(art[0]!.matrix.elements[8] + art[0]!.matrix.elements[10]).withContext(placement.id).toBeGreaterThan(0);
       }
     }
   });

@@ -8,9 +8,6 @@ import { CarIconService } from '../../services/car-icon.service';
 import { MissionService } from '../../services/mission.service';
 import { CollectiblesService } from '../../services/collectibles.service';
 import { GameLoopService } from '../../services/game-loop.service';
-import { CINEMA_ATLAS } from '../../services/graphics/cinema-posters';
-import { MURAL_GRID } from '../../services/graphics/mural-art';
-import { artworkImage } from './artwork-image';
 import { ALBUM_CURL_DURATION, ALBUM_CURL_STRIPS, albumCurlFrame, albumDragProgress } from './album-page-curl';
 import { vehicleCardStats } from './cardex-vehicle-stats';
 
@@ -18,8 +15,6 @@ const ITEMS_PER_PAGE = 9;
 const VEHICLES_PER_PAGE = 6;
 const ALBUM_CHAPTERS = [
   { key: 'stickers', label: 'Figurinhas' },
-  { key: 'cinema', label: 'Cinema' },
-  { key: 'mural', label: 'Murais' },
   { key: 'vehicles', label: 'Veículos' },
   { key: 'frontier', label: 'Fronteira' },
 ] as const;
@@ -108,33 +103,17 @@ export class CardexComponent {
   });
   readonly pagedCollection = computed(() => this.collectionFor(this.displayedSection()));
   readonly outgoingCollection = computed(() => this.collectionFor(this.section()));
-  readonly artworkKind = computed(() => {
-    const section = this.displayedSection();
-    return section === 'cinema' || section === 'mural' ? section : null;
-  });
-  readonly artworkCount = computed(() => this.artworkKind() === 'cinema' ? CINEMA_ATLAS.films : MURAL_GRID ** 2);
   readonly pageCount = computed(() => this.pagesIn(this.section()));
   private readonly chapterSizes = computed(() => ALBUM_CHAPTERS.map(({ key: section }) => section === 'vehicles'
     ? Math.max(this.pagesIn(section), Math.ceil(this.garage.CATALOG.length / VEHICLES_PER_PAGE))
     : this.pagesIn(section)));
   readonly folioProgress = computed(() => this.folioProgressAt({ section: this.section(), page: this.page() }));
-  readonly artworkSlots = computed(() => {
-    const kind = this.artworkKind();
-    if (!kind) return [];
-    const start = this.displayedPage() * ITEMS_PER_PAGE;
-    return Array.from({ length: Math.min(ITEMS_PER_PAGE, this.artworkCount() - start) }, (_, offset) => ({
-      id: String(start + offset), ...artworkImage(kind, start + offset),
-    }));
-  });
   readonly stickerCount = SEMI_LIVERIES.length;
   readonly visibleCollection = computed(() => {
     if (!this.devPreview) return this.collectibles.collection();
 
-    const numberedIds = (count: number) => new Set(Array.from({ length: count }, (_, index) => String(index)));
     return {
       sticker: new Set(SEMI_LIVERIES.map(brand => brand.id)),
-      cinema: numberedIds(CINEMA_ATLAS.films),
-      mural: numberedIds(MURAL_GRID ** 2),
     };
   });
   readonly pageSlots = computed(() => {
@@ -145,13 +124,6 @@ export class CardexComponent {
   });
   readonly previewItems = computed<CollectiblePreview[]>(() => {
     const collection = this.visibleCollection();
-    const kind = this.artworkKind();
-    if (kind) {
-      return [...collection[kind]]
-        .map(Number)
-        .sort((a, b) => a - b)
-        .map(index => ({ id: String(index), kind, ...artworkImage(kind, index) }));
-    }
     if (this.section() !== 'stickers') return [];
     return SEMI_LIVERIES
       .filter(brand => collection.sticker.has(brand.id))
@@ -246,8 +218,7 @@ export class CardexComponent {
       const count = this.vehicleView() === 'garage' ? this.garage.storedCars().length : this.garage.CATALOG.length;
       return Math.max(1, Math.ceil(count / VEHICLES_PER_PAGE));
     }
-    const count = section === 'cinema' ? CINEMA_ATLAS.films : section === 'mural' ? MURAL_GRID ** 2 : this.stickerCount;
-    return Math.max(1, Math.ceil(count / ITEMS_PER_PAGE));
+    return Math.max(1, Math.ceil(this.stickerCount / ITEMS_PER_PAGE));
   }
 
   private folioProgressAt(destination: PageDestination): number {

@@ -238,7 +238,9 @@ export function* organicSurfaceGeometrySteps(slices: readonly DistrictSurface[],
       if (due()) yield;
     }
   }
+  yield;
   yield* joinSurfaceEdges([...batches.values()]);
+  yield;
   for (const line of paint) {
     for (const piece of gridPieces(clipPaint(line.points, cell), lift)) {
       polygon(line.material, piece.map(p => ({ ...p, y: PAINT_Y + raised(p.x, p.z) })), false, false, line.stripe);

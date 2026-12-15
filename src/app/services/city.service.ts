@@ -17,10 +17,13 @@ import { ChunkStreaming } from './city/streaming';
 import { CityCollision } from './city/city-collision';
 import { organicSurfaceContains, organicSurfaceY, type DistrictSurface } from '../models/organic-district-surfaces';
 import type { OrganicChunkFeed, OrganicChunkInspection } from './city/organic-district-chunks';
-import { buildStreetWorld, streetSeed, type StreetWorld } from './city/street-world';
+import { buildStreetWorld, DEFAULT_STREET_SEED, streetSeed, type StreetWorld } from './city/street-world';
 import { StreetStreamWorld } from './city/street-stream-world';
 import { OpenGround } from './city/open-ground';
-import { sp070Ports, type Sp070Port } from './places/sp070/sp070-lanes';
+import { CAMPOS_LANE_KEY, townLanes } from './places/campos-town/town-lanes';
+import { CAMPOS_HOME, CAMPOS_SERVICES } from './places/campos-town/town-services';
+import { streetServiceAt } from './city/street-services';
+import { drawServiceMarker, SERVICE_ZONE_R } from './city/service-markers';
 import { TownPlace } from './places/campos-town/town-place';
 import type { Sp070DevSpotKind } from './places/sp070/sp070-dev-spots';
 import { Sp070Stream } from './places/sp070/sp070-stream';
@@ -98,13 +101,11 @@ export class CityService {
   }
 
   private async mountStream(sc: THREE.Scene): Promise<void> {
-    const host = new StreetStreamWorld(this.graphics, streetSeed());
-    const { world, ms } = await host.boot();
-    console.info(`Street stream: 3x3 drivable in ${Math.round(ms)} ms`);
+    const host = new StreetStreamWorld(this.graphics, DEFAULT_STREET_SEED);
+    const world = host.bootCampos();
     this.stream = host;
-    let ports: readonly Sp070Port[] | null = null;
-    this.place = new Sp070Stream(sc, this.graphics.mat, sp070ExitX(streetSeed()), {
-      ports: () => ports ??= host.exitLanes ? sp070Ports(host.exitLanes) : null,
+    this.place = new Sp070Stream(sc, this.graphics.mat, sp070ExitX(world.seed), {
+      ports: () => [],
       add: (key, lanes) => host.addPlaceLanes(key, lanes),
       drop: key => host.dropPlaceLanes(key),
       site: (draw, at) => {
@@ -115,7 +116,6 @@ export class CityService {
         return this.mesh.montarChunk({ key: 'sp070-site', cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [] });
       },
     });
-    host.opening = (x, z) => this.place?.place?.onRoad(x, z) ?? false;
     this.town = new TownPlace(sc, this.graphics.mat);
     this.openGround = new OpenGround(sc, (i,j) => !!this.place?.covered(i,j) || !!this.town?.covered(i,j));
     this.graphics.floatingOrigin = true;
@@ -124,6 +124,23 @@ export class CityService {
       if (this.gameState.gpsTarget()?.key === `street:${from.x}:${from.z}`) this.gameState.setStreetGpsTarget(streetServiceGpsTarget(spot));
     };
     this.mountStreet(sc, world);
+    if (!await this.town.prepare(world.spawn.x, world.spawn.z)) throw new Error('Campos indisponível');
+    const graph = this.town.pursuitAt(CAMPOS_HOME.x, CAMPOS_HOME.z);
+    if (!graph) throw new Error('Ruas de Campos indisponíveis');
+    const install = host.atlas.add(CAMPOS_LANE_KEY, townLanes(graph.traffic));
+    let deadline = performance.now() + 6;
+    while (!install.next().done) {
+      if (performance.now() < deadline) continue;
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      deadline = performance.now() + 6;
+    }
+    for (const spot of CAMPOS_SERVICES) {
+      const bk = new Buckets(this.graphics, true);
+      drawServiceMarker(bk, this.graphics, spot.type, 0, 0, false, 0, 0.16);
+      placeBuckets(bk, { ...spot, pitch: Math.atan(spot.grade) });
+      const { group } = this.mesh.montarChunk({ key: spot.type, cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [], omitGround: true });
+      group.name = 'Campos · ' + spot.type;
+    }
   }
 
   private mountStreet(sc: THREE.Scene, world: StreetWorld): void {
@@ -253,7 +270,12 @@ export class CityService {
     return this.collision.collideSignals(pos, radius, out);
   }
 
-  serviceAt(x: number, z: number): ServiceZone | null {
+  serviceAt(x: number, z: number, height = 0): ServiceZone | null {
+    if (this.town) {
+      const s = streetServiceAt(CAMPOS_SERVICES, x, z, height);
+      return s ? { type: s.type, x: s.x, z: s.z, r: SERVICE_ZONE_R } : null;
+    }
+    if (height > 1.5) return null;
     for (const s of this.services) {
       const dx = s.x - x, dz = s.z - z;
       if (dx * dx + dz * dz < s.r * s.r) return s;

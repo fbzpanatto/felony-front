@@ -4,7 +4,6 @@ import type { RegionCoord } from './regional-plan';
 import type { BlockFace, FaceRun, StreetGeometry, StreetSurface } from './organic-street-geometry';
 import { parseStreetUse, streetUse, type StreetLandUseAt, type StreetTier, type StreetUse, type StreetZone } from './organic-street-landuse';
 import type { StreetEdge, StreetNetwork, StreetPointCm } from './organic-street-network';
-import { artworkSite } from './organic-street-artwork-spacing';
 import { hash2 } from './utils';
 
 export const STREET_PARCELS_VERSION = 'organic-street-parcels-v1';
@@ -20,8 +19,6 @@ export const MIN_LOT_FRONTAGE_CM = 600;
 export const MIN_LOT_DEPTH_CM = 800;
 export const MIN_LOT_AREA_CM2 = 600 * 800;
 
-const CINEMA_RECIPE = /[/-]cinema\//;
-const MURAL_RECIPE = /\/mural-[^/]+\//;
 const SEAM_CM = 2;
 
 export const EDGE_CM = 2;
@@ -45,7 +42,6 @@ const TANGENT_CM = 300;
 const UINT32 = 0x100000000;
 const GARDEN_SHARE = 0.18;
 const FULL_HEIGHT_SHARE = 0.35;
-const MURAL_SHARE = 0.2;
 const VILLA_MIN_ROW_LENGTH = 5;
 const VILLA_MIN_WIDTH_SHARE = 0.8;
 
@@ -142,7 +138,6 @@ interface Obb {
 interface RunWindow { from: number; to: number }
 
 interface RunContext {
-  readonly artworkSites: Set<string>;
   readonly network: StreetNetwork;
   readonly measure: NativeParcelMeasure;
   readonly face: BlockFace;
@@ -325,20 +320,7 @@ function streetKits(ctx: RunContext, runIndex: number, points: readonly Pt[], cu
   if (!narrow && !yard && (zone === 'residential' || zone === 'commercial' || zone === 'downtown') && variety < GARDEN_SHARE) {
     tiers.unshift('garden');
   }
-  if (!narrow && tier === 'full' && (zone === 'commercial' || zone === 'downtown') && variety >= GARDEN_SHARE && variety < GARDEN_SHARE + MURAL_SHARE) {
-    tiers.unshift(probe.x + probe.z < start.x + start.z ? 'muralRight' : 'muralLeft');
-  }
-  const kits = tiers.map(t => kitFor(ctx.measure, streetUse(found.styleSlot, zone, t), seed % SEED_VARIANTS, zone, found.styleSlot)).filter((kit): kit is Kit => !!kit);
-  const cinema = kits.find(kit => CINEMA_RECIPE.test(kit.asset.recipeId));
-  if (cinema) {
-    for (let offset = 1; offset < SEED_VARIANTS; offset++) {
-      const alternate = kitFor(ctx.measure, cinema.use, (cinema.seed + offset) % SEED_VARIANTS, zone, found.styleSlot);
-      if (!alternate || CINEMA_RECIPE.test(alternate.asset.recipeId)) continue;
-      kits.push(alternate);
-      break;
-    }
-  }
-  return kits;
+  return tiers.map(t => kitFor(ctx.measure, streetUse(found.styleSlot, zone, t), seed % SEED_VARIANTS, zone, found.styleSlot)).filter((kit): kit is Kit => !!kit);
 }
 
 function frameFor(points: readonly Pt[], cum: readonly number[], s0: number, s1: number, kit: Kit): Frame | null {
@@ -422,22 +404,12 @@ function tryKits(ctx: RunContext, runIndex: number, slot: number, kits: readonly
     if (s1 > end) continue;
     const frame = frameFor(points, cum, s0, s1, kit);
     if (!frame) continue;
-    const recipe = kit.asset.recipeId;
-    const artwork = CINEMA_RECIPE.test(recipe) ? 'cinema' : MURAL_RECIPE.test(recipe) ? 'mural' : null;
-    let artworkKey: string | undefined;
-    if (artwork) {
-      const site = artworkSite(ctx.face.outer[0]!, centerOf(frame, kit), Math.hypot(kit.hx, kit.hz));
-      if (site === null) continue;
-      artworkKey = `${artwork}/${site}`;
-      if (ctx.artworkSites.has(artworkKey)) continue;
-    }
     const front = ctx.landUse ? frontRing(points, cum, s0, s1, frame, kit) : null;
     const sealed = front && frontValid(front) && fitsFace(ctx.face, front, ctx.faceLots, ctx.exclusions);
     if (!sealed && kit.gap < LOT_GAP_CM) continue;
     const ring = sealed ? front : lotRing(frame, kit);
     if (ring !== front && !fitsFace(ctx.face, ring, ctx.faceLots, ctx.exclusions)) continue;
     emit(ctx, runIndex, slot, kit, frame, ring);
-    if (artworkKey !== undefined) ctx.artworkSites.add(artworkKey);
     return s1;
   }
   return null;
@@ -622,10 +594,9 @@ export function buildStreetParcels(network: StreetNetwork, geometry: StreetGeome
   const edges = new Map(network.edges.map(edge => [edge.id, edge]));
   const out = { lots: [] as StreetLot[], placements: [] as StreetPlacement[], colliders: [] as StreetCollider[] };
   const openSpaces: StreetOpenSpace[] = [];
-  const artworkSites = new Set<string>();
   for (const face of geometry.faces) {
     const faceLots: StreetLot[] = [];
-    const ctx: RunContext = { artworkSites, network, measure, face, faceLots, exclusions: [...exclusions, ...blocked], civicExclusions: exclusions, landUse, yawQuantum, windows: new Map(), out };
+    const ctx: RunContext = { network, measure, face, faceLots, exclusions: [...exclusions, ...blocked], civicExclusions: exclusions, landUse, yawQuantum, windows: new Map(), out };
     const sides = face.runs.map(run => run.source.kind === 'edge' && run.source.side && run.source.edgeId ? edges.get(run.source.edgeId) : undefined);
     const island = sides.some(edge => edge) && sides.every(edge => !edge || edge.role === 'roundabout');
     if (!island) {

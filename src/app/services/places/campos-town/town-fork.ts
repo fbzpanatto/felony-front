@@ -1,11 +1,11 @@
 import { Color, Vector3 } from 'three';
 import type { RoadSection } from '../real-road/real-road';
-import { surface } from '../real-road/road-mesh';
+import { pavementTones, surface } from '../real-road/road-mesh';
 
 export function forkMarkings(forks: RoadSection[][]) {
   if (!forks.every(leg => leg.length)) return;
   const vertices: number[] = [], indices: number[] = [], colors: number[] = [];
-  const asphalt = new Color(0x45494a), white = new Color(0xe7e3d6), yellow = new Color(0xf1bf50);
+  const { asphalt, white, yellow } = pavementTones;
   const vertex = (p: Vector3, color: Color) => {
     color.toArray(colors, colors.length);
     return vertices.push(p.x, p.y, p.z) / 3 - 1;

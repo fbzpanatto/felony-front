@@ -1,11 +1,7 @@
-import { vehicleContactTexture } from './vehicle-contact';
 import { tireMarkMaterial } from './tire-mark-material';
 import { URBAN_PAVERS } from './urban-surface';
 import * as THREE from 'three';
 import { buildCityNightMaterials, pilotWindowGlow } from './pilot-night';
-import { CINEMA_POSTERS, CINEMA_POSTER_ASSET, cinemaPosterMaterial } from './cinema-posters';
-import { MURAL_ART, MURAL_ASSET, muralMaterial } from './mural-art';
-import { createArtworkAtlasLoader } from './artwork-atlas';
 import { VAULT_BANK_SIGNS, vaultBankSignMaterial } from './vault-bank-signs';
 import { CENTRAL_OFFICE_GLASS, centralOfficeGlassMaterial } from './glass-surface';
 import { GROUND, wallSurfaceShader } from './wall-surface';
@@ -50,7 +46,6 @@ export function buildSprites(resources: BaseResourcesContext): void {
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
   tex['glow'] = toTex(cv);
-  tex['vehicleContact'] = vehicleContactTexture();
 
   const beam = makeCanvas(128, 128);
   const beamCtx = beam.getContext('2d')!;
@@ -393,13 +388,6 @@ export function buildMats(ctx: BaseResourcesContext): void {
   void loadLawnSurface(renderer.capabilities.getMaxAnisotropy());
   void loadFacadeSurface(renderer.capabilities.getMaxAnisotropy());
   const m = ctx.mat;
-  const loadArtworkAtlas = createArtworkAtlasLoader(renderer);
-  const cinema = cinemaPosterMaterial();
-  const mural = muralMaterial();
-  loadArtworkAtlas(cinema, CINEMA_POSTER_ASSET, true);
-  loadArtworkAtlas(mural, MURAL_ASSET);
-  m[CINEMA_POSTERS] = cinema;
-  m[MURAL_ART] = mural;
   m[VAULT_BANK_SIGNS] = vaultBankSignMaterial();
   m['solid'] = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.83, metalness: 0 });
   wallSurfaceShader(m['solid']);
@@ -508,10 +496,6 @@ export function buildMats(ctx: BaseResourcesContext): void {
   m['glassStain'] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.92, envMapIntensity: 0.30 });
   m[CENTRAL_OFFICE_GLASS] = centralOfficeGlassMaterial();
   m['tire'] = new THREE.MeshStandardMaterial({ color: 0x14161c, envMapIntensity: 0.15 });
-  m['blob'] = new THREE.MeshBasicMaterial({
-    map: ctx.tex['vehicleContact'], color: 0x000000, transparent: true, opacity: 0.58,
-    depthWrite: false, blending: THREE.NormalBlending,
-  });
 
   m['neonCyan'] = new THREE.MeshBasicMaterial({ color: PALETTE.accentBlue, toneMapped: false });
   m['neonPink'] = new THREE.MeshBasicMaterial({ color: PALETTE.accentRed, toneMapped: false });

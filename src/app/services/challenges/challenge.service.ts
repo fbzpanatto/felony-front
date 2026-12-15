@@ -1,3 +1,4 @@
+import { mountainAssets, type ForestAssets } from '../places/campos-town/forest-assets';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { CONFIG, VEHICLE_SPECS } from '../../models/constants';
@@ -41,6 +42,7 @@ export class ChallengeService {
     return { startKm, endKm, length: roadBends(localAxis(axisXY), mountainOrigin).length };
   });
   private mountainSky?: Pick<THREE.Scene, 'background' | 'fog'>;
+  private forest?: ForestAssets;
   private stage?: ReturnType<typeof camposStage>;
   readonly course = computed(() => this.mountain() ? camposChallenge : COURSES[this.index()]);
   readonly license = computed(() => this.index() < FIRST_C_COURSE ? 'D' : 'C');
@@ -91,7 +93,10 @@ export class ChallengeService {
   open(mountain = this.mountain()): void {
     this.mountain.set(mountain);
     if (mountain && !this.mountainReady()) {
-      void loadCampos().then(() => this.mountainReady.set(true)).catch(() => {
+      void Promise.all([loadCampos(), mountainAssets()]).then(([, assets]) => {
+        this.forest = assets ?? undefined;
+        this.mountainReady.set(true);
+      }).catch(() => {
         if (this.mountain()) this.notice.set('Falha ao carregar a serra. Reabra o desafio para tentar de novo.');
       });
     }
@@ -112,7 +117,7 @@ export class ChallengeService {
     if (this.mountain() && !this.mountainReady()) return;
     this.clearCar();
     const id = this.index();
-    this.stage = this.mountain() ? camposStage(this.direction(), this.short(), this.graphics.mat) : undefined;
+    this.stage = this.mountain() ? camposStage(this.direction(), this.short(), this.graphics.mat, this.forest) : undefined;
     const route = this.stage?.route.course ?? this.routes.get(id) ?? cityCourse(this.course(), this.city.streetWorld,
       (x, z) => this.city.isOnRoad(x, z));
     if (!route) {

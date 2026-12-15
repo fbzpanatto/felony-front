@@ -20,6 +20,40 @@ describe('StreetWorldAuthority', () => {
     };
   }
 
+  it('syncs a fresh position and excludes the player and coupled trailer from collection', async () => {
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    api.playStreet.and.returnValue(of(ok));
+    const position = { x: 1, y: 0, z: 2 };
+    const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: true }), () => [], () => {}, idle);
+    expect(await authority.syncRespawn()).toBeFalse();
+    authority.start('run', performance.now());
+    await settle();
+    position.x = 2;
+    await new Promise<void>(resolve => setTimeout(resolve, 5));
+    expect(await authority.syncRespawn()).toBeTrue();
+    expect(api.playStreet.calls.mostRecent().args[1].trail.at(-1)?.[0]).toBe(2);
+    const player = { streetId: '0:0:1:0' } as Vehicle;
+    const trailer = { tractor: player } as Vehicle;
+    expect(authority.canPickSticker(player, player)).toBeFalse();
+    expect(authority.canPickSticker(trailer, player)).toBeFalse();
+    expect(authority.canPickSticker({ streetId: '0:0:2:0' } as Vehicle, player)).toBeTrue();
+  });
+
+  it('samples the stopped car twice and cancels a respawn when the run ends', async () => {
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    api.playStreet.and.returnValue(of(ok));
+    const position = { x: 1, y: 0, z: 2 };
+    const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: false }), () => [], () => {}, idle);
+    authority.start('run', performance.now());
+    await settle();
+    expect(await authority.syncRespawn()).toBeTrue();
+    const samples = api.playStreet.calls.allArgs().flatMap(([, request]) => request.trail);
+    expect(samples.at(-1)![3] - samples.at(-2)![3]).toBeGreaterThanOrEqual(100);
+    const pending = authority.syncRespawn();
+    authority.stop();
+    expect(await pending).toBeFalse();
+  });
+
   it('starts at zero despite fractional clock skew and stays silent while stationary', async () => {
     let now = 100;
     spyOn(performance, 'now').and.callFake(() => now);
@@ -38,6 +72,26 @@ describe('StreetWorldAuthority', () => {
     authority.update();
     await settle();
     expect(api.playStreet.calls.mostRecent().args[1].trail[0]![0]).toBe(2);
+  });
+
+  it('reports a newly arrived highway car before requesting entry', async () => {
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    api.playStreet.and.returnValue(of(ok));
+    const car = { id: '10:-90:0:0', x: 4068.92, z: -32748.82, y: 27.86, angle: -1.87, speed: 0 };
+    let present = false;
+    const authority = new StreetWorldAuthority(api, () => ({ position: car, onFoot: true }),
+      () => present ? [car] : [], () => {}, idle);
+    authority.start('run', performance.now());
+    await settle();
+    present = true;
+    const truck = { streetId: car.id } as Vehicle;
+    api.playStreet.and.returnValues(of(ok), of({ ...ok, receipt: { runId: 'run', eventId: 'event' } }));
+    expect(await authority.enter(truck)).toBeTrue();
+    expect(authority.canPickSticker(truck, {} as Vehicle)).toBeFalse();
+    const requests = api.playStreet.calls.allArgs().map(([, request]) => request);
+    expect(requests.map(request => request.action.kind)).toEqual(['progress', 'progress', 'enter']);
+    expect(requests[1].traffic).toEqual([car]);
+    expect(requests[2].trail.at(-1)![3] - requests[1].trail.at(-1)![3]).toBeGreaterThanOrEqual(300);
   });
 
   it('keeps on-foot samples out of the driving trail while entry awaits confirmation', async () => {
@@ -100,7 +154,7 @@ describe('StreetWorldAuthority', () => {
       const events: ApiRunEvent[] = [drift, drift];
       economy.take = () => events;
       await authority.enter({ streetId: '0:0:1:0' } as Vehicle);
-      await authority.collect({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, false);
+      await authority.collect({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
       const sent = api.playStreet.calls.allArgs().filter(([, request]) => request.action.kind === 'enter' || request.action.kind === 'pick');
       expect(sent.length).toBe(2);
       expect(sent.every(([, request]) => request.events === undefined)).toBeTrue();
@@ -139,6 +193,28 @@ describe('StreetWorldAuthority', () => {
       await settle();
       expect(api.playStreet).toHaveBeenCalledTimes(2);
       expect(api.playStreet.calls.mostRecent().args[1].events).toEqual([drift]);
+    });
+
+    it('keeps the deposit at the vault while a progress request is pending', async () => {
+      let now = 100;
+      spyOn(performance, 'now').and.callFake(() => now);
+      const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+      const progress = new Subject<StreetResponse>();
+      api.playStreet.and.returnValues(progress, of(ok));
+      const position = { x: 0, y: 0, z: 0 };
+      const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: false }), () => [], () => {}, idle);
+      authority.start('run', now);
+      await settle();
+      now += 500;
+      position.x = 10;
+      const deposit = authority.deposit();
+      now += 500;
+      position.x = 20;
+      authority.update();
+      progress.next(ok);
+      expect(await deposit).toBeTrue();
+      expect(api.playStreet.calls.mostRecent().args[1].trail.at(-1)?.[0]).toBe(10);
+      expect(authority.finalTrail('run')?.at(-1)?.[0]).toBe(20);
     });
 
     it('keeps a single deposit in flight', async () => {

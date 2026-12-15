@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { TrafficShadows } from './traffic-shadows';
 import { CONFIG } from '../../models/constants';
 import type { QualityLevel } from '../../models/types';
 import { perfBegin, perfEnd } from '../../models/perf-probe';
 import type { Vehicle } from '../../models/vehicle';
 import { attachShadowProxy, setShadowProxiesVisible, shadowProxyId } from '../vehicles/shadow-proxy';
+import { canopyShadowMaterial } from './canopy-shadow';
 import type { ChunkViewCull } from './chunk-view-cull';
 
 export const STATIC_SHADOW = 'staticShadow';
@@ -15,6 +17,7 @@ export function markStaticShadowDirty(): void {
 }
 
 export class ShadowCache {
+  readonly traffic = new TrafficShadows();
   private readonly pass = new THREE.Scene();
   private readonly roots: THREE.Object3D[] = [];
   private readonly lightMatrix = new THREE.Matrix4();
@@ -27,11 +30,9 @@ export class ShadowCache {
   private readonly poses: THREE.Matrix4[] = [];
   private proxy = -1;
   private moved = true;
-  private contact?: THREE.Object3D;
 
   setQuality(map: Pick<THREE.WebGLShadowMap, 'enabled' | 'needsUpdate'>, sun: THREE.DirectionalLight, tier: QualityLevel): void {
     const { shadows, shadowMap: size } = CONFIG.QUALITY[tier] ?? CONFIG.QUALITY.medium;
-    if (tier !== 'high') this.setVehicle(null);
     const resize = sun.shadow.mapSize.width !== size;
     const switched = map.enabled !== shadows || sun.castShadow !== shadows;
     map.enabled = sun.castShadow = shadows;
@@ -46,14 +47,11 @@ export class ShadowCache {
   setVehicle(vehicle: Vehicle | null): void {
     const root = vehicle?.mesh ?? null;
     if (this.player === root) return;
-    if (this.contact) this.contact.visible = true;
     this.player = root;
     this.moved = true;
     this.movingParts.length = 0;
     if (vehicle && root) this.movingParts.push(root, vehicle.body, ...vehicle.wheels);
     while (this.poses.length < this.movingParts.length) this.poses.push(new THREE.Matrix4());
-    this.contact = root?.children.find(child => child.userData['isBlob']);
-    if (this.contact) this.contact.visible = false;
     if (vehicle && root) attachShadowProxy(vehicle);
     if (!root || !this.cache) this.invalidate();
   }
@@ -87,19 +85,28 @@ export class ShadowCache {
       if (scene !== gameScene) return render(lights, scene, camera);
       if (!shadowMap.enabled || !lights.length) return;
       const player = this.player;
+      const lightCamera = sun.shadow.camera;
+      this.projection.multiplyMatrices(lightCamera.projectionMatrix, lightCamera.matrixWorldInverse);
+      this.shadowFrustum.setFromProjectionMatrix(this.projection, lightCamera.coordinateSystem);
+      const trafficMoved = this.traffic.update(scene, player, this.shadowFrustum);
+      const dynamic = !!player || this.traffic.count > 0;
       if (this.revision !== staticRevision) viewCull.forget();
       viewCull.reveal();
       try {
-        const dirty = this.collectStatics(scene, sun.shadow.camera, viewCull) || this.revision !== staticRevision || !sun.shadow.map
-          || !this.lightMatrix.equals(sun.shadow.matrix) || (!!player !== !!this.cache);
+        const dirty = this.collectStatics(scene, viewCull) || this.revision !== staticRevision || !sun.shadow.map
+          || !this.lightMatrix.equals(sun.shadow.matrix) || (dynamic !== !!this.cache);
         if (dirty) {
           const start = perfBegin();
           shadowMap.needsUpdate = true;
+          canopyShadowMaterial.visible = true;
           render(lights, this.pass, camera);
           if (!sun.shadow.map) return;
-          if (player) {
+          if (dynamic) {
             this.storeStatic(renderer, sun.shadow.map as THREE.WebGLRenderTarget);
             this.moved = true;
+          } else {
+            this.cache?.dispose();
+            this.cache = null;
           }
           this.lightMatrix.copy(sun.shadow.matrix);
           this.revision = staticRevision;
@@ -107,11 +114,14 @@ export class ShadowCache {
         }
       } finally {
         this.pass.children.length = 0;
+        canopyShadowMaterial.visible = false;
         viewCull.conceal();
       }
 
       const target = sun.shadow.map as THREE.WebGLRenderTarget | null;
-      if (!player || !target || !this.cache || !this.poseChanged(player)) return;
+      if (!target || !this.cache) return;
+      const playerMoved = player && this.poseChanged(player);
+      if (!this.moved && !playerMoved && !trafficMoved) return;
       const cache = this.cache;
       const start = perfBegin();
       // Three clears the target immediately before drawing the moving caster.
@@ -122,23 +132,24 @@ export class ShadowCache {
         renderer.setRenderTarget(target);
       };
       try {
-        setShadowProxiesVisible(player, true);
-        this.pass.children.push(player);
+        if (player) {
+          setShadowProxiesVisible(player, true);
+          this.pass.children.push(player);
+        }
+        this.traffic.appendTo(this.pass);
         shadowMap.needsUpdate = true;
         render(lights, this.pass, camera);
         this.moved = false;
       } finally {
         this.pass.children.length = 0;
-        setShadowProxiesVisible(player, false);
+        if (player) setShadowProxiesVisible(player, false);
         renderer.clear = clear;
         perfEnd('shadow.dynamic', start);
       }
     };
   }
 
-  private collectStatics(scene: THREE.Scene, camera: THREE.Camera, view: ChunkViewCull): boolean {
-    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.shadowFrustum.setFromProjectionMatrix(this.projection, camera.coordinateSystem);
+  private collectStatics(scene: THREE.Scene, view: ChunkViewCull): boolean {
     let changed = false;
     for (const root of view.staticRoots(scene)) {
       if (!root.visible || root.userData['noCasters']) continue;

@@ -12,7 +12,7 @@ import { marketCorner } from './market-corner';
 import { centralOffice } from './central-office';
 import { freightDepot, memorial, observatory, terraceFlats } from './district-buildings';
 import { gardenVilla, rowHomes, setbackTower, slabBlock } from './residential-buildings';
-import { bank, cinema, cornerRestaurant, logisticsCenter, shoppingParade, supermarket, workshop } from './commercial-buildings';
+import { bank, cornerRestaurant, logisticsCenter, shoppingParade, supermarket, workshop } from './commercial-buildings';
 import { busTerminal, hospital, library, policeStation, theater, waterTower } from './public-buildings';
 import { ZONE_RECIPES } from './zone-buildings';
 import { haussmannSink } from './styles/haussmann-pilot';
@@ -38,7 +38,6 @@ export interface ShopRow {
   readonly style?: BuildingStyle;
   readonly zone?: Zone;
   readonly cornerSide?: number;
-  readonly muralStreetSide?: -1 | 1;
   readonly streetFrontage?: boolean;
 }
 
@@ -50,7 +49,6 @@ export interface ShopPlan {
   readonly alley?: boolean;
   readonly cornerSide?: number;
   readonly cornerArc?: number;
-  readonly muralSide?: -1 | 1;
   readonly storefrontPilot?: StorefrontPilot;
   readonly centralOfficePilot?: boolean;
   readonly streetLobby?: boolean;
@@ -77,7 +75,7 @@ const SIZES: Readonly<Partial<Record<BuildingType, readonly [number, number]>>> 
   walkup: [9, 17], mainStreet: [7, 14], artDeco: [15, 24], diner: [9, 14], haussmann: [13, 24], palazzo: [11, 20], gabled: [6, 9],
   freightDepot: [14, 30], terraceFlats: [12, 24], observatory: [14, 30], memorial: [10, 26],
   rowHomes: [12, 24], gardenVilla: [10, 18], slabBlock: [18, 30], setbackTower: [16, 26], supermarket: [18, 32],
-  cinema: [14, 24], bank: [14, 24], cornerRestaurant: [8, 14], shoppingParade: [16, 30], workshop: [12, 22], logisticsCenter: [20, 36],
+  bank: [14, 24], cornerRestaurant: [8, 14], shoppingParade: [16, 30], workshop: [12, 22], logisticsCenter: [20, 36],
   hospital: [20, 36], library: [16, 28], theater: [18, 30], policeStation: [14, 24], busTerminal: [20, 36], waterTower: [12, 20],
   fachwerk: [8, 16], rathaus: [18, 32], russianBlock: [14, 26], orthodoxHall: [18, 34], haveli: [12, 24], chhatriHall: [18, 34],
   chineseShop: [9, 18], guildHall: [18, 32], hanok: [12, 22], hanokHall: [18, 32], frenchCafe: [10, 18], chateau: [18, 34],
@@ -91,7 +89,7 @@ const FLOORS: Readonly<Partial<Record<BuildingType, readonly [number, number]>>>
   silos: [3, 5], containers: [1, 1], temple: [2, 3], clockTower: [4, 7], walkup: [3, 6], mainStreet: [1, 2], artDeco: [6, 7],
   freightDepot: [1, 1], terraceFlats: [2, 5], observatory: [2, 3], memorial: [2, 4],
   rowHomes: [2, 2], gardenVilla: [2, 2], slabBlock: [3, 5], setbackTower: [4, 7], supermarket: [1, 1],
-  cinema: [2, 3], bank: [2, 3], cornerRestaurant: [1, 1], shoppingParade: [1, 1], workshop: [1, 1], logisticsCenter: [1, 1],
+  bank: [2, 3], cornerRestaurant: [1, 1], shoppingParade: [1, 1], workshop: [1, 1], logisticsCenter: [1, 1],
   hospital: [3, 6], library: [2, 3], theater: [2, 3], policeStation: [2, 3], busTerminal: [1, 1], waterTower: [3, 4],
   fachwerk: [2, 4], rathaus: [2, 3], russianBlock: [3, 6], orthodoxHall: [2, 3], haveli: [2, 4], chhatriHall: [2, 3],
   chineseShop: [2, 4], guildHall: [2, 3], hanok: [1, 1], hanokHall: [2, 2], frenchCafe: [2, 4], chateau: [2, 3],
@@ -187,7 +185,7 @@ function wallHeight(type: BuildingType, floors: number): number {
 const RECIPES: Readonly<Partial<Record<BuildingType, Recipe>>> = {
   shop: buildShop, pencil: buildPencil, apartment: buildApartment, office: buildOffice, warehouse: buildWarehouse,
   freightDepot, terraceFlats, observatory, memorial,
-  rowHomes, gardenVilla, slabBlock, setbackTower, supermarket, cinema, bank, cornerRestaurant, shoppingParade,
+  rowHomes, gardenVilla, slabBlock, setbackTower, supermarket, bank, cornerRestaurant, shoppingParade,
   workshop, logisticsCenter, hospital, library, theater, policeStation, busTerminal, waterTower,
   parking: buildParking, pitched: buildPitched, civic: buildCivic, ...ZONE_RECIPES,
 };
@@ -207,12 +205,9 @@ export function buildUnit(sink: ShopSink, plan: ShopPlan, onZ: boolean, dir: num
   const p = new Placer(haussmann ? haussmannSink(sink) : sink, plan.rect, onZ, dir, seed);
   const [wall, trim] = plan.type === 'civic' ? style.civicWall : p.pick(style.walls, 1);
   const recipe = style.recipes[plan.type] ?? RECIPES[plan.type] ?? buildShop;
-  const muralSide = plan.muralSide;
-  const mural = plan.type === 'pencil' && plan.floors >= 5 && p.d >= 5.5
-    && (muralSide === -1 ? freeLeft : muralSide === 1 && freeRight);
   const job: Job = {
     p, zone: plan.zone, floors: plan.floors, h: wallHeight(plan.type, plan.floors), wall, trim: haussmann ? trim : trimTone(wall),
-    accent: trim, left, right, back, freeLeft, freeRight, style, muralSide: mural ? muralSide : undefined,
+    accent: trim, left, right, back, freeLeft, freeRight, style,
     simpleUpperSideWindows: plan.type === 'pencil' || plan.type === 'gabled',
     windowSurface: haussmann ? 'haussmann_window' : undefined, storefrontPilot: plan.storefrontPilot,
     streetFrontage: plan.streetFrontage, reservationGeometry: plan.reservationGeometry, lobbyFinish: plan.streetLobby ? streetLobbyProfile(plan.type) : undefined,
@@ -230,9 +225,7 @@ function shopLine(sink: ShopSink, row: ShopRow, back: boolean): void {
     const after = i > 0 && plans[i - 1].alley === true;
     const prev = i > 0 && !after ? heights[i - 1] : 0;
     const next = i < plans.length - 1 && !plan.alley ? heights[i + 1] : 0;
-    const muralSide = row.muralStreetSide;
-    const streetEnd = muralSide === -1 ? i === 0 : muralSide === 1 && i === plans.length - 1;
-    buildUnit(sink, { ...plan, muralSide: streetEnd ? muralSide : undefined, streetFrontage: row.streetFrontage },
+    buildUnit(sink, { ...plan, streetFrontage: row.streetFrontage },
       row.onZ, row.dir, row.seed * 5 + i + 1, prev < heights[i], next < heights[i], back, row.style,
       i === 0 || after, i === plans.length - 1 || plan.alley === true);
     if (plan.alley) alleyWay(sink, plan.rect, row);
@@ -265,5 +258,5 @@ export function shopRow(sink: ShopSink, row: ShopRow): void {
   const front: Rect = onZ ? { x: r.x, z: r.z + shift, sx: r.sx, sz: half } : { x: r.x + shift, z: r.z, sx: half, sz: r.sz };
   const back: Rect = onZ ? { x: r.x, z: r.z - shift, sx: r.sx, sz: half } : { x: r.x - shift, z: r.z, sx: half, sz: r.sz };
   shopLine(sink, { ...row, rect: front }, false);
-  shopLine(sink, { ...row, rect: back, dir: -dir, seed: row.seed + 101, cornerSide: 0, muralStreetSide: undefined }, false);
+  shopLine(sink, { ...row, rect: back, dir: -dir, seed: row.seed + 101, cornerSide: 0 }, false);
 }

@@ -15,7 +15,7 @@ import { computeTrueStats } from './dyno';
 import { emptyUpgradeLevels, ganhoPf } from './stored-vehicle';
 
 const TYPES = ['ronin', 'muscle', 'charger69', 'kaido', 'kanjo'] as const;
-const FALLBACKS = Object.fromEntries(TYPES.map(type => [type, CONFIG.VEHICLES[type]]));
+const FALLBACKS = { ...CONFIG.VEHICLES };
 const PART = { id: 'test-engine', slot: 'engine', tier: 1, price_cents: 500, mods: { accel: 20, mass: -4 } };
 
 describe('authenticated parts purchases', () => {

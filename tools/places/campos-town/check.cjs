@@ -6,7 +6,10 @@ const out = path.join(__dirname, 'out');
 fs.mkdirSync(out, { recursive: true });
 const outfile = path.join(out, 'pack.cjs');
 buildSync({ entryPoints: [path.join(__dirname, '../../../src/app/services/places/campos-town/town-pack.ts')], bundle: true, platform: 'node', outfile });
-const { TownPack } = require(outfile);
+const { TownPack, TOWN_WIDTHS } = require(outfile);
+const lane = TOWN_WIDTHS.avenueLane;
+const edge = TOWN_WIDTHS.avenueEdge;
+const four = 2*lane + edge, two = lane + edge, single = lane*.75 + edge;
 const root = path.resolve(__dirname, '../../../public/assets/places/campos-town/v1');
 const manifest = require(path.join(root, 'manifest.json'));
 const tiles = manifest.tiles.map(({ i, j }) => require(path.join(root, `t_${i}_${j}.json`)));
@@ -18,19 +21,21 @@ const avenues = new Map();
 
 for (const tile of tiles) {
   for (const s of pack.spans(tile)) {
+    assert.equal(s.laneWidth, lane);
+    const required = s.road.lanes * lane / 2 + edge;
+    assert(Math.min(s.radius,s.endRadius) >= required - 1e-6, 'Narrow carriageway at ' + [s.x,s.z]);
     if (!s.road.oneWay) {
       assert(s.road.lanes >= 2);
       assert(Math.min(s.radius, s.endRadius) >= 6.24);
     }
     if (s.road.lanes === 4) {
       assert(!s.road.oneWay);
-      assert.equal(s.radius, 9.3);
+      assert.equal(s.radius, four);
       assert.equal(s.endRadius, s.radius);
-      assert.equal(s.laneWidth, 4.5);
     }
-    if (s.station > 0 || s.road.lanes === 4) {
-      if (!avenues.has(s.road.name)) avenues.set(s.road.name, new Set());
-      avenues.get(s.road.name).add(s);
+    if (s.corridor) {
+      if (!avenues.has(s.corridor)) avenues.set(s.corridor, new Set());
+      avenues.get(s.corridor).add(s);
     }
     if (s.road.name) widths.set(s.road.name, [s.laneWidth, s.radius * 2]);
   }
@@ -38,22 +43,42 @@ for (const tile of tiles) {
 assert.deepEqual(widths.get('Rua Condelac Chaves de Andrade'), [5.94, 12.48]);
 assert.deepEqual(widths.get('Avenida Alto da Boa Vista'), [5.94, 12.48]);
 assert.deepEqual(widths.get('Avenida Vitor Godinho'), [5.94, 12.48]);
-assert.deepEqual([...avenues.keys()].sort(), ['Avenida Adhemar de Barros', 'Avenida José de Oliveira Damas']);
+const endpoints = new Map([
+  [266394049, [6.24, 6.24]], [229002381, [6.24, 6.24]],
+  [268467815, [four, two]], [258848031, [single, two]], [268467817, [two, single]],
+]);
+assert.deepEqual(new Set(avenues.keys()), new Set(endpoints.keys()));
 for (const [name, spans] of avenues) {
   const ordered = [...spans].sort((a, b) => a.station - b.station);
-  assert.equal(ordered[0].radius, 6.24);
-  assert.equal(ordered.at(-1).endRadius, 6.24);
-  let length = 0;
+  assert.equal(ordered[0].radius, endpoints.get(name)[0]);
+  assert.equal(ordered.at(-1).endRadius, endpoints.get(name)[1]);
+  const fork = 2734819278;
+  if (name === 258848031) assert.equal(ordered.at(-1).b, fork);
+  if (name === 268467817 || name === 268467815) assert.equal(ordered[0].a, fork);
+  if (name === 268467815) assert.equal(ordered.at(-1).b, 952018382);
+  let length = 0, lastJunction = -Infinity;
   for (const [index, span] of ordered.entries()) {
+    if (name === 268467815) {
+      assert(!span.road.oneWay);
+      if (span.station < 4700) assert.equal(span.road.lanes, 4);
+      if (pack.degree.get(span.a) > 2) {
+        assert(span.station - lastJunction >= 30, 'Staggered junction at ' + span.a);
+        lastJunction = span.station;
+      }
+    }
+    if (name === 268467817 || name === 258848031) {
+      assert(span.road.oneWay);
+      if (span.station > 60 && span.station < 560) assert.equal(span.road.lanes, 2);
+    }
     if (index) {
       const prev = ordered[index - 1];
       assert.equal(span.a, prev.b);
       assert.equal(span.radius, prev.endRadius);
       assert(Math.abs(span.station - prev.station - Math.hypot(prev.dx, prev.dz)) < 1e-6);
     }
-    if (span.road.lanes === 4) length += Math.hypot(span.dx, span.dz);
+    if (span.road.lanes === (span.road.oneWay ? 2 : 4)) length += Math.hypot(span.dx, span.dz);
   }
-  assert(length > 200);
+  assert(length > (name === 268467815 ? 4500 : 200));
   console.log(name, Math.round(length), 'm');
 }
 let samples = 0, worst = 0;
@@ -84,3 +109,4 @@ for (const tile of tiles) {
 console.log({ samples, worst });
 assert(worst < 0.1);
 require('./check-grade.cjs')(pack, tiles);
+require('./check-touge.cjs')(pack, tiles);

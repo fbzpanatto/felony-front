@@ -225,26 +225,27 @@ export class Economy {
     }
 
     const streetRun = this.city.streetWorld !== null && this.runs.idAtual !== null;
-    if (streetRun && this.authority.depositing) return;
-
-    // A MATEMÁTICA do depósito (valor com bônus, crédito no cofre, mãos zeradas) mora na
-    // carteira — pura, fora do laço e testável. Os EFEITOS (popup, aviso, chamada ao servidor)
-    // continuam aqui: é o laço que fala com o HUD e com a API.
-    const got = depositarLocal(this.wallet, CONFIG.BANK_BONUS);
-    this.graphics.addPopupOverlay(this.host.player.pos.x, 3, this.host.player.pos.y, `DEPOSITADO ${got.toFixed(2)}`, '#3dff9e');
-    const bonusText = CONFIG.BANK_BONUS > 0 ? ` (bônus ${CONFIG.BANK_BONUS * 100}%)` : '';
-    this.gameState.toast(`COFRE +${got.toFixed(2)}${bonusText}`, '#3dff9e');
-
-    // ONLINE: o depósito é registrado no SERVIDOR (ledger da economia),
-    // amarrado à run ativa (Fase 2), e o saldo oficial volta na resposta.
     if (streetRun) {
-      void this.authority.deposit();
-    } else if (this.auth.autenticado() && !this.city.streetWorld) {
+      if (this.authority.depositing) return;
+      const before = this.wallet.banked;
+      void this.authority.deposit().then(accepted => {
+        const credited = this.wallet.banked - before;
+        if (accepted && credited > 0) this.showDeposit(credited);
+      });
+      return;
+    }
+    this.showDeposit(depositarLocal(this.wallet, CONFIG.BANK_BONUS));
+    if (this.auth.autenticado() && !this.city.streetWorld) {
       this.api.deposit(this.runs.idAtual ?? undefined).toPromise()
         .then((r) => this.host.reconciliarCarteira({cash: r!.cash, banked: r!.banked}))
         .catch(() => undefined);
     }
+  }
 
+  private showDeposit(got: number): void {
+    this.graphics.addPopupOverlay(this.host.player.pos.x, 3, this.host.player.pos.y, `DEPOSITADO ${got.toFixed(2)}`, '#3dff9e');
+    const bonusText = CONFIG.BANK_BONUS > 0 ? ` (bônus ${CONFIG.BANK_BONUS * 100}%)` : '';
+    this.gameState.toast(`COFRE +${got.toFixed(2)}${bonusText}`, '#3dff9e');
     this.graphics.pickupBurst(this.host.player.pos.x, this.host.player.pos.y, 0x3dff9e);
   }
 }

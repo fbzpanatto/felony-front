@@ -113,7 +113,7 @@ export function commercialReworkMeshes(model: CommercialModel, architectural: bo
           panel(FRAME, mid - 0.052, mid + 0.052, low, high, -0.28);
           panel(FRAME, l, r, low, low + 0.12, -0.28);
           if (deco) {
-            panel('cinemaBronze', l, r, bottom + 0.14, low - 0.07, 0.015);
+            panel('facadeBronze', l, r, bottom + 0.14, low - 0.07, 0.015);
             for (const x of [mid - 0.17, mid + 0.17]) panel(FRAME, x - 0.025, x + 0.025, low, high, -0.13);
           } else if (hotel) panel('centralOlive', l, l + 0.25, low, high, -0.12);
           if (modern) frameBox('laWhite', mid, high + 0.07, 0.39, r - l + 0.36, 0.13, 0.38);
@@ -169,8 +169,8 @@ export function commercialReworkMeshes(model: CommercialModel, architectural: bo
       panel(entry ? TRIM : !shop ? plinth : industrial ? 'shopFrame' : i === 2 ? 'centralBlue' : 'centralOlive',
         l, r, head, baseH, 0.018);
       if (entry && deco) {
-        for (const x of [l, r]) frameBox('cinemaBronze', x, baseH / 2, 0.21, 0.27, baseH, 0.43);
-        frameBox('cinemaBronze', u, head - 0.16, 0.55, r - l + 0.4, 0.18, 1.5);
+        for (const x of [l, r]) frameBox('facadeBronze', x, baseH / 2, 0.21, 0.27, baseH, 0.43);
+        frameBox('facadeBronze', u, head - 0.16, 0.55, r - l + 0.4, 0.18, 1.5);
       }
       if (entry && modern) frameBox('laWhite', u, head - 0.1, 0.67, r - l + 0.7, 0.22, 1.8);
       if (entry || shop && (side === 0 || side === 1 && i === 1)) {
@@ -215,10 +215,10 @@ export function commercialReworkMeshes(model: CommercialModel, architectural: bo
   if (deco) {
     for (let level = 0; level < 3; level++) {
       const width = 8.5 - level * 1.75, depth = 3.6 - level * 0.72;
-      box(level === 2 ? 'cinemaBronze' : TRIM, 0, roofY + 0.72 + level * 0.66, upperD / 2 - 3.1,
+      box(level === 2 ? 'facadeBronze' : TRIM, 0, roofY + 0.72 + level * 0.66, upperD / 2 - 3.1,
         width, 1.45, depth);
     }
-    for (const offset of [-1, 0, 1]) box('cinemaBronze', offset * 1.15, roofY + 1.35, upperD / 2 - 1.3, 0.23, 2.14, 0.25);
+    for (const offset of [-1, 0, 1]) box('facadeBronze', offset * 1.15, roofY + 1.35, upperD / 2 - 1.3, 0.23, 2.14, 0.25);
   }
   if (modern) {
     box('laConcrete', -upperW * 0.32, roofY + 0.9, -0.8, 3.3, 1.8, upperD - 3.2);

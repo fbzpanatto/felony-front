@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { wheelSlotsFor } from './factory/wheels';
-import { getStylizedRigModule } from './stylized/registry';
 import { RONIN_DEMO_RIG } from './stylized-ronin-demo-car';
 
 const TRIANGLE_CAP = 16000;
@@ -15,11 +14,6 @@ describe('stylized ronin demo rig', () => {
   afterAll(() => {
     RONIN_DEMO_RIG.dispose();
     Object.values(mats).forEach((m) => m.dispose());
-  });
-
-  it('is the live ronin module', () => {
-    const rig = getStylizedRigModule('ronin')!.build({ spec: rigSpec, slots, lamps: mats, sirens: { sirenR: mats.tail, sirenB: mats.head }, bodyColor: 0xf07a10 });
-    expect(rig.root.name).toBe('stylized_ronin-demo_rig');
   });
 
   it('stays inside the spec envelope and triangle cap', () => {

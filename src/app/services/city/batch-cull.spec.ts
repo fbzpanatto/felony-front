@@ -74,6 +74,22 @@ function drawnInstances(mesh: THREE.BatchedMesh, count: number): number[] {
 }
 
 describe('BatchCuller', () => {
+  it('restores the stationary margin in every slot after a forced camera move', () => {
+    const culler = new BatchCuller();
+    const { renderer } = fakeRenderer(false);
+    const camera = ortho(VIEW_HALF);
+    const shadow = ortho(SHADOW_HALF);
+    const batches = Array.from({ length: 8 }, () => makeBatch([0, VIEW_HALF + 10], false));
+    for (const mesh of batches) {
+      inScene(mesh);
+      culler.attach(mesh);
+    }
+    culler.tick(renderer, camera, shadow, HOME);
+    expect(batches.map(mesh => drawCount(mesh, 'main'))).toEqual(Array(8).fill(2));
+    for (let i = 0; i < 8; i++) culler.tick(renderer, camera, shadow, HOME);
+    expect(batches.map(mesh => drawCount(mesh, 'main'))).toEqual(Array(8).fill(1));
+  });
+
   it('keeps world-placed batches visible after the render origin moves away from home', () => {
     const far = { x: 12000, z: 0 };
     const mesh = makeBatch([far.x], false);
@@ -86,26 +102,6 @@ describe('BatchCuller', () => {
     expect(culler.inView(far.x, 1, 0, 0)).toBeTrue();
     for (let i = 0; i < 9; i++) culler.tick(renderer, ortho(VIEW_HALF), ortho(SHADOW_HALF), HOME);
     expect(drawCount(mesh, 'main')).toBe(0);
-  });
-
-  it('requests a hidden material once its batch enters the camera view', () => {
-    const mesh = makeBatch([120], false);
-    (mesh.material as THREE.Material).visible = false;
-    const group = inScene(mesh);
-    const culler = new BatchCuller();
-    const request = jasmine.createSpy('request artwork');
-    const { renderer } = fakeRenderer(false);
-    culler.attach(mesh, request);
-    settle(culler, renderer, ortho(VIEW_HALF), ortho(SHADOW_HALF));
-    expect(request).not.toHaveBeenCalled();
-
-    group.visible = false;
-    settle(culler, renderer, ortho(SHADOW_HALF), ortho(SHADOW_HALF));
-    expect(request).not.toHaveBeenCalled();
-    group.visible = true;
-    settle(culler, renderer, ortho(SHADOW_HALF), ortho(SHADOW_HALF));
-    settle(culler, renderer, ortho(SHADOW_HALF), ortho(SHADOW_HALF));
-    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it('iso: main draws what is in view, shadow adds the off-view casters', () => {
@@ -132,18 +128,18 @@ describe('BatchCuller', () => {
     expect(drawnInstances(mesh, 4)).toEqual([0, 1, 2, 3]);
   });
 
-  it('excludes foliage, detail and thin trim from shadows without changing the main draw list', () => {
+  it('keeps tree crowns and excludes detail and thin trim from shadows without changing the main draw list', () => {
     const mesh = makeBatch([0, 1, 2, 3, 4, 5], true);
     mesh.setMatrixAt(4, new THREE.Matrix4().makeScale(4, 1, 0.1));
     inScene(mesh);
     const culler = new BatchCuller();
-    culler.attach(mesh, undefined, new Uint8Array([
+    culler.attach(mesh, new Uint8Array([
       LAYER.construcao, LAYER.arvore, LAYER.tronco, LAYER.detalhe, LAYER.construcao, LAYER.construcao,
     ]));
     settle(culler, fakeRenderer(true).renderer, ortho(100), ortho(SHADOW_HALF));
     const batch = mesh as unknown as { onBeforeShadow(): void; onAfterShadow(): void; _multiDrawCounts: Int32Array };
     batch.onBeforeShadow();
-    expect(Array.from(batch._multiDrawCounts)).toEqual([36, 0, 0, 0, 0, 36]);
+    expect(Array.from(batch._multiDrawCounts)).toEqual([36, 36, 36, 0, 0, 36]);
     batch.onAfterShadow();
     expect(Array.from(batch._multiDrawCounts)).toEqual([36, 36, 36, 36, 36, 36]);
     expect(drawCount(mesh, 'main')).toBe(6);

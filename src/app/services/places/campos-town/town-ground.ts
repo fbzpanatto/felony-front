@@ -1,3 +1,8 @@
+import { gazeboTile, capivariTile, gazeboPaving, lakePaving } from './park-surfaces';
+import { stoneFinish, stoneMaps } from './town-stone';
+import { townGrass } from './town-habitat';
+import { townBank } from './town-bank';
+import { BANK_REACH } from './town-earthworks';
 import * as THREE from 'three';
 import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 import { roadGroundMaterial, roadTerrain } from '../real-road/road-mesh';
@@ -7,22 +12,32 @@ import type { TownWorld } from './town-world';
 export function townGroundMaterial(materials: Record<string, THREE.Material>, overlay: THREE.Texture, tile: TownTile) {
   const base = roadGroundMaterial(materials);
   const material = base.clone();
+  const paving = materials['apron'] as THREE.MeshStandardMaterial | undefined;
+  const pavingCode = gazeboTile(tile) ? gazeboPaving : capivariTile(tile) ? lakePaving : '';
+  material.customProgramCacheKey = () => 'town-ground-' + pavingCode;
   material.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer);
     shader.uniforms['townFeatures'] = { value: overlay };
     shader.uniforms['townCenter'] = { value: new THREE.Vector2(tile.i * W, tile.j * D) };
-    shader.fragmentShader = 'uniform sampler2D townFeatures; uniform vec2 townCenter;\n' + shader.fragmentShader
-      .replace('#include <color_fragment>', `
-        #include <color_fragment>
-        vec2 tileUv = (vGround.xz - townCenter) * vec2(1., -1.) / vec2(textureSize(townFeatures, 0)) + 0.5;
-        vec4 feature = texture2D(townFeatures, tileUv);
+    stoneMaps(shader, paving);
+    shader.fragmentShader = 'uniform sampler2D townFeatures; uniform vec2 townCenter;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
+      #include <roughnessmap_fragment>
+      vec2 tileUv = (vGround.xz - townCenter) * vec2(1., -1.) / vec2(textureSize(townFeatures, 0)) + 0.5;
+      vec4 feature = texture2D(townFeatures, tileUv);
+      vec2 pavingPosition = vGround.xz;
+      vec3 accessMask = feature.rgb;
+      ${stoneFinish}
+      if (feature.b <= min(feature.r, feature.g)) {
         diffuseColor.rgb = mix(diffuseColor.rgb, feature.rgb, feature.a);
-      `);
+      }
+      ${pavingCode}
+    `);
   };
   return material;
 }
 
-export function townGround(world: TownWorld, tile: TownTile, material: THREE.MeshStandardMaterial) {
+export function* townGround(world: TownWorld, tile: TownTile, material: THREE.MeshStandardMaterial) {
   const { pack, route, blend } = world;
   const heightAt = (x: number, z: number) => {
     const weight = blend.weight(x,z);
@@ -35,7 +50,7 @@ export function townGround(world: TownWorld, tile: TownTile, material: THREE.Mes
   const sample = (x: number, z: number) => {
     const near = route.sample(x,z);
     if ((z >= 0 && near.offset - near.radius < 32) || blend.weight(x,z) === 1) return near;
-    const clearance = pack.clearance(x,z);
+    const clearance = pack.clearance(x,z,BANK_REACH);
     return { ...near, cut: 0, offset: clearance, radius: 0, structure: 'road' };
   };
   const terrainHeight = (x: number, z: number) => {
@@ -47,5 +62,12 @@ export function townGround(world: TownWorld, tile: TownTile, material: THREE.Mes
     return world.terrain(tile, THREE.MathUtils.clamp(x,tile.minX,tile.minX+W), THREE.MathUtils.clamp(z,tile.minZ,tile.minZ+D));
   };
   const rect = { ix: tile.i - .5, iz: tile.j - .5, sizeX: W, sizeZ: D };
-  return roadTerrain({ sample, heightAt, terrainHeight }, rect, material);
+  const bank = townBank(world, tile, terrainHeight);
+  const road = { sample, heightAt, terrainHeight: (x: number, z: number, near?: ReturnType<typeof sample>) =>
+    world.water.shape(x,z,bank(x,z,near)) };
+  const refine = world.water.near(tile.minX,tile.minZ,true) ? world.water.refineStream.bind(world.water) : undefined;
+  const ground = yield* roadTerrain(road, rect, material, townGrass, refine);
+  // Only out-of-tile floor queries remain. Release the working rows after upload.
+  road.terrainHeight = (x,z) => world.water.shape(x,z,terrainHeight(x,z));
+  return ground;
 }

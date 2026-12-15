@@ -1,0 +1,72 @@
+import * as THREE from 'three';
+import { capivariReflection } from '../places/campos-town/park-surfaces';
+import { townGroundMaterial } from '../places/campos-town/town-ground';
+import { cityLandCover, inlandWater } from './land-cover';
+import { waterPhase } from './water-surface';
+
+describe('water surface', () => {
+  it('moves ripples without animating dry ground or adding a pass', () => {
+    const renderer = new THREE.WebGLRenderer();
+    const error = jasmine.createSpy('shaderError');
+    renderer.debug.onShaderError = error;
+    const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+    camera.position.set(14, 17, 14);
+    camera.lookAt(0, 0, 0);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xc2d7ff, 0x827d80, 1.6));
+    scene.fog = new THREE.FogExp2(0xc2ccdb, 0.002);
+    const target = new THREE.WebGLRenderTarget(48, 48);
+    const geometry = new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2);
+    for (const name of ['rockExposure', 'soilExposure']) {
+      geometry.setAttribute(name, new THREE.Float32BufferAttribute([0, 0, 0, 0], 1));
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(.18), 3));
+    const map = new THREE.DataTexture(new Uint8Array([30, 64, 12, 255]), 1, 1);
+    map.needsUpdate = true;
+    const pilotGrass = new THREE.MeshStandardMaterial({ map });
+    const river = new THREE.MeshStandardMaterial();
+    cityLandCover(pilotGrass, river);
+    const coverage = new Uint8Array([2, 13, 255, 255]);
+    const mask = new THREE.DataTexture(coverage, 1, 1);
+    mask.needsUpdate = true;
+    const ground = townGroundMaterial({ pilotGrass }, mask, { i: 0, j: 0, minX: -240, minZ: -180, h: [], roads: [] });
+    geometry.setAttribute('bedDepth', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1));
+    const mesh = new THREE.Mesh(geometry, river);
+    scene.add(mesh);
+    const previous = waterPhase.value;
+    const sample = (phase: number) => {
+      waterPhase.value = phase;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      expect(renderer.info.render.calls).toBe(1);
+      const pixels = new Uint8Array(48 * 48 * 4);
+      renderer.readRenderTargetPixels(target, 0, 0, 48, 48, pixels);
+      return pixels;
+    };
+    try {
+      for (const material of [river, inlandWater()]) {
+        mesh.material = material;
+        const still = sample(0), moving = sample(1 / 128);
+        expect(moving.some((value, i) => Math.abs(value - still[i]) > 2)).toBeTrue();
+      }
+      const lake = inlandWater(capivariReflection);
+      expect(lake).toBe(inlandWater(capivariReflection));
+      expect(lake).not.toBe(inlandWater());
+      const uv = geometry.getAttribute('uv');
+      for (let i=0; i<uv.count; i++) uv.setXY(i,348+uv.getX(i),-300+uv.getY(i));
+      uv.needsUpdate = true;
+      mesh.material = lake;
+      const morning = sample(0);
+      expect(morning.some((value, i) => i%4 === 2 && value > 0 && value < 244)).toBeTrue();
+      expect(sample(.125)).not.toEqual(morning);
+      mesh.material = ground;
+      coverage.fill(0);
+      mask.needsUpdate = true;
+      expect(sample(0)).toEqual(sample(1 / 128));
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      waterPhase.value = previous;
+      for (const resource of [target, geometry, river, ground, pilotGrass, map, mask, renderer]) resource.dispose();
+    }
+  });
+});

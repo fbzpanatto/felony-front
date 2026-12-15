@@ -73,7 +73,6 @@
   span { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .11em; }
   strong { font: italic clamp(17px, 4vw, 25px) 'Russo One', sans-serif; text-transform: uppercase; }
   img { width: 100%; margin-top: 5px; border: 4px solid var(--collection-light); box-shadow: 3px 4px 0 var(--collection-shadow); transform: rotate(-2deg); }
-  .reward-artwork { background: var(--collection-backdrop); }
   .sticker-slogan { margin: 8px 0 0; font-size: 14px; font-weight: 700; line-height: 1.25; }
 }
 
@@ -141,5 +140,3 @@
   .reward { animation: none; transform: translateX(-50%); }
   .reward::before, .reward::after { animation: none; }
 }
-
-.reward .foil img.portrait { width: min(100%, 108px); }

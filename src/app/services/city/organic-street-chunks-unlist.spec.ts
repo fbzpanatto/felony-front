@@ -5,6 +5,7 @@ interface UnlistState {
   slices: Map<string, unknown>;
   direct: Map<string, readonly string[]>;
   owners: Map<string, readonly string[]>;
+  directOwnerKeys(key: string): readonly string[];
   unlist(keys: ReadonlySet<string>): void;
 }
 
@@ -16,7 +17,10 @@ describe('StreetCityChunkSource unlist', () => {
     source.direct = new Map([['a', []], ['b', ['a']], ['c', ['a', 'b']], ['d', ['b']]]);
     source.owners = new Map([['a', []], ['b', ['a']], ['c', ['a', 'b', 'd']], ['d', ['b', 'c']]]);
 
+    expect(source.directOwnerKeys('c')).toEqual(['a', 'b']);
     source.unlist(new Set(['a', 'b']));
+    expect(source.directOwnerKeys('c')).toEqual([]);
+    expect(source.directOwnerKeys('a')).toEqual([]);
 
     expect([...source.cells.keys()]).toEqual(['c', 'd']);
     expect([...source.slices.keys()]).toEqual(['c', 'd']);

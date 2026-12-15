@@ -20,7 +20,7 @@
     <div #albumScroll class="album-scroll">
       @let collection = visibleCollection();
       @if (devPreview || !collectibles.signedIn()) {
-        <p class="collection-note" [class.note-spacer]="displayedSection() !== 'stickers' && !artworkKind()">
+        <p class="collection-note" [class.note-spacer]="displayedSection() !== 'stickers'">
           {{ devPreview ? 'Prévia de desenvolvimento · Catálogo completo' : 'Entre na sua conta para salvar colecionáveis.' }}
         </p>
       }
@@ -70,7 +70,7 @@
             @for (leaf of [0, 1]; track leaf) {
               <div class="book-leaf" [class.right-leaf]="!$first">
                 @if ($first) {
-                  <div class="chapter artwork-heading">
+                  <div class="chapter vehicle-heading">
                     <h2>Veículos</h2>
                     <div class="vehicle-view" role="group" aria-label="Cartinhas de veículos">
                       <button type="button" [attr.aria-pressed]="!fromGarage" (click)="setVehicleView('stock')">Carros padrão</button>
@@ -241,46 +241,6 @@
             </div>
           </div>
         }
-        @default {
-          @if (artworkKind(); as kind) {
-            @let slots = artworkSlots();
-            @let split = slots.length > 3 ? 3 : 0;
-            <div class="book-spread" [attr.inert]="turning() ? '' : null">
-              @for (leaf of [0, 1]; track leaf) {
-                <div class="book-leaf" [class.right-leaf]="!$first">
-                  @if ($first) {
-                    <div class="chapter artwork-heading">
-                      <div>
-                        <h2>{{ kind === 'cinema' ? 'Cinema' : 'Murais' }}</h2>
-                        <p>{{ kind === 'cinema'
-                          ? 'Aperte F e clique no outdoor acima de um cinema.'
-                          : 'Aperte F e clique em um mural pintado na lateral de um prédio.' }}</p>
-                      </div>
-                      <strong>{{ collection[kind].size }} / {{ artworkCount() }}</strong>
-                    </div>
-                  }
-                  <ul class="sticker-grid" [class.mural-grid]="kind === 'mural'" [class.cinema-grid]="kind === 'cinema'" [attr.aria-label]="kind === 'cinema' ? 'Cartazes desta página' : 'Murais desta página'">
-                    @for (slot of leaf ? slots.slice(split) : slots.slice(0, split); track slot.id) {
-                      <li class="sticker" [class.collected]="collection[kind].has(slot.id)">
-                        @if (collection[kind].has(slot.id)) {
-                          <button #artTrigger type="button" class="sticker-open" aria-haspopup="dialog"
-                                  [attr.aria-label]="'Ampliar ' + slot.label"
-                                  (click)="openPreview(artTrigger, slot.id)">
-                            <img [src]="slot.src" alt="" loading="lazy" decoding="async">
-                            <span class="zoom-glyph" aria-hidden="true"></span>
-                          </button>
-                        } @else {
-                          <span class="sticker-number" aria-hidden="true">{{ +slot.id + 1 }}</span>
-                          <span class="sr-only">{{ slot.label }} por encontrar</span>
-                        }
-                      </li>
-                    }
-                  </ul>
-                </div>
-              }
-            </div>
-          }
-        }
       }
       <div #turnLayer class="book-turn" aria-hidden="true" inert hidden>
         <div class="turn-held" [attr.data-collection]="outgoingCollection()"></div>
@@ -321,19 +281,19 @@
         (keydown.arrowright)="$event.preventDefault(); stepPreview(1)">
   <div class="preview-card">
     <header class="preview-caption">
-      <h2 id="collectible-preview-title" aria-live="polite">{{ preview()?.label ?? 'Arte indisponível' }}</h2>
+      <h2 id="collectible-preview-title" aria-live="polite">{{ preview()?.label ?? 'Figurinha indisponível' }}</h2>
       <button type="button" class="close" aria-label="Fechar ampliação" autofocus (click)="previewDialog.close()">×</button>
     </header>
-    @if (preview(); as art) {
+    @if (preview(); as sticker) {
       <div #previewMedia class="preview-media">
-        <img [src]="art.src" alt="">
+        <img [src]="sticker.src" alt="">
       </div>
       @if (previewItems().length > 1) {
-        <nav class="preview-nav" [attr.aria-label]="devPreview ? 'Artes do catálogo' : 'Artes conquistadas'">
-          <button type="button" aria-label="Arte anterior" [attr.aria-disabled]="previewIndex() === 0"
+        <nav class="preview-nav" [attr.aria-label]="devPreview ? 'Figurinhas do catálogo' : 'Figurinhas conquistadas'">
+          <button type="button" aria-label="Figurinha anterior" [attr.aria-disabled]="previewIndex() === 0"
                   (click)="stepPreview(-1)">‹</button>
           <span>{{ previewIndex() + 1 }} / {{ previewItems().length }}</span>
-          <button type="button" aria-label="Próxima arte" [attr.aria-disabled]="previewIndex() === previewItems().length - 1"
+          <button type="button" aria-label="Próxima figurinha" [attr.aria-disabled]="previewIndex() === previewItems().length - 1"
                   (click)="stepPreview(1)">›</button>
         </nav>
       }

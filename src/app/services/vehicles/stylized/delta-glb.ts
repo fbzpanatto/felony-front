@@ -1,7 +1,14 @@
 import type { GlbConfig } from './kaido/glb';
+import { WHEEL_MATERIALS } from './kaido/glb-wheel';
+
+const rallyRim = WHEEL_MATERIALS[1].clone();
+rallyRim.color.setHex(0xf6f5f0);
 
 export const DELTA_GLB: GlbConfig = {
   url: 'assets/cars/delta/model.glb',
+  rim: 'rally',
+  rimRatio: 0.7,
+  rimMaterials: [WHEEL_MATERIALS[0], rallyRim, WHEEL_MATERIALS[2]],
   lenses: false,
   textureLamps: true,
   lampZones: {

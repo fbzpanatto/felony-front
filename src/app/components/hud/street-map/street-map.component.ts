@@ -9,7 +9,7 @@ import { StreetGps, streetServiceGpsTarget } from '../../../services/game/street
 import { SP070_FUEL_TARGET } from '../../../services/places/sp070/sp070-sites';
 import { CityService } from '../../../services/city.service';
 import { STREET_MAP_GROUND, STREET_MAP_HEIGHT as HEIGHT, STREET_MAP_RADIUS as RADIUS, STREET_MAP_WIDTH as WIDTH,
-  fitStreetMap, streetMapBounds, streetMapContains, streetMapLayer, streetMapTarget, streetMapTileLayers } from '../../../services/game/street-map';
+  fitStreetMap, streetMapBounds, streetMapContains, streetMapLayer, streetMapRoads, streetMapTarget, streetMapTileLayers } from '../../../services/game/street-map';
 
 const LABELS = { casa: 'Casa', oficina: 'Oficina', cofre: 'Banco', destino: 'Destino' };
 const STATION_LABEL = 'Posto SP-070';
@@ -253,6 +253,11 @@ export class StreetMapComponent {
       g.strokeStyle = '#62707b';
       g.lineWidth = 1 / scale;
       g.strokeRect(minX, minZ, maxX - minX, maxZ - minZ);
+    }
+    if (world.tiles && !world.tiles.size) {
+      g.lineWidth = 6;
+      g.strokeStyle = '#546274';
+      g.stroke(streetMapRoads(world.lanes, this.view()));
     }
     if (target) {
       g.beginPath();

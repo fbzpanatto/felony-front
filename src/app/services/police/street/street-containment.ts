@@ -30,10 +30,9 @@ export class StreetContainment {
       if (Math.abs(dx * fz - dz * fx) > BOX_LATERAL) continue;
       const along = dx * fx + dz * fz;
       if (along < -2 && along > -BOX_RANGE) rear = true;
-      if (along < (unit === previous ? 3 : 9) || along > BOX_RANGE) continue;
-      const rank = along - (unit.boxPull ?? 0);
-      if (unit !== previous && rank >= nearest) continue;
-      nearest = unit === previous ? -Infinity : rank;
+      if (c.type === 'swat' || along < (unit === previous ? 3 : 9) || along > BOX_RANGE) continue;
+      if (unit !== previous && along >= nearest) continue;
+      nearest = unit === previous ? -Infinity : along;
       this.front = unit;
     }
     if (!rear) this.front = undefined;

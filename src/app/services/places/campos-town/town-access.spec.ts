@@ -1,0 +1,88 @@
+import * as THREE from 'three';
+import { pavement } from '../real-road/road-mesh';
+import { RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
+import { paintAccess, TownAccess } from './town-access';
+import { townGroundMaterial } from './town-ground';
+import { townTexture } from './town-surface';
+import type { TownPack, TownTile } from './town-pack';
+
+describe('Campos paving', () => {
+  it('cuts both sides of the ramp at the actual gate even between road samples', () => {
+    const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
+    const access = new TownAccess(tile, () => -.32);
+    for (const side of [-1,1]) {
+      access.add({ x: side*23, z: 0, fx: -side, fz: 0, yaw: -side*Math.PI/2,
+        base: 0, type: 'chale-alpino', size: 11, corners: [] });
+    }
+    const radius = 6.24;
+    const sections = [-3,-2,-1,0,1,2,3].map((z): RoadSection => ({
+      p: new THREE.Vector3(0,0,z), tx: 0, tz: 1, meters: z, leftCut: 0, rightCut: 0, divider: 0, radius,
+      layout: { lanes: 2, travelLanes: 1, radius, divider: 0, structure: 'road' },
+    }));
+    const mesh = pavement({ sections },[0,1,2,3,4,5],undefined,{
+      access, laneWidth: () => 5.94, walkWidth: () => 1.4,
+    });
+    const pos = mesh.geometry.getAttribute('position');
+    for (const side of [-1,1]) {
+      const ends: number[] = [];
+      for (let i = 0; i < pos.count; i++) {
+        if (side*pos.getX(i) > radius+RAIL_OFFSET+1.401) ends.push(pos.getZ(i));
+      }
+      expect(Math.min(...ends)).toBeCloseTo(-1.35, 4);
+      expect(Math.max(...ends)).toBeCloseTo(1.35, 4);
+    }
+    mesh.geometry.dispose();
+  });
+
+  it('changes the surface inside the access without adding a draw or covering the lawn', () => {
+    const renderer = new THREE.WebGLRenderer();
+    const error = jasmine.createSpy('shaderError');
+    renderer.debug.onShaderError = error;
+    const target = new THREE.WebGLRenderTarget(128,128);
+    const camera = new THREE.OrthographicCamera(-12,12,12,-12,.1,50);
+    camera.position.set(0,20,9);
+    camera.up.set(0,0,-1);
+    camera.lookAt(0,0,9);
+    const scene = new THREE.Scene();
+    const geometry = new THREE.PlaneGeometry(32,32).rotateX(-Math.PI/2).translate(0,0,9);
+    for (const name of ['rockExposure', 'soilExposure']) {
+      geometry.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(4),1));
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(.18),3));
+    const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
+    const pack = { manifest: { features: [] }, clearance: (x: number,z: number) => 17-z } as unknown as TownPack;
+    const mask = townTexture(pack,tile,1,undefined,true);
+    const texture = (rgb: number[]) => {
+      const map = new THREE.DataTexture(new Uint8Array([...rgb,255]),1,1);
+      map.needsUpdate = true;
+      return map;
+    };
+    const grass = texture([60,100,35]), paving = texture([210,160,120]), normal = texture([128,128,255]);
+    const pilotGrass = new THREE.MeshStandardMaterial({map: grass});
+    const apron = new THREE.MeshStandardMaterial({map: paving, normalMap: normal});
+    const ground = townGroundMaterial({pilotGrass,apron},mask,tile);
+    scene.add(new THREE.AmbientLight(0xffffff,2), new THREE.Mesh(geometry,ground));
+    function render() {
+      renderer.setRenderTarget(target);
+      renderer.render(scene,camera);
+      expect(renderer.info.render.calls).toBe(1);
+      const row = new Uint8Array(128*4);
+      renderer.readRenderTargetPixels(target,0,64,128,1,row);
+      return row;
+    }
+    try {
+      const lawn = render();
+      paintAccess((mask.image as HTMLCanvasElement).getContext('2d')!,tile,{
+        x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'chale-alpino',size:11,corners:[],
+      },pack);
+      mask.needsUpdate = true;
+      const paved = render();
+      expect(error).not.toHaveBeenCalled();
+      expect(paved[64*4]).toBeGreaterThan(lawn[64*4]+50);
+      expect(paved.slice(0,16)).toEqual(lawn.slice(0,16));
+      expect(paved[75*4]).toBeLessThan(paved[64*4]/2);
+    } finally {
+      for (const resource of [ground,pilotGrass,apron,geometry,grass,paving,normal,mask,target,renderer]) resource.dispose();
+    }
+  });
+});

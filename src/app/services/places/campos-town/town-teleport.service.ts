@@ -7,6 +7,7 @@ const spots = {
   summit: { x: 2.56, z: 30, angle: Math.PI - .0135 },
   capivari: { x: 4061, z: -3626, angle: -1.40 },
   adhemar: { x: 669, z: -1234, angle: -1.8 },
+  macedo: { x: 3918.98, z: -3225.51, angle: -1.03 },
 };
 
 @Injectable({ providedIn: 'root' })

@@ -1,8 +1,8 @@
 import type { Mix, Zone } from './style';
 
 const ADDITIONS: Readonly<Record<Zone, Mix>> = {
-  downtown: [['setbackTower', 0.35], ['bank', 0.2], ['cinema', 0.15], ['hospital', 0.15], ['slabBlock', 0.15]],
-  commercial: [['supermarket', 0.22], ['cinema', 0.15], ['bank', 0.15], ['cornerRestaurant', 0.18], ['shoppingParade', 0.2], ['busTerminal', 0.1]],
+  downtown: [['setbackTower', 0.35], ['bank', 0.35], ['hospital', 0.15], ['slabBlock', 0.15]],
+  commercial: [['supermarket', 0.37], ['bank', 0.15], ['cornerRestaurant', 0.18], ['shoppingParade', 0.2], ['busTerminal', 0.1]],
   residential: [['rowHomes', 0.35], ['gardenVilla', 0.2], ['slabBlock', 0.3], ['cornerRestaurant', 0.15]],
   suburb: [['rowHomes', 0.3], ['gardenVilla', 0.45], ['cornerRestaurant', 0.15], ['workshop', 0.1]],
   industrial: [['workshop', 0.4], ['logisticsCenter', 0.4], ['waterTower', 0.2]],

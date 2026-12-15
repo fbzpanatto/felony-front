@@ -52,6 +52,8 @@ def align_switchbacks(roads: list[Edge], points: dict[int, Point]) -> list[Edge]
                       (8385930799,-10,-14), (3882446235,-15,-18), (8385930797,-21,-20),
                       (3882446236,-26,-22))),
         (4027181430, ((4027181430,2,-23), (9037696338,-4,-16), (9037696339,-11,-22))),
+        (3875768648, ((7809453045,-13,11), (3992406396,-8,3), (3875768648,0,0),
+                      (593904390,8,3), (593904389,14,11), (593904388,21,28))),
     ):
         if any(degree[n] != 2 for n,_,_ in offsets):
             raise ValueError(f'Recheck switchback at {apex}')
@@ -59,3 +61,34 @@ def align_switchbacks(roads: list[Edge], points: dict[int, Point]) -> list[Edge]
         for n,dx,dy in offsets:
             points[n] = x+dx,y+dy
     return roads
+
+
+def irineu_junction(roads: list[Edge], points: dict[int, Point]) -> None:
+    # Keep the sampled node IDs while opening the hairpin into Alameda Dezenove.
+    junction = 4027191287
+    adjacent: dict[int, list[int]] = defaultdict(list)
+    for edge in roads:
+        adjacent[edge.a].append(edge.b)
+        adjacent[edge.b].append(edge.a)
+    if len(adjacent[junction]) != 3:
+        raise ValueError('Recheck Irineu junction')
+    target = (2790., 2795.)
+    arms = {
+        7919450329: ((2780., 2835.), (2785., 2830.)),
+        2753154289: ((2764.7, 2790.), (2777.5, 2792.)),
+        7908046533: ((2815., 2802.), (2802., 2798.)),
+    }
+    for first in adjacent[junction]:
+        chain = [junction, first]
+        while chain[-1] not in arms:
+            neighbors = adjacent[chain[-1]]
+            if len(neighbors) != 2 or len(chain) > 40:
+                raise ValueError('Recheck Irineu approaches')
+            chain.append(next(n for n in neighbors if n != chain[-2]))
+        start = points[chain[-1]]
+        a, b = arms[chain[-1]]
+        for index, node in enumerate(reversed(chain)):
+            t = index / (len(chain)-1)
+            def component(k: int) -> float:
+                return (1-t)**3*start[k] + 3*t*(1-t)**2*a[k] + 3*t*t*(1-t)*b[k] + t**3*target[k]
+            points[node] = component(0), component(1)

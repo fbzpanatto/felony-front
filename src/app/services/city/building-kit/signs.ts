@@ -65,7 +65,7 @@ const FONT: Readonly<Record<string, readonly string[]>> = {
   Z: ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
 };
 
-const SIGN_WORDS = ['CAFE', 'MERCADO', 'PADARIA', 'FARMA', 'LANCHES', 'BANCO', 'HOTEL', 'PIZZA', 'LIVROS', 'FLORES', 'BAR', 'OFICINA', 'PORTO', 'HOSPITAL', 'POLICIA', 'TEATRO', 'ESCOLA', 'CINEMA', 'TERMINAL', 'ESTADIO', 'POSTO', 'LANCHONETE'] as const;
+const SIGN_WORDS = ['CAFE', 'MERCADO', 'PADARIA', 'FARMA', 'LANCHES', 'BANCO', 'HOTEL', 'PIZZA', 'LIVROS', 'FLORES', 'BAR', 'OFICINA', 'PORTO', 'HOSPITAL', 'POLICIA', 'TEATRO', 'ESCOLA', 'TERMINAL', 'ESTADIO', 'POSTO', 'LANCHONETE'] as const;
 
 /** The district's own name, for the football ground board. */
 export const PORTO_SIGN = SIGN_WORDS.indexOf('PORTO');

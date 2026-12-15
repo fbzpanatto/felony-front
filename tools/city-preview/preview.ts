@@ -18,8 +18,6 @@ import { CONFIG } from '../../src/app/models/constants';
 import { SIDEWALK_H } from '../../src/app/models/city-levels';
 import { Faces } from '../../src/app/services/city/building-kit';
 import { cityBatch } from '../../src/app/services/graphics/facade-lookup';
-import { CINEMA_POSTERS, CINEMA_POSTER_ASSET, cinemaPosterMaterial } from '../../src/app/services/graphics/cinema-posters';
-import { MURAL_ART, MURAL_ASSET, muralMaterial } from '../../src/app/services/graphics/mural-art';
 import { CENTRAL_OFFICE_LIGHT, NIGHT_SIGN_COLORS, centralOfficeLightMaterial, pilotNightUniforms, pilotWindowGlow } from '../../src/app/services/graphics/pilot-night';
 import { buildBlockPilot, checkBlockPilotBudget } from './block-pilot';
 import { CENTRAL_OFFICE_FLOORS, CENTRAL_OFFICE_RECT } from '../../src/app/services/city/central-office';
@@ -94,11 +92,7 @@ const material = (k: string): THREE.Material => {
   let m = solid.get(k);
   if (m) return m;
   const neon = SHOP_SIGNS[k];
-  if (k === CINEMA_POSTERS) {
-    m = cinemaPosterMaterial(`../../../public/${CINEMA_POSTER_ASSET}`, renderer.capabilities.getMaxAnisotropy(), () => renderer.render(scene, cam));
-  } else if (k === MURAL_ART) {
-    m = muralMaterial(`../../../public/${MURAL_ASSET}`, renderer.capabilities.getMaxAnisotropy(), () => renderer.render(scene, cam));
-  } else if (k === CENTRAL_OFFICE_GLASS) {
+  if (k === CENTRAL_OFFICE_GLASS) {
     m = centralOfficeGlassMaterial();
   } else if (k === CENTRAL_OFFICE_LIGHT) {
     m = centralOfficeLightMaterial();
@@ -132,7 +126,7 @@ const add = (k: string, g: THREE.BufferGeometry, x: number, y: number, z: number
   mesh.scale.set(sx, sy, sz);
   mesh.rotation.y = ry;
   mesh.receiveShadow = !(mesh.material instanceof THREE.MeshBasicMaterial);
-  mesh.castShadow = mesh.receiveShadow && k !== MURAL_ART && k !== CENTRAL_OFFICE_GLASS;
+  mesh.castShadow = mesh.receiveShadow && k !== CENTRAL_OFFICE_GLASS;
   scene.add(mesh);
   tris += (g.index ? g.index.count : g.attributes['position'].count) / 3;
   pieces++;
@@ -250,7 +244,7 @@ const CATALOG: Record<string, [BuildingType, number, number][]> = {
   rooftops: [['apartment', 16, 4], ['pencil', 8, 4], ['walkup', 14, 4], ['modernist', 18, 4], ['hotel', 18, 4], ['office', 18, 4]],
   district: [['mall', 30, 2], ['freightDepot', 22, 1], ['terraceFlats', 15, 4], ['memorial', 16, 4], ['observatory', 18, 2]],
   housing: [['rowHomes', 20, 2], ['gardenVilla', 14, 2], ['slabBlock', 24, 5], ['setbackTower', 22, 6]],
-  retail: [['supermarket', 24, 1], ['cinema', 18, 2], ['bank', 18, 3], ['cornerRestaurant', 12, 1], ['shoppingParade', 24, 1]],
+  retail: [['supermarket', 24, 1], ['bank', 18, 3], ['cornerRestaurant', 12, 1], ['shoppingParade', 24, 1]],
   services: [['hospital', 28, 4], ['library', 22, 2], ['theater', 24, 3], ['policeStation', 18, 2], ['busTerminal', 28, 1]],
   production: [['workshop', 18, 1], ['logisticsCenter', 30, 1], ['waterTower', 16, 4]],
   german: [['fachwerk', 12, 3], ['fachwerk', 9, 2], ['rathaus', 24, 3], ['rowHomes', 20, 2]],
@@ -282,10 +276,9 @@ if (mode === 'row') {
   const items = (query.get('items') ?? '').split(',').map(item => item.split(':'));
   const total = items.reduce((sum, item) => sum + Number(item[1]) + 6, -6);
   let x = -total / 2;
-  items.forEach(([type, w, floors, corner, side, arc, regional], i) => {
+  items.forEach(([type, w, floors, corner, , arc, regional], i) => {
     const sx = Number(w);
     const cornerSide = corner ? Number(corner) : undefined;
-    const muralSide = side === '-1' ? -1 : side === '1' ? 1 : undefined;
     const rect = { x: x + sx / 2, z: 0, sx, sz: 18 };
     const architecture = query.get('architecture') === '1';
     const original = query.get('facade') === 'original';
@@ -305,7 +298,7 @@ if (mode === 'row') {
     if (type === 'house') houseBody(output, { rect: { ...rect, sz: 11 }, onZ: true, dir: 1, seed, floors: Number(floors),
       type: HOUSE_TYPES.find(house => house === corner), style: itemStyle, reservationGeometry: original });
     else if (type === 'cornerHouse') cornerHouse(output, () => undefined, { ...rect, sz: 9 }, cornerSide ?? 90, Number(floors), seed, itemStyle, side === 'round', original);
-    else buildUnit(output, { type: type as BuildingType, rect, floors: Number(floors), cornerSide, cornerArc: arc === 'arc' ? 4 : Number(arc) || undefined, muralSide,
+    else buildUnit(output, { type: type as BuildingType, rect, floors: Number(floors), cornerSide, cornerArc: arc === 'arc' ? 4 : Number(arc) || undefined,
       streetFrontage: architecture, streetLobby: architecture, reservationGeometry: original }, true, 1, seed, true, true, true, itemStyle);
     x += sx + 6;
   });

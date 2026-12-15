@@ -10,7 +10,8 @@ import { GarageService } from '../garage.service';
 import { GraphicsService } from '../graphics.service';
 import { PoliceService } from '../police.service';
 import { TrafficService } from '../traffic.service';
-import { isInsideHomeFootprint, SERVICE_ZONE_R } from '../city/service-markers';
+import { streetServiceAt } from '../city/street-services';
+import { isInsideHomeFootprint } from '../city/service-markers';
 import { LoopHost } from './loop-host';
 import { VehicleCollisions } from './vehicle-collisions';
 import { WaveHeat } from './wave-heat';
@@ -507,11 +508,11 @@ export class OnFoot {
   }
 
   private serviceAtInteraction(x: number, z: number, height: number): Pick<ServiceZone, 'type'> | null {
-    if (height > 1.5) return null;
     const street = this.city.streetWorld;
     if (street) {
-      return street.services.find((spot) => Math.hypot(spot.x - x, spot.z - z) < SERVICE_ZONE_R) ?? null;
+      return streetServiceAt(street.services, x, z, height) ?? null;
     }
+    if (height > 1.5) return null;
     if (isInsideHomeFootprint(this.gameState, x, z)) return { type: 'home' };
     const zone = this.city.serviceAt(x, z);
     return zone?.type === 'home' ? null : zone;

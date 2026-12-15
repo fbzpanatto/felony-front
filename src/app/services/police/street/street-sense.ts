@@ -11,7 +11,6 @@ export type SenseCity = Pick<CityService, 'isOnRoad' | 'collideBuildings'>;
 export interface Watcher {
   readonly car: Vehicle;
   seenAge: number;
-  readonly boxPull?: number;
 }
 
 const LOS_STEP_M = 4;

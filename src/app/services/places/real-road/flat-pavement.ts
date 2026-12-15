@@ -12,7 +12,7 @@ export class FlatPavement {
   private readonly cuts: { x: number; y: number; z: number }[] = [];
   private readonly levels = new Map<number, Face[]>();
 
-  constructor(private readonly vertices: number[], private readonly colors: number[], private readonly indices: number[]) {}
+  constructor(private readonly vertices: number[], private readonly colors: number[], private readonly indices: number[], private readonly uv?: number[]) {}
 
   finish(): void {
     // Some junctions already end at the midpoint of another strip before clipping.
@@ -25,7 +25,7 @@ export class FlatPavement {
     if (!this.cuts.length) return;
     const { vertices, colors, indices } = this;
     for (let i = 1; i < vertices.length; i += 3) vertices[i] = Math.fround(vertices[i]);
-    drain(splitSurfaceEdges([{ vertices, colors, indices }], this.cuts));
+    drain(splitSurfaceEdges([{ vertices, colors, indices, uv: this.uv }], this.cuts));
   }
 
   add(a: number, b: number, c: number): void {
@@ -53,6 +53,7 @@ export class FlatPavement {
       for (const { x, z } of piece) {
         this.cuts.push({ x, y, z });
         vertices.push(x, y, z);
+        this.uv?.push(0,0);
         colors.push(colors[3 * a], colors[3 * a + 1], colors[3 * a + 2]);
       }
       for (let i = 2; i < piece.length; i++) indices.push(base, base + i, base + i - 1);

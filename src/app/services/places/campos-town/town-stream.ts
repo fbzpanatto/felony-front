@@ -1,3 +1,16 @@
+import { parkTrees } from './park-gardens';
+import { capivariTile, gazeboTile } from './park-surfaces';
+import { townParks } from './town-parks';
+import { townWaterMesh } from './town-water-mesh';
+import { roadView, landscapeView } from '../real-road/road-view';
+import { forestTerrain } from './forest-frame';
+import { TownAccess } from './town-access';
+import { frontages } from './town-frontages';
+import { houseAssets, townHouses } from './town-houses';
+import { forestAssets, type ForestAssets } from './forest-assets';
+import { ForestPlanting } from './forest-planting';
+import { forestSector } from './forest-sector';
+import { townVerge } from './town-verge';
 import { townForest } from './town-forest';
 import { TownDeck } from './town-deck';
 import { roadLandscape } from '../real-road/road-landscape';
@@ -11,6 +24,7 @@ import { townGround, townGroundMaterial } from './town-ground';
 import { townRoad } from './town-road';
 import { townPavement } from './town-pavement';
 import { TownBarriers } from './town-walls';
+import { pursuitSteps, type TownGraph } from './town-pursuit';
 import { loadTown } from './town-loader';
 import { halfKey, TownWorld } from './town-world';
 
@@ -21,12 +35,37 @@ export class TownStream {
   private job?: Generator<void, Entry, void>;
   private dirty = false;
   private preparing = false;
+  private pursuitJob?: ReturnType<typeof pursuitSteps>;
+  pursuit?: TownGraph;
 
-  static async create(scene: THREE.Scene, materials: Record<string, THREE.Material>) {
-    return new TownStream(await loadTown(), scene, materials);
+  private pumpPursuit() {
+    if (this.pursuit) return;
+    this.pursuitJob ??= pursuitSteps(this.world);
+    const stop = performance.now() + 2;
+    do {
+      const step = this.pursuitJob.next();
+      if (step.done) {
+        this.pursuit = step.value;
+        this.pursuitJob = undefined;
+        return;
+      }
+    } while (performance.now() < stop);
   }
 
-  constructor(readonly world: TownWorld, private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>) {}
+  static async create(scene: THREE.Scene, materials: Record<string, THREE.Material>) {
+    const [world, assets, houses] = await Promise.all([loadTown(), forestAssets().catch((error: unknown) => {
+      console.warn('Campos tree assets unavailable, vegetation disabled', error);
+      return null;
+    }), houseAssets().catch((error: unknown) => {
+      console.warn('Campos buildings unavailable, lots left empty', error);
+      return null;
+    })]);
+    return new TownStream(world, scene, materials, assets, houses);
+  }
+
+  constructor(readonly world: TownWorld, private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>,
+              private readonly assets: ForestAssets | null | undefined,
+              private readonly houses?: Awaited<ReturnType<typeof houseAssets>> | null) {}
 
   covered(i: number, j: number) {
     return this.mounted.has(halfKey(i - TOP.x/W, j - TOP.z/D));
@@ -40,7 +79,7 @@ export class TownStream {
     const group = new THREE.Group();
     const { pack, route, chunks } = this.world;
     const tile = pack.tile(i,j);
-    const forest = tile && townForest(tile, pack.manifest.transform.altitudeOffsetM, this.world.blend);
+    let verge: ReturnType<typeof townVerge> | undefined;
     let canPlant: ReturnType<typeof plantingArea> | undefined;
     let floor: ((x: number, z: number) => number) | undefined;
     if (tile) {
@@ -48,15 +87,30 @@ export class TownStream {
       const material = townGroundMaterial(this.materials, overlay, tile);
       const ground = yield* townGround(this.world, tile, material);
       floor = ground.floor;
-      canPlant = plantingArea(pack, tile, overlay);
+      this.world.floors.set(tile, floor);
       const edges = new TownBarriers();
+      const access = this.houses ? new TownAccess(tile, floor) : undefined;
+      if (this.houses) {
+        const lots = townHouses(group, pack, tile, this.houses, edges, floor, overlay, access);
+        frontages(group, lots, floor, edges);
+      }
+      townParks(group, tile, floor, this.world.water, edges);
+      canPlant = plantingArea(pack, tile, overlay);
+      verge = townVerge(pack, tile, canPlant, floor);
       const streets = yield* townRoad(pack, tile, edges, route.sections[1]);
       const deck = new TownDeck();
       for (const index of streets.spans) deck.add(streets.sections[index], streets.sections[index+1]);
       this.world.decks.set(tile, deck);
       this.world.barriers.set(tile, edges);
       group.add(ground.mesh);
-      townPavement(group, streets);
+      roadView(group, ground.mesh);
+      const water = yield* townWaterMesh(this.world.water, tile, ground.mesh.geometry);
+      if (water) {
+        group.add(water);
+        roadView(group, water);
+      }
+      forestTerrain(group, ground.mesh, this.assets);
+      townPavement(group, streets, deck, route.sections[1], access, this.materials['apron'] as THREE.MeshStandardMaterial);
       yield;
       group.userData['terrain'] = material;
       group.userData['overlay'] = overlay;
@@ -65,13 +119,28 @@ export class TownStream {
       const key = halfKey(ix,iz);
       if (tile) {
         const spans = chunks.spans.get(key);
-        if (spans?.length) group.add(pavement(route, spans));
+        if (spans?.length) {
+          const deck = pavement(route, spans);
+          roadView(group, deck);
+          group.add(deck);
+        }
         if (canPlant && floor) {
-          group.add(roadLandscape(route, { ix, iz, sizeX: W/2, sizeZ: D/2 }, floor, spans ?? [], this.materials, undefined, canPlant, forest));
+          const rect = { ix, iz, sizeX: W/2, sizeZ: D/2 };
+          const plants = this.assets === undefined ? undefined : new ForestPlanting(this.assets?.groundCover);
+          const forest = townForest(tile, pack.manifest.transform.altitudeOffsetM, this.world.blend, plants);
+          const landscape = roadLandscape(route, rect, floor, spans ?? [], this.materials, undefined, canPlant, forest, verge?.(rect), plants, this.assets?.guardPost);
+          landscapeView(group, landscape);
+          if (plants && this.assets) {
+            plants.thicken(rect,canPlant,floor);
+            if (gazeboTile(tile) || capivariTile(tile)) parkTrees(plants,rect,floor,gazeboTile(tile));
+            forestSector(group, landscape, plants, this.assets, THREE.MathUtils.smoothstep((iz + .5) * D/2, 0, D));
+          }
+          group.add(landscape);
           yield;
         }
       } else {
-        const part = yield* roadTileSteps(route, { ix, iz, sizeX: W/2, sizeZ: D/2 }, key, chunks, this.materials, 'SP-123');
+        const part = yield* roadTileSteps(route, { ix, iz, sizeX: W/2, sizeZ: D/2 }, key, chunks, this.materials, 'SP-123',
+          undefined, this.assets ? { root: group, assets: this.assets } : undefined);
         group.add(part);
       }
     }
@@ -102,6 +171,10 @@ export class TownStream {
     if (this.preparing || !this.world.has(Math.round(localX/W), Math.round(localZ/D))) return false;
     this.preparing = true;
     try {
+      while (!this.pursuit) {
+        this.pumpPursuit();
+        if (!this.pursuit) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      }
       const reach = 180;
       for (let i = Math.round((localX-reach)/W); i <= Math.round((localX+reach)/W); i++) {
         for (let j = Math.round((localZ-reach)/D); j <= Math.round((localZ+reach)/D); j++) {
@@ -120,6 +193,7 @@ export class TownStream {
 
   update(px: number, pz: number) {
     if (this.preparing) return false;
+    this.pumpPursuit();
     const x = (px-TOP.x)/W, z = (pz-TOP.z)/D;
     const i = Math.round(x), j = Math.round(z);
     for (const [key, entry] of this.mounted) {
@@ -128,8 +202,10 @@ export class TownStream {
       this.scene.remove(entry.group);
       const material: THREE.MeshStandardMaterial | undefined = entry.group.userData['terrain'];
       if (material) {
-        this.world.decks.delete(this.world.pack.tile(entry.i,entry.j)!);
-        this.world.barriers.delete(this.world.pack.tile(entry.i,entry.j)!);
+        const tile = this.world.pack.tile(entry.i,entry.j)!;
+        this.world.floors.delete(tile);
+        this.world.decks.delete(tile);
+        this.world.barriers.delete(tile);
         entry.group.userData['overlay'].dispose();
         material.dispose();
         disposeRoadTile(entry.group);

@@ -5,7 +5,6 @@ import { rooftopTank } from './rooftop-tank';
 import { SIDEWALK_H, SIDEWALK_PAINT_Y } from '../../models/city-levels';
 import { Job, GROUND_H, officeJob, BAY_M, bayCols, face, upperFaces, groundFaces, civicCornerPiers, corners, recessedCore } from './facade-core';
 import { roofCap, flatRoof, acUnit, roofKit, plantRoom } from './facade-roof';
-import { muralWall } from './mural-wall';
 import { approvedRetailSign, outlinedSign, retailSign } from './market-vila-sign';
 
 export * from './facade-core';
@@ -190,14 +189,11 @@ export function buildShop(job: Job): void {
 }
 
 export function buildPencil(job: Job): void {
-  const { muralSide } = job;
-  const facade = muralSide ? { ...job, left: job.left && muralSide !== -1, right: job.right && muralSide !== 1 } : job;
   const retail = retailGlazing(job);
-  upperFaces({ ...facade, exteriorWallOnly: true }, 'tall', 2.6);
-  groundFaces(facade);
+  upperFaces({ ...job, exteriorWallOnly: true }, 'tall', 2.6);
+  groundFaces(job);
   shopfront(retail);
-  corners(facade);
-  if (muralSide) muralWall(job, muralSide);
+  corners(job);
   flatRoof(job);
   roofKit(job);
   if (job.reservationGeometry) reserveFormerBladeSign(job, job.h - GROUND_H);

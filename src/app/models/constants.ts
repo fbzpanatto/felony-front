@@ -3,7 +3,7 @@ import { DriverProfile, DriverSpec, EvasionReason, QualityLevel, QualityPreset, 
 import { SIDEWALK_H } from './city-levels';
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
-  low: { pixelRatio: 0.8, shadows: false, shadowMap: 512, particles: 0.5, tireMarks: 50 },
+  low: { pixelRatio: 0.8, shadows: true, shadowMap: 768, particles: 0.5, tireMarks: 50 },
   medium: { pixelRatio: 0.85, shadows: true, shadowMap: 1024, particles: 0.8, tireMarks: 90 },
   high: { pixelRatio: 1.0, shadows: true, shadowMap: 2048, particles: 1.0, tireMarks: 140 },
 };

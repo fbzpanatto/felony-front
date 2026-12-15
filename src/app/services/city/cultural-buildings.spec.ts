@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { balconyPanel, doorFrame, onionDome, storefrontAwningGeo, sweptHipRoof, timberPanel, wallPanel } from './building-kit';
 import { CITY_STYLES } from './styles/catalog';
-import { GROUND_H, buildUnit, planRow, shopRow, type ShopRow, type ShopSink } from './shophouse';
+import { GROUND_H, buildUnit, planRow } from './shophouse';
 import { houseBody } from './house-body';
-import { CINEMA_ATLAS, CINEMA_POSTERS } from '../graphics/cinema-posters';
-import { MURAL_ART } from '../graphics/mural-art';
 import { JAPANESE } from './styles/japanese';
 import type { BuildingType } from './styles/style';
 
@@ -80,116 +78,6 @@ describe('cultural architecture', () => {
 });
 
 describe('Porto Norte regional frontages', () => {
-  it('paints only the side at the street end of a row, never a shared wall or an alley', () => {
-    const style = { ...JAPANESE, mixes: { ...JAPANESE.mixes, downtown: [['pencil', 1]] as const } };
-    const positions: number[] = [];
-    const sink: ShopSink = {
-      box: () => {},
-      geo: (key, _geo, x) => { if (key === MURAL_ART) positions.push(x); },
-    };
-    const row: ShopRow = {
-      rect: { x: 0, z: 0, sx: 32, sz: 16 }, onZ: true, dir: 1, seed: 17,
-      cap: 26, program: 'comercial', theme: 0.5, zone: 'downtown', style,
-    };
-    shopRow(sink, row);
-    expect(positions).toEqual([]);
-    for (const side of [-1, 1] as const) {
-      positions.length = 0;
-      shopRow(sink, { ...row, muralStreetSide: side });
-      expect(positions.length).toBe(1);
-      expect(positions[0]).toBeCloseTo(side * (row.rect.sx / 2 + 0.012));
-    }
-    positions.length = 0;
-    buildUnit(sink, {
-      type: 'pencil', rect: { x: 0, z: 0, sx: 7, sz: 16 }, floors: 6, muralSide: 1,
-    }, true, 1, 17, true, true, true, style, true, false);
-    expect(positions).toEqual([]);
-  });
-
-  it('recesses the glass inside usable openings on both cinema side walls', () => {
-    const material = new THREE.MeshBasicMaterial();
-    const unitBox = new THREE.BoxGeometry();
-    const parts: THREE.Mesh[] = [];
-    const add = (key: string, geometry: THREE.BufferGeometry, x: number, y: number, z: number,
-      sx: number, sy: number, sz: number, ry: number): void => {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = key;
-      mesh.position.set(x, y, z);
-      mesh.scale.set(sx, sy, sz);
-      mesh.rotation.y = ry;
-      mesh.updateMatrixWorld();
-      parts.push(mesh);
-    };
-    buildUnit({
-      box: (key, ...args) => add(key, unitBox, ...args, 0),
-      geo: add,
-    }, { type: 'cinema', floors: 2, rect: { x: 0, z: 0, sx: 18, sz: 14 } }, true, 1, 4, true, true, true);
-    for (const side of [-1, 1]) {
-      const ray = new THREE.Raycaster(new THREE.Vector3(side * 10, 2.55, -1.9), new THREE.Vector3(-side, 0, 0));
-      const hit = ray.intersectObjects(parts, false).find(({ object }) => object.name !== 'windowGlow');
-      expect(hit?.object.name).toBe('shopGlass');
-      expect(9 - Math.abs(hit!.point.x)).toBeGreaterThan(0.4);
-    }
-    unitBox.dispose();
-    material.dispose();
-  });
-
-  it('mounts four thin panels around an open center and selects all films across cinema seeds', () => {
-    const tiles = new Set<THREE.BufferGeometry>();
-    const plan = { type: 'cinema', floors: 2, rect: { x: 0, z: 0, sx: 18, sz: 14 } } as const;
-    for (let seed = 0; seed < 1200; seed++) {
-      const entrance: THREE.BufferGeometry[] = [];
-      const board: { geo: THREE.BufferGeometry; angle: number; width: number; x: number; z: number }[] = [];
-      const lamps: { x: number; y: number; z: number; angle: number }[] = [];
-      let deckTop: number | undefined;
-      const panelBases: number[] = [];
-      const supports: { base: number; top: number }[] = [];
-      buildUnit({
-        box: (_key, x, y, z, sx, sy) => {
-          if (x === 0 && z === 0 && sx > 17 && sy === 0.1) deckTop = y + sy / 2;
-        },
-        geo: (key, geo, x, y, z, width, sy, depth, angle) => {
-          if (key === 'lampLens') {
-            expect(geo.attributes['normal'].getY(0)).toBeGreaterThan(0.5);
-            lamps.push({ x, y, z, angle });
-          }
-          if (key === 'shopSteel') {
-            geo.computeBoundingBox();
-            supports.push({ base: y + geo.boundingBox!.min.y * sy, top: y + geo.boundingBox!.max.y * sy });
-          }
-          if (key === 'shopPlateDark' && geo.type === 'BoxGeometry') {
-            expect(depth).toBeLessThan(0.15);
-            panelBases.push(y - sy / 2);
-          }
-          if (key !== CINEMA_POSTERS) return;
-          if (y < GROUND_H) entrance.push(geo);
-          else board.push({ geo, angle, width, x, z });
-        },
-      }, plan, true, 1, seed, true, true, true);
-      expect(deckTop).toBeDefined();
-      expect(panelBases.length).toBe(4);
-      for (const base of panelBases) expect(base - deckTop!).toBeCloseTo(2);
-      expect(supports.length).toBe(4);
-      for (const support of supports) {
-        expect(support.base).toBeCloseTo(deckTop!);
-        expect(support.top).toBeGreaterThan(panelBases[0]!);
-      }
-      expect(new Set(entrance).size).toBe(3);
-      expect(board.length).toBe(4);
-      expect(lamps.length).toBe(4);
-      expect(new Set(board.map(face => face.geo)).size).toBe(1);
-      expect(new Set(board.map(({ angle }) => `${Math.sign(Math.sin(angle))},${Math.sign(Math.cos(angle))}`)).size).toBe(4);
-      for (const face of board) {
-        expect(face.width).toBeGreaterThan(8);
-        const lamp = lamps.find(({ angle }) => angle === face.angle)!;
-        expect(lamp.y).toBeCloseTo(deckTop!);
-        expect((lamp.x - face.x) * Math.sin(face.angle) + (lamp.z - face.z) * Math.cos(face.angle)).toBeGreaterThan(1);
-      }
-      tiles.add(board[0]!.geo);
-    }
-    expect(tiles.size).toBe(CINEMA_ATLAS.films);
-  });
-
   it('builds one continuous awning per French cafe across frontage variants', () => {
     const style = CITY_STYLES.find(s => s.key === 'french')!;
     for (let seed = 0; seed < 12; seed++) {

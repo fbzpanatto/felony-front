@@ -17,6 +17,7 @@
 !/public/assets/buildings/
 /public/assets/buildings/*
 !/public/assets/buildings/facade_*.webp
+!/public/assets/buildings/urban/
 !/public/assets/audio/
 !/public/assets/places/
 !/public/hud/
@@ -27,6 +28,11 @@
 
 # 3D assets and raw JS files
 *.glb
+!/public/assets/buildings/urban/*.glb
+!/public/assets/buildings/urban/lod*/*.glb
+!/public/assets/places/campos-town/forest/*.glb
+!/public/assets/places/campos-town/houses/*.glb
+!/public/assets/places/real-road/guard-post.glb
 *.glb.*
 *.blend
 *.js

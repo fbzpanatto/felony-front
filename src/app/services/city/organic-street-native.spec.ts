@@ -7,7 +7,7 @@ import { CITY_STYLES } from './styles/catalog';
 const SEEDS = [0, 5, 11];
 
 describe('street native recipes', () => {
-  it('builds supported tiers with stable recipe ids and rejects murals outside commercial zones', () => {
+  it('builds supported tiers with stable recipe ids', () => {
     for (let slot = 0; slot < CITY_STYLES.length; slot++) {
       for (const zone of STREET_ZONES) {
         for (const tier of STREET_TIERS) {
@@ -15,10 +15,6 @@ describe('street native recipes', () => {
             const use = streetUse(slot, zone, tier);
             const asset = measureOrganicDistrictNative(use, seed);
             const context = `${use}#${seed}`;
-            if ((tier === 'muralLeft' || tier === 'muralRight') && zone !== 'commercial' && zone !== 'downtown') {
-              expect(asset).withContext(context).toBeNull();
-              continue;
-            }
             expect(asset).withContext(context).not.toBeNull();
             if (!asset) continue;
             expect(asset.recipeId).withContext(context).toMatch(new RegExp(`^native-street-v1/${slot}/${zone}/`));

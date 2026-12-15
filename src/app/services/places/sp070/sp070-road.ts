@@ -1,3 +1,4 @@
+import { WORKS_HALF_WIDTH, WORKS_Z } from './sp070-closure';
 import { MathUtils, type Vector2 } from 'three';
 import { streetTileContract } from '../../../models/organic-street-region';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
@@ -253,6 +254,11 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
       v.roadCurv = 0;
     },
     collide: (pos, radius, out, twoSided = false) => {
+      if (reverseTurn && Math.abs(pos.x - exitX) < WORKS_HALF_WIDTH + radius && pos.y > WORKS_Z - .4 - radius && pos.y < WORKS_Z + 5) {
+        pos.y = WORKS_Z - .4 - radius;
+        out.set(0, -1);
+        return true;
+      }
       const blocked = sites.pushOut(pos, radius, out);
       const list = cells.get(cellKey(pos.x, pos.y));
       if (!list) return blocked;

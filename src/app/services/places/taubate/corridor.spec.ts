@@ -7,6 +7,10 @@ import { measure } from '../../city/street-measure';
 import { StreetGps } from '../../game/street-gps';
 import { LaneAtlas } from '../../traffic/street/lane-atlas';
 import { buildStreetTileLanes, GHOST } from '../../traffic/street/lane-graph';
+import { CAMPOS_LANE_KEY, townLanes } from '../campos-town/town-lanes';
+import { pursuitSteps } from '../campos-town/town-pursuit';
+import { CAMPOS_SERVICES } from '../campos-town/town-services';
+import { worksApproach } from '../sp070/sp070-closure';
 import { loadTown } from '../campos-town/town-loader';
 import type { TownWorld } from '../campos-town/town-world';
 import { sp070LanesSteps, sp070Ports } from '../sp070/sp070-lanes';
@@ -41,6 +45,23 @@ describe('Taubaté corridor', () => {
     for (const [i,b] of lanes.tiles()) runToEnd(atlas.add(i+','+b, runToEnd(lanes.tile(i,b))!));
     town = await loadTown();
   }, 300000);
+
+  it('routes from every Campos service to the works and back without opening the traffic loop', () => {
+    const active = new LaneAtlas();
+    const graph = runToEnd(pursuitSteps(town));
+    runToEnd(active.add(CAMPOS_LANE_KEY, townLanes(graph.traffic)));
+    const lanes = runToEnd(sp070LanesSteps(road, []));
+    const gps = new StreetGps(active);
+    const works = worksApproach(sp070ExitX(seed));
+    for (const [i, j] of lanes.tiles()) runToEnd(active.add(i+','+j, runToEnd(lanes.tile(i,j))!));
+    for (const spot of CAMPOS_SERVICES) {
+      gps.update(1, works, spot.x, spot.z, spot.yaw);
+      expect(gps.hasRoute).withContext(spot.type + ' to works').toBeTrue();
+      gps.update(1, { x: spot.x, z: spot.z, accessYaw: spot.yaw }, works.x, works.z, 0);
+      expect(gps.hasRoute).withContext('works to ' + spot.type).toBeTrue();
+    }
+    expect(active.paths.some(p => p.succ.some(id => (id < graph.traffic.paths.length) !== (p.id < graph.traffic.paths.length)))).toBeFalse();
+  }, 30000);
 
   it('routes through the interchange into Campos and back', () => {
     expect(atlas.stats.stitchMisses).toBe(0);

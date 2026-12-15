@@ -1,6 +1,5 @@
 import { Faces, SignWord, WALL_T, block, cached, signIndex, signWord, colonnadeGeo, gableEnds, gablePrism, gableRoof, merged, shutterGeo } from './building-kit';
 import { GROUND_H, Job, awning, band, entryShell, face, flatRoof, frontPlate, industrialStreetFront, roofCap, shellFaces, shopWord, vitrine } from './facade-parts';
-import { cinemaBillboard, cinemaFacade, cinemaFront, cinemaSideWalls } from './cinema-front';
 import { approvedRetailSign, outlinedSign, retailSign } from './market-vila-sign';
 
 export const FOOD_WORDS: readonly SignWord[] = ['CAFE', 'PIZZA', 'LANCHES', 'BAR', 'PADARIA'];
@@ -17,24 +16,6 @@ export function supermarket(job: Job): void {
   const width = p.w * 0.82;
   p.box(job.trim, 0, 3.15, p.d / 2 + 0.6, width, 0.24, 1.2);
   frontPlate(job, 3.67, Math.min(12, width * 0.8), 0.8, 541, 1.05, signIndex('MERCADO'));
-}
-
-export function cinema(job: Job): void {
-  const { p, h } = job;
-  const lobby = { ...job, h: Math.min(h, 4.65), wall: 'euWallLime' };
-  const front = p.d / 2;
-  const openingH = 2.7;
-  const openingW = p.w * 0.63;
-  const wing = (p.w - openingW) / 2;
-  cinemaSideWalls(lobby);
-  for (const side of [-1, 1]) {
-    p.box(lobby.wall, side * (p.w - wing) / 2, openingH / 2, front - 0.24, wing, openingH, 0.48);
-  }
-  p.box(lobby.wall, 0, (lobby.h + openingH) / 2, front - 0.24, p.w, lobby.h - openingH, 0.48);
-  cinemaFacade(lobby, openingW, openingH);
-  flatRoof(lobby, false);
-  cinemaFront(p, lobby.h);
-  cinemaBillboard(p, lobby.h + 0.1);
 }
 
 export function bank(job: Job): void {

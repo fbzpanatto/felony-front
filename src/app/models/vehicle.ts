@@ -113,6 +113,7 @@ export class Vehicle {
   // --- Apoio de via elevada (viaduto; plano drivable-viaduct) ---
   /** Elevação da superfície que sustenta o veículo (0 = solo). */
   public roadY: number = 0;
+  public onPlaceRoad = false;
   /** Estação no viaduto (-1 = fora dele). */
   public roadSegS: number = -1;
   /** Declive assinado NA DIREÇÃO do rumo do veículo (positivo = subindo). */
@@ -124,7 +125,7 @@ export class Vehicle {
   /** 1 on the street-city flyover (ramp or deck), 0 at grade. */
   public deckLevel: 0 | 1 = 0;
   /** Limpa o apoio (pool/reset). */
-  public clearSupport(): void { this.roadY = 0; this.roadSegS = -1; this.roadGrade = 0; this.roadCurv = 0; this.deckLevel = 0; }
+  public clearSupport(): void { this.onPlaceRoad = false; this.roadY = 0; this.roadSegS = -1; this.roadGrade = 0; this.roadCurv = 0; this.deckLevel = 0; }
   /**
    * Escolha na bifurcação do viaduto (tráfego; T06): 0 = sem escolha pendente,
    * 1 = segue na avenida (faixa 0), 2 = entra na rampa (faixa 1). Consumida na

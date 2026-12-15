@@ -62,6 +62,7 @@ interface StreetSession {
   lastSample?: StreetTrailSample;
   lastProgressAttempt?: StreetTrailSample;
   lastProgress: number;
+  lastTraffic?: readonly TrafficObservation[];
   entering: boolean;
   depositing: boolean;
   nextProgress: number;
@@ -120,13 +121,32 @@ export class StreetWorldAuthority {
     return trail.length ? trail : undefined;
   }
 
+  canPickSticker(vehicle: Vehicle, player: Vehicle): boolean {
+    const source = vehicle.tractor ?? vehicle;
+    if (source === player || vehicle === player.trailer || source.instanceId) return false;
+    if (!this.session) return true;
+    return !!source.streetId && this.thefts.get(source)?.runId !== this.session.runId;
+  }
+
+  async syncRespawn(): Promise<boolean> {
+    const session = this.session;
+    if (!session || session.entering) return false;
+    const pose = this.pose();
+    if (!pose.onFoot) {
+      this.record(session, pose, performance.now(), true);
+      await new Promise<void>(resolve => setTimeout(resolve, 160));
+      if (session !== this.session || session.entering) return false;
+    }
+    return !!await this.send({ kind: 'progress' });
+  }
+
   async enter(vehicle: Vehicle): Promise<boolean> {
     const source = vehicle.streetId ?? (vehicle.instanceId && 'owned:' + vehicle.instanceId);
     const session = this.session;
     if (!source || !session || session.entering) return false;
     session.entering = true;
     try {
-      if (!await this.prepareTraffic(session) || this.session !== session) return false;
+      if (!await this.prepareTraffic(session, source) || this.session !== session) return false;
       const result = await this.send({ kind: 'enter', source });
       if (!result || session !== this.session) return false;
       if (result.receipt) this.thefts.set(vehicle, result.receipt);
@@ -170,10 +190,10 @@ export class StreetWorldAuthority {
     return { ...proof, arrival: session.trail.slice() };
   }
 
-  async collect(origin: StreetPoint, direction: StreetPoint, trafficTarget: boolean): Promise<StreetResponse | null> {
+  async collect(origin: StreetPoint, direction: StreetPoint): Promise<StreetResponse | null> {
     const session = this.session;
     if (!session) return null;
-    if (trafficTarget && (!await this.prepareTraffic(session) || this.session !== session)) return null;
+    if (!await this.prepareTraffic(session) || this.session !== session) return null;
     return this.send({
       kind: 'pick',
       origin: { x: origin.x, y: origin.y, z: origin.z },
@@ -186,11 +206,20 @@ export class StreetWorldAuthority {
     return result?.toll ?? null;
   }
 
-  private async prepareTraffic(session: StreetSession): Promise<boolean> {
-    if (performance.now() - session.lastProgress < 2000) return true;
-    if (!await this.send({ kind: 'progress' })) return false;
+  private async prepareTraffic(session: StreetSession, source?: string): Promise<boolean> {
+    await session.jobs;
+    if (this.session !== session) return false;
+    const age = performance.now() - session.lastProgress;
+    const missing = source && !session.lastTraffic?.some(car => car.id === source)
+      && this.traffic().some(car => car.id === source);
+    if (age >= 2000 || missing) {
+      if (!await this.send({ kind: 'progress' })) return false;
+    } else if (!source || !session.lastTraffic?.some(car => car.id === source)) {
+      return true;
+    }
     // The server needs two observations at least 300 ms apart to confirm a traffic vehicle.
-    await new Promise(resolve => setTimeout(resolve, 310));
+    const wait = 310 - (performance.now() - session.lastProgress);
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
     return this.session === session;
   }
 
@@ -215,13 +244,15 @@ export class StreetWorldAuthority {
   private send(action: StreetAction): Promise<StreetResponse | null> {
     const session = this.session;
     if (!session) return Promise.resolve(null);
+    if (action.kind === 'deposit') this.record(session, this.pose(), performance.now(), true);
+    const depositAt = action.kind === 'deposit' ? session.lastSample : undefined;
     const operation = session.jobs.then(async () => {
       if (this.session !== session) return null;
-      const pose = this.pose();
-      this.record(session, pose, performance.now(), true);
-      const pending = session.trail.length;
-      const trail = session.trail.slice();
-      if (!pending && session.lastSample) trail.push(session.lastSample);
+      if (!depositAt) this.record(session, this.pose(), performance.now(), true);
+      const pending = depositAt ? session.trail.indexOf(depositAt) + 1 : session.trail.length;
+      const trail = session.trail.slice(0, pending);
+      const last = depositAt ?? session.lastSample;
+      if (!pending && last) trail.push(last);
       if (action.kind === 'progress') session.lastProgressAttempt = session.lastSample;
       const events = action.kind === 'enter' || action.kind === 'pick' ? [] : this.economy.take();
       try {
@@ -232,7 +263,8 @@ export class StreetWorldAuthority {
         if (result.wallet) this.economy.apply(result.wallet);
         if (result.frontier) this.applyFrontier(result.frontier);
         session.trail.splice(0, pending);
-        if (action.kind === 'progress') session.lastProgress = performance.now();
+        session.lastTraffic = request.traffic;
+        session.lastProgress = performance.now();
         return result;
       } catch (error) {
         if (error instanceof HttpErrorResponse && error.status === 409) {

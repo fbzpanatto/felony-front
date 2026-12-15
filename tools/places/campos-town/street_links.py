@@ -2,6 +2,7 @@ from collections import defaultdict
 from math import dist, floor, hypot
 
 from curved_links import curved_links
+from parallel_streets import simplify_forks
 from through_streets import align_switchbacks, join_blocks, trim_branches
 from link_geometry import dot, project, unit
 from network import APPROACH, PORTAL, Edge, Point, inside
@@ -176,7 +177,10 @@ def street_links(edges: list[Edge], ways: dict, points: dict[int, Point], levels
         for road in roads:
             register(road)
         roads += curved_links(roads, points, levels, ways, nearby, register, terrain, min(e.way for e in roads)-1)
-    return align_switchbacks(trim_branches(roads, points, float('inf')), points)
+    # The synthetic slip beside Emilio Ribas rejoins the same avenue via Roberto Jeffery.
+    roads = [e for e in roads if not (e.way < 0 and 2376447823 in (e.a, e.b))]
+    roads = simplify_forks(trim_branches(roads, points, float('inf')))
+    return align_switchbacks(roads, points)
 
 
 def ilse_junction(roads: list[Edge], points: dict[int, Point]) -> list[Edge]:

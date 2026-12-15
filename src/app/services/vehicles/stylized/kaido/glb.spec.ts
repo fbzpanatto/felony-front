@@ -1,18 +1,56 @@
 import * as THREE from 'three';
+import { CONFIG } from '../../../../models/constants';
+import { wheelSlotsFor } from '../../factory/wheels';
 import { DELTA_GLB } from '../delta-glb';
 import { getStylizedRigModule } from '../registry';
 import { loadTemplate, paintMask, RONIN_GLB, roundTire, variantMaterial } from './glb';
 
 describe('GLB car surfaces', () => {
+  async function build(type: 'ronin' | 'delta') {
+    const spec = CONFIG.VEHICLES[type];
+    const slots = wheelSlotsFor(type, spec);
+    const module = getStylizedRigModule(type)!;
+    const lamps = { head: new THREE.MeshBasicMaterial(), tail: new THREE.MeshBasicMaterial(), blinker: new THREE.MeshBasicMaterial() };
+    const rig = module.build({ spec, slots, lamps, bodyColor: 0xcccccc });
+    await module.ready!();
+    return { rig, slots };
+  }
+
+  it('mounts the registered Ronin GLB on the live rig', async () => {
+    const { rig } = await build('ronin');
+    const { scene } = await loadTemplate(RONIN_GLB);
+    const body = rig.root.getObjectByName('body') as THREE.Mesh;
+    expect(body).toBeInstanceOf(THREE.Mesh);
+    expect(body.geometry).toBe((scene.getObjectByName('body') as THREE.Mesh).geometry);
+    expect(body.visible).toBeTrue();
+  });
+
+  it('fits the white rally wheels to the Delta axles', async () => {
+    const { rig, slots } = await build('delta');
+    const { wheels, frontWheelPivots } = rig.refs;
+    expect(DELTA_GLB.rim).toBe('rally');
+    expect(wheels.length).toBe(4);
+    expect(frontWheelPivots.length).toBe(2);
+    slots.forEach((slot, i) => {
+      const wheel = wheels[i];
+      expect(wheel.material).toBe(DELTA_GLB.rimMaterials!);
+      expect((wheel.material as THREE.MeshStandardMaterial[])[1].color.getHex()).toBe(0xf6f5f0);
+      expect(wheel.geometry.groups.length).toBe(3);
+      expect(wheel.getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(slot.z, 4);
+      expect(frontWheelPivots.some(pivot => pivot === wheel.parent)).toBe(slot.front);
+    });
+  });
+
   it('keeps the Delta rear pane continuous under the wing and clear of the pillars', async () => {
     await getStylizedRigModule('delta')!.ready!();
     const { scene } = await loadTemplate(DELTA_GLB);
     const glass = scene.getObjectByName('glb_glass') as THREE.Mesh;
     const body = scene.getObjectByName('body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     expect(body.material.map!.anisotropy).toBeGreaterThan(1);
-    expect((body.material.map!.image as ImageData).width).toBe(1024);
+    const livery = body.material.map!.image as HTMLImageElement;
+    expect(livery.src).toMatch(/assets\/cars\/delta\/livery\.jpg$/);
+    expect([livery.width, livery.height]).toEqual([2048, 2048]);
     expect((body.material.roughnessMap!.image as ImageBitmap).width).toBe(1024);
-    expect(body.material.customProgramCacheKey()).toBe('glbPaint');
     expect(glass.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
     scene.updateMatrixWorld(true);
     const throughRear = (x: number, y: number): boolean => {

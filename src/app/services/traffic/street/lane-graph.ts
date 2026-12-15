@@ -43,6 +43,7 @@ export interface StreetPath {
   zoneTo: Float64Array;
   merge: number;
   ringPrev: number;
+  turnRadius?: number;
   curv?: Float64Array;
   laneSlot?: { readonly fromLeft: number; readonly count: number };
 }
@@ -78,6 +79,7 @@ export interface StreetTileLaneInput {
 }
 
 export interface StreetTileLanes {
+  readonly coverPaths?: (i: number, j: number, radius: number, covered: Uint8Array, base: number) => void;
   readonly graph: StreetLaneGraph;
   readonly flags: Uint8Array;
   readonly keys: readonly string[];

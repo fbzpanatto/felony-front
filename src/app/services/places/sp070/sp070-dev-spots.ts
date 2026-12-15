@@ -20,7 +20,9 @@ function target(road: Sp070Road, kind: Sp070DevSpotKind): { c: Sp070Carriageway;
   const { plazas, station } = road.sites;
   const east = road.frames.e.road.sections;
   switch (kind) {
-    case 'exit': return { c: 'e', meters: east[0]!.meters };
+    case 'exit': return road.reverseTurn
+      ? { c: 'w', meters: road.frames.w.road.sections.at(-1)!.meters - 92 }
+      : { c: 'e', meters: east[0]!.meters };
     case 'toll': return { c: plazas[0]!.c, meters: plazas[0]!.meters - APPROACH_M };
     case 'station': return { c: 'e', meters: station.from - APPROACH_M };
     case 'junction':

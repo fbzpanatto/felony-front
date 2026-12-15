@@ -23,6 +23,31 @@ export interface StreetMapLayer { readonly canvas: HTMLCanvasElement; readonly b
 const layers = new WeakMap<StreetWorld, StreetMapLayer>();
 const tileLayers = new WeakMap<StreetTileView, StreetMapLayer | null>();
 
+const roadLayers = new WeakMap<StreetLaneGraph, { version?: number; view: StreetMapView; roads: Path2D }>();
+
+export function streetMapRoads(graph: StreetLaneGraph, view: StreetMapView): Path2D {
+  const cached = roadLayers.get(graph);
+  if (cached && cached.version === graph.version && cached.view === view) return cached.roads;
+  const roads = new Path2D();
+  const dx = STREET_MAP_WIDTH / (2 * view.scale) + 3, dz = STREET_MAP_HEIGHT / (2 * view.scale) + 3;
+  for (const { kind, xs, zs } of graph.paths) {
+    if (kind !== 'lane') continue;
+    let drawing = false;
+    for (let i = 1; i < xs.length; i++) {
+      if (Math.max(xs[i - 1], xs[i]) < view.x - dx || Math.min(xs[i - 1], xs[i]) > view.x + dx ||
+          Math.max(zs[i - 1], zs[i]) < view.z - dz || Math.min(zs[i - 1], zs[i]) > view.z + dz) {
+        drawing = false;
+        continue;
+      }
+      if (!drawing) roads.moveTo(xs[i - 1], zs[i - 1]);
+      roads.lineTo(xs[i], zs[i]);
+      drawing = true;
+    }
+  }
+  roadLayers.set(graph, { version: graph.version, view, roads });
+  return roads;
+}
+
 export function streetMapBounds(world: StreetWorld): DistrictBounds {
   return world.tiles ? world.extent : world.source.physical.coverage[0] ?? world.extent;
 }

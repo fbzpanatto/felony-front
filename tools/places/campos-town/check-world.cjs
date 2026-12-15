@@ -10,14 +10,25 @@ buildSync({
     contents: `
       import './src/app/services/challenges/mountain/campos-fixture';
       export * from './src/app/services/places/campos-town/town-world';
+      export * from './src/app/services/places/campos-town/town-pursuit';
+      export { nearestOnPaths } from './src/app/services/traffic/street/lane-graph';
       export * from './src/app/services/places/campos-town/town-ground';
+      export * from './src/app/services/places/campos-town/town-water-mesh';
+      export * from './src/app/services/places/campos-town/town-houses';
+      export * from './src/app/services/places/campos-town/town-access';
+      export * from './src/app/services/places/campos-town/town-lots';
+      export * from './src/app/services/graphics/chunk-view-cull';
+      export { STATIC_SHADOW } from './src/app/services/graphics/shadow-cache';
+      export * as THREE from 'three';
       export * from './src/app/services/places/real-road/road-mesh';
       export * from './src/app/services/places/campos-town/town-walls';
       export * from './src/app/services/places/campos-town/town-road';
       export * from './src/app/services/places/campos-town/town-deck';
+      export * from './src/app/services/places/campos-town/town-services';
       export * from './src/app/services/places/campos-town/town-fork';
       export * from './src/app/services/places/campos-town/town-pack';
       export * from './src/app/models/world-descriptor';
+      export { CONFIG, BUS_WHEELBASE_RATIO } from './src/app/models/constants';
     `,
     resolveDir: path.resolve(__dirname, '../../..'),
   },
@@ -35,6 +46,7 @@ assert.equal(pack.degree.get(2734763785),2,'Araponga must continue past the form
 assert.equal(pack.degree.get(12992601091),3,'Missing Araponga side street');
 assert.equal(pack.degree.get(3875784639),3,'Missing connection to Rua Canário');
 const world = new TownWorld(pack);
+require('./check-pursuit.cjs')(world,require(outfile));
 assert.equal(world.covers(0, 0), false);
 assert.equal(world.groundY(0, 0), null);
 for (const t of tiles) assert.equal(tileKind(t.i + top.x/480, t.j + top.z/360), 'open');
@@ -124,6 +136,7 @@ for (const [x,z] of [[2.56,30],[4061,-3626],[669,-1234]]) {
   assert(world.onRoad(v.pos.x,v.pos.y));
 }
 console.log('Campos world: terrain, endpoint, two-way summit, rails, walls and dev locations OK');
-require('./check-rails.cjs')(pack, tiles, world.route.sections[1], townRoad, TownBarriers);
+require('./check-rails.cjs')(world, tiles, require(outfile));
+require('./check-heavy.cjs')(world, require(outfile));
 require('./check-ground.cjs')(world, tiles, require(outfile).townGround, require(outfile).roadTerrain);
 require('./check-bed.cjs')(world, tiles, require(outfile));

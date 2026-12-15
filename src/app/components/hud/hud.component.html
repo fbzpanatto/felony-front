@@ -8,7 +8,7 @@
       <button type="button" (click)="gameLoop.openAlbum()">Álbum <kbd>B</kbd></button>
       <button type="button" [attr.aria-pressed]="gameLoop.collectibles.picking()" (click)="gameLoop.toggleCollectiblePicking()">Colecionáveis <kbd>F</kbd></button>
       @if (gameLoop.collectibles.picking()) {
-        <span role="status">Clique em uma marca, um outdoor de cinema ou um mural.</span>
+        <span role="status">Clique na marca de um caminhão ou de uma carreta.</span>
       }
     </div>
     @if (mission.activeFrontierMission() && !mission.isPhoneOpen()) {

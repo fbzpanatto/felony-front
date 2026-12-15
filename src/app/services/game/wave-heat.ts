@@ -207,7 +207,7 @@ export class WaveHeat {
     // cooldown acelera. Se uma viatura te avista ali, o esfriamento para e a caça RETOMA no
     // mesmo nível de heat — nada de prisão só por estar parado no esconderijo.
     const level = this.host.onFoot ? this.host.footY : this.host.player.roadY;
-    const sv = level > 1.5 ? null : this.city.serviceAt(px, pz);
+    const sv = this.city.serviceAt(px, pz, level);
     const onCover = !!sv && CONFIG.HELI_COVER_SERVICES.includes(sv.type);
     const speedNow = this.host.onFoot ? Math.hypot(this.host.footVel.x, this.host.footVel.y) : Math.abs(this.host.player.speed);
 

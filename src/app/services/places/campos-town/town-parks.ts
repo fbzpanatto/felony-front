@@ -1,0 +1,87 @@
+import { gardenBeds } from './park-gardens';
+import * as T from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { parkBatch, parkLevels } from './park-lod';
+import type { TownTile } from './town-pack';
+import { gazeboTile, capivariTile } from './park-surfaces';
+import type { TownBarriers } from './town-walls';
+import type { TownWater } from './town-water';
+
+type Model = { levels: T.BufferGeometry[]; material: T.MeshStandardMaterial };
+type Placement = readonly [x: number, y: number, z: number, yaw: number];
+const cache = new Map<string, Promise<Model>>();
+
+function asset(name: string, waterline: number) {
+  const cached = cache.get(name);
+  if (cached) return cached;
+  const pending = new GLTFLoader().loadAsync('/assets/places/campos-town/parks/' + name + '.glb').then(async ({scene}) => {
+    const mesh = scene.getObjectByProperty('isMesh', true);
+    if (!(mesh instanceof T.Mesh) || !(mesh.material instanceof T.MeshStandardMaterial) || !mesh.material.map) {
+      throw new Error('Invalid park model ' + name);
+    }
+    const levels = await parkLevels(mesh.geometry,waterline).catch((error: unknown) => {
+      console.warn('Keeping full park model', name, error);
+      return [mesh.geometry as T.BufferGeometry];
+    });
+    return { levels, material: mesh.material };
+  }).catch((error: unknown) => {
+    cache.delete(name);
+    throw error;
+  });
+  cache.set(name, pending);
+  return pending;
+}
+
+function fence(edges: TownBarriers, [x,,z,yaw]: Placement, w: number, d: number) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for (const a of [-1, 1]) {
+    const u = a*w*c, v = -a*w*s, p = a*d*s, q = a*d*c;
+    edges.add(x+u+p,z+v+q,x+u-p,z+v-q);
+    edges.add(x+u+p,z+v+q,x-u+p,z-v+q);
+  }
+}
+
+export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: number) => number,
+                          water: TownWater, edges: TownBarriers) {
+  const plaza = gazeboTile(tile);
+  if (!plaza && !capivariTile(tile)) return;
+  let retired = false;
+  root.addEventListener('removed', () => { retired = true; });
+  gardenBeds(root,plaza,floor,water);
+
+  function place(name: string, size: number, spots: Placement[], w: number, d: number, draft = 0) {
+    asset(name,draft/size).then(model => {
+      if (retired) return;
+      const scale = new T.Vector3(size,size,size);
+      const transforms = spots.map(spot => {
+        const [x,y,z,yaw] = spot;
+        fence(edges,spot,w,d);
+        return new T.Matrix4().makeRotationY(yaw).scale(scale).setPosition(x,y,z);
+      });
+      parkBatch(root,'Campos · ' + name,model.levels,model.material,transforms,Math.max(36,size*3.1));
+    }).catch((error: unknown) => console.warn('Campos park unavailable', name, error));
+  }
+
+  if (plaza) {
+    const x = 1439, z = -1116;
+    const ring = (r: number, angles: number[]): Placement[] => angles.map(angle => {
+      const yaw = angle*Math.PI/180;
+      const u = x-r*Math.sin(yaw), v = z-r*Math.cos(yaw);
+      return [u,floor(u,v)-.078,v,yaw];
+    });
+    place('gazebo-abernessia', 8.7, [[x,floor(x,z)-.09,z,0]], 3.4,3.55);
+    place('banco-serrano', 1.84, ring(7.2, [-90,0,90]), .9,.32);
+    place('lampiao-da-praca', 3.8, ring(8, [-123,-32,32,123]), .19,.19);
+    place('floreira-hortensias', 1.55, ring(7.3, [-156,-68,68,156]), .76,.43);
+    return;
+  }
+
+  const lake = water.sample(4203,-3597);
+  if (!lake || lake.edge >= 0) return;
+  const y = lake.level;
+  place('palco-capivari', 17.6, [[4203,y-.66,-3597,Math.PI/2]], 7.9,8.8,.6);
+  place('deque-capivari', 4.6, [[4213.2,y-.4,-3597,0]], 2.3,1.7,.32);
+  place('pedalinho-cisne', 2.65, [
+    [4185,y-.16,-3599,1.1], [4190,y-.16,-3583,-.7], [4178,y-.16,-3589,2.4],
+  ], .8,1.28,.14);
+}

@@ -1,7 +1,35 @@
 import * as THREE from 'three';
 import { STATIC_SHADOW } from './shadow-cache';
 
-const MARGIN = 8;
+type ViewUpdate = (camera: THREE.Camera, frustum: THREE.Frustum, offset: THREE.Vector3, focus: THREE.Vector3 | undefined, frame: number, scene: THREE.Scene, view: ChunkViewCull) => void;
+type ViewEnd = (camera: THREE.Camera, frustum: THREE.Frustum) => void;
+const completed = new WeakMap<THREE.Scene, Set<ViewEnd>>();
+
+export function afterChunkViews(scene: THREE.Scene, callback: ViewEnd) {
+  const callbacks = completed.get(scene) ?? new Set<ViewEnd>();
+  callbacks.add(callback);
+  completed.set(scene, callbacks);
+}
+
+const updates = new WeakMap<THREE.Object3D, ViewUpdate[]>();
+const offset = new THREE.Vector3();
+const localFocus = new THREE.Vector3();
+
+export function onChunkView(root: THREE.Object3D, update: ViewUpdate) {
+  const callbacks = updates.get(root) ?? [];
+  callbacks.push(update);
+  updates.set(root, callbacks);
+}
+
+const moved = new WeakSet<THREE.Object3D>();
+
+export function refreshTileViews(root: THREE.Group) {
+  // The drift stage swaps tiles in place. Keep only callbacks from the mounted tiles.
+  updates.set(root, root.children.flatMap(child => updates.get(child) ?? []));
+  moved.add(root);
+}
+
+export const VIEW_MARGIN = 8;
 
 const _vp = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
@@ -12,6 +40,7 @@ const _frustum = new THREE.Frustum();
  * The shadow pass sees them again through `reveal`/`conceal`, so shadows are unchanged.
  */
 export class ChunkViewCull {
+  private frame = 0;
   private bounds = new WeakMap<THREE.Object3D, THREE.Box3>();
   private readonly hidden: THREE.Object3D[] = [];
 
@@ -38,17 +67,32 @@ export class ChunkViewCull {
     return this.roots;
   }
 
-  hide(scene: THREE.Scene, camera: THREE.Camera): void {
+  hide(scene: THREE.Scene, camera: THREE.Camera, focus?: THREE.Vector3): void {
+    this.frame++;
     camera.updateMatrixWorld();
     _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_vp, camera.coordinateSystem);
     for (const root of this.staticRoots(scene)) {
       if (!root.visible) continue;
       const box = this.boundsOf(root);
-      if (box.isEmpty() || _frustum.intersectsBox(box)) continue;
-      root.visible = false;
-      this.hidden.push(root);
+      if (box.isEmpty() || _frustum.intersectsBox(box)) {
+        const callbacks = updates.get(root);
+        if (callbacks) {
+          offset.addVectors(scene.position, root.position);
+          if (focus) localFocus.subVectors(focus, root.position);
+          for (const update of callbacks) update(camera, _frustum, offset, focus ? localFocus : undefined, this.frame, scene, this);
+        }
+        continue;
+      }
+      this.hidePart(root);
     }
+    completed.get(scene)?.forEach(finish => finish(camera, _frustum));
+  }
+
+  hidePart(part: THREE.Object3D): void {
+    if (!part.visible) return;
+    part.visible = false;
+    this.hidden.push(part);
   }
 
   show(): void {
@@ -71,9 +115,9 @@ export class ChunkViewCull {
 
   boundsOf(root: THREE.Object3D): THREE.Box3 {
     let box = this.bounds.get(root);
-    if (box) return box;
+    if (!moved.delete(root) && box) return box;
     box = new THREE.Box3().setFromObject(root);
-    if (!box.isEmpty()) box.expandByScalar(MARGIN);
+    if (!box.isEmpty()) box.expandByScalar(VIEW_MARGIN);
     this.bounds.set(root, box);
     return box;
   }

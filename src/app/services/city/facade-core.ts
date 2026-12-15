@@ -18,7 +18,6 @@ export interface Job {
   readonly back: boolean;
   readonly freeLeft: boolean;
   readonly freeRight: boolean;
-  readonly muralSide?: -1 | 1;
   readonly style: BuildingStyle;
   readonly frame?: string;
   readonly windowSurface?: string;

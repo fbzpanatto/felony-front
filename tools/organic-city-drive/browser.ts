@@ -68,7 +68,7 @@ async function startDrive() {
     }
     graphics.updateCamera(dt, focus.x, focus.z, player.vel.x, player.vel.y, false, player.angle, player.roadY);
     graphics.updateSky(11, focus.x, focus.z, runtime.city.chunks);
-    graphics.render(dt);
+    graphics.render(dt, visible ? player : null);
     return graphics.renderInfo?.render;
   };
 

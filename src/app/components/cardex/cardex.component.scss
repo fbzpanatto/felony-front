@@ -130,8 +130,6 @@ nav.book-dividers {
     &.crossing-chapter { opacity: 0; pointer-events: none; }
     &:focus-visible { z-index: 7; outline-color: #302217; }
   }
-  [data-chapter='cinema'] { --divider-tint: #d9b9ed; }
-  [data-chapter='mural'] { --divider-tint: #acd1c8; }
   [data-chapter='vehicles'] { --divider-tint: #aabdd5; }
   [data-chapter='frontier'] { --divider-tint: #ccca98; }
 }
@@ -351,8 +349,8 @@ kbd { padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; color:
 .sticker-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .sticker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(9px, 1.25vw, 17px); }
 .sticker-grid:empty { display: none; }
-.book-leaf:first-child .sticker-grid:not(.mural-grid) > :first-child,
-.right-leaf .sticker-grid:not(.mural-grid) > :is(:first-child, :nth-child(6)) {
+.book-leaf:first-child .sticker-grid > :first-child,
+.right-leaf .sticker-grid > :is(:first-child, :nth-child(6)) {
   grid-column: 1 / -1;
   justify-self: center;
   width: 82%;
@@ -428,8 +426,6 @@ kbd { padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; color:
 
   &:not([open]) { display: none; }
   &.has-navigation { --preview-controls-height: 178px; }
-  &[data-collection='cinema'] { --preview-ratio: 3.076923; }
-  &[data-collection='mural'] { --preview-ratio: .666667; --preview-width: 420px; }
   &::backdrop { background: #060811d9; backdrop-filter: blur(6px); animation: preview-in 220ms ease-out both; }
 }
 .preview-card {
@@ -554,21 +550,10 @@ button.page-corner {
     &::after { inset-inline: auto 0; }
   }
 }
-.artwork-heading {
+.vehicle-heading {
   background: repeating-linear-gradient(128deg, transparent 0 24px, #4e35570b 24px 25px),
     radial-gradient(ellipse at right, #8c669530, transparent 70%);
   > strong { font: italic 24px 'Russo One', sans-serif; }
-}
-.cinema-grid .sticker {
-  aspect-ratio: 3.076923;
-  box-sizing: content-box;
-  padding: 10px 0;
-  border: 0;
-  color: #f4e6ff;
-  background: repeating-linear-gradient(90deg, transparent 0 5px, #dbbfeb 5px 10px, transparent 10px 15px) top 3px left / 100% 4px no-repeat,
-    repeating-linear-gradient(90deg, transparent 0 5px, #dbbfeb 5px 10px, transparent 10px 15px) bottom 3px left / 100% 4px no-repeat,
-    #26182e;
-  &.collected { transform: none; }
 }
 @media (max-width: 640px) {
   .overlay { padding: 10px; }
@@ -599,9 +584,9 @@ button.page-corner {
     background: linear-gradient(90deg, #63422532, transparent 14px), var(--paper);
   }
   .book-leaf { display: contents; }
-  .book-leaf .sticker-grid:not(.mural-grid) { grid-template-columns: minmax(0, 1fr); }
-  .book-leaf:first-child .sticker-grid:not(.mural-grid) > :first-child,
-  .right-leaf .sticker-grid:not(.mural-grid) > :is(:first-child, :nth-child(6)) { width: 100%; }
+  .book-leaf .sticker-grid { grid-template-columns: minmax(0, 1fr); }
+  .book-leaf:first-child .sticker-grid > :first-child,
+  .right-leaf .sticker-grid > :is(:first-child, :nth-child(6)) { width: 100%; }
   .chapter h2 { font-size: clamp(34px, 7.6vw, 56px); }
   .chapter-truck { width: 62%; }
   .chapter-copy p { width: min(54%, 22ch); }
@@ -631,22 +616,4 @@ button.page-corner {
   color: #ead7b7;
   font-size: 12px;
   &.note-spacer { visibility: hidden; }
-}
-.mural-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 6px; }
-.mural-grid .sticker {
-  aspect-ratio: 2 / 3;
-  &.collected {
-    position: relative;
-    padding: 4px 4px 12px;
-    &::after {
-      content: '';
-      position: absolute;
-      inset: -5px auto auto 50%;
-      width: 38%;
-      height: 12px;
-      background: #d3b786d9;
-      transform: translateX(-50%) rotate(-5deg);
-      pointer-events: none;
-    }
-  }
 }

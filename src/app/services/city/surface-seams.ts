@@ -12,6 +12,7 @@ interface ColoredBatch {
   readonly vertices: number[];
   readonly indices: number[];
   readonly colors: number[];
+  readonly uv?: number[];
 }
 
 const EPS = 1e-8;
@@ -26,13 +27,14 @@ export function* joinSurfaceEdges(batches: readonly SurfaceBatch[]): Generator<v
 }
 
 export function* splitSurfaceEdges(batches: readonly (SurfaceBatch | ColoredBatch)[], points: Position[]): Generator<void, void> {
-  const due = pacer();
   points.sort((a, b) => a.x - b.x);
+  yield;
+  const due = pacer();
 
   for (const batch of batches) {
     const { vertices: v, indices } = batch;
     for (let i = 0; i < indices.length; i += 3) {
-      if (i % 192 === 0 && due()) yield;
+      if (i % 96 === 0 && due()) yield;
       for (let j = 0; j < 3; j++) {
         const a = indices[i + j], b = indices[i + (j + 1) % 3];
         const x = v[a * 3], z = v[a * 3 + 2], bx = v[b * 3], bz = v[b * 3 + 2];
@@ -63,10 +65,11 @@ export function* splitSurfaceEdges(batches: readonly (SurfaceBatch | ColoredBatc
           const { colors } = batch;
           colors.push(colors[3 * a], colors[3 * a + 1], colors[3 * a + 2]);
         } else {
-          const { normals, uv } = batch;
+          const { normals } = batch;
           normals.push(normals[3 * a], normals[3 * a + 1], normals[3 * a + 2]);
-          uv.push(lerp(uv, 2, 0), lerp(uv, 2, 1));
         }
+        const uv = batch.uv;
+        if (uv) uv.push(lerp(uv, 2, 0), lerp(uv, 2, 1));
         indices[i + (j + 1) % 3] = m;
         indices.push(m, b, c);
         i -= 3;
