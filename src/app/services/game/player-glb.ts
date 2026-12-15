@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CONFIG } from '../../models/constants';
+import { vaultRig } from './vault-pose';
 import type { PlayerPerson } from './player-model';
 
 type Character = 'urban-man' | 'police-officer';
@@ -55,13 +56,15 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
     strikeAction.setLoop(THREE.LoopOnce, 1);
     strikeAction.paused = true;
   }
-  rig.updateModel = (dt, speed, breath, strikeTime) => {
+  const poseVault = vaultRig(model,baseY);
+  rig.updateModel = (dt, speed, breath, strikeTime, vault) => {
+    poseVault();
     if (strikeAction) {
       strikeAction.time = strikeTime ?? 0;
       const remaining = strikeAction.getClip().duration - strikeAction.time;
       strikeAction.setEffectiveWeight(THREE.MathUtils.smoothstep(Math.min(strikeAction.time, remaining), 0, 0.08));
     }
-    const moving = THREE.MathUtils.smoothstep(speed, 0.04, 0.65);
+    const moving = THREE.MathUtils.smoothstep(speed, 0.04, 0.65) * (1 - (vault?.tuck ?? 0));
     const sprint = THREE.MathUtils.smoothstep(speed, CONFIG.FOOT_SPEED, CONFIG.FOOT_SPEED + 0.8);
     walk.setEffectiveWeight(moving * (1 - sprint));
     run.setEffectiveWeight(moving * sprint);
@@ -69,6 +72,7 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
     walk.setEffectiveTimeScale(speed / walkSpeed);
     run.setEffectiveTimeScale(speed / runSpeed);
     mixer.update(dt);
+    if (vault) poseVault(vault);
   };
   rig.updateModel(0, 0, 0);
 }

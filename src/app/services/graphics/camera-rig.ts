@@ -8,6 +8,7 @@ import { applyIsoFrustum } from './scene-rig';
 import { angleDamp, clamp } from '../../models/utils';
 import { ThreatIndicator, ThreatPoint } from './threat-indicator';
 import { BustMeter } from './bust-meter';
+import { MountainCamera } from './mountain-camera';
 import { ThirdPersonCamera } from './third-person-camera';
 
 const MIN_CAMERA_ZOOM = 0.30;
@@ -38,7 +39,7 @@ export abstract class CameraRig {
   readonly mountainCameraExperiment = signal(false);
   readonly mountainCameraFollow = signal(true);
   private mountainYaw?: number;
-  private readonly mountainView = new THREE.PerspectiveCamera(40, 1, 0.5, 2000);
+  private readonly mountainView = new MountainCamera(40, 1, 0.5, 2000);
   private readonly cameraBack = new THREE.Vector3();
   private mountainBlend = 0;
   private mountainRoll = 0;

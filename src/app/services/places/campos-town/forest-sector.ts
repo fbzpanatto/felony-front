@@ -1,3 +1,4 @@
+import { keepsVisibleDetail } from '../../graphics/mountain-camera';
 import { forestFrame } from './forest-frame';
 import { attachForestShadows } from './forest-shadows';
 import { selectForestSlot } from './forest-view';
@@ -49,6 +50,7 @@ export function forestSector(
   const lowRange = 14 + 10 * mountain;
   onChunkView(root, (camera, frustum, offset, focus, frame, scene) => {
     const live = assets.levels && forestFrame(scene, assets);
+    const stableView = keepsVisibleDetail(camera);
     live?.sector(offset);
     for (const m of dynamic) {
       m.visible = false;
@@ -68,10 +70,9 @@ export function forestSector(
     }
     candidates.sort(byDistance);
     const count = Math.min(candidates.length, Math.floor(allowance / 2));
-    const iso = camera instanceof T.OrthographicCamera;
     // Leave enough room for all prints so entering foliage never displaces a visible GLB.
-    const budget = allowance - 2 * (iso ? trees.length : count);
-    const broadleafSlot = selectForestSlot(candidates, count, budget, costs, nearRange, lowRange, iso, frame);
+    const budget = allowance - 2 * (stableView ? trees.length : count);
+    const broadleafSlot = selectForestSlot(candidates, count, budget, costs, nearRange, lowRange, stableView, frame);
     let spare = budget;
     for (let i = 0; i < count; i++) {
       const t = candidates[i];
@@ -81,13 +82,13 @@ export function forestSector(
     for (let i = 0; i < count; i++) {
       const t = candidates[i];
       const close = t.close && (t.species !== 2 || t.model === broadleafSlot);
-      if (iso) {
+      if (stableView) {
         t.lastView = frame;
         t.close = close;
       }
       matrix.makeRotationY(t.yaw).setPosition(t.base);
       let coverage = close ? 1 : 0;
-      if (close && !iso && !t.low && spare >= 2) {
+      if (close && !stableView && !t.low && spare >= 2) {
         coverage = 1 - T.MathUtils.smoothstep(t.distance, nearRange - 15, nearRange - 2);
         if (coverage > 0 && coverage < 1) spare -= 2;
       }

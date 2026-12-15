@@ -56,6 +56,15 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
       }
     }
     if (!tile.terraces?.length) return;
+    const casters = root.children.filter(mesh => mesh.castShadow);
+    assert.equal(casters.length, 1);
+    const [caster] = casters;
+    assert(!caster.isInstancedMesh && !caster.material.visible);
+    const positions = caster.geometry.getAttribute('position');
+    assert(positions.count > 0 && positions.count <= tile.terraces.length * 68 * 3);
+    assert(positions.array.every(Number.isFinite));
+    root.remove(caster);
+    caster.geometry.dispose();
     const urban = [];
     const types = new Set(), sites = new Set(tile.terraces.map(([x,,z]) => x + ',' + z));
     for (const mesh of root.children) {

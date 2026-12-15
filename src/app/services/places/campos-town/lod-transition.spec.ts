@@ -1,4 +1,5 @@
-import { Color, Vector3 } from 'three';
+import { keepsVisibleDetail, MountainCamera } from '../../graphics/mountain-camera';
+import { Color, PerspectiveCamera, Vector3 } from 'three';
 import type { Plant } from './lod-batch';
 import { transitionPlanner } from './lod-transition';
 
@@ -6,6 +7,20 @@ describe('Campos tree detail', () => {
   function tree(key: string, distance: number): Plant {
     return { key, distance, level: 2, size: 6, yaw: 0, model: 0, origin: new Vector3(), tone: new Color() };
   }
+
+  it('keeps the Y camera stable across repeated distance changes without locking third person', () => {
+    const camera = new MountainCamera();
+    const plan = transitionPlanner();
+    const frame = (distance: number, view: PerspectiveCamera) => {
+      const crown = tree('a', distance);
+      const result = plan([crown], [[100, 50, 10]], 200, true, () => [], keepsVisibleDetail(view));
+      return { level: crown.level, changes: result.transitions.length };
+    };
+    for (const distance of [10, 48, 86, 52, 12, 84]) {
+      expect(frame(distance, camera)).toEqual({ level: 0, changes: 0 });
+    }
+    expect(frame(84, new PerspectiveCamera())).toEqual({ level: 2, changes: 1 });
+  });
 
   it('keeps visible crowns stable as the orthographic focus crosses distance bands', () => {
     const plan = transitionPlanner();

@@ -278,11 +278,9 @@ export class VehiclePhysics {
     if (vAbs > 0.05) {
       a -= speedSign * terrainDrag(offroad, S.offroadMult, vAbs);
       if (driftHb) {
-        // Quando o freio de mão está puxado e o jogador está acelerando,
-        // grande parte da força do motor vira giro falso (wheelspin/drift) em vez de empuxo frontal.
-        a -= ctl.throttle * accel * 0.45;
-        // Arrasto base (fricção) das rodas travadas deslizando
-        a -= Math.sign(vehicle.speed) * 4.8;
+        const relief = clamp((CONFIG.DRIFT_HB_DRAG_END - vAbs) / (CONFIG.DRIFT_HB_DRAG_END - CONFIG.DRIFT_HB_DRAG_START), 0, 1);
+        const brakeDrag = CONFIG.DRIFT_HB_DRAG - ctl.throttle * relief * (CONFIG.DRIFT_HB_DRAG - CONFIG.DRIFT_HB_POWERED_DRAG);
+        a -= ctl.throttle * accel * CONFIG.DRIFT_HB_THRUST_CUT + speedSign * brakeDrag;
       }
       if (vehicle.driftSpinT > 0) a -= Math.sign(vehicle.speed) * CONFIG.DRIFT_SPIN_DECEL;
 

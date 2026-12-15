@@ -16,6 +16,7 @@ buildSync({
       export * from './src/app/services/places/campos-town/forest-planting';
       export * from './src/app/services/places/campos-town/forest-sector';
       export * from './src/app/services/places/campos-town/forest-frame';
+      export * from './src/app/services/graphics/mountain-camera';
       export * from './src/app/services/graphics/chunk-view-cull';
       export * from './src/app/services/graphics/shadow-cache';
       export { Group, SphereGeometry, MeshDepthMaterial, MeshStandardMaterial, Scene, OrthographicCamera, PerspectiveCamera, BufferGeometry, PlaneGeometry } from 'three';

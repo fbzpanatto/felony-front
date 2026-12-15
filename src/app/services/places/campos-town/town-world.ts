@@ -31,7 +31,10 @@ export class TownWorld implements PlaceRoad {
     // The first section is a seven-metre challenge runout beyond km 46.
     const { p } = this.route.sections[0];
     this.chunks.spans.get(halfKey(Math.floor(p.x / (W/2)), Math.floor(p.z / (D/2))))?.shift();
-    for (const segment of this.route.rails.slice(1)) for (const r of segment) this.rails.add(r.x, r.z, r.x + r.dx, r.z + r.dz);
+    for (let i = 1; i < this.route.rails.length; i++) {
+      const beam = this.route.sections[i].layout.structure === 'road';
+      for (const r of this.route.rails[i]) this.rails.add(r.x, r.z, r.x + r.dx, r.z + r.dz, beam);
+    }
     for (const [x, z] of this.route.points) {
       const i = Math.round(x/W), j = Math.round(z/D);
       for (let a = i-1; a <= i+1; a++) for (let b = j-1; b <= j+1 && b < 37; b++) this.corridor.add(key(a,b));
@@ -113,15 +116,30 @@ export class TownWorld implements PlaceRoad {
     v.roadCurv = 0;
   }
 
-  collide(pos: { x: number; y: number }, radius: number, out: Vector2) {
-    const x = pos.x - TOP.x, z = pos.y - TOP.z;
-    let depth = this.rails.push(x,z,radius,out);
+  vaultHeight(worldX: number, worldZ: number): number | null {
+    const x = worldX - TOP.x, z = worldZ - TOP.z;
+    if ((this.water.sample(x,z)?.edge ?? Infinity) < 1.5 || this.pack.parapet(x,z)) return null;
+    const near = this.route.sample(x,z);
+    if (z >= 0 && Math.abs(near.offset-near.radius-RAIL_OFFSET) < .4) {
+      return near.structure === 'road' ? TOP.y + near.height + .954 : null;
+    }
+    return null;
+  }
+
+  footObstacle(worldX: number, worldZ: number, radius: number, out: Vector2, solidOnly: boolean): number {
+    const x = worldX - TOP.x, z = worldZ - TOP.z;
+    let depth = this.rails.push(x,z,radius,out,solidOnly);
     for (let i = Math.round((x-radius-REACH)/W); !depth && i <= Math.round((x+radius+REACH)/W); i++) {
       for (let j = Math.round((z-radius-REACH)/D); !depth && j <= Math.round((z+radius+REACH)/D); j++) {
         const tile = this.pack.tile(i,j);
-        if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out) ?? 0;
+        if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out,solidOnly) ?? 0;
       }
     }
+    return depth;
+  }
+
+  collide(pos: { x: number; y: number }, radius: number, out: Vector2) {
+    const depth = this.footObstacle(pos.x,pos.y,radius,out,false);
     if (!depth) return false;
     pos.x += out.x * depth;
     pos.y += out.y * depth;

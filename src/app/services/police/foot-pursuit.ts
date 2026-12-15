@@ -5,6 +5,8 @@ import { makePlayerPerson, PlayerPerson, posePlayerPerson } from '../game/player
 import { installPlayerGlb } from '../game/player-glb';
 import { advancePersonPhase } from '../game/person-rig';
 import { streetDeckY } from '../game/vehicle-support';
+import { FootVault } from '../game/foot-vault';
+import { footObstacle } from '../game/place-support';
 import { FootRoute, FootWorld } from './foot-route';
 import { PoliceContext } from './model';
 
@@ -20,6 +22,7 @@ interface Officer {
   target: THREE.Vector2;
   path: THREE.Vector2[];
   repath: number;
+  vault?: FootVault;
 }
 
 const strikeDuration = 0.68;
@@ -49,6 +52,7 @@ export class FootPursuit {
   private readonly officers: Officer[] = [];
   private readonly pool: PlayerPerson[] = [];
   private readonly route: FootRoute;
+  private readonly normal = new THREE.Vector2();
   seesPlayer = false;
 
   constructor(private readonly city: FootWorld,
@@ -97,6 +101,7 @@ export class FootPursuit {
         car.speed = 0;
         car.vel.set(0, 0);
         const person = this.person();
+        person.userData.contact.visible = true;
         person.position.set(x, 0, z);
         scene.add(person);
         this.parked.add(car);
@@ -112,6 +117,12 @@ export class FootPursuit {
         this.remove(i, scene);
         continue;
       }
+      if (officer.vault) {
+        officer.vault.step(officer.person,dt);
+        if (officer.vault.done) officer.vault = undefined;
+        this.seesPlayer ||= officer.unseen === 0 && !ctx.hidden;
+        continue;
+      }
       this.route.resolve(pos);
       const distance = Math.hypot(pos.x - player.x, pos.z - player.y);
       const inView = distance < 38 && !ctx.hidden && Math.abs(ctx.player.roadY - streetDeckY(pos.x, pos.z)) < 1.5;
@@ -125,7 +136,8 @@ export class FootPursuit {
         const ride = this.returnVehicle(officer, ctx, dt);
         officer.target.copy(ride.pos);
         if (Math.hypot(pos.x - ride.pos.x, pos.z - ride.pos.y) < 2.5
-          && this.route.clear(pos.x, pos.z, ride.pos.x, ride.pos.y)) {
+          && this.route.clear(pos.x, pos.z, ride.pos.x, ride.pos.y)
+          && !footObstacle((pos.x+ride.pos.x)/2,(pos.z+ride.pos.y)/2,.6,this.normal)) {
           if (ride !== officer.car) this.board(officer.car, ride, ctx);
           this.remove(i, scene);
           continue;
@@ -135,8 +147,9 @@ export class FootPursuit {
         officer.scanIn = 0;
       }
       officer.cooldown = Math.max(0, officer.cooldown - dt);
+      const separated = distance < 1.6 && !!footObstacle((pos.x+player.x)/2,(pos.z+player.y)/2,.4,this.normal);
       let attacking = officer.strikeRemaining > 0;
-      if (ctx.onFoot && !returning && direct && distance <= strikeReach && officer.cooldown === 0 && !attacking) {
+      if (ctx.onFoot && !returning && direct && !separated && distance <= strikeReach && officer.cooldown === 0 && !attacking) {
         officer.strikeRemaining = strikeDuration;
         officer.cooldown = 1.5;
         attacking = true;
@@ -146,7 +159,7 @@ export class FootPursuit {
         const previous = strikeDuration - officer.strikeRemaining;
         officer.strikeRemaining = Math.max(0, officer.strikeRemaining - dt);
         strikeTime = strikeDuration - officer.strikeRemaining;
-        if (previous < strikeContact && strikeTime >= strikeContact && ctx.onFoot && !returning && direct && distance < 1.25) ctx.onFootHit?.();
+        if (previous < strikeContact && strikeTime >= strikeContact && ctx.onFoot && !returning && direct && !separated && distance < 1.25) ctx.onFootHit?.();
       }
       const oldX = pos.x, oldZ = pos.z;
       officer.repath -= dt;
@@ -169,12 +182,22 @@ export class FootPursuit {
         if (next) {
           const dx = next.x - pos.x, dz = next.y - pos.z;
           const length = Math.hypot(dx, dz);
-          const clearance = direct && !returning ? Math.max(0, distance - (strikeReach - 0.1)) : length;
+          if (length > .95) {
+            officer.vault = FootVault.plan(this.city,pos,dx/length,dz/length,pursuitSpeed,length);
+            if (officer.vault) {
+              officer.path.length = 0;
+              officer.repath = 0;
+              officer.vault.step(officer.person,dt);
+              continue;
+            }
+          }
+          const clearance = direct && !returning && !separated ? Math.max(0, distance - (strikeReach - 0.1)) : length;
           const step = Math.min(pursuitSpeed * dt, length, clearance);
           if (length > 0 && this.route.clear(pos.x, pos.z, pos.x + dx / length * step, pos.z + dz / length * step)) {
             pos.x += dx / length * step;
             pos.z += dz / length * step;
             officer.person.rotation.y = Math.atan2(dx, dz);
+            this.route.resolve(pos);
             if (length <= step) officer.path.shift();
           }
         }

@@ -18,6 +18,7 @@ import type { SightLines } from '../../graphics/sight-lines';
 import { loadTown } from '../../places/campos-town/town-loader';
 import { pursuitSteps } from '../../places/campos-town/town-pursuit';
 import { runToEnd } from '../../places/sp070/sp070-road';
+import { policeShove, SHOVE_SPEED } from './street-shove';
 import { StreetPolice } from './street-police';
 import { StreetPit } from './street-pit';
 
@@ -383,6 +384,22 @@ describe('street police', () => {
     expect(recycled).toBeTrue();
   });
 
+  it('pursues against lane direction on a clear straight and keeps patrol on its route', () => {
+    const rig = new Rig(1), p = rig.police;
+    p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 1);
+    const unit = p['list'][0]!;
+    unit.car.angle = Math.PI;
+    unit.seenAge = 0;
+    rig.player.pos.set(0, -110);
+    unit.mode = 'patrol';
+    p['pickDirect'](unit, 110, rig.ctx);
+    expect(unit.direct).toBeFalse();
+    unit.mode = 'chase';
+    p['pickDirect'](unit, 110, rig.ctx);
+    expect(unit.direct).toBeTrue();
+    expect(unit.onRail).toBeFalse();
+  });
+
   it('stays on the lane when the lead point cuts across a median', () => {
     const rig = new Rig(1);
     const p = rig.police;
@@ -443,6 +460,100 @@ describe('street police', () => {
       expect(unit.rearYield).toBeFalse();
       expect(unit.direct).toBeTrue();
       expect(unit.want).toBeGreaterThan(rig.player.speed);
+    });
+  }
+
+  it('keeps navigation when a blocked turn cannot fit and yields to a faster car behind', () => {
+    const rig = new Rig(2), p = rig.police;
+    p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 2);
+    const unit = p['list'][0]!, next = unit.next;
+    unit.car.angle = 0;
+    unit.seenAge = 0;
+    rig.player.pos.set(0, -16);
+    rig.player.vel.set(0, 15);
+    p['trackRearContact'](unit, DT, rig.ctx);
+    p['pickTurnaround'](unit, DT, rig.ctx);
+    expect(unit.rearYield).toBeTrue();
+    expect(unit.turnSide).toBe(0);
+    rig.player.vel.set(0, -15);
+    p['deps'].city.collideBuildings = (pos, radius, normal) =>
+      Math.abs(pos.x) + radius > 3 ? normal.set(-Math.sign(pos.x), 0) : null;
+    p['trackRearContact'](unit, DT, rig.ctx);
+    p['pickTurnaround'](unit, 1, rig.ctx);
+    expect(unit.turnSide).toBe(0);
+    expect(unit.onRail).toBeTrue();
+    expect(unit.next).toBe(next);
+  });
+
+  it('prefers a pass, limits the shove to one light car and stops for a queue', () => {
+    const rig = new Rig(2), p = rig.police;
+    p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 2);
+    const unit = p['list'][0]!, c = unit.car;
+    c.angle = 0;
+    c.pursuing = true;
+    unit.onRail = false;
+    unit.direct = true;
+    rig.player.pos.set(0, 50);
+    const sedan = new Vehicle('traffic', 'sedan', 0);
+    sedan.pos.set(0, 10);
+    const traffic = [sedan];
+    rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(...traffic); };
+    p['plan'](unit, DT, rig.ctx, 50);
+    expect(unit.passing).toBeTrue();
+    expect(policeShove(c, sedan, 1)).toBeFalse();
+    p['deps'].city.collideBuildings = (pos, radius, normal) =>
+      Math.abs(pos.x) + radius > 2.5 ? normal.set(-Math.sign(pos.x), 0) : null;
+    p['plan'](unit, DT, rig.ctx, 50);
+    expect(unit.want).toBe(SHOVE_SPEED);
+    expect(policeShove(c, sedan, 1)).toBeTrue();
+    const bus = new Vehicle('traffic', 'bus', 0);
+    bus.pos.set(0, 18);
+    traffic.push(bus);
+    p['plan'](unit, DT, rig.ctx, 50);
+    expect(policeShove(c, sedan, 1)).toBeFalse();
+    expect(unit.want).toBe(0);
+    traffic.shift();
+    bus.pos.set(0, 10);
+    p['plan'](unit, DT, rig.ctx, 50);
+    expect(policeShove(c, bus, 1)).toBeFalse();
+  });
+
+  for (const direction of [-1, 1]) for (const start of [0, -2]) {
+    it(`makes one three-point turn after an opposite pass toward ${direction} from ${start}`, () => {
+      const rig = new Rig(2), p = rig.police;
+      p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 2);
+      const unit = p['list'][0]!, car = unit.car;
+      car.pos.y = start;
+      car.angle = direction * Math.PI / 2;
+      car.speed = 12;
+      car.vel.set(direction * car.speed, 0);
+      rig.player.pos.set(-direction * 10, 2);
+      rig.player.vel.set(-direction * 9, 0);
+      rig.player.speed = 9;
+      rig.player.angle = -car.angle;
+      p['deps'].city.collideBuildings = (pos, radius, normal) =>
+        Math.abs(pos.y) + radius > 5 ? normal.set(0, -Math.sign(pos.y)) : null;
+      let reverse = false, turns = 0, active = false, outside = 0;
+      for (let tick = 0; tick < 480; tick++) {
+        rig.player.pos.addScaledVector(rig.player.vel, DT);
+        p.sense.perceive(DT, [unit], rig.player, 2, false, false);
+        p['stepCop'](unit, DT, rig.ctx, 2, car.pos.distanceTo(rig.player.pos));
+        if (unit.turnSide && !active) turns++;
+        active = !!unit.turnSide;
+        if (active) expect(unit.direct || unit.onRail || unit.mode === 'reverse').toBeFalse();
+        reverse ||= car.speed < -1;
+        outside = Math.max(outside, Math.abs(car.pos.y) + car.halfLen * Math.abs(Math.cos(car.angle)) +
+          car.spec.wid / 2 * Math.abs(Math.sin(car.angle)));
+        if (turns && !active && car.vel.x * direction < -2) break;
+      }
+      expect(turns).toBe(1);
+      expect(reverse).toBeTrue();
+      expect(outside).toBeLessThan(5);
+      expect(unit.turnSide).toBe(0);
+      expect(car.vel.x * direction).toBeLessThan(-2);
+      expect(Math.cos(car.angle - rig.player.angle)).toBeGreaterThan(0.96);
+      expect(unit.direct).toBeTrue();
+      expect(p.stats.reverses).toBe(0);
     });
   }
 
@@ -1194,6 +1305,11 @@ describe('street police', () => {
     function sidewalkRightOf(x: number): void {
       (rig.police as unknown as { deps: { city: { isOnRoad: (px: number) => boolean } } }).deps.city.isOnRoad = (px: number) => px < x;
     }
+
+    it('takes the shorter opening across the center line in pursuit', () => {
+      neighbor(0.45, 10);
+      expect(police.freeLane(sc, rig.ctx, 30, 5)).toBeGreaterThan(0);
+    });
 
     it('prefers the free oncoming side over the sidewalk', () => {
       sidewalkRightOf(2);

@@ -147,6 +147,11 @@ export const CONFIG = {
   DRIFT_ASSIST_SPEED: 18,
   DRIFT_ASSIST_BLEED: 1.0,
   DRIFT_ASSIST_GAIN: 0.35,
+  DRIFT_HB_THRUST_CUT: 0.20,
+  DRIFT_HB_DRAG: 4.8,
+  DRIFT_HB_POWERED_DRAG: 1.8,
+  DRIFT_HB_DRAG_START: 50 / 3.6,
+  DRIFT_HB_DRAG_END: 80 / 3.6,
   DRIFT_GRIP_RECOVER: 0.45,
   // Poste de luz e semáforo caem acima disto (m/s); abaixo o carro bate como num muro.
   PROP_BREAK_SPEED: 9,

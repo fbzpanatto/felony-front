@@ -7,7 +7,7 @@ export function selectForestSlot(
   costs: number[],
   near: number,
   low: number,
-  iso: boolean,
+  stableView: boolean,
   frame: number
 ) {
   const previous = frame - 1;
@@ -16,8 +16,8 @@ export function selectForestSlot(
   let hasPrints = false;
   let locked = -1;
 
-  // In an orthographic view, moving the focus doesn't change the projected size.
-  if (iso) {
+  // Preserve visible foliage before allocating detail to newly visible plants.
+  if (stableView) {
     for (let i = 0; i < count; i++) {
       const t = trees[i];
       if (t.lastView !== previous) continue;
@@ -32,10 +32,10 @@ export function selectForestSlot(
 
   for (let i = 0; i < count; i++) {
     const t = trees[i];
-    if (iso && t.lastView === previous) continue;
+    if (stableView && t.lastView === previous) continue;
     const extra = costs[t.species] - 2;
     const threshold = t.low ? low : near;
-    t.close = t.distance < threshold + (!iso && t.close ? 3 : -2) && triangles >= extra;
+    t.close = t.distance < threshold + (!stableView && t.close ? 3 : -2) && triangles >= extra;
     if (!t.close) {
       hasPrints = true;
       continue;

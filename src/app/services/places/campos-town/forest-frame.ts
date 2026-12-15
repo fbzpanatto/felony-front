@@ -1,3 +1,4 @@
+import { keepsVisibleDetail } from '../../graphics/mountain-camera';
 import * as T from 'three';
 import { afterChunkViews, onChunkView } from '../../graphics/chunk-view-cull';
 import type { ForestAssets } from './forest-assets';
@@ -158,7 +159,7 @@ class ForestFrame {
     // Preserve all crowns even when a single sector has no off-screen terrain.
     budget = Math.max(budget, Math.min(minimumTotal, this.allowance + saved)) - minimumTotal;
     const result = this.plan(plants, this.costs, Math.max(0, Math.min(budget, 40000)), true,
-      (plant, level) => this.facing(plant, camera, this.offset, level), camera instanceof T.OrthographicCamera);
+      (plant, level) => this.facing(plant, camera, this.offset, level), keepsVisibleDetail(camera));
     this.draw(plants.concat(result.transitions));
     const levels = [0, 0, 0], bands = [[0, 0], [0, 0], [0, 0]];
     for (const t of plants) {

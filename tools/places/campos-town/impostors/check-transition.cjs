@@ -50,6 +50,10 @@ module.exports = function checkTransition(lib, assets) {
   step(200);
   assert.equal(step(0), 'glb');
   for (const distance of travel) assert.equal(step(distance), 'glb');
+  camera = new lib.MountainCamera(110, 1, 0.1, 2000);
+  for (const distance of travel) assert.equal(step(distance), 'glb');
+  step(200);
+  for (const distance of travel) assert.equal(step(distance), 'print');
   camera = new lib.PerspectiveCamera(110, 1, 0.1, 2000);
   const fade = Array.from({ length: 53 }, (_, i) => step(38 - i / 4));
   assert.equal(fade.shift(), 'print');

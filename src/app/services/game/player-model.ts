@@ -1,3 +1,4 @@
+import type { VaultPose } from './vault-pose';
 import * as THREE from 'three';
 import { buildPersonBodyGeometry } from './person-geometry';
 import { PERSON_HIP, PERSON_THIGH, PERSON_UPPER_ARM, PersonJointPart, personHipDrop, personJointGeometry, personStride } from './person-rig';
@@ -9,7 +10,8 @@ export type PlayerPerson = THREE.Group & { userData: {
   leftArmGroup: THREE.Group; rightArmGroup: THREE.Group;
   leftElbowGroup: THREE.Group; rightElbowGroup: THREE.Group;
   bodyGroup: THREE.Group; bodyMesh: THREE.Mesh;
-  updateModel?: (dt: number, speed: number, breath: number, strike?: number) => void;
+  contact: THREE.Mesh;
+  updateModel?: (dt: number, speed: number, breath: number, strike?: number, vault?: VaultPose) => void;
 } };
 
 const personContact = new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2).scale(0.41, 1, 0.29);
@@ -95,6 +97,7 @@ export function makePlayerPerson(): PlayerPerson {
   contact.position.y = 0.025;
   g.add(contact);
   g.userData = {
+    contact,
     leftLegGroup,
     rightLegGroup,
     leftKneeGroup,

@@ -1,3 +1,5 @@
+import { policeShove, StreetShove } from '../police/street/street-shove';
+import { StreetWallSight } from '../police/street/street-wall-sight';
 import { attachTrailer } from '../traffic/trailer';
 import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
@@ -42,6 +44,33 @@ describe('vehicle contact response', () => {
     collisions.collideVehicles(CONFIG.FIXED_DT);
     return collisions;
   }
+
+  it('transfers a controlled police shove through contact without changing vehicle mass', () => {
+    const player = new Vehicle('player', 'sedan', 0);
+    player.pos.x = 60;
+    const cop = new Vehicle('police', 'interceptor', 0);
+    const other = new Vehicle('traffic', 'sedan', 0);
+    const collisions = collisionsFor(player, other);
+    collisions['police'].list = () => [cop];
+    cop.pursuing = true;
+    cop.speed = 2;
+    cop.vel.set(0, 2);
+    other.pos.y = cop.halfLen + other.halfLen - 0.05;
+    const shove = new StreetShove();
+    const walls = new StreetWallSight({ collideBuildings: () => null });
+    expect(shove.tryPush(cop, other, [cop, other], walls, {
+      isOnRoad: () => true, collideSignals: () => null,
+    }, CONFIG.FIXED_DT)).toBeTrue();
+    expect(policeShove(cop, other, 7)).toBeFalse();
+    collisions.buildAllVehicles();
+    collisions.rebuildGrid();
+    collisions.collideVehicles(CONFIG.FIXED_DT);
+    expect(other.receivingShove).toBeTrue();
+    expect(other.vel.y).toBeGreaterThan(0);
+    expect(cop.vel.y).toBeLessThan(2);
+    expect(cop.hp).toBe(cop.maxHp);
+    expect(other.hp).toBe(other.maxHp);
+  });
 
   it('lets a Fuoco push a stopped Tofu from rest without damaging either car', () => {
     const player = new Vehicle('player', 'fuoco', 0);

@@ -6,6 +6,7 @@ import { SpatialGrid, clamp } from '../../models/utils';
 import { AudioService } from '../audio.service';
 import { GameStateService } from '../game-state.service';
 import { GraphicsService } from '../graphics.service';
+import { policeShove } from '../police/street/street-shove';
 import { PoliceService } from '../police.service';
 import { RunService } from '../run.service';
 import { TrafficService } from '../traffic.service';
@@ -198,9 +199,11 @@ export class VehicleCollisions {
         const nx = -coll.nx, nz = -coll.nz;
         const approach = (v.vel.x - o.vel.x) * nx + (v.vel.y - o.vel.y) * nz;
 
-        const soft = approach <= IMPACT_SPEED;
-        const vMobility = soft && o === this.host.player ? this.shoveMobility(v, -nx, -nz) : null;
-        const oMobility = soft && v === this.host.player ? this.shoveMobility(o, nx, nz) : null;
+        const pushV = policeShove(o, v, approach);
+        const pushO = policeShove(v, o, approach);
+        const soft = approach <= IMPACT_SPEED || pushV || pushO;
+        const vMobility = pushV ? 1 : soft && o === this.host.player ? this.shoveMobility(v, -nx, -nz) : null;
+        const oMobility = pushO ? 1 : soft && v === this.host.player ? this.shoveMobility(o, nx, nz) : null;
         const invV = (vMobility ?? 1) / v.mass;
         const invO = (oMobility ?? 1) / o.mass;
         const invSum = invV + invO;

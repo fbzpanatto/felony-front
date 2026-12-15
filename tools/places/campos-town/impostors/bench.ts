@@ -7,6 +7,7 @@ import { TownPack, TownTile } from '../../../../src/app/services/places/campos-t
 import { TownWorld } from '../../../../src/app/services/places/campos-town/town-world';
 import { TownStream } from '../../../../src/app/services/places/campos-town/town-stream';
 import { registerPilotMaterials } from '../../../../src/app/services/graphics/pilot-art';
+import { MountainCamera } from '../../../../src/app/services/graphics/mountain-camera';
 import { ThirdPersonCamera } from '../../../../src/app/services/graphics/third-person-camera';
 import { forestAssets } from '../../../../src/app/services/places/campos-town/forest-assets';
 import { ChunkViewCull } from '../../../../src/app/services/graphics/chunk-view-cull';
@@ -198,7 +199,7 @@ async function main() {
     third.zoomBy([3, 1, 0.4][i % 3]);
     const { tx, tz } = stops[i % 4];
     third.follow(focus.x, focus.y, focus.z, serra ? Math.atan2(-tx, -tz) : yaw + Math.PI, false, new T.Vector3());
-    const mountain = new T.PerspectiveCamera(T.MathUtils.radToDeg(2 * Math.atan(half / 72.75)), aspect, 0.5, 2000);
+    const mountain = new MountainCamera(T.MathUtils.radToDeg(2 * Math.atan(half / 72.75)), aspect, 0.5, 2000);
     mountain.position.copy(iso.position);
     mountain.position.y -= 8;
     mountain.lookAt(focus);

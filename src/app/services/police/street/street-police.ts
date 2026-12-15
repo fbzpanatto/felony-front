@@ -35,7 +35,8 @@ import { StreetSense, type Watcher } from './street-sense';
 import { StreetContainment } from './street-containment';
 import { buildCopClasses, pickCopClass, type CopClass, type CopClasses } from './street-cop-class';
 import { inSpawnCone, isHeadOn } from './street-head-on';
-import { StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
+import { SHOVE_SPEED, StreetShove } from './street-shove';
+import { ThreePointTurn, StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
 
 import { leadTurn, pursuitBrake, racingLine, slideRecovery } from './pursuit-driving';
 import { StreetWallSight, WALL_SCAN_PERIOD } from './street-wall-sight';
@@ -174,6 +175,8 @@ class StreetCop implements Watcher, PitCop {
   escapeSide = 0;
   rearTime = 0;
   rearYield = false;
+  readonly shove = new StreetShove();
+  readonly threePoint = new ThreePointTurn();
   turnSide = 0;
   turnHeading = 0;
   turnScan = 0;
@@ -279,6 +282,8 @@ export class StreetPolice {
     this.interceptPath = -1;
     this.routeLook = 0;
     for (const sc of this.list) {
+      sc.turnSide = 0;
+      sc.threePoint.cancel();
       sc.onRail = sc.roadOk = false;
       sc.next = -1;
       sc.rebindT = 0;
@@ -521,12 +526,14 @@ export class StreetPolice {
     const sc = this.free.pop() ?? new StreetCop();
     sc.conflict.reset();
     sc.car = car;
+    sc.shove.reset(car);
     sc.borrowed = false;
     sc.queueRecovery = false;
     sc.escapeT = 0;
     sc.rearTime = 0;
     sc.rearYield = false;
     sc.turnSide = 0;
+    sc.threePoint.cancel();
     sc.turnScan = 0;
     sc.boxing = false;
     sc.escapeSide = 0;
@@ -575,6 +582,7 @@ export class StreetPolice {
     ride.vel.set(0, 0);
     ride.stopped = false;
     ride.justStolen = false;
+    sc.shove.reset(car);
     this.states.delete(car);
     this.states.set(ride, sc);
     this.deps.cops[index] = ride;
@@ -584,6 +592,7 @@ export class StreetPolice {
     sc.onRail = false;
     sc.rebindT = sc.stuckT = sc.jamT = sc.reverseT = sc.escapeT = 0;
     sc.turnSide = 0;
+    sc.threePoint.cancel();
     sc.queueRecovery = sc.passing = false;
   }
 
@@ -698,7 +707,7 @@ export class StreetPolice {
     const stop = this.patrolStop(sc);
     if (stop < Infinity) sc.want = Math.min(sc.want, stopProfile(stop - 0.1, c.spec.brake));
     if (c.stun > 0) sc.want = 0;
-    const recycle = this.track(sc, dt);
+    const recycle = !sc.turnSide && this.track(sc, dt);
     if (sc.mode === 'reverse' && sc.desire > 0) this.planReverse(sc, ctx);
     this.move(sc, dt);
     this.deps.pit?.step(sc, dt, ctx.player, heat, this.deps.esc(), sc.mode === 'chase' && sc.pitReady);
@@ -734,11 +743,14 @@ export class StreetPolice {
     sc.turnScan -= dt;
     const remaining = sc.turnSide ? (sc.turnHeading - c.angle) * sc.turnSide : Math.PI;
     if (sc.mode !== 'chase' || c.stun > 0 || this.containment.front === sc || ctx.hidden || ctx.onFoot || remaining < 0.2) {
-      if (sc.turnSide) sc.wallScan = 0;
-      sc.turnSide = 0;
+      if (sc.turnSide) this.endTurn(sc);
       return;
     }
-    if (sc.turnScan > 0 || (!sc.turnSide && (sc.rearTime <= 0 || c.speed < -1 || c.speed > REAR_TURN_SPEED))) return;
+    if (sc.turnSide && sc.threePoint.active && !sc.threePoint.update(c, sc.turnSide, remaining, dt)) {
+      this.endTurn(sc);
+      return;
+    }
+    if (sc.turnScan > 0 || (!sc.turnSide && (sc.rearYield || sc.rearTime <= 0 || c.speed < -1 || c.speed > REAR_TURN_SPEED))) return;
     sc.turnScan = TURNAROUND_SCAN_S;
     this.neighbors.length = 0;
     ctx.forEachVehicleInto?.(c.pos.x, c.pos.y, this.neighbors, TURNAROUND_SCAN_M);
@@ -746,10 +758,11 @@ export class StreetPolice {
       this.neighbors.push(ctx.player);
     }
     if (sc.turnSide) {
-      if (!this.turnaround.clear(c, this.neighbors, sc.turnSide, Math.min(remaining, 1.15))) {
-        sc.turnSide = 0;
-        sc.wallScan = 0;
-      }
+      if (sc.threePoint.active && !sc.threePoint.speed) return;
+      const clear = sc.threePoint.active
+        ? this.turnaround.threePointClear(c, this.neighbors, sc.turnSide, sc.threePoint.reversing ? 'reverse' : 'forward')
+        : this.turnaround.clear(c, this.neighbors, sc.turnSide, Math.min(remaining, 1.15));
+      if (!clear) this.endTurn(sc);
       return;
     }
     const target = sc.seenAge === 0 ? ctx.player.pos : this.sense.anchor;
@@ -757,11 +770,33 @@ export class StreetPolice {
     const side = Math.abs(lateral) > 1 ? Math.sign(lateral) : DRIVE_SIDE;
     if (this.turnaround.clear(c, this.neighbors, side, Math.PI)) sc.turnSide = side;
     else if (this.turnaround.clear(c, this.neighbors, -side, Math.PI)) sc.turnSide = -side;
-    if (!sc.turnSide) return;
+    else {
+      const velocity = sc.seenAge === 0 ? ctx.player.vel : this.sense.observedVelocity;
+      const opposing = velocity.x * Math.sin(c.angle) + velocity.y * Math.cos(c.angle) < -2;
+      if (!opposing || Math.abs(lateral) > 8 || Math.abs(c.roadGrade) > 0.12 || c.onViaduct ||
+        !this.walls.clearPath(c, target.x, target.y, c.spec.wid / 2, false, Math.ceil(c.pos.distanceTo(target) / 2))) return;
+      for (const phase of ['center', 'offset'] as const) {
+        if (this.turnaround.threePointClear(c, this.neighbors, side, phase)) sc.turnSide = side;
+        else if (this.turnaround.threePointClear(c, this.neighbors, -side, phase)) sc.turnSide = -side;
+        else continue;
+        sc.threePoint.start(phase === 'offset');
+        break;
+      }
+      if (!sc.turnSide) return;
+      sc.threePoint.update(c, sc.turnSide, Math.PI, dt);
+    }
+    sc.passAngle = NaN;
+    sc.rebindT = 0;
     sc.turnHeading = c.angle + sc.turnSide * Math.PI;
     sc.onRail = false;
     sc.wallScan = 0;
     sc.stuckT = 0;
+  }
+
+  private endTurn(sc: StreetCop): void {
+    sc.turnSide = sc.wallScan = sc.rebindT = sc.rearTime = 0;
+    sc.turnScan = 1;
+    sc.threePoint.cancel();
   }
 
   private patrolStop(sc: StreetCop): number {
@@ -795,7 +830,9 @@ export class StreetPolice {
       && Math.abs(c.roadY - sense.observedY) < VERT_GATE && !city.isOnRoad(sense.anchor.x, sense.anchor.y, 0);
     if (sc.radioAim) dist = c.pos.distanceTo(sense.anchor);
     sc.direct = !sc.turnSide && sc.rearTime <= 0 && sc.escapeT <= 0 && sc.mode === 'chase' && (sc.seenAge === 0 || sc.radioAim)
-      && dist < (sc.direct ? DIRECT_EXIT : DIRECT_ENTER);
+      && (dist < (sc.direct ? DIRECT_EXIT : DIRECT_ENTER) ||
+        (sc.seenAge === 0 && !c.onViaduct && dist <= CONFIG.COP_VIEW &&
+          (ctx.player.pos.x - c.pos.x) * Math.sin(c.angle) + (ctx.player.pos.y - c.pos.y) * Math.cos(c.angle) > dist * 0.9));
     if (!sc.direct) { sc.grassPursuit = false; return; }
     this.predictAim(sc, dist, ctx);
     const contact = sc.radioAim ? sense.anchor : ctx.player.pos;
@@ -806,7 +843,7 @@ export class StreetPolice {
     const dx = this.aim.x - c.pos.x, dz = this.aim.z - c.pos.y;
     const radius = c.spec.wid * 0.5;
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2));
-    if (c.onPlaceRoad) {
+    if (c.onPlaceRoad && dist < DIRECT_ENTER) {
       onGrass = !city.isOnRoad(c.pos.x + dx / 2, c.pos.y + dz / 2, 0);
       if (onGrass && !crossingGrass) { sc.grassPursuit = false; sc.direct = false; return; }
     } else {
@@ -909,6 +946,7 @@ export class StreetPolice {
   private plan(sc: StreetCop, dt: number, ctx: PoliceContext, dist: number): void {
     const c = sc.car;
     const player = ctx.player;
+    sc.shove?.beginFrame(c, dt);
     const wasBoxing = sc.boxing;
     sc.boxing = false;
     sc.pitReady = false;
@@ -923,7 +961,7 @@ export class StreetPolice {
       sc.predicting = false;
       sc.passing = false;
       sc.offset = 0;
-      sc.want = sc.desire = TURNAROUND_SPEED;
+      sc.want = sc.desire = sc.threePoint.active ? sc.threePoint.speed : TURNAROUND_SPEED;
       this.scan.blocker = null;
       return;
     }
@@ -955,9 +993,18 @@ export class StreetPolice {
       this.offRailAim(sc);
       sc.want = OFFRAIL_SPEED;
     }
-    if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : REAR_TURN_SPEED);
+    if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : REAR_TURN_SPEED - 1);
     sc.desire = sc.want;
     this.limitByLeader(sc, dt, ctx);
+    const leader = this.scan.blocker;
+    if (leader && ctx.forEachVehicleInto && sc.mode === 'chase' && !sc.passing && !sc.squeezing && !sc.queueRecovery &&
+      !sc.rearTime && !sc.escapeT && !ctx.hidden && !ctx.onFoot && sc.desire > STUCK_WANT && this.scan.gap <= GAP_ENTRY_MIN &&
+      sc.shove?.tryPush(c, leader, this.neighbors, this.walls, this.deps.city, dt)) {
+      sc.want = sc.desire = SHOVE_SPEED;
+      this.aim.x = c.pos.x + Math.sin(c.angle) * 5;
+      this.aim.z = c.pos.y + Math.cos(c.angle) * 5;
+      return;
+    }
     if (!sc.onRail && sc.passing) {
       const dx = Math.sin(sc.passAngle), dz = Math.cos(sc.passAngle);
       const lateral = sc.passLine + sc.offset + dz * c.pos.x - dx * c.pos.y;
@@ -1226,6 +1273,7 @@ export class StreetPolice {
       oz += dx * lateral;
     }
     const lx = -dz * DRIVE_SIDE, lz = dx * DRIVE_SIDE;
+    const right = sc.mode === 'chase' ? GAP_LEFT_M : GAP_RIGHT_M;
     const pad = c.spec.wid * 0.5 + GAP_PAD;
     const pass = Math.min(look, Math.max(0, gap) + 2 * c.halfLen + GAP_PASS_EXTRA);
     const lo = this.gapLo, hi = this.gapHi;
@@ -1257,7 +1305,7 @@ export class StreetPolice {
       const travel = route ? route.dx(encounter) * lx + route.dz(encounter) * lz : lateralSpeed * 0.6;
       const a = lat - ext - pad + Math.min(0, travel);
       const b = lat + ext + pad + Math.max(0, travel);
-      if (b <= -GAP_RIGHT_M || a >= GAP_LEFT_M) continue;
+      if (b <= -right || a >= GAP_LEFT_M) continue;
       if (a < GAP_OWN_M && b > -GAP_OWN_M) entryGap = Math.min(entryGap, fwd - c.halfLen - o.halfLen);
       let k = n++;
       while (k > 0 && lo[k - 1]! > a) { lo[k] = lo[k - 1]!; hi[k] = hi[k - 1]!; k--; }
@@ -1269,7 +1317,7 @@ export class StreetPolice {
       this.aim.z = c.pos.y + dz * look;
       return 0;
     }
-    let cur = -GAP_RIGHT_M;
+    let cur = -right;
     for (let k = 0; k < n; k++) {
       if (lo[k]! <= GAP_OWN_M && hi[k]! >= -GAP_OWN_M) { cur = NaN; break; }
     }
@@ -1278,7 +1326,7 @@ export class StreetPolice {
     const entry = this.passEntry(c, entryGap);
     sc.passEntry = entry;
     let best = Infinity, pick = 0;
-    cur = -GAP_RIGHT_M;
+    cur = -right;
     for (let k = 0; k <= n && cur < GAP_LEFT_M; k++) {
       const top = k < n ? Math.min(lo[k]!, GAP_LEFT_M) : GAP_LEFT_M;
       if (top - cur > 0.05) {
@@ -1286,7 +1334,7 @@ export class StreetPolice {
         const lat = clamp(preferred, cur + inset, top - inset);
         const open = this.laneOpen(c, ox, oz, dx, dz, lx, lz, lat, entry);
         const switchCost = preferred * lat < 0 ? 1.5 : 0;
-        const score = switchCost + Math.abs(lat - preferred) + (lat > pad ? GAP_ONCOMING_BIAS : 0) + (open === 2 ? GAP_CURB_BIAS : 0);
+        const score = switchCost + Math.abs(lat - preferred) + (sc.mode !== 'chase' && lat > pad ? GAP_ONCOMING_BIAS : 0) + (open === 2 ? GAP_CURB_BIAS : 0);
         if (open > 0 && score < best && clearVehiclePath(c, this.neighbors,
           ox + dx * entry * 0.5 + lx * lat, oz + dz * entry * 0.5 + lz * lat, sc.direct)) {
           best = score;
@@ -1386,6 +1434,7 @@ export class StreetPolice {
     const backing = c.speed < 0 || (target < 0 && c.speed <= (sc.mode === 'reverse' ? 1.5 : 0.4));
     const recovery = sc.mode === 'chase' && !sc.turnSide ? slideRecovery(c) : 0;
     this.controls.steer = clamp(error * (backing ? -2 : 2) - recovery, -1, 1);
+    if (sc.turnSide && sc.threePoint.active) this.controls.steer = sc.threePoint.steer;
     if (sc.wallSteer && sc.mode === 'chase' && !sc.turnSide && c.speed > 0 &&
       (c.onPlaceRoad || (sc.direct && !sc.passing && !sc.squeezing)) && this.controls.steer * sc.wallSteer <= 0) {
       this.controls.steer = 0.32 * sc.wallSteer;

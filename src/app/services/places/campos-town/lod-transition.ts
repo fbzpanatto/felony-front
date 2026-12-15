@@ -9,12 +9,11 @@ interface State {
 
 export function transitionPlanner() {
   let last = new Map<string, State>();
-  return (plants: Plant[], costs: number[][], budget: number, moving: boolean, facing: (t: Plant, level: number) => number[], orthographic = false) => {
+  return (plants: Plant[], costs: number[][], budget: number, moving: boolean, facing: (t: Plant, level: number) => number[], stableView = false) => {
     const current = new Map<string, State>();
     const transitions: Plant[] = [];
     let immediate = 0, starts = 0, rawChanges = 0, finished = 0;
-    // Keep visible crowns at constant detail while the orthographic focus moves.
-    if (orthographic) plants.sort((a, b) => Number(last.has(b.key)) - Number(last.has(a.key)));
+    if (stableView) plants.sort((a, b) => Number(last.has(b.key)) - Number(last.has(a.key)));
     const reserve = moving ? Math.min(budget * .18, 5000) : 0;
     for (const t of plants) {
       if (t.level < 0) continue;
@@ -28,7 +27,7 @@ export function transitionPlanner() {
         const near = a + (old.level === 0 ? 5 : -5);
         const mid = b + (old.level < 2 ? 7 : -7);
         level = t.distance < near ? 0 : t.distance < mid ? 1 : 2;
-        if (orthographic || old.step < 4) level = old.level;
+        if (stableView || old.step < 4) level = old.level;
       }
       if (t.facing && t.distance < Math.max(105, 15 * t.size)) {
         const first = Math.min(level, old?.level ?? 2, old?.from ?? 2);

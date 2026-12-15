@@ -5,6 +5,7 @@ import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-desc
 import { onChunkView } from '../../graphics/chunk-view-cull';
 import type { TownPack, TownTile } from './town-pack';
 import type { TownBarriers } from './town-walls';
+import { BuildingShadows } from './building-shadows';
 import { paintAccess, type TownAccess } from './town-access';
 import { buildings, urbanBuildings, planLot, type Building, type Lot } from './town-lots';
 
@@ -79,7 +80,9 @@ export function townHouses(root: T.Group, pack: TownPack, tile: TownTile, models
       batches.set(lot.type, lots);
     }
   }
-  for (const [type, lots] of batches) renderLots(root, type, models.get(type)!, lots);
+  const shadows = new BuildingShadows();
+  for (const [type, lots] of batches) renderLots(root, type, models.get(type)!, lots, shadows);
+  shadows.attach(root);
   return Array.from(batches.values()).flat();
 }
 
@@ -88,10 +91,11 @@ export function houseLevel(distanceSq: number, previous: number): number {
   return distanceSq < (previous === 2 ? 72 : 80) ** 2 ? 1 : 2;
 }
 
-function renderLots(root: T.Group, type: Building, models: House[], lots: Lot[]) {
+function renderLots(root: T.Group, type: Building, models: House[], lots: Lot[], shadows: BuildingShadows) {
   const houses = lots.map(({ x, z, yaw, size, base }) => {
     const vertical = Math.max(size, buildings[type].size * .94);
     const matrix = new T.Matrix4().makeRotationY(yaw).scale(new T.Vector3(size, vertical, size)).setPosition(x,base,z);
+    shadows.add(models[0].geometry, matrix);
     const color = tones[Math.floor(hash2(Math.round(100*z), Math.round(100*x)) * tones.length)];
     const bounds = models[0].geometry.boundingSphere!.clone().applyMatrix4(matrix);
     return { bounds, matrix, color, level: -1 };

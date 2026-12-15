@@ -2,7 +2,18 @@ import * as THREE from 'three';
 import type { Vehicle } from '../../models/vehicle';
 import type { Sp070Road } from '../places/sp070/sp070-road';
 
-export type PlaceRoad = Pick<Sp070Road, 'covers' | 'support' | 'collide' | 'groundY'>;
+export type PlaceRoad = Pick<Sp070Road, 'covers' | 'support' | 'collide' | 'groundY'> & {
+  footObstacle?(x: number, z: number, radius: number, normal: THREE.Vector2, solidOnly: boolean): number;
+  vaultHeight?(x: number, z: number): number | null;
+};
+
+export function footObstacle(x: number, z: number, radius: number, normal: THREE.Vector2, solidOnly = false): number {
+  return placeRoad?.footObstacle?.(x,z,radius,normal,solidOnly) ?? 0;
+}
+
+export function vaultHeight(x: number, z: number): number | null {
+  return placeRoad?.vaultHeight?.(x,z) ?? null;
+}
 
 let placeRoad: PlaceRoad | null = null;
 

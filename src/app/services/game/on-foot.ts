@@ -20,6 +20,7 @@ import { installPlayerGlb } from './player-glb';
 import { advancePersonPhase } from './person-rig';
 import { streetOverpassBlocks } from './street-overpass-support';
 import { streetDeckY } from './vehicle-support';
+import { FootVault } from './foot-vault';
 import { placeRoadPush } from './place-support';
 
 const JACKING_SECONDS = 1.2;
@@ -50,6 +51,8 @@ export class OnFoot {
   private groundY = CONFIG.SIDEWALK_H; // NOVO: altura atual do chão
   private viaS = -1;
   private streetY = 0;
+  private vault?: FootVault;
+  private spaceHeld = false;
   get footY(): number { return this.viaS >= 0 ? this.groundY : this.streetY; }
   private readonly _tmp = new THREE.Vector2();
   private readonly _camF = new THREE.Vector3();
@@ -101,6 +104,9 @@ export class OnFoot {
 
   forceExitCar(atSpawn = false): void {
     if (this.onFoot) return;
+    this.vault = undefined;
+    this.spaceHeld = !!this.host.keys?.['Space'];
+    this.person.userData.contact.visible = true;
     this.onFoot = true;
     this.walkPhase = 0;
     this.host.player.speed = 0;
@@ -129,7 +135,7 @@ export class OnFoot {
     this.groundY = this.person.position.y;
 
     this.abandonedTimer = 60.0;
-    this.gameState.toast('A PÉ — E para entrar num carro', '#2ff3ff');
+    this.gameState.toast('A PÉ — Espaço para saltar barreiras · E para entrar', '#2ff3ff');
   }
 
   private exitOffset(): THREE.Vector2 {
@@ -217,6 +223,27 @@ export class OnFoot {
     const targetSpeed = this.host.keys['ShiftLeft'] || this.host.keys['ShiftRight']
       ? CONFIG.FOOT_RUN_SPEED : CONFIG.FOOT_SPEED;
     if (this.enteringVehicle) { wx = 0; wz = 0; }
+    const space = !!this.host.keys['Space'];
+    if (space && !this.spaceHeld && !this.vault && !this.enteringVehicle && this.viaS < 0) {
+      const yaw = this.person.rotation.y;
+      this.vault = FootVault.plan(this.city, this.person.position,
+        len ? wx : Math.sin(yaw), len ? wz : Math.cos(yaw), this.footVel.length());
+    }
+    this.spaceHeld = space;
+    if (this.vault) {
+      const { x,z } = this.person.position;
+      this.streetY = this.vault.step(this.person,dt);
+      this.groundY = this.person.position.y;
+      this.footVel.set(this.person.position.x-x,this.person.position.z-z);
+      this.host.distance += this.footVel.length();
+      this.footVel.multiplyScalar(dt > 0 ? 1/dt : 0);
+      if (this.vault.done) {
+        this.footVel.set(wx,wz).multiplyScalar(Math.min(targetSpeed,this.vault.speed));
+        this.vault = undefined;
+        this.resolveVehicleContacts();
+      }
+      return this.host.state === 'PLAYING';
+    }
     const targetVx = wx * targetSpeed;
     const targetVz = wz * targetSpeed;
     this.footVel.x = damp(this.footVel.x, targetVx, CONFIG.FOOT_ACCEL, dt);
@@ -402,7 +429,7 @@ export class OnFoot {
   }
 
   toggleFoot(): void {
-    if (this.pendingEntry || this.jackingTimer > 0) return;
+    if (this.vault || this.pendingEntry || this.jackingTimer > 0) return;
     if (this.gameState.isShopOpen()) {
       this.gameState.isShopOpen.set(false);
       this.gameState.toast('SAINDO DA OFICINA...', '#2ff3ff');

@@ -103,6 +103,40 @@ describe('Vehicle driving', () => {
     expect(biggestGain).toBeLessThan(straight.speed - before);
   });
 
+  it('lets power decide whether a held drift brake still gains speed', () => {
+    const hold = (type: Vehicle['type'], drift = true): number => {
+      const car = new Vehicle('player', type, 0xffffff);
+      car.speed = 40 / 3.6;
+      const start = car.speed;
+      for (let frame = 0; frame < 180; frame++) {
+        const steer = frame < 18 ? 1 : -(car.driftSide || 1);
+        car.step(CONFIG.FIXED_DT, drift ? { ...space, steer } : accelerate, true);
+      }
+      return car.speed - start;
+    };
+    const gain = hold('bavarian');
+    expect(gain).toBeGreaterThan(0);
+    expect(gain).toBeLessThan(hold('bavarian', false));
+    expect(hold('tofu86')).toBeLessThan(0);
+  });
+
+  it('progressively restores drift brake drag with speed only under throttle', () => {
+    const penalty = (kmh: number, throttle: number): number => {
+      const step = (handbrake: boolean): number => {
+        const car = new Vehicle('player', 'bavarian', 0xffffff);
+        car.speed = kmh / 3.6;
+        car.step(CONFIG.FIXED_DT, { ...accelerate, throttle, handbrake }, true);
+        return car.speed;
+      };
+      return (step(false) - step(true)) / CONFIG.FIXED_DT;
+    };
+    expect(penalty(40, 1)).toBeLessThan(penalty(60, 1));
+    expect(penalty(60, 1)).toBeLessThan(penalty(80, 1));
+    expect(penalty(100, 1)).toBeCloseTo(penalty(80, 1));
+    expect(penalty(40, 0)).toBeCloseTo(CONFIG.DRIFT_HB_DRAG);
+    expect(penalty(80, 0)).toBeCloseTo(CONFIG.DRIFT_HB_DRAG);
+  });
+
   it('carries excess speed after nitro ends and slows over successive steps', () => {
     const car = new Vehicle('player', 'sedan', 0xffffff);
     car.speed = car.spec.maxSpeed;

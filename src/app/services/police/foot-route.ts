@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { footObstacle, placeRoadPush } from '../game/place-support';
 import { CityService } from '../city.service';
 
 export type FootWorld = Pick<CityService, 'collideBuildings' | 'collideSignals' | 'isOnRoad'>;
@@ -14,7 +15,8 @@ export class FootRoute {
     for (let attempt = 0; attempt < 4; attempt++) {
       const building = this.city.collideBuildings(this.point, 0.6, this.normal);
       const signal = this.city.collideSignals(this.point, 0.6, this.normal);
-      if (!building && !signal) break;
+      const barrier = placeRoadPush(this.point,.6,this.normal);
+      if (!building && !signal && !barrier) break;
     }
     position.x = this.point.x;
     position.z = this.point.y;
@@ -36,7 +38,8 @@ export class FootRoute {
       this.point.set(ax + (bx - ax) * t, az + (bz - az) * t);
       // Cover the entire segment so a thin corner cannot fall between samples.
       const radius = bodyRadius + distance / steps / 2;
-      if (this.city.collideBuildings(this.point, radius, this.normal)
+      if (footObstacle(this.point.x,this.point.y,radius,this.normal,true)
+        || this.city.collideBuildings(this.point, radius, this.normal)
         || this.city.collideSignals(this.point, radius, this.normal)) return false;
     }
     return true;

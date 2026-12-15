@@ -15,6 +15,48 @@ export const TURNAROUND_SCAN_M = 38;
 const STEP_M = 0.65;
 const CLEARANCE_M = 0.35;
 
+const CENTERED = [Math.PI / 3, 2 * Math.PI / 3, Math.PI] as const;
+const OFFSET = [Math.PI * 80 / 180, Math.PI * 135 / 180, Math.PI] as const;
+const MANEUVER_SPEED = 3.5;
+
+export class ThreePointTurn {
+  private leg = 0;
+  private elapsed = 0;
+  speed = 0;
+  steer = 0;
+
+  private ends: readonly number[] = CENTERED;
+
+  start(offset: boolean): void {
+    this.ends = offset ? OFFSET : CENTERED;
+    this.leg = -1;
+    this.elapsed = 0;
+  }
+
+  cancel(): void { this.leg = 0; }
+  get active(): boolean { return this.leg !== 0; }
+  get reversing(): boolean { return this.leg === 2; }
+
+  update(car: Vehicle, side: number, remaining: number, dt: number): boolean {
+    this.elapsed += dt;
+    if (this.elapsed > 9) return false;
+    const v = Math.abs(car.speed);
+    if (this.leg === -1) {
+      this.speed = this.steer = 0;
+      if (v >= 0.4) return true;
+      this.leg = 1;
+    }
+    const distance = (remaining - Math.PI + this.ends[this.leg - 1]!) * car.wheelbase / Math.tan(car.spec.steerMax);
+    const brake = 0.85 * (this.reversing ? car.spec.accel : car.spec.brake);
+    const stop = this.leg < 3 && distance <= 0.08 + v * v / (2 * brake);
+    if (stop && v < 0.4) this.leg++;
+    this.steer = this.reversing ? -side : side;
+    const ready = car.steer * this.steer > car.spec.steerMax * 0.9;
+    this.speed = stop || !ready ? 0 : this.reversing ? -2.8 : MANEUVER_SPEED;
+    return true;
+  }
+}
+
 export class StreetTurnaround {
   context?: PoliceContext;
   private readonly pose = new Vector2();
@@ -42,6 +84,38 @@ export class StreetTurnaround {
         pos.y + fz * straight + side * radius * (Math.sin(yaw) - fx));
       const time = brakeTime * (straight / (brakeDistance || 1)) + arc / TURNAROUND_SPEED;
       if (!this.poseClear(car, neighbors, yaw, time)) return false;
+    }
+    return true;
+  }
+
+  threePointClear(car: Vehicle, neighbors: readonly Vehicle[], side: number, phase: 'center' | 'offset' | 'forward' | 'reverse'): boolean {
+    const { spec, angle, speed } = car;
+    const radius = car.wheelbase / Math.tan(spec.steerMax);
+    const planning = phase === 'center' || phase === 'offset';
+    const run = planning ? speed * speed / (1.6 * spec.brake) : 0;
+    const steps = Math.ceil(run / STEP_M);
+    this.pose.copy(car.pos);
+    for (let i = 1; i <= steps; i++) {
+      this.pose.x += Math.sin(angle) * run / steps;
+      this.pose.y += Math.cos(angle) * run / steps;
+      if (!this.poseClear(car, neighbors, angle, i * run / steps / Math.max(1, speed / 2))) return false;
+    }
+    const ends = phase === 'offset' ? OFFSET : CENTERED;
+    let start = 0;
+    for (let leg = 0; leg < (planning ? 3 : 1); leg++) {
+      const end = planning ? ends[leg]! : 0.85 / radius;
+      const count = Math.ceil((end - start) * radius / STEP_M);
+      const arc = side * (end - start) / count;
+      const back = planning ? leg === 1 : phase === 'reverse';
+      const r = (back ? -side : side) * radius;
+      for (let i = 0; i < count; i++) {
+        const yaw = angle + side * start + i * arc;
+        this.pose.x += r * (Math.cos(yaw) - Math.cos(yaw + arc));
+        this.pose.y += r * (Math.sin(yaw + arc) - Math.sin(yaw));
+        const time = (start + (i + 1) * Math.abs(arc)) * radius / MANEUVER_SPEED;
+        if (!this.poseClear(car, neighbors, yaw + arc, time)) return false;
+      }
+      start = end;
     }
     return true;
   }
