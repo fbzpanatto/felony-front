@@ -14,6 +14,8 @@
 - Build de produção: `npm run build`
 - Build de verificação: `npm run verify`
 - Testes: `npm test`
+- Street payload and worker checks with the backend at `../felony-backend` — `npm run test:street-contract`
+- Campos terrain, roads and building checks — `node tools/places/campos-town/check-world.cjs`
 - Teste em ambiente local-prod: `npm run test:prod`
 - Car bench renders: `npm run car:preview -- <type>`
 - Vehicle production handoff validation: `node tools/vehicle-production/validate.cjs`

@@ -31,6 +31,7 @@
 !/public/assets/buildings/urban/lod*/*.glb
 !/public/assets/places/campos-town/forest/*.glb
 !/public/assets/places/campos-town/houses/*.glb
+!/public/assets/places/campos-town/parks/*.glb
 !/public/assets/places/real-road/guard-post.glb
 *.glb.*
 *.blend

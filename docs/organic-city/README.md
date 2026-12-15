@@ -22,6 +22,15 @@ Checks, run from the repository root:
 - `node tools/street-traffic/soak.cjs 120 --stream` drives traffic and police over a 5 x 5 tile atlas while tiles load and unload.
 - `.phase-notes/stage4-origin-probe.cjs` (local, not tracked) checks render precision and the coast wall at both teleport targets against a running dev server.
 
+## Lessons from retiring procedural buildings
+
+The original checkout rendered the parks in Campos even though Git ignored their GLBs. A clean worktree exposed the missing files. [Park placement](../../src/app/services/places/campos-town/town-parks.ts) builds URLs from model names at runtime, so a successful TypeScript build cannot prove the assets will ship.
+
+- **Check the release from a clean worktree.** Keep concurrent tasks in separate worktrees. Record the base commit and compare the same routes in the same browser before updating a geometry fingerprint.
+- **Follow dynamic asset paths.** Resolve park names and the [building catalog](../../src/app/services/places/campos-town/town-lots.ts), including each urban LOD. Check Git tracking and compare file contents against the production output. Scope ignore exceptions to the asset directory.
+- **Separate preview and gameplay dependencies.** Keep [facade painters](../../tools/organic-city-drive/buildings/) and [wall map loading](../../tools/city-preview/facade-maps.ts) in the preview tools. Check production bundle inputs and copied assets separately. Shared ground materials, fuel stations, toll booths and bridge physics still have runtime consumers.
+- **Verify server behavior independently.** The [street worker](../../tools/street-authority/world.ts) uses [collision bounds](../../tools/street-authority/collision-bounds.json) tied to the world seed. Compare movement and traffic decisions against the previous worker when changing those data. The [payload test](../../tools/street-authority/payload.contract.ts) captures serialized requests at the HTTP client and parses them with the backend schema. It does not exercise authentication or database writes.
+
 ## Rivers, bridges and the flyover
 
 M3 infrastructure, steps 1–3 of plan 09. Everything is deterministic per world seed and needs no network between tiles: each tile derives the same records from the seed.

@@ -6,7 +6,6 @@ import { DENSE_ORGANIC_DISTRICT_PARCEL_RECIPE, planOrganicDistrictParcels } from
 import { sampleOrganicDistrictSurface } from '../../src/app/models/organic-district-surfaces';
 import { buildStreetCity } from '../../src/app/models/organic-street-city';
 import type { Vehicle } from '../../src/app/models/vehicle';
-import type { AssetsService } from '../../src/app/services/assets.service';
 import { CityService } from '../../src/app/services/city.service';
 import { OrganicDistrictChunkSource } from '../../src/app/services/city/organic-district-chunks';
 import { StreetCityChunkSource } from '../../src/app/services/city/organic-street-chunks';
@@ -24,7 +23,6 @@ type Source = OrganicDistrictChunkSource | StreetCityChunkSource;
 interface Deps {
   readonly graphics: GraphicsService;
   readonly state: GameStateService;
-  readonly assets: AssetsService;
   readonly createPlayer: () => Vehicle;
 }
 type Keys = Readonly<Record<string, boolean>>;
@@ -161,8 +159,8 @@ export class OrganicDriveRuntime {
   get visible(): boolean { return this.hasSpawned && this.readinessAt(this.pose()).ready; }
 
   private createCity(): CityService {
-    const { graphics, state, assets } = this.deps;
-    const city = new CityService(graphics, state, assets);
+    const { graphics, state } = this.deps;
+    const city = new CityService(graphics, state);
     city.initOrganicPreview(graphics.scene, this.source);
     return city;
   }

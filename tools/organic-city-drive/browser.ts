@@ -27,7 +27,6 @@ async function startDrive() {
     AssetsService, GameStateService, GraphicsService, PostProcessingService,
   ], null as never);
   const graphics = injector.get(GraphicsService);
-  const assets = injector.get(AssetsService);
   const state = injector.get(GameStateService);
   graphics.init(canvas);
   const { ctx, atlas, paintedMats } = graphics.cityAtlas;
@@ -56,7 +55,7 @@ async function startDrive() {
     sedan.mesh.visible = false;
     return sedan;
   };
-  const runtime = new OrganicDriveRuntime({ graphics, state, assets, createPlayer }, {
+  const runtime = new OrganicDriveRuntime({ graphics, state, createPlayer }, {
     seed: query.get('seed') ?? undefined, signed: query.get('fixture') === 'signed',
     world: query.get('world') === 'street' ? 'street' : 'organic',
   });
