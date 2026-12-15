@@ -1,3 +1,4 @@
+import { TrafficConflict } from './traffic-conflict';
 import { FootPursuit } from '../foot-pursuit';
 import type { SightLines } from '../../graphics/sight-lines';
 import * as THREE from 'three';
@@ -147,6 +148,7 @@ const EXPLOSION_POWER = 16;
 const FOLLOW_SPEED = 3;
 
 class StreetCop implements Watcher, PitCop {
+  readonly conflict = new TrafficConflict();
   car!: Vehicle;
   slot = 0;
   mode: CopMode = 'patrol';
@@ -517,6 +519,7 @@ export class StreetPolice {
     car.pursuing = false;
     car.fireTimer = -1;
     const sc = this.free.pop() ?? new StreetCop();
+    sc.conflict.reset();
     sc.car = car;
     sc.borrowed = false;
     sc.queueRecovery = false;
@@ -575,6 +578,7 @@ export class StreetPolice {
     this.states.delete(car);
     this.states.set(ride, sc);
     this.deps.cops[index] = ride;
+    sc.conflict.reset();
     sc.car = ride;
     sc.borrowed = true;
     sc.onRail = false;
@@ -686,6 +690,9 @@ export class StreetPolice {
     if (!sc.turnSide && !sc.onRail && !sc.direct && !sc.queueRecovery && sc.mode !== 'reverse' && sc.escapeT <= 0) this.rebind(sc, dt);
     else if (sc.onRail && this.rerouteDue(sc)) this.chooseNext(sc);
     this.plan(sc, dt, ctx, dist);
+    if (sc.mode === 'chase' && !sc.turnSide && ctx.forEachVehicleInto && sc.want > 0) {
+      sc.want = Math.min(sc.want, sc.conflict.speedLimit(c, this.neighbors, ctx, sc.want));
+    } else sc.conflict.reset();
     sc.aimX = this.aim.x;
     sc.aimZ = this.aim.z;
     const stop = this.patrolStop(sc);
@@ -723,6 +730,7 @@ export class StreetPolice {
 
   private pickTurnaround(sc: StreetCop, dt: number, ctx: PoliceContext): void {
     const c = sc.car;
+    this.turnaround.context = ctx;
     sc.turnScan -= dt;
     const remaining = sc.turnSide ? (sc.turnHeading - c.angle) * sc.turnSide : Math.PI;
     if (sc.mode !== 'chase' || c.stun > 0 || this.containment.front === sc || ctx.hidden || ctx.onFoot || remaining < 0.2) {
@@ -1244,7 +1252,9 @@ export class StreetPolice {
         const closing = Math.max(0, -Math.sign(lat) * lateralSpeed);
         if (Math.abs(lat) < ext + c.spec.wid * 0.5 + closing * Math.max(0.6, untilClear)) fits = false;
       }
-      const travel = lateralSpeed * 0.6;
+      const route = sc.mode === 'chase' && o.role === 'traffic' ? ctx.traffic?.forecast?.(o, ctx.time) : undefined;
+      const encounter = Math.min(1.5, Math.max(0.25, fwd / Math.max(1, c.speed - along)));
+      const travel = route ? route.dx(encounter) * lx + route.dz(encounter) * lz : lateralSpeed * 0.6;
       const a = lat - ext - pad + Math.min(0, travel);
       const b = lat + ext + pad + Math.max(0, travel);
       if (b <= -GAP_RIGHT_M || a >= GAP_LEFT_M) continue;

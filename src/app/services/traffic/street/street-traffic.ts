@@ -1,3 +1,4 @@
+import { TrafficForecast } from './traffic-forecast';
 import { pedestrianGap } from './pedestrian-gap';
 import { signalApproachBrake, STREET_STOP_MARGIN as STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
 import * as THREE from 'three';
@@ -138,6 +139,7 @@ const LANE_PACE_JITTER = 0.06;
 export const YIELD_SIDE = -DRIVE_SIDE;
 
 class CarState {
+  forecast?: TrafficForecast;
   car!: Vehicle;
   population: PopulationCar | null = null;
   slot = 0;
@@ -284,6 +286,14 @@ export class StreetTraffic {
     state.frontBlocker = null;
     state.passing = null;
     if (reuse) this.free.push(state);
+  }
+
+  forecast(car: Vehicle, time: number): TrafficForecast | undefined {
+    const state = this.states.get(car);
+    if (!state || state.knocked || state.passing || car.speed <= 0 || car.receivingShove || car.spinRate) return undefined;
+    const forecast = state.forecast ??= new TrafficForecast();
+    forecast.update(car, state, this.paths, time);
+    return forecast;
   }
 
   update(dt: number, ctx: StreetTrafficContext, budget: number, spawnRate: number): void {
@@ -1102,6 +1112,7 @@ export class StreetTraffic {
 
   private bind(t: Vehicle, state: CarState, path: number, s: number, seg: number, next?: number): void {
     const lane = this.paths[path]!;
+    state.forecast?.invalidate();
     state.nextRoadScan = 0;
     state.frontBlocker = null;
     this.assignPath(state, path);

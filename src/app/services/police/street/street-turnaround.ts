@@ -1,3 +1,4 @@
+import type { PoliceContext } from '../model';
 import { Vector2 } from 'three';
 import { CONFIG } from '../../../models/constants';
 import { checkOBBCollision } from '../../../models/utils';
@@ -15,6 +16,7 @@ const STEP_M = 0.65;
 const CLEARANCE_M = 0.35;
 
 export class StreetTurnaround {
+  context?: PoliceContext;
   private readonly pose = new Vector2();
   private readonly probe = new Vector2();
   private readonly normal = new Vector2();
@@ -61,7 +63,10 @@ export class StreetTurnaround {
     }
     for (const other of neighbors) {
       if (other === car || !other.alive || Math.abs(car.roadY - other.roadY) > VERT_GATE) continue;
-      this.projected.copy(other.pos).addScaledVector(other.vel, Math.min(time, 1.4));
+      const ctx = this.context;
+      const route = other.role === 'traffic' && ctx?.traffic?.forecast?.(other, ctx.time);
+      if (route) this.projected.set(other.pos.x + route.dx(time), other.pos.y + route.dz(time));
+      else this.projected.copy(other.pos).addScaledVector(other.vel, Math.min(time, 1.4));
       const separation = car.halfLen + other.halfLen + 2;
       if (this.pose.distanceToSquared(this.projected) > separation * separation) continue;
       if (checkOBBCollision(this.pose, car.halfLen + CLEARANCE_M, radius, yaw,

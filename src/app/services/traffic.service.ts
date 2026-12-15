@@ -115,6 +115,8 @@ export class TrafficService {
   }
 
   list() { return this.cars; }
+
+  forecast(car: Vehicle, time: number) { return this.street?.forecast(car, time); }
   isStealable(car: Vehicle) { return !car.isTrailer && (car.stopped || car.speed < 2.5); }
 
   updateVisualLod(x: number, y: number, z: number): void {
