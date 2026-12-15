@@ -15,6 +15,9 @@ import { CityCollision } from '../../city/city-collision';
 import { StreetSignals } from '../../city/street-signals';
 import type { PoliceContext } from '../model';
 import type { SightLines } from '../../graphics/sight-lines';
+import { loadTown } from '../../places/campos-town/town-loader';
+import { pursuitSteps } from '../../places/campos-town/town-pursuit';
+import { runToEnd } from '../../places/sp070/sp070-road';
 import { StreetPolice } from './street-police';
 import { StreetPit } from './street-pit';
 
@@ -101,6 +104,34 @@ class Rig {
 }
 
 describe('street police', () => {
+  it('keeps the last uphill heading across the center line during a Campos search', async () => {
+    const rig = new Rig(2), police = rig.police;
+    const graph = runToEnd(pursuitSteps(await loadTown()));
+    police.useGraph(graph);
+    const up = graph.paths.slice().reverse().find(path => path.length > 90 && path.ys.at(-1)! > path.ys[0]! + 6 &&
+      graph.paths[path.id - 1]?.xs.at(-1) === path.xs[0] && graph.paths[path.id - 1]?.zs.at(-1) === path.zs[0] &&
+      graph.paths[path.id - 1]?.xs[0] === path.xs.at(-1) && graph.paths[path.id - 1]?.zs[0] === path.zs.at(-1))!;
+    const down = graph.paths[up.id - 1]!;
+    const k = Math.floor(down.fx.length / 2);
+    police.sense.report(down.xs[k]!, down.zs[k]!);
+    police.sense.observedVelocity.set(-15 * down.fx[k]!, -15 * down.fz[k]!);
+    police.sense.observedY = down.ys[k]!;
+    police.sense.anchorAge = CONFIG.COP_MEMORY + 1;
+    police['route'](DT, 2);
+    police['field'].pump(Infinity);
+    expect(police['field'].target).toBe(up.id);
+    police['makeCop'](down.xs[k]!, down.zs[k]!, down, down.cum[k]!, k, 2);
+    const unit = police['list'][0]!;
+    police['pickMode'](unit, DT, 2);
+    expect(unit.mode).toBe('search');
+    expect(police['routed'](unit)).toBeTrue();
+    police['bind'](unit, up.id, police['field'].targetS, up.cum.findIndex(d => d >= police['field'].targetS) - 1);
+    expect(police['routed'](unit)).toBeFalse();
+    police.sense.anchorAge = CONFIG.COP_MEMORY + CONFIG.COP_SEARCH_TIME;
+    police['route'](DT, 2);
+    expect(police['field'].valid).toBeFalse();
+  }, 60000);
+
   it('shares one route slice across fixed steps and resumes on the next frame', () => {
     const rig = new Rig(2);
     const police = rig.police;
@@ -477,6 +508,21 @@ describe('street police', () => {
       p['plan'](unit, DT, rig.ctx, 12);
       expect(unit.predicting).toBeTrue();
       expect(unit.next).toBe(turn.id);
+      expect(unit.bend * sign).toBeGreaterThan(0);
+      expect(unit.bendDistance).toBeGreaterThanOrEqual(4);
+      expect(unit.bendDistance).toBeLessThan(4 + turn.length);
+      p['aimRail'](unit, unit.bendDistance);
+      const apex = { ...p['aim'] };
+      unit.bend = 0;
+      p['aimRail'](unit, unit.bendDistance);
+      const k = turn.cum.findIndex(d => d >= unit.bendDistance - 4) - 1;
+      const inside = (apex.x - p['aim'].x) * turn.fz[k]! - (apex.z - p['aim'].z) * turn.fx[k]!;
+      expect(inside * sign).toBeGreaterThan(0);
+      unit.car.speed = 30;
+      p['plan'](unit, DT, rig.ctx, 12);
+      p['move'](unit, DT);
+      expect(p['controls'].brake).toBeGreaterThan(0);
+      expect(p['controls'].throttle).toBe(0);
     });
   }
 

@@ -35,6 +35,25 @@ describe('police obstacle prediction', () => {
     });
   }
 
+  it('brakes for a wall beyond the near probe and releases on a clear exit', () => {
+    const rails = new TownBarriers();
+    rails.add(-30, 24, 30, 24);
+    setPlaceRoad({
+      covers: () => true, support: () => undefined, groundY: () => 0,
+      collide: (pos, radius, out) => rails.push(pos.x, pos.y, radius, out) > 0,
+    });
+    const car = new Vehicle('police', 'interceptor', 0);
+    ridePlaceRoad(car);
+    car.speed = 32;
+    car.angle = 0;
+    const walls = new StreetWallSight({ collideBuildings: () => null });
+    const exit = { x: 40, z: 12 };
+    expect(walls.speedLimit(car, exit, 36, 1)).toBeLessThan(car.speed);
+    car.angle = Math.PI / 2;
+    car.pos.set(0, 12);
+    expect(walls.speedLimit(car, exit, 36, 1)).toBe(Infinity);
+  });
+
   it('uses the existing impact normal to steer away from a facade', () => {
     const car = new Vehicle('police', 'interceptor', 0);
     car.speed = 12;

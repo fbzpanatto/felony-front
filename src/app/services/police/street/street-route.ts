@@ -65,6 +65,7 @@ export class StreetRouteField {
   seq = 0;
   valid = false;
   target = -1;
+  targetS = 0;
   private version: number;
   private work = new Float64Array(0);
   private keys = new Float64Array(0);
@@ -204,6 +205,7 @@ export class StreetRouteField {
     this.cost = cost;
     this.version = version;
     this.target = target;
+    this.targetS = targetS;
     this.valid = true;
     this.seq++;
   }

@@ -57,16 +57,17 @@ export class StreetWallSight {
       const extra = Math.max(0, speed - 20);
       const ahead = reach + Math.min(14, speed * (0.3 + Math.min(0.05, extra * 0.005)));
       const margin = Math.min(0.35, extra * 0.03);
-      if (!this.blocked(car, x + fx * ahead, z + fz * ahead, radius + margin)) return Infinity;
-      const closing = -(fx * this.normal.x + fz * this.normal.y);
-      if (closing <= 0) return Infinity;
-      this.steering = fz * this.normal.x - fx * this.normal.y;
-      return closing * speed > WALL_IMPACT_MIN ? Math.sqrt(2 * brake * (ahead - reach)) : Infinity;
+      if (this.blocked(car, x + fx * ahead, z + fz * ahead, radius + margin)) {
+        const closing = -(fx * this.normal.x + fz * this.normal.y);
+        if (closing > 0) this.steering = fz * this.normal.x - fx * this.normal.y;
+        if (closing * speed > WALL_IMPACT_MIN) return Math.sqrt(2 * brake * (ahead - reach));
+      }
+    } else {
+      const drift = Math.hypot(car.push.x, car.push.y);
+      const searchRadius = car.halfLen + horizon * (1 + drift / speed) + radius;
+      if (!this.city.collideBuildings(this.probe.set(x, z), searchRadius, this.normal)) return Infinity;
     }
-    const drift = Math.hypot(car.push.x, car.push.y);
-    const searchRadius = car.halfLen + horizon * (1 + drift / speed) + radius;
-    if (!this.city.collideBuildings(this.probe.set(x, z), searchRadius, this.normal)) return Infinity;
-    const stride = Math.min(2 * radius, speed * 0.1);
+    const stride = car.onPlaceRoad ? radius : Math.min(2 * radius, speed * 0.1);
     const dt = stride / speed;
     let push = 1;
     const decay = Math.exp(-car.spec.grip * grip * 0.55 * dt);
@@ -79,6 +80,11 @@ export class StreetWallSight {
       const vx = fx * speed + car.push.x * push, vz = fz * speed + car.push.y * push;
       x += vx * dt;
       z += vz * dt;
+      if (car.onPlaceRoad) {
+        if (!this.blocked(car, x + fx * reach, z + fz * reach, radius)) continue;
+        if (-(vx * this.normal.x + vz * this.normal.y) <= WALL_IMPACT_MIN) continue;
+        return Math.sqrt(2 * brake * Math.max(0, d - reaction));
+      }
       const yaw = (angle - previousAngle) / dt;
       for (let k = 1; k >= -1; k--) {
         const forward = reach * k;

@@ -420,14 +420,15 @@ export class StreetPolice {
     const { anchor } = this.sense;
     const velocity = this.sense.observedVelocity;
     const speed = velocity.length();
-    const fresh = this.sense.anchorAge < 1 && speed > ROUTE_HEADING_SPEED;
-    const hx = fresh ? velocity.x / speed : 0, hz = fresh ? velocity.y / speed : 0;
-    const lead = fresh ? Math.min(32, speed * (0.7 + this.sense.anchorAge)) : 0;
+    const moving = speed > ROUTE_HEADING_SPEED;
+    const hx = moving ? velocity.x / speed : 0, hz = moving ? velocity.y / speed : 0;
+    const lead = moving && this.sense.anchorAge === 0 ? Math.min(32, speed * 0.7) : 0;
     const graph = this.graph, y = this.sense.observedY;
     this.interceptPath = -1;
     if (lead && nearestOnPaths(graph, anchor.x + hx * lead, anchor.y + hz * lead, true, ROUTE_SNAP_M, hx, hz, this.hit, y)) {
       this.interceptPath = this.hit.path;
-    } else if (!nearestOnPaths(graph, anchor.x, anchor.y, true, ROUTE_SNAP_M, hx, hz, this.hit, y)) return;
+    } else if (!nearestOnPaths(graph, anchor.x, anchor.y, true, ROUTE_SNAP_M, hx, hz, this.hit, y) &&
+      (!moving || !nearestOnPaths(graph, anchor.x, anchor.y, true, ROUTE_SNAP_M, 0, 0, this.hit, y))) return;
     if (this.field.valid && this.hit.path === this.field.target && this.routeAge < ROUTE_EVERY_S) return;
     this.routeFrame = frameTime;
     this.field.build(this.hit.path, this.hit.s, ROUTE_BUDGET_MS);
@@ -836,8 +837,7 @@ export class StreetPolice {
   private routed(sc: StreetCop): boolean {
     if (!this.field.valid || (sc.mode !== 'chase' && sc.mode !== 'search')) return false;
     if (sc.mode !== 'search') return true;
-    const { anchor } = this.sense;
-    return (sc.car.pos.x - anchor.x) ** 2 + (sc.car.pos.y - anchor.y) ** 2 >= WANDER_M * WANDER_M;
+    return sc.path !== this.field.target || Math.abs(sc.s - this.field.targetS) >= WANDER_M;
   }
 
   private chooseNext(sc: StreetCop): void {
@@ -1077,7 +1077,7 @@ export class StreetPolice {
     sc.bendDistance = Infinity;
     const g = c.spec.maxLateralG * (chase ? sc.grip : 1);
     const brake = 2 * (chase ? pursuitBrake(c, sc.grip) : c.spec.brake * CORNER_BRAKE_SHARE);
-    const reach = chase ? cap * cap / (2 * c.spec.brake * 0.82) : Math.min(CORNER_REACH_M, cap * cap / brake);
+    const reach = chase ? cap * cap / brake + 0.14 * Math.max(0, c.speed) : Math.min(CORNER_REACH_M, cap * cap / brake);
     const limit = this.cornerCap(path, sc.seg, sc.s, 0, reach, g, brake, cap, sc);
     const left = path.length - sc.s;
     if (sc.next < 0 || left >= reach) return limit;
@@ -1088,12 +1088,20 @@ export class StreetPolice {
     const chase = sc.mode === 'chase';
     const reaction = chase ? 0.14 * Math.max(0, sc.car.speed) : 0;
     const pace = !chase ? 1 : sc.car.type === 'interceptor-c5' ? 1.035 : sc.car.type === 'swat' ? 1.015 : 1.025;
+    const connector = chase && path.kind === 'connector' && sc.bendDistance === Infinity;
     for (let k = seg; k < path.xs.length - 1; k++) {
       const d = offset + Math.max(0, path.cum[k]! - s);
       if (d > reach) break;
       const curv = chase ? this.field.pursuitCurvature(path, k) : this.field.curvature(path.id, k);
       if (curv <= MIN_CURV) continue;
-      if (chase && curv > 0.012 && d < sc.bendDistance && path.kind === 'lane') {
+      if (connector) {
+        const span = path.cum[k + 1]! - path.cum[k]!;
+        const turn = span > 0 ? (path.angle[k + 1]! - path.angle[k]!) / span : 0;
+        if (Math.abs(turn) > Math.max(0.012, Math.abs(sc.bend))) {
+          sc.bend = turn;
+          sc.bendDistance = d + span / 2;
+        }
+      } else if (chase && curv > 0.012 && d < sc.bendDistance && path.kind === 'lane') {
         sc.bend = Math.sign(path.angle[k + 1]! - path.angle[k]!) * curv;
         sc.bendDistance = d;
       }
@@ -1133,7 +1141,7 @@ export class StreetPolice {
     while (k < last && target.cum[k + 1]! < at) k++;
     const span = target.cum[k + 1]! - target.cum[k]!;
     const u = span > 0 ? clamp((at - target.cum[k]!) / span, 0, 1) : 0;
-    const offset = sc.mode === 'chase' && !sc.passing && !sc.offset && !sc.car.onViaduct && target.kind === 'lane'
+    const offset = sc.mode === 'chase' && !sc.passing && !sc.offset && !sc.car.onViaduct && target.kind !== 'uturn'
       ? racingLine(sc.car, sc.bend, sc.bendDistance, look) : sc.offset;
     this.aim.x = target.xs[k]! + (target.xs[k + 1]! - target.xs[k]!) * u - target.fz[k]! * offset;
     this.aim.z = target.zs[k]! + (target.zs[k + 1]! - target.zs[k]!) * u + target.fx[k]! * offset;
