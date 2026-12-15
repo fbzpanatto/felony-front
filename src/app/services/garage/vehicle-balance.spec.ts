@@ -93,10 +93,10 @@ describe('Vehicle balance through the garage', () => {
       expect(await garage.saveInstance(type, undefined, {
         runId: 'test-run', eventId: 'test-event', arrival: [[0, 0, 0, 0, false]],
       })).toBe(id);
-      expect(garage.getBaseVehicleSpec(type).accel).toBeCloseTo(base.accel * 1.05, 8);
+      expect(garage.getBaseVehicleSpec(type).accel).toBeCloseTo(base.accel * 1.15, 8);
       const stock = spawn();
       if (type === 'kaido') {
-        expect(stock.spec.maxLateralG).toBeCloseTo(0.979, 8);
+        expect(stock.spec.maxLateralG).toBeCloseTo(1.068, 8);
         const original = spawn();
         original.spec = injector.get(CatalogService).specDe(type);
         const turn = (car: Vehicle): number => {
@@ -109,7 +109,7 @@ describe('Vehicle balance through the garage', () => {
         };
         expect(turn(spawn())).toBeGreaterThan(turn(original));
       }
-      expect(stock.spec.accel).toBeCloseTo(base.accel * 1.05, 8);
+      expect(stock.spec.accel).toBeCloseTo(base.accel * 1.15, 8);
       expect(stock.spec.drivetrain).toBe(base.drivetrain);
       expect(stock.spec.powerOversteer).toBe(base.powerOversteer);
       expect(timeTo100(stock)).toBeCloseTo(computeTrueStats(stock.spec).time100, 8);
@@ -133,7 +133,7 @@ describe('Vehicle balance through the garage', () => {
       expect(upgraded.spec.drivetrain).toBe(base.drivetrain);
       const massFactor = 1 - ganhoPf(stats.mass, 12, 0.15);
       expect(upgraded.mass).toBeCloseTo(base.mass * massFactor * 0.96, 8);
-      expect(upgraded.spec.accel).toBeCloseTo(base.accel * (1.05 + ganhoPf(stats.accel, 12, 0.45)) * 1.16 / (massFactor * 0.96), 8);
+      expect(upgraded.spec.accel).toBeCloseTo(base.accel * (1.15 + ganhoPf(stats.accel, 12, 0.35)) * 1.16 / (massFactor * 0.96), 8);
       expect(timeTo100(upgraded)).toBeCloseTo(computeTrueStats(upgraded.spec).time100, 8);
       expect(garage.getStoredCar(id)?.activeBuildSlot).toBe(2);
       expect(garage.getStoredCar(id)?.upgrades.frontierPoints).toBe(2);

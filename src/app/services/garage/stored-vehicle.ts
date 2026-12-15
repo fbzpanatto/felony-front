@@ -68,8 +68,8 @@ const TAU_CONTROLE = 6;
 
 export function aplicarPontosPf(spec: SpecEditavel, ups: UpgradeLevels, type: VehicleType): void {
   const civil = type !== 'interceptor' && type !== 'interceptor-c5' && type !== 'swat';
-  const controle = civil ? 0.10 : 0;
-  const longitudinal = civil ? 0.05 : 0;
+  const controle = civil ? 0.20 : 0;
+  const longitudinal = civil ? 0.15 : 0;
   const pfMass = spec.mass * (1 - ganhoPf(ups.mass, 12, 0.15));
   const inercia = spec.mass / pfMass;
   spec.accel *= (1 + ganhoPf(ups.accel, 12, 0.5, longitudinal)) * inercia;
