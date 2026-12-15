@@ -37,6 +37,7 @@ function stubCity(): Stub {
   const probes: THREE.Vector2[] = [];
   return {
     probes,
+    wheelSurface: () => ({ y: 0, grass: false, finish: 'asphalt' }),
     isOnRoad: (_x: number, z: number): boolean => Math.abs(z) < 5,
     collideBuildings: (pos: THREE.Vector2, _r: number, out: THREE.Vector2): THREE.Vector2 | null => {
       probes.push(pos);

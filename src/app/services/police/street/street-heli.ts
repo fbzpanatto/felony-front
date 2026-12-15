@@ -37,6 +37,12 @@ export class StreetHeli {
   get pos(): THREE.Vector2 | null { return this.heli?.pos ?? null; }
   hasLock(): boolean { return this.heli?.lock === true; }
 
+  // Campos sits near y=1000, so the flight height is over the ground, never an absolute y.
+  private baseY(x: number, z: number): number {
+    const surface = this.city.wheelSurface(x, z);
+    return surface.absoluteY ? surface.y : 0;
+  }
+
   reset(): void {
     this.remove();
     this.cd = 0;
@@ -73,11 +79,12 @@ export class StreetHeli {
     h.vel.y += dvz;
     h.pos.x += h.vel.x * dt;
     h.pos.y += h.vel.y * dt;
-    h.group.position.set(h.pos.x, CONFIG.HELI_HEIGHT, h.pos.y);
+    const base = this.baseY(h.pos.x, h.pos.y);
+    h.group.position.set(h.pos.x, base + CONFIG.HELI_HEIGHT, h.pos.y);
     h.group.rotation.y += dt * 0.5;
     h.mainRotor.rotation.y += dt * 34;
     if (h.tailRotor) h.tailRotor.rotation.x += dt * 120;
-    h.spot.position.set(h.pos.x, 0.09, h.pos.y);
+    h.spot.position.set(h.pos.x, base + 0.09, h.pos.y);
     h.spot.material.opacity = 0.35 + Math.sin(ctx.time * 3) * 0.08;
   }
 
@@ -120,7 +127,7 @@ export class StreetHeli {
     this.scene.add(spot, group);
     const a = this.roll() * TAU;
     const pos = new THREE.Vector2(x + Math.cos(a) * CONFIG.HELI_SPAWN_DIST, z + Math.sin(a) * CONFIG.HELI_SPAWN_DIST);
-    group.position.set(pos.x, CONFIG.HELI_HEIGHT, pos.y);
+    group.position.set(pos.x, this.baseY(pos.x, pos.y) + CONFIG.HELI_HEIGHT, pos.y);
     const heli: Heli = { group, mainRotor, spot, pos, vel: new THREE.Vector2(), hiddenT: 0, airT: 0, lock: false };
     void this.model?.then(template => {
       if (!template || this.heli !== heli) return;

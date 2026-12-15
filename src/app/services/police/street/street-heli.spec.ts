@@ -14,7 +14,8 @@ const graphics = {
   mat: { dark: material, metal: material, neonRed: material },
   tex: { glow: new THREE.Texture() },
 } as unknown as ConstructorParameters<typeof StreetHeli>[0];
-const openCity: SenseCity = { isOnRoad: () => true, collideBuildings: () => null };
+const flat = { y: 0, grass: false, finish: 'asphalt' } as ReturnType<SenseCity['wheelSurface']>;
+const openCity: SenseCity = { isOnRoad: () => true, collideBuildings: () => null, wheelSurface: () => flat };
 
 function setup(heat = 5, model?: Promise<THREE.Group | null>) {
   const scene = new THREE.Scene();
@@ -94,5 +95,19 @@ describe('street helicopter', () => {
     expect(tail.rotation.x).toBeGreaterThan(tailAngle);
     expect(mainRotor.rotation.y).toBe(0);
     expect(tailRotor.rotation.x).toBe(0);
+  });
+
+  it('flies over high ground instead of inside it', () => {
+    const high = { y: 1040, absoluteY: true, grass: false, finish: 'asphalt' } as ReturnType<SenseCity['wheelSurface']>;
+    const serra: SenseCity = { ...openCity, wheelSurface: () => high };
+    const scene = new THREE.Scene();
+    const heli = new StreetHeli(graphics, serra, scene, () => 0);
+    const sense = new StreetSense(serra);
+    const player = new Vehicle('player', 'sedan', 0);
+    sense.report(0, 0);
+    heli.tick(DT, { player, heat: 5, time: 0, playerBaseTop: 40 }, 5, sense, escalationFor(1));
+    const group = scene.children.find(child => child instanceof THREE.Group)!;
+
+    expect(group.position.y).toBeCloseTo(high.y + CONFIG.HELI_HEIGHT, 3);
   });
 });

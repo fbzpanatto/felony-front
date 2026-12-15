@@ -6,7 +6,7 @@ import type { CityService } from '../../city.service';
 import type { HeatProfile } from '../model';
 import { flyoverLevelCut } from '../../game/street-overpass-support';
 
-export type SenseCity = Pick<CityService, 'isOnRoad' | 'collideBuildings'>;
+export type SenseCity = Pick<CityService, 'isOnRoad' | 'collideBuildings' | 'wheelSurface'>;
 
 export interface Watcher {
   readonly car: Vehicle;
