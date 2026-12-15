@@ -18,7 +18,11 @@ if (!output || process.argv.length !== 3) throw new Error('Usage: node build-wor
 buildSync({
   entryPoints: [path.join(__dirname, 'world-worker.ts')],
   bundle: true, platform: 'node', target: 'node22', format: 'cjs',
-  define: { 'import.meta.url': 'streetBundleUrl', PLACE_PACKS: JSON.stringify(placePacks()) },
+  define: {
+    'import.meta.url': 'streetBundleUrl',
+    PLACE_PACKS: JSON.stringify(placePacks()),
+    COLLISION_BOUNDS: JSON.stringify(require('./collision-bounds.json')),
+  },
   banner: { js: "const streetBundleUrl = require('node:url').pathToFileURL(__filename).href;" },
   tsconfig: path.join(__dirname, '../../tsconfig.app.json'), outfile: path.resolve(output),
 });

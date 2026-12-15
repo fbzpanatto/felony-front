@@ -19,16 +19,6 @@ const TILE_H = 128;
 const TILE_W = TILE_H * BANK_SIGN_ASPECT;
 export const VAULT_BANK_COLORS = Object.fromEntries(BANKS.map(({ bg }, index) => [`vaultBankFascia${index}`, parseInt(bg.slice(1), 16)]));
 
-export function vaultBankSignUv(geo: THREE.PlaneGeometry, brand: number): THREE.BufferGeometry {
-  const uv = geo.getAttribute('uv');
-  const height = TILE_H * BANKS.length;
-  for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, (2 + uv.getX(i) * (TILE_W - 4)) / TILE_W,
-      1 - (brand * TILE_H + 2 + (1 - uv.getY(i)) * (TILE_H - 4)) / height);
-  }
-  return geo;
-}
-
 export function vaultBankSignMaterial(): THREE.MeshBasicMaterial {
   const canvas = makeCanvas(TILE_W, TILE_H * BANKS.length);
   const ctx = canvas.getContext('2d')!;

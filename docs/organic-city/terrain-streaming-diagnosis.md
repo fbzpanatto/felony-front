@@ -1,6 +1,6 @@
 # Organic City terrain streaming diagnosis
 
-**Status** — Investigation only. No runtime changes or performance gains are claimed.
+**Status** — Historical investigation of the retired Organic City worker and tile scheduler.
 
 ## Finding
 
@@ -26,8 +26,8 @@ Counts cover moving frames only. The probe sampled a corridor, so it could miss 
 
 | Stage | Observed behavior | Consequence |
 | --- | --- | --- |
-| [Worker scheduling](../../src/app/services/city/street-tile-stream.ts#L145) | The scheduler ranks tiles by distance ring and heading. It extends the search forward and considers worker cache affinity. | Direction already influences generation. Increasing worker count is unnecessary for testing the scheduling hypothesis. |
-| [Tile activation](../../src/app/services/city/street-stream-world.ts#L206) | Among delivered tiles, the main thread selects the nearest tile center. The existing forward readiness check affects the time allowance. | A nearby tile behind the vehicle can activate before a tile required ahead. |
+| Worker scheduling | The scheduler ranks tiles by distance ring and heading. It extends the search forward and considers worker cache affinity. | Direction already influences generation. Increasing worker count is unnecessary for testing the scheduling hypothesis. |
+| Tile activation | Among delivered tiles, the main thread selects the nearest tile center. The existing forward readiness check affects the time allowance. | A nearby tile behind the vehicle can activate before a tile required ahead. |
 | [Cell eligibility](../../src/app/services/city/organic-street-chunks.ts#L567) | Listing a cell requires neighboring tile data within the overhang margin. | The destination tile can be active while the road cell is still absent from the source. A chunk queue cannot prioritize an unlisted cell. |
 | [Chunk selection](../../src/app/services/city/streaming.ts#L246) | Direction depends on displacement exceeding one meter per axis per update. Only positive X and Z shift the selection window. | Negative travel retains a centered window. The same speed can also yield different direction signals at different frame rates. |
 | [Chunk assembly](../../src/app/services/city/streaming.ts#L315) | The queue is sorted by Manhattan distance on every update with multiple entries, even during work on an existing chunk. Preparation and assembly run on separate frames. | Equally distant chunks compete without regard to travel direction. Repeated sorting can consume CPU without changing the next selection. |
@@ -49,7 +49,7 @@ The [developer teleport](../../src/app/services/game-loop.service.ts#L133) rejec
 
 ## Performance and regression criteria
 
-Keep the existing [view radius and chunk start limit](../../src/app/models/constants.ts#L76), worker cap, 4 ms cooperative chunk budget and [normal and urgent activation budgets](../../src/app/services/city/street-stream-world.ts#L20). Sorting occurs before the chunk deadline is set. Unchanged budgets alone cannot demonstrate unchanged CPU cost.
+Keep the existing [view radius and chunk start limit](../../src/app/models/constants.ts#L76), worker cap, 4 ms cooperative chunk budget and normal and urgent activation budgets. Sorting occurs before the chunk deadline is set. Unchanged budgets alone cannot demonstrate unchanged CPU cost.
 
 - Replay the same routes in both directions at matched speeds, with warm and cold approaches. Include stops, sharp turns, reverse driving and a normal run with traffic.
 - Record the first frame each target cell is needed, listed, queued, mounted and visible. Compare missing pavement frames, movement holds, late side coverage and canceled builds.

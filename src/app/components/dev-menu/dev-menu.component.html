@@ -34,11 +34,6 @@
       <button class="dev-row" (click)="teleportSp070('junction')">TAUBATÉ · TREVO SP-070 / SP-123</button>
       <button class="dev-row" (click)="teleportSp070('uturn')">SP-123: RETORNO PARA SP-070</button>
 
-      <button class="dev-row" [title]="seed" (click)="newSeed()">
-        <span>NOVO SEED</span>
-        <span>{{ seed.slice(0, 8) }}</span>
-      </button>
-
       <label class="dev-slider">
         <span>TESTAR PINTURA</span>
         <select #model [value]="preview()?.type ?? ''" (change)="showPaintCar(model.value)"

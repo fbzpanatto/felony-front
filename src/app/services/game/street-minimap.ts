@@ -1,5 +1,5 @@
 import { CAMPOS_TOP, TAUBATE } from '../../models/world-descriptor';
-import type { StreetWorld } from '../city/street-world';
+import type { DriveWorld } from '../city/drive-world';
 import type { DistrictBounds } from '../../models/organic-district-geometry';
 import { LaneAtlas } from '../traffic/street/lane-atlas';
 import { GHOST, type StreetLaneGraph, type StreetTileLanes } from '../traffic/street/lane-graph';
@@ -171,7 +171,7 @@ function drawAtlasRoads(g: CanvasRenderingContext2D, atlas: LaneAtlas, ox: numbe
   }
 }
 
-export function drawStreetMinimap(g: CanvasRenderingContext2D, world: StreetWorld, gps: StreetGps,
+export function drawStreetMinimap(g: CanvasRenderingContext2D, world: DriveWorld, gps: StreetGps,
   target: WorldPointLike | null, x: number, z: number, cops: MinimapSnapshot['cops'], heli: MinimapSnapshot['heli'], exit: WorldPointLike | null = null): void {
   const ox = HALF - x * ZOOM, oz = HALF - z * ZOOM;
   g.fillStyle = '#10151e';
@@ -179,9 +179,9 @@ export function drawStreetMinimap(g: CanvasRenderingContext2D, world: StreetWorl
   if (world.lanes instanceof LaneAtlas) {
     fillRiver(g, world.seed, ox, oz);
     drawAtlasRoads(g, world.lanes, ox, oz, world.seed);
-    for (const flyover of world.source.loadedFlyovers) drawFlyover(g, flyover, ox, oz);
+    for (const flyover of world.source?.loadedFlyovers ?? []) drawFlyover(g, flyover, ox, oz);
   } else {
-    const roads = streetRoadLayer(world.seed, world.lanes, world.source.physical.coverage[0] ?? world.extent, g.canvas.ownerDocument, world.river);
+    const roads = streetRoadLayer(world.seed, world.lanes, world.source?.physical.coverage[0] ?? world.extent, g.canvas.ownerDocument, world.river);
     if (roads) g.drawImage(roads.canvas, ox + roads.x, oz + roads.z);
   }
 

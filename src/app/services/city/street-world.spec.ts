@@ -39,12 +39,6 @@ function worldOf(seed: string): StreetWorld {
   return world;
 }
 
-function streetCity(scene: THREE.Scene): CityService {
-  const city = new CityService(graphics, {} as GameStateService);
-  city.init(scene);
-  return city;
-}
-
 describe('street world seed fallback', () => {
   it('falls back to the default seed when the stored seed fails validation', () => {
     expect(buildStreetWorld(graphics, 'b02f5e7a8430b145a4f5f12c8b673712').seed).toBe(DEFAULT_STREET_SEED);
@@ -83,8 +77,9 @@ describe('CityService in the street world', () => {
 
   beforeEach(() => {
     scene = new THREE.Scene();
-    city = streetCity(scene);
-    world = city.streetWorld!;
+    city = new CityService(graphics, {} as GameStateService);
+    world = buildStreetWorld(graphics, DEFAULT_STREET_SEED, true);
+    city.initStreetPreview(scene, world);
   });
 
   afterEach(() => selectBreakableRun(false));

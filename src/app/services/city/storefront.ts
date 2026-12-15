@@ -66,7 +66,11 @@ export function retailInterior(word: number | null): readonly [InteriorKind, str
   return word === null ? ['lobby', 'shrubGreen'] : RETAIL_INTERIORS[signWord(word)] ?? ['goods', 'seatYellow'];
 }
 
-function facade(job: Job, id: string, front: Front, openings: readonly Opening[], footing: string): void {
+type StorefrontJob = Pick<Job, 'p' | 'wall' | 'trim' | 'storefrontDepth' | 'streetFrontage'> & {
+  readonly style: Pick<Job['style'], 'key'>;
+};
+
+function facade(job: StorefrontJob, id: string, front: Front, openings: readonly Opening[], footing: string): void {
   const { p } = job;
   const { width, u, v, nu, nv, depthScale = 1 } = front;
   const wall = cached(`pilot-store-wall-${id}`, () => {
@@ -103,7 +107,7 @@ const pane = () => cached('pilot-store-pane', () => {
   return f.build();
 });
 
-function insert(job: Job, front: Front, opening: Opening, word: number | null, layerGap = 0.01): void {
+function insert(job: StorefrontJob, front: Front, opening: Opening, word: number | null, layerGap = 0.01): void {
   const { p } = job;
   const { width, nu, nv, depthScale = 1 } = front;
   const { left, right, door, sill } = opening;
@@ -305,7 +309,7 @@ export function recessedLobby(job: Job, profile: LobbyProfile, maxReach = profil
   ] as const) p.piece(material, geometry, 0, 0, front, w, 1, reach, 0, 1);
 }
 
-export function recessedVitrine(job: Job, width: number, head: number, u: number, word: number): number {
+export function recessedVitrine(job: StorefrontJob, width: number, head: number, u: number, word: number): number {
   const { p } = job;
   const name = signWord(word);
   const market = name === 'BANCO' || name === 'MERCADO' && width >= 8;

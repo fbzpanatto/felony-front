@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { cityBatch } from './facade-lookup';
-import { loadFacadeSurface } from './facade-surface';
+import { loadFacadeSurface } from '../../../../tools/city-preview/facade-maps';
 import { URBAN_CONCRETE, URBAN_PAVERS, URBAN_SURFACES } from './urban-surface';
 import { wallSurfaceAlpha, wallSurfaceShader } from './wall-surface';
 

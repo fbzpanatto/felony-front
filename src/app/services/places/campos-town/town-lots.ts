@@ -6,6 +6,12 @@ import { grove } from './town-habitat';
 import type { TownPack, TownTile } from './town-pack';
 
 export const urbanBuildings = {
+  'clinica-compacta': { frontage: 'public', half: .475, back: .418, front: .39, size: 13.5, min: 11.5 },
+  'deposito-duplo': { frontage: 'public', half: .487, back: .39, front: .37, size: 18, min: 13.5 },
+  'escola-de-bairro': { frontage: 'public', half: .49, back: .25, front: .31, size: 21, min: 17 },
+  'hotel-urbano': { frontage: 'public', half: .39, back: .308, front: .27, size: 18, min: 16 },
+  'loja-com-arcadas': { frontage: 'public', half: .486, back: .328, front: .323, size: 11.5, min: 10 },
+  'sobrado-estreito': { frontage: 'wood', half: .318, back: .433, front: .445, size: 12.5, min: 10.5 },
   'casa-terrea-urbana': { frontage: 'wood', half: .46, back: .44, front: .48, size: 11, min: 9.5 },
   'sobrado-geminado': { frontage: 'stone', half: .48, back: .415, front: .42, size: 13, min: 11 },
   'bloco-residencial': { frontage: 'stone', half: .48, back: .395, front: .32, size: 16, min: 13 },
@@ -37,6 +43,9 @@ export const buildings = {
 export type Building = keyof typeof buildings;
 type Floor = (x: number, z: number) => number;
 
+const smallHomes: readonly Building[] = ['casa-serrana','sobrado-estreito','casa-terrea-urbana','casa-hortensias','chale-alpino'];
+const smallShops: readonly Building[] = ['loja-com-arcadas','loja-com-apartamentos','chocolateria','clinica-compacta'];
+
 function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: number): Building {
   // Pin unique landmarks to surveyed terraces, independent of tile iteration order.
   if (site[0] === 244743 && site[2] === -225328) return 'chocolateria';
@@ -46,7 +55,11 @@ function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: n
   if (site[0] === 333892 && site[2] === -333208) return 'edificio-comercial';
   if (site[0] === 387588 && site[2] === -322642) return 'estacao-da-vila';
   if (site[0] === 381378 && site[2] === -386192) return 'capela-da-serra';
-  const street = pack.manifest.roads[site[3]].name ?? '';
+  if (site[3] === 268134077 && site[2] >= -3500 && site[2] <= 100) {
+    return site[2] < 0 ? 'galpao-industrial' : 'deposito-duplo';
+  }
+  const road = pack.manifest.roads[site[3]];
+  const street = road.name ?? '';
   const capivari = Math.hypot(x - 4061, z + 3626);
   const shopping = /Macedo Soares|Vitor Godinho|Djalma Forjaz|Paulo Ribas|Marconde Machado/.test(street);
   const roll = hash2(site[2], site[0]);
@@ -56,20 +69,42 @@ function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: n
       if (other !== site && (other[0]-site[0])**2 + (other[2]-site[2])**2 < 15000**2) neighbors++;
     }
   }
-  if (shopping && capivari < 540 && roll < .3) return 'chocolateria';
-  if (capivari < 320 || (shopping && capivari < 800 && roll < .78)) return 'comercial-capivari';
-  const tourist = capivari < 1100 || /Jaguaribe|Adhemar|Ademar|Emílio Ribas|Engenheiro Gustavo Kaiser/.test(street);
-  if (tourist && (shopping || roll < (capivari < 650 ? .54 : .32))) return 'pousada-enxaimel';
   const variant = hash2(site[0] + 17, site[2]);
   const urban = hash2(site[0], site[2] + 93);
+  const tourist = capivari < 1100 || /Jaguaribe|Adhemar|Ademar|Emílio Ribas|Engenheiro Gustavo Kaiser/.test(street);
+  if (shopping || capivari < 320) {
+    if (roll < .16) return 'chocolateria';
+    if (roll < .33) return 'loja-com-arcadas';
+    if (roll < .47) return 'pousada-enxaimel';
+    if (roll < .6) return 'loja-com-apartamentos';
+    return 'comercial-capivari';
+  }
+  if (/^(primary|secondary|tertiary)$/.test(road.highway) && neighbors >= 3 && site[1] < 7500) {
+    if (tourist && roll < .28) return variant < .55 ? 'pousada-enxaimel' : 'hotel-urbano';
+    if (variant < .16) return 'loja-com-arcadas';
+    if (variant < .35) return 'loja-com-apartamentos';
+    if (variant < .46) return 'mercado-de-bairro';
+    if (variant < .53) return 'clinica-compacta';
+    if (variant < .66) return 'edificio-comercial';
+    if (variant < .77 && neighbors >= 10) return 'torre-residencial';
+    if (variant < .9) return 'bloco-residencial';
+    return tourist ? 'comercial-capivari' : 'sobrado-geminado';
+  }
+  if (tourist && roll < (capivari < 650 ? .54 : .32)) return 'pousada-enxaimel';
   if (capivari > 850 && neighbors >= 2 && site[1] < 6000 && urban < .48) {
     if (!tourist && capivari > 1800 && neighbors <= 6 && variant < .24) {
-      return variant < .095 ? 'galpao-industrial' : 'oficina-urbana';
+      if (variant < .095) return 'galpao-industrial';
+      return variant < .17 ? 'deposito-duplo' : 'oficina-urbana';
     }
+    if (variant < .05 && neighbors >= 5) return 'escola-de-bairro';
+    if (variant < .1) return 'clinica-compacta';
     if (variant < .33) return 'casa-terrea-urbana';
+    if (variant < .45) return 'sobrado-estreito';
     if (variant < .56) return 'sobrado-geminado';
     if (variant < .67) return 'mercado-de-bairro';
+    if (variant < .735) return 'loja-com-arcadas';
     if (variant < .8) return 'loja-com-apartamentos';
+    if (variant < .845 && (tourist || neighbors >= 5)) return 'hotel-urbano';
     if (variant < .89) return 'bloco-residencial';
     if (neighbors >= 5) return variant < .96 ? 'edificio-comercial' : 'torre-residencial';
     return 'casa-terrea-urbana';
@@ -119,25 +154,28 @@ export function planLot(pack: TownPack, tile: TownTile, site: Terrace, floor: Fl
   const x = site[0]/100, y = site[1]/100, z = site[2]/100;
   const yaw = Math.atan2(site[4],site[5]), fx = Math.sin(yaw), fz = Math.cos(yaw);
   const edge = Math.min(W/2 - Math.abs(x - tile.i*W), D/2 - Math.abs(z - tile.j*D));
-  const selected = district(pack, tile, site, x, z);
-  const preferred = edge < 10 && selected.startsWith('casa-') ? 'casa-serrana' : selected;
+  const preferred = district(pack, tile, site, x, z);
   const small = buildings[preferred].frontage === 'wood';
   if (edge < 10) floor = acrossSeam(tile, floor);
-  const fallback = preferred.startsWith('residencial-') ? 'casa-serrana' : 'chale-alpino';
-  let type: Building = !small && edge < 12 ? fallback : preferred;
+  const compact = buildings[preferred].frontage === 'public' ? smallShops : smallHomes;
+  const fallback = compact[Math.floor(hash2(site[2]+29,site[0]) * compact.length)];
+  const clearance = pack.clearance(x,z) - 5.1;
+  let type: Building = edge < 10 ? (site[0] % 2 ? 'chale-alpino' : 'casa-serrana')
+    : !small && edge < 12 ? fallback : preferred;
   let size = buildings[type].size + hash2(site[0], site[2]) - .5;
+  if (edge < 10) size = buildings[type].min;
   let pad = foundation(x,y,z,fx,fz,type,size,floor);
-  while (pad.rise > (edge < 10 ? .15 : .2)) {
+  while (pad.rise > (edge < 10 ? .15 : .18) || pad.corners.some(([a,b]) => Math.hypot(a-x,b-z) >= clearance)) {
     if (size > buildings[type].min) {
       size = Math.max(buildings[type].min, size - .5);
     } else {
       if (type === 'chale-alpino' || type === 'casa-serrana') break;
-      type = fallback;
+      type = type === fallback ? 'casa-serrana' : fallback;
       size = buildings[type].size;
     }
     pad = foundation(x,y,z,fx,fz,type,size,floor);
   }
-  return { x, z, yaw, fx, fz, type, size, base: pad.base - (edge < 10 ? .125 : .055), corners: pad.corners };
+  return { x, z, yaw, fx, fz, type, size, base: pad.base - .065, corners: pad.corners };
 }
 
 export type Lot = ReturnType<typeof planLot>;

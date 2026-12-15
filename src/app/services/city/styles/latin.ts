@@ -1,3 +1,4 @@
+import { LATIN_ROOF_DECKS } from './latin-roofs';
 import { sacredPortal, sacredRose } from '../sacred-portal';
 import { withDistrictBuildings } from './district-mix';
 import { rooftopTank } from '../rooftop-tank';
@@ -147,7 +148,7 @@ export const LATIN: BuildingStyle = {
   walls: WALLS_LATIN,
   civicWall: ['laWhite', 'laBlue'],
   faceWindows: ['tall', 'std', 'square'],
-  roofDecks: ['laDeckClay', 'laDeckLime', 'shopRoofGravel', 'shopRoof'],
+  roofDecks: LATIN_ROOF_DECKS,
   roofLife: ['laundry', 'planters', 'laundry', 'pads'],
   flora: [PALM, IPE, JACARANDA, FICUS, PALM],
   seats: ['seatGreen', 'seatYellow', 'seatRed'],

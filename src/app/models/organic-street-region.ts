@@ -332,10 +332,6 @@ export function buildStreetStreamTile(worldSeed: string, i: number, j: number): 
 
 export const STREET_REGION_RADIUS = 1;
 
-export type StreetRegionJob =
-  | { readonly kind: 'tile'; readonly seed: string; readonly i: number; readonly j: number }
-  | { readonly kind: 'region'; readonly seed: string; readonly tiles: readonly StreetTile[] };
-
 export type StreetRegionResult = { readonly city: StreetCity; readonly tiles: readonly StreetTile[] } | { readonly status: 'no-fit'; readonly reason: string };
 
 export function moved(p: StreetPointCm, origin: StreetPointCm): StreetPointCm {

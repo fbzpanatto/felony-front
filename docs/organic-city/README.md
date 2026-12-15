@@ -8,13 +8,12 @@ The engine reuses [WorldHit](../../src/app/services/game/world-hit.ts), [wave an
 
 From the repository root, run `node tools/street-police/soak.cjs`.
 
-## World streaming
+## Organic City preview and tools
 
-The game always streams the city in 480 x 360 m tiles around the player instead of building the whole region up front. Each tile is built from the seed alone, so the server can regenerate any tile the same way.
+Gameplay starts in [Campos do Jordão](../../src/app/services/places/campos-town/campos-world.ts). [Town buildings](../../src/app/services/places/campos-town/town-houses.ts) use GLB assets. The SP-070 toll plazas and fuel stations still use procedural geometry. The former Organic City generator remains available for offline tools and previews.
 
 - **Descriptor:** [world-descriptor.ts](../../src/app/models/world-descriptor.ts) fixes the 100 km disc, the coast, the regions and the city tile box. `tileKind(i, j)` returns `street-city`, `open` or `sea`.
 - **Tiles:** [organic-street-tile-city.ts](../../src/app/models/organic-street-tile-city.ts) builds one tile with a read-only halo of its neighbours. Ids come from position, and every road, junction, lot and collider that crosses a seam has a single owner tile. If a tile cannot be built, `plainStreetTileCity` gives a deterministic lawn instead.
-- **Streaming:** [street-tile-stream.ts](../../src/app/services/city/street-tile-stream.ts) schedules worker jobs ahead of the player, keeps an LRU cache and drops stale jobs. [street-stream-world.ts](../../src/app/services/city/street-stream-world.ts) activates tiles in sliced steps. A tile becomes drivable only when its geometry, collision and lanes are all in. Until then the car is held at its edge, and each hold counts as a streaming failure. Delivered tiles activate nearest-first; while the player's cell, or the cell 80 m ahead, is not ready, activation gets 14 ms per frame instead of 3 ms. The 3 x 3 tiles around home are never evicted, and restart waits until the player is no longer held.
 - **Traffic, police and signals:** each tile ships its own lanes. [lane-atlas.ts](../../src/app/services/traffic/street/lane-atlas.ts) stitches them at the seams and bumps `version` on every change. Traffic, police, [signals](../../src/app/services/city/street-signals-hub.ts), GPS and the minimap resync on that version.
 - **Floating origin:** [render-origin.ts](../../src/app/services/graphics/render-origin.ts) moves the render origin on a 4.8 km grid and shifts `scene.position` to match. It stays at (0, 0) while any city tile can be resident, because city wall shaders use world positions. Gameplay and physics stay in float64 world metres. Open and sea tiles get flat [ground quads](../../src/app/services/city/open-ground.ts); sea tiles and unloaded city tiles act as walls. The DEV menu has teleport buttons to 50 km and about 97 km.
 
@@ -45,7 +44,7 @@ Known limits:
 
 Checks:
 
-- Specs: `world-rivers`, `organic-street-river`, `world-overpasses` (no roundabout or junction at the crossing, continuous spine, 4.5 m clearance over the spine band, level-1 continuity), `street-overpass-support`, `street-tile-stream`, `street-stream-world`.
+- Specs: `world-rivers`, `organic-street-river`, `world-overpasses` (no roundabout or junction at the crossing, continuous spine, 4.5 m clearance over the spine band, level-1 continuity), `street-overpass-support`.
 - `STREAM_SEED=deadbeef00000000000000000000000c node tools/street-traffic/soak.cjs 120 --stream`: this seed has a flyover inside the soak window, and the soak reports cars on the deck.
 - `node tools/street-river/deck-probe.cjs` checks wheel and walker heights on a bridge.
 
@@ -60,5 +59,5 @@ The first real place is a stretch of the SP-070 (Ayrton Senna / Carvalho Pinto) 
 
 Checks:
 
-- Specs: `places/**` (including `serra-identity`, which pins the serra byte for byte), `sp070-lanes`, `sp070-pack`, `lane-graph`, `world-hit`, `street-stream-world`.
+- Specs: `places/**` (including `serra-identity`, which pins the serra byte for byte), `sp070-lanes`, `sp070-pack`, `lane-graph`, `world-hit`.
 - `node tools/places/sp070-drive-probe.cjs` drives city → exit → highway → back against a dev server on port 4300, then watches the junction parked for 120 s. Its driver does not avoid cars or police, so trust the parked watch for traffic and use the driving legs only with police off.

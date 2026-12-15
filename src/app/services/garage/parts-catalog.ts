@@ -116,25 +116,25 @@ const SEEDS: readonly PartSeed[] = [
     id: 'brake-pad', slot: 'brake', tier: 1, icon: '🛑',
     name: 'Pastilha Cerâmica', short: 'CERÂMICA',
     flavor: 'Menos poeira na roda, mais mordida no pedal. O primeiro upgrade que todo mundo deveria fazer antes do motor.',
-    mods: { brake: 6, maxLateralG: 2 },
+    mods: { brake: 6 },
   },
   {
     id: 'brake-vented', slot: 'brake', tier: 2, icon: '🛞',
     name: 'Disco Ventilado', short: 'VENTILADO',
     flavor: 'Furação em espiral e pinça de série. Esquenta, reclama, mas não desiste no meio da serra.',
-    mods: { brake: 10, maxLateralG: 4 },
+    mods: { brake: 10 },
   },
   {
     id: 'brake-sixpot', slot: 'brake', tier: 3, icon: '🧲',
     name: 'Pinça de Seis Pistões', short: '6 PISTÕES',
     flavor: 'Seis pistões apertando um disco só. O carro para antes de você pedir — e o cinto cobra a diferença.',
-    mods: { brake: 15, maxLateralG: 6 },
+    mods: { brake: 15 },
   },
   {
     id: 'brake-endurance', slot: 'brake', tier: 4, icon: '🏁',
     name: 'Freio de Endurance', short: 'ENDURANCE',
     flavor: 'Refrigerado a ar, pastilha de competição. Feito para vinte e quatro horas de castigo — e pesado como quarenta.',
-    mods: { brake: 20, maxLateralG: 8, mass: 2 },
+    mods: { brake: 20, mass: 2 },
   },
 
   // ── SUSPENSÃO ──────────────────────────────────────────────────────────────
@@ -142,25 +142,25 @@ const SEEDS: readonly PartSeed[] = [
     id: 'susp-coil', slot: 'suspension', tier: 1, icon: '🪛',
     name: 'Kit de Rosca', short: 'ROSCA',
     flavor: 'Baixinho e firme na altura certa — o suficiente para raspar em toda lombada da cidade e chamar de estilo.',
-    mods: { grip: 4, maxLateralG: 4 },
+    mods: { grip: 4, maxLateralG: 1 },
   },
   {
     id: 'susp-coilover', slot: 'suspension', tier: 2, icon: '🔩',
     name: 'Coilover Ajustável', short: 'COILOVER',
     flavor: 'Compressão e retorno na mão. Você vai regular duas vezes, achar o ponto e nunca mais encostar no botão.',
-    mods: { grip: 7, maxLateralG: 7 },
+    mods: { grip: 7, maxLateralG: 2 },
   },
   {
     id: 'susp-bars', slot: 'suspension', tier: 3, icon: '📐',
     name: 'Barras Estabilizadoras', short: 'BARRAS',
     flavor: 'Menos rolagem, mais confiança. No asfalto a traseira acompanha o volante; na terra, ela pula junto.',
-    mods: { grip: 10, maxLateralG: 10, offroad: 15 },
+    mods: { grip: 10, maxLateralG: 5, offroad: 15 },
   },
   {
     id: 'susp-track', slot: 'suspension', tier: 4, icon: '🏁',
     name: 'Suspensão de Pista', short: 'PISTA',
     flavor: 'Rígida como trilho de trem. No asfalto liso é outra máquina; fora dele, é outro problema — e dos grandes.',
-    mods: { grip: 14, maxLateralG: 14, offroad: 25 },
+    mods: { grip: 14, maxLateralG: 6, offroad: 25 },
   },
 
   // ── CHASSI ─────────────────────────────────────────────────────────────────
@@ -168,25 +168,25 @@ const SEEDS: readonly PartSeed[] = [
     id: 'chassis-strip', slot: 'chassis', tier: 1, icon: '🪶',
     name: 'Alívio de Peso', short: 'ALÍVIO',
     flavor: 'Banco traseiro fora, estepe fora, som fora. O carro ficou mais leve e, estranhamente, mais honesto.',
-    mods: { mass: -4, maxLateralG: 2 },
+    mods: { mass: -4, maxLateralG: 1 },
   },
   {
     id: 'chassis-alloy', slot: 'chassis', tier: 2, icon: '🧱',
     name: 'Alumínio no Capô', short: 'ALUMÍNIO',
     flavor: 'Capô e portas em alumínio. Ninguém vê da calçada, mas você sente em cada entrada de curva.',
-    mods: { mass: -7, maxLateralG: 3, hp: -2 },
+    mods: { mass: -7, maxLateralG: 2, hp: -2 },
   },
   {
     id: 'chassis-cage', slot: 'chassis', tier: 3, icon: '🏗️',
     name: 'Gaiola Soldada', short: 'GAIOLA',
     flavor: 'Tubo de aço soldado no lugar certo, reforço nas torres. Pesa como uma âncora — mas se entortar, você sai andando e conta a história.',
-    mods: { mass: 2, maxLateralG: 6, hp: 8 },
+    mods: { mass: 2, maxLateralG: 2, hp: 8 },
   },
   {
     id: 'chassis-monocoque', slot: 'chassis', tier: 4, icon: '🛡️',
     name: 'Monocoque de Competição', short: 'MONOCOQUE',
     flavor: 'Estrutura tubular e fibra no lugar de chapa. Leve como uma pena, frágil como um segredo — e um seguro que não cobre.',
-    mods: { mass: -14, maxLateralG: 8, hp: -2 },
+    mods: { mass: -14, maxLateralG: 3, hp: -2 },
   },
 
   // ── CÂMBIO ─────────────────────────────────────────────────────────────────
@@ -261,7 +261,7 @@ const TIRE_SEEDS: readonly PartSeed[] = TIRE_SEEDS_INFO.map((t) => {
   const mods: PartMods = {};
   if (grip) {
     mods.grip = grip;
-    mods.maxLateralG = grip;
+    mods.maxLateralG = grip * 0.4;
   }
   if (drift) mods.driftGrip = drift;
   if (offroad) mods.offroad = offroad;

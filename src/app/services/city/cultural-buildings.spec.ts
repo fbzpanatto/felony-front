@@ -3,7 +3,6 @@ import { balconyPanel, doorFrame, onionDome, storefrontAwningGeo, sweptHipRoof, 
 import { CITY_STYLES } from './styles/catalog';
 import { GROUND_H, buildUnit, planRow } from './shophouse';
 import { houseBody } from './house-body';
-import { JAPANESE } from './styles/japanese';
 import type { BuildingType } from './styles/style';
 
 const CULTURES = [

@@ -6,9 +6,6 @@ import { sampleOrganicDistrictSurface, sliceOrganicSurfaces, type DistrictElevat
 import { districtPolygonArea, districtPolygonBounds } from '../../models/organic-junction-layout';
 import type { StreetSurface, StreetSurfaceKind } from '../../models/organic-street-geometry';
 import { streetParcelReferences, type StreetCity } from '../../models/organic-street-city';
-import type { StreetTileCity } from '../../models/organic-street-tile-city';
-import { streetTileOrigin } from '../../models/organic-street-region';
-import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../../models/world-descriptor';
 import { styleSlotAt } from '../../models/organic-street-landuse';
 import { deckAt, type DeckSample, type RiverSpan } from '../../models/world-bridges';
 import { flyoverFootprintCm, flyoverAt, flyoverReaches, flyoverToeM, FLYOVER_WALL_M, type OverpassSample, type StreetFlyover } from '../../models/world-overpasses';
@@ -31,7 +28,7 @@ import { CITY_STYLES } from './styles/catalog';
 import type { BuildingStyle } from './styles/style';
 import type { OpenUse } from './zones';
 import type { PreparoDeChunk } from './chunk-mesh';
-import type { OrganicChunkInspection } from './organic-district-chunks';
+import type { OrganicChunkInspection } from './chunk-feed';
 import { materializeOrganicDistrictNativeSteps } from './organic-district-native';
 import { drain, pacer } from './street-pacer';
 import { organicSurfaceGeometrySteps, type Paint, type SurfaceLift } from './organic-district-surfaces';
@@ -253,7 +250,6 @@ interface TileData {
   readonly cells: ReadonlySet<string>;
 }
 
-const OVERHANG_M = 260;
 const WHOLE_KEY = '*';
 const SURFACES_PER_BATCH = 16;
 const grow = (bounds: DistrictBounds, by: number): DistrictBounds => ({ minX: bounds.minX - by, maxX: bounds.maxX + by, minZ: bounds.minZ - by, maxZ: bounds.maxZ + by });
@@ -393,24 +389,6 @@ function wholeRect(city: StreetCity): DistrictBounds {
   return { minX: -x / 100, maxX: x / 100, minZ: -z / 100, maxZ: z / 100 };
 }
 
-function tileRectM(i: number, j: number): DistrictBounds {
-  const { x, z } = streetTileOrigin(i, j);
-  return { minX: x / 100 - TILE_WIDTH_M / 2, maxX: x / 100 + TILE_WIDTH_M / 2, minZ: z / 100 - TILE_DEPTH_M / 2, maxZ: z / 100 + TILE_DEPTH_M / 2 };
-}
-
-export function tileKeyOf(i: number, j: number): string {
-  return `${i},${j}`;
-}
-
-// The max side rounds like districtCellsFor: a tile that only touches the grown bounds is not near, or its cells would wait for a tile that never lists them.
-function cityTilesNear(bounds: DistrictBounds, by: number): readonly { readonly i: number; readonly j: number }[] {
-  const found: { i: number; j: number }[] = [];
-  const i0 = Math.round((bounds.minX - by) / TILE_WIDTH_M), i1 = Math.ceil((bounds.maxX + by) / TILE_WIDTH_M - 0.5) || 0;
-  const j0 = Math.round((bounds.minZ - by) / TILE_DEPTH_M), j1 = Math.ceil((bounds.maxZ + by) / TILE_DEPTH_M - 0.5) || 0;
-  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (tileKind(i, j) === 'street-city') found.push({ i, j });
-  return found;
-}
-
 const DECK_PROBE: DeckSample = { y: 0, dy: 0, tx: 0, tz: 0 };
 const FLYOVER_PROBE = { s: 0, lateral: 0, y: 0, dy: 0 };
 
@@ -429,62 +407,31 @@ function deckLift(spans: readonly RiverSpan[], cell: DistrictBounds): SurfaceLif
   return { box, at: (x, z) => (deckAt(near, x, z, DECK_PROBE) ? DECK_PROBE.y : 0) };
 }
 
-const EMPTY_PHYSICAL: StreetPhysicalSurface = Object.freeze({ extent: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, surfaces: [], coverage: [], cellSurfaces: {}, boundaries: [], cellBoundaries: {} });
-
 export class StreetCityChunkSource {
   readonly cells = new Map<string, RegionCoord>();
-  physical: StreetPhysicalSurface = EMPTY_PHYSICAL;
-  onChange: (() => void) | null = null;
-  private readonly tiles = new Map<string, TileData>();
+  readonly physical: StreetPhysicalSurface;
   private readonly byCell = new Map<string, Set<TileData>>();
   private readonly slices = new Map<string, OrganicChunkInspection>();
   private readonly direct = new Map<string, readonly string[]>();
   private readonly owners = new Map<string, readonly string[]>();
   private readonly services = new Map<string, { spot: StreetServiceSpot; zone: ServiceZone }[]>();
   private readonly commercialReworks: ReadonlyMap<string, StreetCommercialRework>;
-  private readonly streamed: boolean;
   private readonly seed: string;
   private readonly lotContact = new StreetLotContact();
   private spans: readonly RiverSpan[] = [];
   private flyovers: readonly StreetFlyover[] = [];
 
-  constructor(private readonly graphics: GraphicsService, city: StreetCity | null, services: readonly StreetServiceSpot[] = [],
-    private readonly centralOffice: StreetCentralOffice | null = null, commercialReworks: readonly StreetCommercialRework[] = [], seed = city?.network.seed ?? '') {
-    this.seed = seed;
-    this.streamed = city === null;
+  constructor(private readonly graphics: GraphicsService, city: StreetCity, services: readonly StreetServiceSpot[] = [],
+    private readonly centralOffice: StreetCentralOffice | null = null, commercialReworks: readonly StreetCommercialRework[] = []) {
+    this.seed = city.network.seed;
     this.commercialReworks = new Map(commercialReworks.map(rework => [rework.placementId, rework]));
     this.placeServices(services);
-    if (!city) return;
     const rect = wholeRect(city);
-    drain(this.activate(drain(buildTile(WHOLE_KEY, city, rect, rect, seed))));
-  }
-
-  *addTile(city: StreetTileCity): Generator<void, void, void> {
-    const key = tileKeyOf(city.i, city.j);
-    const rect = tileRectM(city.i, city.j);
-    const data = yield* buildTile(key, city, rect, grow(rect, OVERHANG_M), this.seed);
-    yield* this.activate(data);
-  }
-
-  removeTile(key: string): void {
-    drain(this.removeTileSteps(key));
-  }
-
-  *removeTileSteps(key: string): Generator<void, void, void> {
-    const data = this.tiles.get(key);
-    if (!data) return;
-    data.lotProtection.active = false;
-    this.tiles.delete(key);
-    this.spans = [...this.tiles.values()].flatMap(tile => tile.riverSpans);
-    this.flyovers = [...this.tiles.values()].flatMap(tile => tile.flyovers);
-    for (const cell of data.cells) {
-      const there = this.byCell.get(cell);
-      there?.delete(data);
-      if (there?.size === 0) this.byCell.delete(cell);
-    }
-    this.unlist(data.cells);
-    yield* this.closeOwners();
-    this.onChange?.();
+    const data = drain(buildTile(WHOLE_KEY, city, rect, rect, this.seed));
+    this.physical = data.physical;
+    this.spans = data.riverSpans;
+    this.flyovers = data.flyovers;
+    drain(this.activate(data));
   }
 
   collideLotBoundary(pos: THREE.Vector2, radius: number, out: THREE.Vector2): THREE.Vector2 | null {
@@ -522,15 +469,7 @@ export class StreetCityChunkSource {
     return this.flyovers;
   }
 
-  hasTile(key: string): boolean {
-    return this.tiles.has(key);
-  }
-
-  physicalOf(key: string): StreetPhysicalSurface | undefined {
-    return this.tiles.get(key)?.physical;
-  }
-
-  placeServices(spots: readonly StreetServiceSpot[]): void {
+  private placeServices(spots: readonly StreetServiceSpot[]): void {
     for (const spot of spots) {
       const key = cellKey(districtCellAt(spot));
       const list = this.services.get(key) ?? [];
@@ -541,38 +480,17 @@ export class StreetCityChunkSource {
 
   private *activate(data: TileData): Generator<void, void, void> {
     data.lotProtection.active = true;
-    this.tiles.set(data.key, data);
-    this.spans = [...this.tiles.values()].flatMap(tile => tile.riverSpans);
-    this.flyovers = [...this.tiles.values()].flatMap(tile => tile.flyovers);
-    if (this.physical === EMPTY_PHYSICAL) this.physical = data.physical;
     for (const cell of data.cells) {
       const there = this.byCell.get(cell) ?? new Set<TileData>();
       there.add(data);
       this.byCell.set(cell, there);
     }
-    for (const cell of this.candidates(data)) {
-      if (this.cells.has(cellKey(cell)) || !this.ready(cell)) continue;
+    for (const cell of districtCellsFor(data.rect)) {
+      if (this.cells.has(cellKey(cell))) continue;
       yield* this.list(cell);
       yield;
     }
     yield* this.closeOwners();
-    this.onChange?.();
-  }
-
-  private candidates(data: TileData): readonly RegionCoord[] {
-    if (!this.streamed) return districtCellsFor(data.rect);
-    return [...data.cells].map(key => { const [i, j] = key.split(',').map(Number); return { i: i!, j: j! }; });
-  }
-
-  tilesNeededBy(x: number, z: number): string[] {
-    return cityTilesNear(districtCellBounds(districtCellAt({ x, z })), OVERHANG_M).map(({ i, j }) => tileKeyOf(i, j));
-  }
-
-  private ready(cell: RegionCoord): boolean {
-    if (!this.streamed) return true;
-    const bounds = districtCellBounds(cell);
-    if (cityTilesNear(bounds, -0.01).length === 0) return false;
-    return cityTilesNear(bounds, OVERHANG_M).every(({ i, j }) => this.tiles.has(tileKeyOf(i, j)));
   }
 
   private tilesAt(key: string): TileData[] {
@@ -583,26 +501,14 @@ export class StreetCityChunkSource {
     const key = cellKey(cell);
     const tiles = this.tilesAt(key);
     const bounds = districtCellBounds(cell);
-    const sole = this.streamed ? null : tiles[0]!.physical;
-    const ground = sole
-      ? { extent: sole.extent, coverage: sole.coverage, surfaces: sole.cellSurfaces[key] ?? [] }
-      : { extent: bounds, coverage: tiles.map(tile => tile.rect), surfaces: tiles.flatMap(tile => tile.physical.cellSurfaces[key] ?? []) };
+    const { extent, coverage, cellSurfaces } = this.physical;
+    const ground = { extent, coverage, surfaces: cellSurfaces[key] ?? [] };
     const surfaces = yield* sliceInBatches(ground, bounds);
     const parts = tiles.flatMap(tile => tile.parts.get(key) ?? []);
     this.cells.set(key, Object.freeze({ i: cell.i, j: cell.j }));
     this.direct.set(key, [...new Set([...parts.flatMap(part => part.owners), ...tiles.flatMap(tile => tile.claims.get(key) ?? [])])]);
     this.slices.set(key, freezeDistrict({ cell, bounds, surfaces,
       ownedAssetIds: parts.flatMap(part => part.owned), referencedAssetIds: parts.flatMap(part => part.referenced) }));
-  }
-
-  private unlist(keys: ReadonlySet<string>): void {
-    for (const key of keys) {
-      this.cells.delete(key);
-      this.slices.delete(key);
-      this.direct.delete(key);
-      this.owners.delete(key);
-    }
-    for (const [cell, owners] of this.owners) if (owners.some(owner => keys.has(owner))) this.owners.set(cell, owners.filter(owner => !keys.has(owner)));
   }
 
   private *closeOwners(): Generator<void, void, void> {

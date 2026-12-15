@@ -1,3 +1,4 @@
+import { PART_BY_ID } from '../services/garage/parts-catalog';
 import { CONFIG } from './constants';
 import { applyPartMods } from './part';
 import { driftCharacter } from './vehicle';
@@ -21,10 +22,10 @@ describe('tuning effects', () => {
 
   it('counts slick cornering once alongside suspension grip', () => {
     const s = base();
-    const slick = { grip: 45, maxLateralG: 45, driftGrip: 45 };
-    const suspension = { grip: 4, maxLateralG: 4 };
+    const slick = PART_BY_ID.get('slick')!.mods;
+    const suspension = PART_BY_ID.get('susp-coil')!.mods;
     applyPartMods(s, [slick, suspension], slick.grip);
-    expect(s.maxLateralG).toBeCloseTo(base().maxLateralG * 1.51, 5);
+    expect(s.maxLateralG).toBeCloseTo(base().maxLateralG * 1.21, 5);
     expect(s.grip).toBeCloseTo(base().grip * 1.49, 5);
     expect(s.driftGrip).toBeCloseTo(base().driftGrip * 1.45, 5);
   });

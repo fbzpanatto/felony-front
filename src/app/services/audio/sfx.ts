@@ -14,6 +14,29 @@ function playArpeggio(ctx: AudioContext, master: GainNode, freqs: number[], wave
   });
 }
 
+export function makeNoise(ctx: AudioContext | null): AudioBuffer {
+  if (!ctx) throw new Error('AudioContext not initialized');
+  const len = ctx.sampleRate * 2;
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
+export function loopedNoise(ctx: AudioContext, buffer: AudioBuffer, type: BiquadFilterType, freq: number, out: AudioNode, q?: number) {
+  const src = ctx.createBufferSource();
+  src.buffer = buffer; src.loop = true;
+  const filter = ctx.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.value = freq;
+  if (q !== undefined) filter.Q.value = q;
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  src.connect(filter); filter.connect(gain); gain.connect(out);
+  src.start();
+  return { src, filter, gain };
+}
+
 interface NoiseBurstShape {
   filter: BiquadFilterType;
   from: number;
@@ -126,6 +149,10 @@ export function playTrafficHorn(ctx: AudioContext, master: GainNode, dist: numbe
   });
 }
 
+export function playGutter(ctx: AudioContext, master: GainNode, noise: AudioBuffer, power: number) {
+  playNoiseBurst(ctx, master, noise, { filter: 'lowpass', from: 680, to: 85, sweep: .07, peak: .32*power, decay: .11, stop: .13 });
+}
+
 export function playCrash(ctx: AudioContext, master: GainNode, noise: AudioBuffer, power: number) {
   const t = ctx.currentTime;
   const p = Math.min(1, power);
@@ -197,8 +224,4 @@ export function playPlayerHorn(ctx: AudioContext, master: GainNode) {
   osc2.start(t);
   osc1.stop(t + 0.4);
   osc2.stop(t + 0.4);
-}
-
-export function playGutter(ctx: AudioContext, master: GainNode, noise: AudioBuffer, power: number) {
-  playNoiseBurst(ctx, master, noise, { filter: 'lowpass', from: 680, to: 85, sweep: .07, peak: .32*power, decay: .11, stop: .13 });
 }

@@ -3,7 +3,7 @@ import { SHOP_SIGNS, SHOP_SOLIDS } from '../../src/app/models/palette';
 import { ShopSink, shopRow } from '../../src/app/services/city/shophouse';
 import { CITY_STYLES } from '../../src/app/services/city/styles/catalog';
 import { ARCHITECTURAL_WALL_COLORS, TRIM_TONES } from '../../src/app/services/graphics/architectural-wall-colors';
-import { loadFacadeSurface } from '../../src/app/services/graphics/facade-surface';
+import { loadFacadeSurface } from '../city-preview/facade-maps';
 import { HAUSSMANN_COLORS } from '../../src/app/services/graphics/haussmann-surface';
 import { WALL_SURFACES, wallSurfaceShader } from '../../src/app/services/graphics/wall-surface';
 

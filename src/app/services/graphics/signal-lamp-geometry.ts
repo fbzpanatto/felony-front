@@ -3,8 +3,6 @@ import { CONFIG } from '../../models/constants';
 import { DRIVE_SIDE } from '../../models/road-profile';
 import { ensureIndexed } from './corner-awning-geometry';
 
-export const CROSSWALK = { from: 0.6, to: 3.4 } as const;
-
 export const STOP_BAR = { from: 3.6, to: 4.1 } as const;
 
 export const SIGNAL = { headY: 6.9, poleSet: 2.3, headLat: CONFIG.LANE, lampDy: 1.0, lensZ: 0.29 } as const;

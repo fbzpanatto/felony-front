@@ -25,10 +25,6 @@ const MARKER_HALF = MARKER_SIZE / 2;
 interface HomeCacheEntry { cx: number; cy: number; gx: number; gz: number; isXRoad: boolean; side: number; }
 let homeCache: HomeCacheEntry | null = null;
 
-export function resetHomeMarkerCache(): void {
-  homeCache = null;
-}
-
 function resolveMarker(gameState: GameStateService, cx: number, cy: number, m: ChunkMarker): ChunkMarker {
   const hx = gameState.homeChunkX();
   const hy = gameState.homeChunkY();

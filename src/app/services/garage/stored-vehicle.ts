@@ -59,21 +59,24 @@ export function pontosMovidos(atual: UpgradeLevels, novo: UpgradeLevels): number
   return (Object.keys(atual) as (keyof UpgradeLevels)[]).reduce((n, k) => n + Math.max(0, atual[k] - novo[k]), 0);
 }
 
-export function ganhoPf(n: number, tau = 12, teto = 0.5): number {
-  return teto * (1 - Math.exp(-n / tau));
+export function ganhoPf(n: number, tau = 12, teto = 0.5, inicial = 0): number {
+  return inicial + (teto - inicial) * (1 - Math.exp(-n / tau));
 }
 
-// CONTROLE gasta 2 PF por nível (grip + G): tau pela metade mantém o ganho por PF igual aos outros stats.
+// CONTROLE gasta 2 PF por nível (grip + G): tau pela metade mantém o ritmo de progressão por PF.
 const TAU_CONTROLE = 6;
 
-export function aplicarPontosPf(spec: SpecEditavel, ups: UpgradeLevels): void {
+export function aplicarPontosPf(spec: SpecEditavel, ups: UpgradeLevels, type: VehicleType): void {
+  const civil = type !== 'interceptor' && type !== 'interceptor-c5' && type !== 'swat';
+  const controle = civil ? 0.10 : 0;
+  const longitudinal = civil ? 0.05 : 0;
   const pfMass = spec.mass * (1 - ganhoPf(ups.mass, 12, 0.15));
   const inercia = spec.mass / pfMass;
-  spec.accel *= (1 + ganhoPf(ups.accel)) * inercia;
-  spec.brake *= (1 + ganhoPf(ups.brake)) * inercia;
+  spec.accel *= (1 + ganhoPf(ups.accel, 12, 0.5, longitudinal)) * inercia;
+  spec.brake *= (1 + ganhoPf(ups.brake, 12, 0.5, longitudinal)) * inercia;
   spec.maxSpeed *= 1 + ganhoPf(ups.maxSpeed);
-  spec.grip *= 1 + ganhoPf(ups.grip, TAU_CONTROLE);
-  spec.maxLateralG *= 1 + ganhoPf(ups.maxLateralG, TAU_CONTROLE);
+  spec.grip *= 1 + ganhoPf(ups.grip, TAU_CONTROLE, 0.5, controle);
+  spec.maxLateralG *= 1 + ganhoPf(ups.maxLateralG, TAU_CONTROLE, 0.5, controle);
   spec.hp *= 1 + ganhoPf(ups.hp);
   spec.mass = pfMass;
 }

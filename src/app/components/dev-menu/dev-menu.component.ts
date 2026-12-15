@@ -1,11 +1,9 @@
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
-import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { PoliceService } from '../../services/police.service';
 import { TrafficService } from '../../services/traffic.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
-import { rollStreetSeed, streetSeed } from '../../services/city/street-world';
 import type { Sp070DevSpotKind } from '../../services/places/sp070/sp070-dev-spots';
 import { Vehicle } from '../../models/vehicle';
 import { CARDEX_CATALOG } from '../../services/garage/cardex-catalog';
@@ -30,9 +28,7 @@ export class DevMenuComponent implements OnDestroy {
   readonly police = inject(PoliceService);
   readonly campos = inject(TownTeleportService);
   public readonly open = signal(false);
-  private readonly document = inject(DOCUMENT);
 
-  public readonly seed = streetSeed();
 
   private readonly factory = inject(VehicleFactoryService);
   private readonly graphics = inject(GraphicsService);
@@ -103,11 +99,6 @@ export class DevMenuComponent implements OnDestroy {
 
   public async teleportSp070(kind: Sp070DevSpotKind): Promise<void> {
     if (!await this.gameLoop.devTeleportSp070(kind)) this.gameState.toast('Teleporte indisponível aqui.', '#ffd23f');
-  }
-
-  public newSeed(): void {
-    rollStreetSeed();
-    this.document.defaultView?.location.reload();
   }
 
   /** `gameState.clock` é o pulso: o relógio anda sozinho e o slider acompanha. */

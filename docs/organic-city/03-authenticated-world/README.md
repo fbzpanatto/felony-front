@@ -15,7 +15,7 @@ fs.writeFileSync(process.argv[2], JSON.stringify({
   extends: path.resolve('tsconfig.spec.json'),
   compilerOptions: { typeRoots: [path.resolve('node_modules/@types')] },
   include: [
-    'src/app/services/run.service.spec.ts',
+    'src/app/services/spec/run.service.spec.ts',
     'src/app/services/game/run-telemetry.spec.ts',
     'src/app/services/api/player-api-admission.spec.ts',
     'src/app/models/guest-world.spec.ts',
@@ -24,7 +24,7 @@ fs.writeFileSync(process.argv[2], JSON.stringify({
 JS
 npm test -- --watch=false --progress=false --browsers=ChromeHeadless \
   --reporters=dots --ts-config="$focused" \
-  --include=src/app/services/run.service.spec.ts \
+  --include=src/app/services/spec/run.service.spec.ts \
   --include=src/app/services/game/run-telemetry.spec.ts \
   --include=src/app/services/api/player-api-admission.spec.ts \
   --include=src/app/models/guest-world.spec.ts

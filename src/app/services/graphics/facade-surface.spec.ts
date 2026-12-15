@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { facadeSurfaceUniforms, loadFacadeSurface } from './facade-surface';
+import { facadeSurfaceUniforms } from './facade-surface';
+import { loadFacadeSurface } from '../../../../tools/city-preview/facade-maps';
 import { WALL_BRICK, WALL_SURFACES, wallSurfaceShader } from './wall-surface';
 
 describe('Downtown facade surface', () => {

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { hash2 } from '../../models/utils';
 import { Faces, Vec, block, cached, merged } from './building-kit';
 
 export type Pt = readonly [number, number];

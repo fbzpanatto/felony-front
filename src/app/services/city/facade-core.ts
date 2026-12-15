@@ -60,13 +60,6 @@ export function eachFace(job: Job, visit: (span: number, u: number, v: number, n
   if (all || job.right) visit(d, w / 2, 0, 1, 0);
 }
 
-/** Quanto uma faixa contínua passa de cada ponta da face para fechar a quina com a face vizinha. */
-export function wrapEnds(job: Job, nu: number, reach: number): readonly [number, number] {
-  const lo = nu === 0 ? job.left : job.back;
-  const hi = nu === 0 ? job.right : true;
-  return [lo ? reach : 0, hi ? reach : 0];
-}
-
 function masonrySpan(job: Job, span: number): number {
   return job.openCorners ? span : span - 2 * CORNER_SEAM;
 }

@@ -1,0 +1,56 @@
+import '@angular/compiler';
+import { HttpClient } from '@angular/common/http';
+import { Injector, runInInjectionContext } from '@angular/core';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { of } from 'rxjs';
+import { streetPlaySchema } from '../../../felony-backend/src/interfaces/street-play';
+import { environment } from '../../src/environments/environment';
+import type { Vehicle } from '../../src/app/models/vehicle';
+import { PlayerApiService } from '../../src/app/services/api/player-api.service';
+import { StreetWorldAuthority, type StreetRequest, type StreetResponse } from '../../src/app/services/game/street-world-authority';
+
+test('street HTTP payloads survive the backend schema unchanged', async () => {
+  const runId = randomUUID(), instanceId = randomUUID(), pass = randomUUID();
+  const position = { x: 6056.818, y: 979.602, z: -47719.633 };
+  const direction = { x: 1, y: 0, z: 0 };
+  const car = { id: '13:-133:933:6', ...position, angle: 2.591841, speed: 0 };
+  const calls: { url: string; body: StreetRequest }[] = [];
+  const http = {
+    post(url: string, request: StreetRequest) {
+      calls.push({ url, body: JSON.parse(JSON.stringify(request)) });
+      return of<StreetResponse>({ receipt: null, collected: null });
+    },
+  };
+  const injector = Injector.create({ providers: [{ provide: HttpClient, useValue: http }] });
+  const api = runInInjectionContext(injector, () => new PlayerApiService());
+  const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: false }), () => [car], () => {}, {
+    pending: () => false, take: () => [{ type: 'drift', amount: 10 }], settle: () => {}, apply: () => {},
+  });
+  authority.start(runId, performance.now());
+  await authority.deposit();
+  await authority.withdraw(instanceId);
+  await authority.enter({ streetId: car.id } as Vehicle);
+  await authority.collect(position, direction);
+  await authority.toll('sp070-e', pass, 'pay');
+  await authority.toll('cacapava-w', pass, 'run');
+  authority.stop();
+
+  assert.deepEqual(calls.map(({ body }) => body.action), [
+    { kind: 'progress' }, { kind: 'deposit' }, { kind: 'withdraw', instanceId },
+    { kind: 'enter', source: car.id }, { kind: 'pick', origin: position, direction },
+    { kind: 'toll', plaza: 'sp070-e', pass, intent: 'pay' },
+    { kind: 'toll', plaza: 'cacapava-w', pass, intent: 'run' },
+  ]);
+  for (const { url, body } of calls) {
+    assert.equal(url, environment.apiUrl + '/runs/' + runId + '/street');
+    assert.deepEqual(streetPlaySchema.parse(body), body);
+    assert.deepEqual(body.traffic, [car]);
+    assert.deepEqual(body.events, ['pick', 'enter'].includes(body.action.kind) ? undefined : [{ type: 'drift', amount: 10 }]);
+    for (const [x, y, z, , onFoot] of body.trail) {
+      assert.deepEqual([x, y, z, onFoot], [6056.82, 979.6, -47719.63, false]);
+    }
+  }
+  assert.equal(streetPlaySchema.safeParse({ ...calls[0].body, cashCents: 100 }).success, false);
+});

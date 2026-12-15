@@ -7,6 +7,23 @@ import { townTexture } from './town-surface';
 import type { TownPack, TownTile } from './town-pack';
 
 describe('Campos paving', () => {
+  it('keeps the gate open when a neighboring frontage shares its lookup cell', () => {
+    const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
+    const radius = 6.24;
+    const section: RoadSection = {
+      p: new THREE.Vector3(), tx: 0, tz: 1, meters: 0, leftCut: 0, rightCut: 0, divider: 0, radius,
+      layout: { lanes: 2, travelLanes: 1, radius, divider: 0, structure: 'road' },
+    };
+    for (const order of [[10,0],[0,10]]) {
+      const access = new TownAccess(tile, () => 0);
+      for (const z of order) access.add({ x: 23, z, fx: -1, fz: 0, yaw: -Math.PI/2,
+        base: 0, type: 'chale-alpino', size: 11, corners: [] });
+      const surface = new THREE.Color();
+      expect(access.weight(section, 1, surface)).toBe(1);
+      expect(surface.b).toBeGreaterThan(.5);
+    }
+  });
+
   it('cuts both sides of the ramp at the actual gate even between road samples', () => {
     const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
     const access = new TownAccess(tile, () => -.32);

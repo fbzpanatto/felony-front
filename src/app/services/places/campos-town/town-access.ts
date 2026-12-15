@@ -91,6 +91,7 @@ export class TownAccess {
     const x = s.p.x + s.tz*d, z = s.p.z - s.tx*d;
     const sites = this.cells.get(Math.floor(x/16)*8192 + Math.floor(z/16));
     if (!sites) return 0;
+    let best = -Infinity;
     for (const lot of sites) {
       const { fx, fz } = lot;
       if (side*(s.tx*fz - s.tz*fx) < .72) continue;
@@ -99,13 +100,14 @@ export class TownAccess {
       if (reach < 12 || reach > 19) continue;
       const width = entry(lot);
       const margin = width - Math.abs(u*fz-v*fx);
+      if (margin <= best) continue;
+      best = margin;
       if (surface) {
         const kind = finish(lot);
         // Negative red marks stone access vertices. Blue reaches .5 at the gate boundary.
         surface.setRGB(-1, kind === 'plaza' ? .55 : kind === 'cabin' ? .015 : .23, .5 + margin/3);
       }
-      return MathUtils.smoothstep(margin, -.9, .1);
     }
-    return 0;
+    return MathUtils.smoothstep(best, -.9, .1);
   }
 }

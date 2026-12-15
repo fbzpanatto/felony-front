@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
-import { districtCellBounds, freezeDistrict, type DistrictBounds } from '../../models/organic-district-geometry';
+import { districtCellBounds, freezeDistrict } from '../../models/organic-district-geometry';
 import { sliceOrganicDistrictParcels, type OrganicDistrictParcelPlan } from '../../models/organic-district-parcels';
-import { buildOrganicDistrictPhysicalSurface, sliceOrganicSurfaces, type DistrictSurface,
+import { buildOrganicDistrictPhysicalSurface, sliceOrganicSurfaces,
   type OrganicDistrictPhysicalSurface } from '../../models/organic-district-surfaces';
 import type { OrganicDistrictPlan } from '../../models/organic-district';
 import type { RegionCoord } from '../../models/regional-plan';
@@ -11,18 +11,7 @@ import { Buckets } from './buckets';
 import type { PreparoDeChunk } from './chunk-mesh';
 import { materializeOrganicDistrictNative } from './organic-district-native';
 import { organicDistrictPaint, organicSurfaceGeometry } from './organic-district-surfaces';
-
-export interface OrganicChunkInspection {
-  readonly cell: RegionCoord;
-  readonly bounds: DistrictBounds;
-  readonly surfaces: readonly DistrictSurface[];
-  readonly ownedAssetIds: readonly string[];
-  readonly referencedAssetIds: readonly string[];
-}
-
-export type OrganicChunkFeed = Pick<OrganicDistrictChunkSource, 'cells' | 'ownerKeys' | 'prepare'> & {
-  directOwnerKeys?(key: string): readonly string[];
-};
+import type { OrganicChunkInspection } from './chunk-feed';
 
 type Parcel = OrganicDistrictParcelPlan['parcels'][number];
 const cellKey = ({ i, j }: RegionCoord): string => `${i},${j}`;

@@ -1,6 +1,10 @@
+import json
+import subprocess
 from collections import defaultdict
+from pathlib import Path
 from math import dist, hypot
 
+from avenues import CAPIVARI
 from link_geometry import project
 from network import inside
 from street_links import cells, protected
@@ -27,7 +31,7 @@ def girardi_frontage(tiles, tile_at):
         raise ValueError('Recheck Girardi frontage against the street survey')
 
 
-def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain):
+def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, infill=False):
     """Store one survey anchor per buildable bench. No extra terrain grid."""
     blocked, reserves = defaultdict(list), defaultdict(list)
 
@@ -49,6 +53,10 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain):
             for cell in cells((min(x), min(y)), (max(x), max(y)), 0):
                 reserves[cell].append(path)
 
+    if infill:
+        for x, n, radius in [(1439,1116,30), (2004,2474,30), (1069,2201,26), (4203,3597,50)]:
+            exclude((x,n), (x,n), radius)
+
     banks = defaultdict(list)
     candidates = []
     for tile in tiles.values():
@@ -58,18 +66,23 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain):
             road = streets[way]
             a, b = (x/100, -z/100), (u/100, -w/100)
             local = road['highway'] in ('residential', 'living_street', 'unclassified')
-            setback = 22 if local else 29
+            avenue = road['highway'] in ('secondary', 'tertiary', 'primary')
+            wide = way in (*CAPIVARI, 266394049, 229002381, 258848031, 268467817)
+            setback = 22 if local or (infill and avenue and not wide) else 29
             exclude(a, b, setback)
             for cell in cells(a, b, setback + 26):
                 banks[cell].append((a, b, y/100, v/100, setback))
             run = dist(a, b)
-            if not local or road.get('bridge') or road.get('tunnel') or road.get('connector'):
+            if not local and not (infill and avenue and not road['oneWay']):
                 continue
-            if run < 5 or abs(y-v) > run * 7:
+            if road.get('bridge') or road.get('tunnel') or road.get('connector'):
                 continue
+            if run < (2 if infill else 5) or abs(y-v) > run * (10 if infill else 7):
+                continue
+            reach = 29.5 if wide and not local else 23
             for side in (-1, 1):
                 dx, dy = (b[1]-a[1])*side/run, (a[0]-b[0])*side/run
-                p = (a[0]+b[0])/2 + 23*dx, (a[1]+b[1])/2 + 23*dy
+                p = (a[0]+b[0])/2 + reach*dx, (a[1]+b[1])/2 + reach*dy
                 if hypot(*p) < 190 or not inside(p):
                     continue
                 cell = next(cells(p,p,0))
@@ -95,10 +108,11 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain):
                 return False
         return True
 
-    count = 0
+    limit, outer = (3.6, 5.8) if infill else (2, 4)
+    planned = []
     for ((x,n), level, way, dx, dy), samples in zip(candidates, heights):
         p = x,n
-        if not (abs(samples[0]-level) <= 2 and abs(samples-level).max() <= 4):
+        if not (abs(samples[0]-level) <= limit and abs(samples-level).max() <= outer):
             continue
         cell = next(cells(p,p,0))
         if any(dist(p,project(p,a,b)) < r for a,b,r in blocked[cell]):
@@ -109,8 +123,16 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain):
         height = level + max(-.6, min(.6, (samples[0]-level)*.4))
         if not fits(p, height, cell):
             continue
-        owner.setdefault('terraces', []).append([round(x*100),round(height*100),round(-n*100),
-                                                way,round(-dx*1000),round(dy*1000)])
+        site = [round(x*100), round(height*100), round(-n*100), way, round(-dx*1000), round(dy*1000)]
+        planned.append((owner, site))
         exclude(p, p, 32)
-        count += 1
-    print(f'{count} residential terrace anchors')
+    valid = [True] * len(planned)
+    if infill:
+        payload = dict(roads=streets, capivariAxis=CAPIVARI, tiles=list(tiles.values()), sites=[s for _, s in planned])
+        check = Path(__file__).with_name('filter-frontages.cjs')
+        valid = json.loads(subprocess.check_output(['node', str(check)], input=json.dumps(payload).encode()))
+    for (owner, site), connected in zip(planned, valid, strict=True):
+        if connected:
+            owner.setdefault('terraces', []).append(site)
+    count = sum(valid)
+    print(f'{count} terrace anchors (infill={infill})')

@@ -2,7 +2,6 @@ import { LIGHT_V2 } from '../../models/daytime';
 import { PILOT_EXPOSURE } from '../../models/pilot-daylight';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
-import { makeCanvas, toTex } from './canvas-texture';
 
 export interface SceneLights {
   hemi: THREE.HemisphereLight;
@@ -195,23 +194,4 @@ function fitOffset(viewMin: number, viewMax: number, mapMin: number, mapMax: num
   const maxOffsetSteps = Math.floor(SHADOW_HOLD / (2 * texel));
   const centre = THREE.MathUtils.clamp(Math.round((minStep + maxStep) / 2), minStep, maxStep);
   return THREE.MathUtils.clamp(centre, -maxOffsetSteps, maxOffsetSteps) * texel;
-}
-
-export function buildMaspConcreteTexture(): THREE.CanvasTexture {
-  const cvM = makeCanvas(128, 128);
-  const ctxM = cvM.getContext('2d')!;
-  ctxM.fillStyle = '#a63d33';
-  ctxM.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 900; i++) {
-    const v = Math.random();
-    ctxM.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.075)';
-    ctxM.fillRect(Math.random() * 128, Math.random() * 128, 1.5, 1.5);
-  }
-  for (let i = 0; i < 12; i++) {
-    ctxM.fillStyle = 'rgba(0,0,0,0.04)';
-    ctxM.fillRect(Math.random() * 128, Math.random() * 128, 6 + Math.random() * 14, 4 + Math.random() * 10);
-  }
-  ctxM.fillStyle = 'rgba(255,255,255,0.06)';
-  ctxM.fillRect(0, 0, 128, 1);
-  return toTex(cvM, [3, 3]);
 }

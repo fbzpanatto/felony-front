@@ -545,6 +545,9 @@ export class OnFoot {
       const old = this.host.player;
       this.traffic.absorbPlayerCar(old);
       this.traffic.extractCar(target);
+      if (!target.instanceId && !target.temporaryPolice) {
+        target.spec = this.garage.getBaseVehicleSpec(target.type);
+      }
       this.host.player = target;
       this.host.refreshPlayerBaseTop();
 

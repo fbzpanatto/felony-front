@@ -97,7 +97,9 @@ export function finishRooftop(job: Job): void {
 }
 
 /** Finished top for a tier or rooftop room: deck, low parapet and coping. A bare slab reads as a scale model. */
-export function roofCap(job: Job, u: number, v: number, w: number, d: number, y: number, rise: number = 0.5): void {
+type RoofCapJob = Pick<Job, 'p' | 'wall' | 'trim'> & { readonly style: Pick<Job['style'], 'roofDecks'> };
+
+export function roofCap(job: RoofCapJob, u: number, v: number, w: number, d: number, y: number, rise: number = 0.5): void {
   const { p } = job;
   const q = (n: number): number => Math.round(n * 200) / 200;
   const reach = 0.14;

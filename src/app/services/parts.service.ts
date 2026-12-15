@@ -1,22 +1,14 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
-import {
-  PART_SLOTS,
-  emptyVehicleParts,
-  type PartDef,
-  type PartInstance,
-  type PartMods,
-  type PartSlot,
-  type PartTier,
-  type VehicleParts,
-} from '../models/part';
+import { PART_SLOTS, emptyVehicleParts, type PartDef, type PartInstance, type PartMods, type PartSlot, type VehicleParts } from '../models/part';
 import { AuthService } from './auth.service';
 import { CatalogService } from './catalog.service';
 import { GameStateService } from './game-state.service';
 import { PlayerApiService } from './api/player-api.service';
-import type { ApiGarage, ApiPartSpec, ApiStoredVehicle } from './api/api.types';
-import { PART_BY_ID, PART_CATALOG, PART_META } from './garage/parts-catalog';
+import type { ApiGarage } from './api/api.types';
+import { PART_CATALOG } from './garage/parts-catalog';
+import { defFromServer, partsFromApi } from './garage/parts-from-api';
 
 /** O que a mochila precisa saber de cada peça para desenhar o chip. */
 export interface BackpackItem {
@@ -79,7 +71,7 @@ export class PartsService {
   public readonly catalogParts = computed<readonly PartDef[]>(() => {
     const remoto = this.catalog.partsCatalog;
     if (!remoto?.length) return PART_CATALOG;
-    return remoto.map((p) => this.defFromServer(p));
+    return remoto.map(defFromServer);
   });
 
   public readonly catalogById = computed<ReadonlyMap<string, PartDef>>(
@@ -184,17 +176,8 @@ export class PartsService {
   public hidratar(g: ApiGarage): void {
     this.inventory.set((g.partsInventory ?? []).map((p) => ({ id: p.id, partId: p.partId })));
     const mapa: Record<string, VehicleParts> = {};
-    for (const v of g.vehicles) mapa[v.id] = this.partsFromApi(v);
+    for (const v of g.vehicles) mapa[v.id] = partsFromApi(v);
     this.equipped.set(mapa);
-  }
-
-  private partsFromApi(v: ApiStoredVehicle): VehicleParts {
-    const slots = emptyVehicleParts();
-    for (const slot of PART_SLOTS) {
-      const id = v.parts?.[slot];
-      slots[slot] = typeof id === 'string' && id.length ? id : null;
-    }
-    return slots;
   }
 
   // ── Comandos ───────────────────────────────────────────────────────────────
@@ -393,42 +376,6 @@ export class PartsService {
     }
     this.gameState.cash.set(0);
     this.gameState.banked.set(Math.max(0, this.gameState.banked() - (valor - cash)));
-  }
-
-  private defFromServer(p: ApiPartSpec): PartDef {
-    const meta = PART_META[p.id];
-    const mods = this.modsFromApi(p);
-    // Servidor manda slot/tier; o meta local é só fallback de peça desconhecida.
-    const slot = (p.slot || meta?.slot) as PartSlot;
-    const tier = (p.tier || meta?.tier) as PartTier;
-    return {
-      id: p.id,
-      slot,
-      tier,
-      name: meta?.name ?? 'PEÇA SEM NOME',
-      short: meta?.short ?? p.id.toUpperCase(),
-      flavor: meta?.flavor ?? 'Peça do catálogo novo — o mecânico ainda não escreveu a ficha dela.',
-      icon: meta?.icon ?? '🧩',
-      mods,
-      price: p.price_cents / 100,
-    };
-  }
-
-  private modsFromApi(p: ApiPartSpec): PartMods {
-    const m: PartMods = {};
-    for (const [chave, valor] of Object.entries(p.mods ?? {})) {
-      if (typeof valor === 'number' && this.ehAtributoDePeca(chave)) m[chave] = valor;
-    }
-    // Catálogo antigo pode vir sem `mods`: usa a ficha local pelo id.
-    if (!Object.keys(m).length) return PART_BY_ID.get(p.id)?.mods ?? {};
-    return m;
-  }
-
-  private ehAtributoDePeca(chave: string): chave is keyof PartMods {
-    return chave === 'maxSpeed' || chave === 'accel' || chave === 'brake'
-      || chave === 'grip' || chave === 'maxLateralG' || chave === 'driftGrip'
-      || chave === 'hp' || chave === 'mass' || chave === 'offroad' || chave === 'steerMax'
-      || chave === 'boostPower' || chave === 'boostDuration';
   }
 
   private novoIdLocal(): string {

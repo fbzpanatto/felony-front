@@ -270,6 +270,7 @@ def main() -> None:
     features = landmarks(ways, points)
     graded = grade_blocks(tiles, streets, features, STEP, geo.GRID_ROWS, geo.GRID_COLS)
     place_terraces(tiles, streets, ways, points, barriers, tile, graded)
+    place_terraces(tiles, streets, ways, points, barriers, tile, graded, infill=True)
     files = {f't_{i}_{j}.json': geo.dump(t) for (i, j), t in tiles.items()}
     sizes = {name: len(gzip.compress(body, mtime=0)) for name, body in files.items()}
     manifest = dict(version=1, place='campos-town', edgeCount=len(edges), sampleCount=len(sampled)-len(edges), sources=sources,

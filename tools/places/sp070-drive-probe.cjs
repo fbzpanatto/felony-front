@@ -101,8 +101,8 @@ const PAGE_HOOK = `(() => {
     }
     return changed;
   };
-  const wall = city.stream.pushOut.bind(city.stream);
-  city.stream.pushOut = (pos, r) => {
+  const wall = city.campos.pushOut.bind(city.campos);
+  city.campos.pushOut = (pos, r) => {
     const bx = pos.x, bz = pos.y, hit = wall(pos, r);
     if (hit && Math.hypot(bx - p.pos.x, bz - p.pos.y) < 8) { S.walls++; S.cur.wall++; if (S.firstWalls.length < 4) S.firstWalls.push({ from: [bx, bz], to: [pos.x, pos.y], r, hit, mode: S.mode, pass: S.pass }); }
     return hit;
@@ -401,7 +401,7 @@ async function boot(angle) {
         for (let z = -1616; z <= -1596; z += 1) for (let x = 24; x <= 58; x += 1) {
           const lot = src ? src.collideLotBoundary(new V(x, z), r, new V()) : null;
           const bld = c.collision.collideBuildings(new V(x, z), r, new V(), true);
-          const wall = c.stream ? c.stream.pushOut(new V(x, z), r) : null;
+          const wall = c.campos ? c.campos.pushOut(new V(x, z), r) : null;
           const sig = c.collideSignals(new V(x, z), r, new V());
           const rail = c.place.place ? c.place.place.collide(new V(x, z), r, new V()) : false;
           if (lot || bld || wall || sig || rail) hits.push([x, z, lot ? 'lot' : '', bld ? 'bld' : '', wall ? 'wall' : '', sig ? 'signal' : '', rail ? 'rail' : ''].join(':'));
@@ -441,7 +441,7 @@ async function boot(angle) {
       if (PROFILE_ON && pass === 1) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); profiling = 'build'; }
       await place(startX, -1500, Math.PI, 0);
       for (let k = 0; k < 240; k++) {
-        const ready = await ev(`(() => { const c = window.__nh.city; return !c.holdsAt(${startX}, -1500) && c.stream.isActive(0, -4); })()`);
+        const ready = await ev(`(() => { const c = window.__nh.city; return !c.holdsAt(${startX}, -1500); })()`);
         if (ready) break;
         await sleep(500);
       }
@@ -513,7 +513,7 @@ async function boot(angle) {
       const exitAt = await ev(`window.__nh.city.place.exitX`);
       await place(exitAt, -1500, Math.PI, 0);
       for (let k = 0; k < 240; k++) {
-        const ready = await ev(`(() => { const c = window.__nh.city; return !c.holdsAt(${exitAt}, -1500) && c.stream.isActive(0, -4); })()`);
+        const ready = await ev(`(() => { const c = window.__nh.city; return !c.holdsAt(${exitAt}, -1500); })()`);
         if (ready) break;
         await sleep(500);
       }
@@ -608,7 +608,6 @@ async function boot(angle) {
     out.push(`|roadY - road height| max on asphalt=${(Math.round(S.maxDy * 1000) / 1000)} m; mesh y - road height range [${f(S.minMesh)}, ${f(S.maxMesh)}] m`);
     out.push(`realRoad build frames: ${S.builds.map(b => `${b.phase} ${f(b.ms)}ms`).join(', ') || 'none'}`);
     for (let pass = 1; pass <= PASSES; pass++) out.push(...summarize(all.filter(r => r.pass === pass), pass === 1 ? 'cold' : 'warm'));
-    out.push(`stream counters: ${JSON.stringify(await ev(`window.__nh.city.streamCounters`))}`);
     if (prof.cold) {
       const { totals, all: total } = profileTable(prof.cold, ROAD_BUILD_NAMES);
       out.push(`cold profile (${f(total)} ms sampled) inclusive ms: ` + Object.entries(totals).filter(([, v]) => v > 0.5).map(([k, v]) => `${k} ${f(v)}`).join(', '));

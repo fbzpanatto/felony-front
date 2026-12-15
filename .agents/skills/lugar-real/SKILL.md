@@ -106,6 +106,16 @@ Stop after step 2 with a proposal of at most 12 lines for the owner, then do one
 - Deform the shared terrain vertices in place. Reuse the mountain material, UVs and soil shading. Sample the indexed surface for ground contacts and release tile references on eviction. Never layer lot meshes over grass to hide gaps.
 - Read `TownTile.terraces` before placing buildings. Each anchor stores local X, Y and Z in centimeters, the frontage way ID and the direction toward it in thousandths. These are candidate sites. Check footprint corners, driveway grade, visible boundaries and rail clearance before placement. Reserve water, parks and squares. See `terraces.py`, `town-earthworks.ts`, `check-earthworks.cjs` and `check-bed.cjs`.
 
+## Street frontage and infill
+
+- Diagnose empty streets by road class and by what appears in the driving camera. In Campos, the original terrace pass excluded avenues. Adding more models to the catalog alone left entire commercial corridors empty.
+- Preserve existing anchors, service entrances and landmarks. Run a separate infill pass on graded terrain after reserving both sides of nearby roads, private land, waterways, parks and railways. Account for divided avenues and their tapers. See `tools/places/campos-town/terraces.py`.
+- Check the actual curb on the rendered road, including adjacent tiles. A lot facing a survey centerline can still meet a junction opening, parapet or steep bank. Reject inaccessible candidates during generation. See `filter-frontages.cjs` and `check-houses.cjs`.
+- Match the existing optimized GLB catalog to the street. Cluster shops, services and apartments along accessible avenues. Vary homes on local streets and keep steep, wooded slopes open. Use compact alternatives of the same use before falling back to a house. Check the final model distribution after foundation fitting, since one fallback can dominate an otherwise varied plan.
+- A spatial lookup can return several entrances on the same side of a bend. Use the strongest gate overlap, independent of insertion order. Returning the first candidate can leave a valid driveway behind a continuous curb. See `TownAccess.weight` and `town-access.spec.ts`.
+- Test the full footprint against the rendered terrain. A clear center can hide a corner over the curb, and a level foundation in its owner tile can sink into the next tile. Sample the perimeter against each tile that renders it. Reduce the footprint or use a smaller model before changing the terrain. See `town-lots.ts` and `check-houses.cjs`.
+- Compare the busiest block and a peripheral route at driving scale. Check building foundations, entrances, collision, vegetation, sight lines and LOD transitions. Verify that the road graph and original lot coordinates survived regeneration.
+
 ## Playable street ends and roadside barriers
 
 - Before detailing a street, trace its purpose in a drive or pursuit. Identify the routes, landmarks and public spaces that must survive pruning. Compare reachability before and after edits. A connected graph can still lose an entire neighborhood. See second-brain `1-projects/felony-grid/features/campos-town.md` for Araponga and Capivari.

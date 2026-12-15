@@ -2,11 +2,11 @@ import type { NativeParcelMeasure } from './organic-district-parcels';
 import type { StreetLandmark } from './organic-street-city';
 import { cornerRng, cornerStreets, dist, landmarkRing, PIECE_SEPARATOR, rootedPiece, rootIdOf, samplesOf, streetDensityCulprits, workOf, type Rect, type Work } from './organic-street-density';
 import type { BlockFace, StreetCurb, StreetGeometry, StreetJunction, StreetSurface } from './organic-street-geometry';
-import { buildStreetGeometry, STREET_GEOMETRY_VERSION, validateStreetGeometry } from './organic-street-geometry';
+import { buildStreetGeometry, validateStreetGeometry } from './organic-street-geometry';
 import { planStreetLandmarks } from './organic-street-landmarks';
 import { streetLandUse, type StreetLandUseAt } from './organic-street-landuse';
 import { arcLengthCm, STREET_HALF_EXTENT_CM, STREET_NETWORK_VERSION, type StreetEdge, type StreetNetwork, type StreetNode, type StreetPointCm, type StreetRoundabout } from './organic-street-network';
-import { buildStreetParcels, STREET_PARCELS_VERSION, validateStreetParcels, type StreetParcels } from './organic-street-parcels';
+import { buildStreetParcels, validateStreetParcels, type StreetParcels } from './organic-street-parcels';
 import { streamPerimeter } from './organic-street-perimeter';
 import { planStreetPockets, reserveLocalStreets, type ReservedLocalStreet, type StreetPocket } from './organic-street-pockets';
 import { streamTileRows } from './organic-street-rows';
@@ -28,7 +28,6 @@ const YAW_QUANTUM = 1e-6;
 const COVERAGE_STEP_CM = 500;
 const WINDOW_RADIUS = 1;
 const NET_RADIUS = 2;
-const TILE_ROOT = /^t-?\d+_-?\d+\//;
 const CURB_SUFFIX = /:(?:curb-[LR]|cap:(?:from|to)|curb:\d+|hole:\d+)$/;
 
 export type StreetNets = (i: number, j: number) => StreetTile;
@@ -72,16 +71,6 @@ export interface StreetTileCityMemo {
 }
 
 export const newStreetTileCityMemo = (): StreetTileCityMemo => ({ corners: new Map(), rows: new Map() });
-
-export interface StreetMemoEntries {
-  readonly corners: readonly (readonly [string, Delta | null])[];
-  readonly rows: readonly (readonly [string, Delta])[];
-}
-
-export function loadStreetMemo(memo: StreetTileCityMemo, entries: StreetMemoEntries): void {
-  for (const [key, patch] of entries.corners) if (!memo.corners.has(key)) memo.corners.set(key, patch);
-  for (const [key, patch] of entries.rows) if (!memo.rows.has(key)) memo.rows.set(key, patch);
-}
 
 function lapped<V>(memo: StreetTileCityMemo, phase: string, run: () => V): V {
   return memo.lap ? memo.lap(phase, run) : run();
@@ -533,21 +522,6 @@ function ownedNetwork(window: StreetNetwork, own: StreetTile, owned: Owned, t: T
   return { ...window, nodes, edges, features: { ...window.features, roundabout: ring, roundabouts: [ring] } };
 }
 
-export function plainStreetTileCity(worldSeed: string, i: number, j: number, network: StreetNetwork): StreetTileCity {
-  const { minX, maxX, minZ, maxZ } = tileRect(i, j);
-  const id = `plain/${i}_${j}`;
-  return {
-    i, j, seed: worldSeed, version: STREET_TILE_CITY_VERSION, fallback: true,
-    network: { ...network, nodes: [], edges: [] },
-    geometry: { version: STREET_GEOMETRY_VERSION, seed: network.seed, surfaces: [], curbs: [], junctions: [], faces: [] },
-    borderJunctions: [],
-    seam: { edges: [], nodes: [] },
-    parcels: { version: STREET_PARCELS_VERSION, seed: worldSeed, lots: [], placements: [], colliders: [],
-      openSpaces: [{ id, faceId: id, kind: 'lawn', outer: [{ x: minX, z: minZ }, { x: maxX, z: minZ }, { x: maxX, z: maxZ }, { x: minX, z: maxZ }], holes: [] }] },
-    landmarks: [], pockets: [], drops: [id],
-  };
-}
-
 function failure(t: Tile, reason: string): StreetTileCityResult {
   return { status: 'no-fit', i: t.i, j: t.j, reason };
 }
@@ -577,12 +551,6 @@ export function buildStreetTileCity(worldSeed: string, i: number, j: number, net
     skip = new Set([...skip, ...next]);
   }
   return failure(t, reason);
-}
-
-export function warmStreetTileMemo(worldSeed: string, i: number, j: number, nets: StreetNets): StreetMemoEntries {
-  const memo = newStreetTileCityMemo();
-  rowsPatch(worldSeed, nets(i, j), nets, streetLandUse(worldSeed, around(i, j, WINDOW_RADIUS, nets)), new Set(), memo);
-  return { corners: [...memo.corners], rows: [...memo.rows] };
 }
 
 function attemptWindow(worldSeed: string, own: StreetTile, window: readonly StreetTile[], walled: Work, t: Tile, landUse: StreetLandUseAt, measure: NativeParcelMeasure, drops: readonly string[], memo: StreetTileCityMemo): Attempt {

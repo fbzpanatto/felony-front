@@ -21,7 +21,7 @@ import type { VehicleType } from '../models/types';
 import { loadMusicSamples, musicStepSeconds, playMusicStep } from './audio/music';
 import { ProceduralEngine, supportsProceduralEngine, type ProceduralEngineTelemetry } from './audio/procedural-engine';
 import { PursuitAmbience } from './audio/pursuit-ambience';
-import { playBlip, playCrash, playGutter, playExplosion, playNitroBurst, playPlayerHorn, playTrafficHorn, playWhoosh } from './audio/sfx';
+import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playExplosion, playNitroBurst, playPlayerHorn, playTrafficHorn, playWhoosh } from './audio/sfx';
 
 export interface AudioState {
   speed: number;
@@ -55,10 +55,6 @@ const MUSIC_PREF_KEY = 'game_music_enabled';
   providedIn: 'root'
 })
 export class AudioService {
-  gutter(power: number) {
-    if (this.canPlay()) playGutter(this.ctx!, this.master!, this.noiseBuf, power);
-  }
-
   private readonly gameState = inject(GameStateService);
   public readonly proceduralEngineEnabled = typeof window !== 'undefined';
   private proceduralEngine: ProceduralEngine | undefined;
@@ -205,30 +201,6 @@ export class AudioService {
     return next;
   }
 
-  private makeNoise(): AudioBuffer {
-    if (!this.ctx) throw new Error('AudioContext not initialized');
-    const len = this.ctx.sampleRate * 2;
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    return buf;
-  }
-
-  private loopedNoise(type: BiquadFilterType, freq: number, out: AudioNode, q?: number) {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuf; src.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.value = freq;
-    if (q !== undefined) filter.Q.value = q;
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    src.connect(filter); filter.connect(gain); gain.connect(out);
-    src.start();
-    return { src, filter, gain };
-  }
-
   init() {
     if (this.ctx) return;
     try {
@@ -239,7 +211,7 @@ export class AudioService {
       this.master.gain.value = this.soundEnabled() ? MASTER_VOLUME : 0;
       this.master.connect(this.ctx.destination);
 
-      this.noiseBuf = this.makeNoise();
+      this.noiseBuf = makeNoise(this.ctx);
 
       // Motor do jogador: fundamental + harmônico (o que dá a "ordem" do motor)
       // + um parcial desafinado em uníssono, cujo batimento é o que dá vida;
@@ -282,7 +254,7 @@ export class AudioService {
       this.sirenOsc.start();
 
       ({ src: this.skidSrc, filter: this.skidFilter, gain: this.skidGain } =
-        this.loopedNoise('bandpass', 2600, this.master, 1.4));
+        loopedNoise(this.ctx, this.noiseBuf, 'bandpass', 2600, this.master, 1.4));
 
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = this.musicEnabled() ? 0.9 : 0;
@@ -290,8 +262,8 @@ export class AudioService {
 
       // Som sibilante de jato de ar/nitro
       ({ src: this.boostSrc, filter: this.boostFilter, gain: this.boostGain } =
-        this.loopedNoise('highpass', 3500, this.master));
-      ({ filter: this.windFilter, gain: this.windGain } = this.loopedNoise('lowpass', 400, this.master, 0.8));
+        loopedNoise(this.ctx, this.noiseBuf, 'highpass', 3500, this.master));
+      ({ filter: this.windFilter, gain: this.windGain } = loopedNoise(this.ctx, this.noiseBuf, 'lowpass', 400, this.master, 0.8));
 
       this.ambience = new PursuitAmbience(this.ctx, this.master, this.noiseBuf);
       this.ready = true;
@@ -351,6 +323,10 @@ export class AudioService {
     if (!this.canPlay()) return;
     if (dist > 95) return;
     playTrafficHorn(this.ctx!, this.master!, dist, temper);
+  }
+
+  gutter(power: number) {
+    if (this.canPlay()) playGutter(this.ctx!, this.master!, this.noiseBuf, power);
   }
 
   crash(power: number) {

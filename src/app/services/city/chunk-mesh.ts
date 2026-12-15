@@ -15,7 +15,7 @@ import { faceAO, groundAO, isAoBatch } from './box-ao';
 import type { MergeEntry } from '../../models/utils';
 import type { StationCanopy } from '../graphics/station-lights';
 import { NIGHT_CITY_BATCHES } from '../graphics/pilot-night';
-import type { OrganicChunkInspection } from './organic-district-chunks';
+import type { OrganicChunkInspection } from './chunk-feed';
 
 export interface PreparoDeChunk {
   readonly omitGround?: boolean;

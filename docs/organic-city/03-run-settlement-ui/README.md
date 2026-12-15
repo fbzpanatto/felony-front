@@ -10,7 +10,7 @@ From the game root:
 sha256sum -c docs/organic-city/03-run-settlement-ui/source.sha256
 npx tsc -p tsconfig.app.json --noEmit
 npm test -- --watch=false --progress=false --browsers=ChromeHeadless --reporters=dots \
-  --include=src/app/services/run.service.spec.ts \
+  --include=src/app/services/spec/run.service.spec.ts \
   --include=src/app/services/game/run-telemetry.spec.ts \
   --include=src/app/services/api/player-api-admission.spec.ts \
   --include=src/app/models/guest-world.spec.ts

@@ -1,4 +1,4 @@
-import { chunkRecipeSeed, defaultGuestRecipeSettings, guestWorldForStart } from './guest-world';
+import { chunkRecipeSeed, guestWorldForStart } from './guest-world';
 import { isDestroyed, markDestroyed, selectBreakableRun } from '../services/city/breakables';
 
 const PILOT = '?organicPilot=1';
@@ -11,9 +11,6 @@ describe('development guest world', () => {
     expect(guestWorldForStart(false, PILOT + '&worldSeed=broken', 1)).toBeNull();
     expect(guestWorldForStart(true, '?worldSeed=broken', 1)).toBeNull();
     expect(() => guestWorldForStart(true, PILOT + '&worldSeed=broken', 1)).toThrowError();
-    expect(defaultGuestRecipeSettings({ getItem: () => null })).toBeTrue();
-    expect(defaultGuestRecipeSettings({ getItem: key => key === 'massing' ? '0' : null })).toBeFalse();
-    expect(defaultGuestRecipeSettings({ getItem: key => key === 'heartDebug' ? 'pocket' : null })).toBeFalse();
   });
 
   it('matches the canonical signed little-endian coordinate vectors', () => {

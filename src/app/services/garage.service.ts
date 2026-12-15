@@ -11,19 +11,10 @@ import type { StreetGarageReceipt } from './game/street-world-authority';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { CARDEX_CATALOG, type CardexEntry } from './garage/cardex-catalog';
-import { applyPartMods } from '../models/part';
-import {
-  type CarSetup, type SetupTiers, desbloqueiosDoAvancado, envelopeDoSetup,
-  modsDoSetup, normalizarSetup, setupPadrao,
-} from '../models/car-setup';
-import {
-  aplicarPontosPf,
-  mesclarBuilds,
-  newStoredVehicle,
-  storedVehicleFromApi,
-  type SpecEditavel,
-  type UpgradeLevels,
-} from './garage/stored-vehicle';
+import { type CarSetup, type SetupTiers, normalizarSetup } from '../models/car-setup';
+import { mesclarBuilds, storedVehicleFromApi, type UpgradeLevels } from './garage/stored-vehicle';
+import { VehicleSpecs } from './garage/vehicle-specs';
+import { loadInitialGarage, applyDevModeOverrides } from './garage/initial-garage';
 
 export { CARDEX_CATALOG, type CardexEntry } from './garage/cardex-catalog';
 
@@ -48,6 +39,7 @@ export class GarageService {
   private readonly auth = inject(AuthService);
   private readonly api = inject(PlayerApiService);
   private readonly moneyFormatter = new Intl.NumberFormat('pt-BR');
+  private readonly specs = new VehicleSpecs(this, this.catalog, this.parts);
 
   public readonly DEFAULT_STARTING_VEHICLE: VehicleType = 'sedan';
   public readonly DEFAULT_UNLOCKED_VEHICLES: VehicleType[] = ['sedan', 'hatch'];
@@ -105,7 +97,7 @@ export class GarageService {
   );
 
   constructor() {
-    this.loadState();
+    loadInitialGarage(this, this.auth);
   }
 
   public openCardex(): void { this.isCardexOpen.set(true); }
@@ -135,7 +127,7 @@ export class GarageService {
     // Peças: mochila + slots por carro (o pneu é uma peça como as outras). Vem ANTES de qualquer leitura de spec
     // para o primeiro `getModifiedVehicleSpec` já enxergar o que está instalado.
     this.parts.hidratar({ ...g, vehicles });
-    this.applyDevModeOverrides();
+    applyDevModeOverrides(this, this.auth);
   }
 
   private paraStoredLocal(v: ApiStoredVehicle): import('../models/types').StoredVehicle {
@@ -438,69 +430,20 @@ export class GarageService {
     }
   }
 
-  /**
-   * Spec efetivo (base × upgrades). Espelho LOCAL da fórmula do servidor
-   * (`catalog.service.specEfetivo` no backend) — usado pela física a cada
-   * frame. A AUTORIDADE é o servidor: os níveis de upgrade só mudam via API.
-   */
   public getModifiedVehicleSpec(typeOrId: string): import('../models/types').VehicleSpec | null {
-    if (!typeOrId) return null;
-
-    let car = this.getStoredCar(typeOrId);
-    let type = typeOrId as VehicleType;
-
-    if (!car) {
-      const activeId = this.activeVehicleId();
-      if (activeId) {
-        const activeCar = this.getStoredCar(activeId);
-        if (activeCar && activeCar.type === typeOrId) {
-          car = activeCar;
-        }
-      }
-    } else {
-      type = car.type;
-    }
-
-    const baseSpec = this.catalog.specDe(type);
-    if (!baseSpec) return null;
-
-    const customSpec = { ...baseSpec };
-
-    if (car && car.upgrades?.upgrades) {
-      this.aplicarMultiplicadores(customSpec, car.upgrades.upgrades);
-    }
-    this.aplicarPecasEAcerto(customSpec, car?.id ?? null);
-
-    return customSpec;
+    return this.specs.getModifiedVehicleSpec(typeOrId);
   }
 
-  /**
-   * Spec HIPOTÉTICO com +1 nível em `stat` — a UI usa para mostrar o que o
-   * próximo PF compra ("2.03s → 1.95s") ANTES do jogador gastar. Somente
-   * leitura: nada é persistido nem enviado ao servidor.
-   */
   public getPreviewSpec(
     instanceId: string,
     stat: keyof import('../models/types').VehicleProgression['upgrades'],
     niveis?: UpgradeLevels,
   ): import('../models/types').VehicleSpec | null {
-    const car = this.getStoredCar(instanceId);
-    if (!car) return null;
-    const ups = niveis ?? { ...car.upgrades.upgrades, [stat]: car.upgrades.upgrades[stat] + 1 };
-    const baseSpec = this.catalog.specDe(car.type);
-    if (!baseSpec) return null;
-    const spec: SpecEditavel = { ...baseSpec };
-    this.aplicarMultiplicadores(spec, ups);
-    this.aplicarPecasEAcerto(spec, car.id);
-    return spec;
+    return this.specs.getPreviewSpec(instanceId, stat, niveis);
   }
 
-  // ── Acerto do carro (setup) — sliders de 5 paradas, TUNNING P0.6 ──────────
-
-  /** Acerto atual do carro. Ausente/corrompido = centro de fábrica (seguro). */
   public setupDo(carId: string | null): CarSetup {
-    if (!carId) return setupPadrao();
-    return normalizarSetup(this.getStoredCar(carId)?.setup);
+    return this.specs.setupDo(carId);
   }
 
   /**
@@ -527,101 +470,15 @@ export class GarageService {
     if (this.auth.autenticado()) this.api.updateVehiclePaint(carId, paint).subscribe({ error: () => undefined });
   }
 
-  /**
-   * Tiers instalados nos slots que ABREM o acerto (TUNNING §5.4.4): câmbio,
-   * pneu e suspensão ampliam os cliques do modo simples (envelope); freio
-   * entra na Fase 2 pelo balanço de frenagem do drawer avançado. 0 = slot
-   * vazio (cada clique vale o básico e nenhum campo avançado abre).
-   */
   public tiersDePecas(carId: string | null): SetupTiers {
-    return {
-      gearbox: this.parts.partInSlot(carId, 'gearbox')?.def.tier ?? 0,
-      tire: this.parts.partInSlot(carId, 'tire')?.def.tier ?? 0,
-      suspension: this.parts.partInSlot(carId, 'suspension')?.def.tier ?? 0,
-      brake: this.parts.partInSlot(carId, 'brake')?.def.tier ?? 0,
-    };
+    return this.specs.tiersDePecas(carId);
   }
 
-  /**
-   * Spec SEM peças nem acerto (base × PF) — o "ANTES" do painel dyno: é contra
-   * este número que o jogador vê o que o dinheiro comprou (TUNNING P1.2).
-   */
   public specSemPecas(carId: string): import('../models/types').VehicleSpec | null {
-    const car = this.getStoredCar(carId);
-    if (!car) return null;
-    const baseSpec = this.catalog.specDe(car.type);
-    if (!baseSpec) return null;
-    const spec: SpecEditavel = { ...baseSpec };
-    if (car.upgrades?.upgrades) {
-      this.aplicarMultiplicadores(spec, car.upgrades.upgrades);
-    }
-    return spec;
+    return this.specs.specSemPecas(carId);
   }
 
-  /**
-   * Soma os percentuais de peças e acerto antes de aplicar, como no servidor.
-   */
-  private aplicarPecasEAcerto(spec: SpecEditavel, carId: string | null): void {
-    if (!carId) return;
-    const setup = this.setupDo(carId);
-    const tiers = this.tiersDePecas(carId);
-    // O desbloqueio poda o avançado na APLICAÇÃO (Fase 2): campo cuja peça
-    // saiu do carro não gera efeito — e volta sozinho se a peça retornar.
-    const acerto = modsDoSetup(setup, envelopeDoSetup(tiers), desbloqueiosDoAvancado(tiers));
-    const tireGrip = this.parts.partInSlot(carId, 'tire')?.def.mods.grip ?? 0;
-    applyPartMods(spec, [...this.parts.modsFor(carId), acerto], tireGrip);
-  }
-
-  /** Aplica os pontos de PF ao spec base (curva espelhada do servidor). */
-  private aplicarMultiplicadores(
-    spec: SpecEditavel,
-    ups: import('../models/types').VehicleProgression['upgrades'],
-  ): void {
-    aplicarPontosPf(spec, ups);
-  }
-
-  // Gets a baseline spec without upgrades for Cardex
   public getBaseVehicleSpec(type: VehicleType): import('../models/types').VehicleSpec {
-    return { ...this.catalog.specDe(type) };
-  }
-
-  private setupInitialCars() {
-    if (this.storedCars().length === 0) {
-      // Offline apenas: ids locais. Online, o servidor já criou as duas
-      // instâncias no registro (regra: conta nova = sedan + hatch, sedan ativo).
-      const novoCarro = (type: VehicleType, localId: string) => newStoredVehicle(
-        (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : localId,
-        type,
-      );
-      const sedan = novoCarro('sedan', 'local-sedan');
-      const hatch = novoCarro('hatch', 'local-hatch');
-      this.storedCars.set([sedan, hatch]);
-      this.activeVehicleId.set(sedan.id);
-    }
-  }
-
-  private loadState(): void {
-    // Estado inicial honesto, igual em dev e produção: 4 vagas (baseSlots),
-    // 2 ocupadas pelos carros iniciais. Nada de desbloqueios/dinheiro de
-    // teste — para testar com recursos, use uma conta real (vem do backend).
-    this.unlockedVehicles.set([...this.DEFAULT_UNLOCKED_VEHICLES]);
-    this.purchasedSlots.set(0);
-    this.storedCars.set([]);
-    this.activeVehicleId.set(null);
-    this.setupInitialCars();
-    this.applyDevModeOverrides();
-  }
-
-  private applyDevModeOverrides(): void {
-    // Só OFFLINE. Com sessão, o estado é o do servidor — e os ids `dev-*` não
-    // passam nas validações de UUID (equipar peça daria 400 no backend).
-    if (!environment.production && !this.auth.autenticado()) {
-      const allTypes = Object.keys(CONFIG.VEHICLES) as VehicleType[];
-      const testStored = allTypes.map((type, idx) =>
-        newStoredVehicle(`dev-${type}-${idx}`, type));
-      this.storedCars.set(testStored);
-      this.unlockedVehicles.set(allTypes);
-      this.purchasedSlots.set(allTypes.length);
-    }
+    return this.specs.getBaseVehicleSpec(type);
   }
 }
