@@ -306,7 +306,7 @@ export class VehiclePhysics {
       if (vehicle.role === 'player' && vehicle.drifting && vehicle.driftSpinT <= 0 && ctl.throttle > 0 && !ctl.handbrake && vAbs < CONFIG.DRIFT_ASSIST_SPEED) {
         // a already holds -9.81*grade, so adding it back isolates the drive/drag part.
         const fwd = speedSign * (a + 9.81 * grade);
-        if (fwd > 0) a -= speedSign * fwd;
+        if (fwd > 0) a -= speedSign * fwd * (1 - CONFIG.DRIFT_ASSIST_GAIN);
         else if (fwd < -CONFIG.DRIFT_ASSIST_BLEED) a += speedSign * Math.min(driftLoss, -CONFIG.DRIFT_ASSIST_BLEED - fwd);
       }
     }

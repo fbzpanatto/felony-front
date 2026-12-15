@@ -76,23 +76,31 @@ describe('Vehicle driving', () => {
     });
   }
 
-  it('never gains speed while drifting under throttle below the assist speed', () => {
+  it('gains speed while drifting under throttle, but slower than it would with grip', () => {
     const car = new Vehicle('player', 'tofu86', 0xffffff);
     car.speed = 14;
     car.step(CONFIG.FIXED_DT, { ...space, steer: 1 }, true);
     for (let frame = 0; frame < 17; frame++) car.step(CONFIG.FIXED_DT, { ...space, steer: 1 }, true);
     let assisted = 0;
+    let biggestGain = 0;
     let prev = car.speed;
     for (let frame = 0; frame < 120; frame++) {
       const side = car.driftSide || 1;
       car.step(CONFIG.FIXED_DT, { throttle: 1, brake: 0, steer: -side, handbrake: false }, true);
       if (car.drifting && car.speed < CONFIG.DRIFT_ASSIST_SPEED) {
         assisted++;
-        expect(car.speed).toBeLessThanOrEqual(prev + 1e-9);
+        biggestGain = Math.max(biggestGain, car.speed - prev);
       }
       prev = car.speed;
     }
     expect(assisted).toBeGreaterThan(3);
+    expect(biggestGain).toBeGreaterThan(0);
+
+    const straight = new Vehicle('player', 'tofu86', 0xffffff);
+    straight.speed = 14;
+    const before = straight.speed;
+    straight.step(CONFIG.FIXED_DT, { throttle: 1, brake: 0, steer: 0, handbrake: false }, true);
+    expect(biggestGain).toBeLessThan(straight.speed - before);
   });
 
   it('carries excess speed after nitro ends and slows over successive steps', () => {
