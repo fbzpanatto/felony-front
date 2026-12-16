@@ -7,6 +7,9 @@ import type { TownPack, TownTile } from './town-pack';
 
 // Uniform scale and half-extents in metres. Canopies overhang the solid footprint.
 export const furniture = {
+  'banco-serrano': [1.84,.9,.32],
+  'floreira-hortensias': [1.55,.76,.43],
+  'lampiao-da-praca': [3.8,.19,.19],
   'abrigo-de-onibus': [3.85,1.81,.86],
   'banca-de-revistas': [2.85,1.29,1.14],
   'barraca-de-frutas': [2.48,1.12,.74],
@@ -28,20 +31,20 @@ export type Item = keyof typeof furniture;
 export interface Site { item: Item; x: number; z: number; yaw: number; platform?: { lot: Lot; side: number; end: number } }
 
 function forecourt(lot: Lot): Item | undefined {
-  if (lot.x === 4443.29 && lot.z === -3441.03) return 'abrigo-de-onibus';
+  if ((lot.x === 4443.29 && lot.z === -3441.03) || (lot.x === 3847.87 && lot.z === -2684.41)) return 'abrigo-de-onibus';
   const roll = hash2(Math.round(lot.x*100), Math.round(lot.z*100));
   switch (lot.type) {
     case 'oficina-urbana': return 'bomba-de-posto-classica';
     case 'mercado-de-bairro': return roll < .65 ? 'barraca-de-frutas' : 'coleta-seletiva';
     case 'estacao-da-vila':
     case 'escola-de-bairro': return 'abrigo-de-onibus';
-    case 'clinica-compacta': return roll < .44 ? 'abrigo-de-onibus' : undefined;
+    case 'clinica-compacta': return roll < .44 ? 'abrigo-de-onibus' : 'banco-serrano';
     case 'edificio-comercial':
     case 'comercial-capivari': return roll < .45 ? 'banca-de-revistas' : 'abrigo-de-onibus';
-    case 'chocolateria': return roll < .36 ? 'carrinho-de-sorvete' : undefined;
+    case 'chocolateria': return roll < .36 ? 'carrinho-de-sorvete' : 'floreira-hortensias';
     case 'hotel-urbano': return 'relogio-de-praca';
     case 'loja-com-apartamentos':
-    case 'loja-com-arcadas': return roll < .18 ? 'coleta-seletiva' : undefined;
+    case 'loja-com-arcadas': return roll < .18 ? 'coleta-seletiva' : roll < .5 ? 'floreira-hortensias' : roll < .75 ? 'lampiao-da-praca' : 'banco-serrano';
     default: return undefined;
   }
 }
@@ -100,7 +103,7 @@ export function furniturePlan(pack: TownPack, tile: TownTile, lots: readonly Lot
       if (pack.clearance(u,v,8,true) < radius+1.45) continue;
       if (sites.some(s => Math.hypot(s.x-u,s.z-v) < (s.item === item ? 75 : 9))) continue;
       const end = item === 'abrigo-de-onibus' ? Infinity : depth+d+1;
-      const platform = item === 'abrigo-de-onibus' || depth+d+.6 > face+3.5 ? { lot, side: sign, end } : undefined;
+      const platform = item === 'abrigo-de-onibus' || depth+d+.9 > face+3.5 ? { lot, side: sign, end } : undefined;
       sites.push({ item, x: u, z: v, yaw, platform });
       break;
     }

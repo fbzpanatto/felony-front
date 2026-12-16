@@ -2,7 +2,7 @@ import json
 import subprocess
 from collections import defaultdict
 from pathlib import Path
-from math import dist, hypot
+from math import ceil, dist, hypot
 
 from avenues import CAPIVARI
 from link_geometry import project
@@ -31,7 +31,7 @@ def girardi_frontage(tiles, tile_at):
         raise ValueError('Recheck Girardi frontage against the street survey')
 
 
-def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, infill=False):
+def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, infill=False, compact=False):
     """Store one survey anchor per buildable bench. No extra terrain grid."""
     blocked, reserves = defaultdict(list), defaultdict(list)
 
@@ -57,11 +57,24 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
         for x, n, radius in [(1439,1116,30), (2004,2474,30), (1069,2201,26), (4203,3597,50)]:
             exclude((x,n), (x,n), radius)
 
+    neighbors = defaultdict(list)
+
+    def reserve(p, level, dx, dy):
+        if not compact:
+            exclude(p, p, 32)
+            return
+        for cell in cells(p, p, 32):
+            neighbors[cell].append((p, level, dx, dy))
+
+    if compact:
+        for x, n in [(2006,1322), (4873,4426), (1835,2476), (-1358,2019), (1449,1948), (2584,84)]:
+            exclude((x,n), (x,n), 32)
+
     banks = defaultdict(list)
     candidates = []
     for tile in tiles.values():
-        for x, _, z, *_ in tile.get('terraces', []):
-            exclude((x/100,-z/100), (x/100,-z/100), 32)
+        for x, y, z, _, fx, fz in tile.get('terraces', []):
+            reserve((x/100,-z/100), y/100, -fx/1000, fz/1000)
         for way, _, _, x, y, z, u, v, w in tile['roads']:
             road = streets[way]
             a, b = (x/100, -z/100), (u/100, -w/100)
@@ -69,6 +82,8 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
             avenue = road['highway'] in ('secondary', 'tertiary', 'primary')
             wide = way in (*CAPIVARI, 266394049, 229002381, 258848031, 268467817)
             setback = 22 if local or (infill and avenue and not wide) else 29
+            if compact and local and not wide:
+                setback = 20
             exclude(a, b, setback)
             for cell in cells(a, b, setback + 26):
                 banks[cell].append((a, b, y/100, v/100, setback))
@@ -77,20 +92,25 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
                 continue
             if road.get('bridge') or road.get('tunnel') or road.get('connector'):
                 continue
-            if run < (2 if infill else 5) or abs(y-v) > run * (10 if infill else 7):
+            if run < (1 if compact else 2 if infill else 5) or abs(y-v) > run * (12 if compact else 10 if infill else 7):
                 continue
             reach = 29.5 if wide and not local else 23
             for side in (-1, 1):
                 dx, dy = (b[1]-a[1])*side/run, (a[0]-b[0])*side/run
-                p = (a[0]+b[0])/2 + reach*dx, (a[1]+b[1])/2 + reach*dy
-                if hypot(*p) < 190 or not inside(p):
-                    continue
-                cell = next(cells(p,p,0))
-                if any(dist(p,project(p,start,end)) < r for start,end,r in blocked[cell]):
-                    continue
-                if any(inside(p,polygon) for polygon in reserves[cell]):
-                    continue
-                candidates.append((p, (y+v)/200, way, dx, dy))
+                steps = ceil(run/3) if compact else 1
+                for k in range(steps):
+                    t = (k+.5)/steps
+                    x, n = a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
+                    for offset in ((23,21,25) if compact and local and not wide else (reach,)):
+                        p = x+offset*dx, n+offset*dy
+                        if hypot(*p) < 190 or not inside(p):
+                            continue
+                        cell = next(cells(p,p,0))
+                        if any(dist(p,project(p,start,end)) < r for start,end,r in blocked[cell]):
+                            continue
+                        if any(inside(p,polygon) for polygon in reserves[cell]):
+                            continue
+                        candidates.append((p, (y+(v-y)*t)/100, way, dx, dy))
 
     if not candidates:
         return
@@ -109,6 +129,8 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
         return True
 
     limit, outer = (3.6, 5.8) if infill else (2, 4)
+    if compact:
+        limit, outer = 4.5, 7
     planned = []
     for ((x,n), level, way, dx, dy), samples in zip(candidates, heights):
         p = x,n
@@ -117,6 +139,11 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
         cell = next(cells(p,p,0))
         if any(dist(p,project(p,a,b)) < r for a,b,r in blocked[cell]):
             continue
+        if compact:
+            spacing = 17 if streets[way]['highway'] == 'residential' else 20
+            if any(dist(p, q) < (min(32, spacing + abs(level-h)) if dx*u+dy*v > .92 else 26)
+                   for q, h, u, v in neighbors[cell]):
+                continue
         owner = tiles.get(tile_at(x,-n))
         if not owner:
             continue
@@ -125,7 +152,7 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
             continue
         site = [round(x*100), round(height*100), round(-n*100), way, round(-dx*1000), round(dy*1000)]
         planned.append((owner, site))
-        exclude(p, p, 32)
+        reserve(p, height, dx, dy)
     valid = [True] * len(planned)
     if infill:
         payload = dict(roads=streets, capivariAxis=CAPIVARI, tiles=list(tiles.values()), sites=[s for _, s in planned])

@@ -55,7 +55,7 @@ export function frontages(group: T.Group, lots: readonly Lot[], floor: (x: numbe
     }
   }
   if (mesh.count) {
-    roadView(group, mesh);
+    roadView(group, mesh, true);
     group.add(mesh);
   }
 }

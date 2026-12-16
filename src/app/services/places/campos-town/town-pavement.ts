@@ -11,7 +11,7 @@ import type { TownRoad } from './town-road';
 const { asphalt } = pavementTones;
 
 export function* townPavement(group: THREE.Group, road: TownRoad, support: TownDeck, summit: RoadSection, access?: TownAccess, paving?: THREE.MeshStandardMaterial) {
-  if (!road.spans.length) return;
+  if (!road.spans.length) return [];
   const meshes = yield* townPavementMeshes(road,support,access);
   const material = townAsphalt(meshes[0].material, summit, paving);
   meshes[0].castShadow = true;
@@ -20,6 +20,7 @@ export function* townPavement(group: THREE.Group, road: TownRoad, support: TownD
     group.add(mesh);
     roadView(group,mesh);
   }
+  return meshes;
 }
 
 export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: TownAccess) {

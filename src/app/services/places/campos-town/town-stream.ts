@@ -118,7 +118,10 @@ export class TownStream {
       yield;
       forestTerrain(group, ground.mesh, this.assets);
       yield;
-      yield* townPavement(group, streets, deck, route.sections[1], access, this.materials['apron'] as THREE.MeshStandardMaterial);
+      const surfaces = yield* townPavement(group, streets, deck, route.sections[1], access, this.materials['apron'] as THREE.MeshStandardMaterial);
+      for (const mesh of surfaces) {
+        if (mesh.geometry.index && mesh.geometry.index.count >= 3072) forestTerrain(group, mesh, this.assets, false);
+      }
       this.world.decks.set(tile, deck);
       this.world.barriers.set(tile, edges);
       yield;

@@ -48,6 +48,24 @@ describe('Road camera culling', () => {
     check(new T.PerspectiveCamera(), [80, 10 + VIEW_MARGIN, 0], [0, .5, 1]);
   });
 
+  it('clips opted-in frontage instances in perspective and restores them after turning', () => {
+    const { scene, root, view } = setup();
+    const batch = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 2);
+    for (const [i,x] of [0,80].entries()) batch.setMatrixAt(i, new T.Matrix4().makeTranslation(x,0,0));
+    root.add(batch);
+    roadView(root, batch, true);
+    const camera = new T.PerspectiveCamera(55,1,.1,200);
+    camera.position.z = 40;
+    for (const x of [0,80,0]) {
+      camera.position.x = x;
+      camera.updateMatrixWorld();
+      view.hide(scene,camera);
+      expect(batch.count).toBe(1);
+      expect(batch.instanceMatrix.array[12]).toBe(x);
+      view.show();
+    }
+  });
+
   it('restores offscreen casters for the shadow pass and on camera return', () => {
     const { scene, root, iso, view } = setup();
     const mesh = new T.Mesh(new T.BoxGeometry(1, 1, 120).translate(40, 0, 0));
