@@ -1,4 +1,4 @@
-import { TownSurfaceIndex } from './town-surface-index';
+import { RoadSurfaceIndex } from '../real-road/road-surface-index';
 import type { BufferGeometry, Color } from 'three';
 import { RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { railCellKey } from '../real-road/road-rails';
@@ -27,17 +27,19 @@ export class TownDeck {
     }
   }
 
-  private readonly surfaces: TownSurfaceIndex[] = [];
+  private readonly surfaces: RoadSurfaceIndex[] = [];
 
   *addSurface(geometry: BufferGeometry, asphalt: Color) {
-    const surface = new TownSurfaceIndex(geometry);
-    yield* surface.build(asphalt);
+    const colors = geometry.getAttribute('color');
+    const r = Math.fround(asphalt.r), g = Math.fround(asphalt.g), b = Math.fround(asphalt.b);
+    const surface = new RoadSurfaceIndex(geometry.getAttribute('position'), geometry.index!);
+    yield* surface.build(i => colors.getX(i) === r && colors.getY(i) === g && colors.getZ(i) === b);
     this.surfaces.push(surface);
   }
 
   pavementY(x: number, z: number): number {
     let y = -Infinity;
-    for (const surface of this.surfaces) y = Math.max(y, surface.height(x,z));
+    for (const surface of this.surfaces) y = Math.max(y, surface.localHeight(x,z));
     return y;
   }
 

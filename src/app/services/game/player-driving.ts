@@ -1,3 +1,5 @@
+import { gutterHeight } from '../graphics/gutter-height';
+import { renderedYaw } from '../graphics/render-interpolator';
 import { fireNitroExhaust } from './nitro-exhaust';
 import { stepSpin } from '../traffic/crash-react';
 import { CONFIG } from '../../models/constants';
@@ -76,10 +78,13 @@ export class PlayerDriving extends DriveControls {
     this.graphics.fxY = player.roadY;
     this.resolveWorldHit(dt, oldX, oldZ, oldAngle);
     if (!this.city.streetWorld) this.curbImpact();
-    this.driftAndBoost(dt);
+    this.advanceBoost(dt, player);
     this.graphics.setNitro(this.boosting);
 
-    if (player.type === 'dmc' && player.groundSpeed() >= CONFIG.DMC_FLUX_SPEED) this.fluxTrail();
+    if (player.type === 'dmc' && player.groundSpeed() >= CONFIG.DMC_FLUX_SPEED) {
+      this.fluxPending = true;
+      if (Math.random() < 0.12) this.graphics.addShake(0.5);
+    }
   }
 
   tickFire(dt: number): void {
@@ -132,15 +137,23 @@ export class PlayerDriving extends DriveControls {
     if (player.deckLevel === 1) return { y: streetOverpassY(x, z) + TOP_LIFT, grass: false };
     if (player.onViaduct) return { y: viaductSurfaceY(player, x, z) + 0.08, grass: false };
     const surface = this.city.wheelSurface(x, z);
-    if (surface.absoluteY) return surface;
+    if (surface.absoluteY) {
+      const y = gutterHeight(surface.y, x, z, player.gutterProbe);
+      return y === surface.y ? surface : { y, grass: false };
+    }
     const deck = streetDeckY(x, z);
     return { y: deck + (player.onPlaceRoad ? 0 : surface.y), grass: surface.grass };
   };
 
-  private driftAndBoost(dt: number): void {
+  private fluxPending = false;
+
+  renderTrails(): void {
     const player = this.host.player;
-    this.graphics.driftMarks(player, this.wheelSurface);
-    this.advanceBoost(dt, player);
+    const flux = this.fluxPending;
+    this.fluxPending = false;
+    if (this.host.onFoot || !player.mesh) return;
+    this.graphics.driftMarks(player, this.wheelSurface, player.mesh);
+    if (flux) this.fluxTrail();
   }
 
   syncNitro(): void {
@@ -151,24 +164,16 @@ export class PlayerDriving extends DriveControls {
 
   private fluxTrail(): void {
     const player = this.host.player;
-    const fx = Math.sin(player.angle), fz = Math.cos(player.angle);
-    const rearDist = player.halfLen * 0.75;
-    const trackWidth = player.spec.wid * 0.42;
-    const rx = fz, rz = -fx;
-
-    const wheelLX = player.pos.x - fx * rearDist + rx * trackWidth;
-    const wheelLZ = player.pos.y - fz * rearDist + rz * trackWidth;
-    const wheelRX = player.pos.x - fx * rearDist - rx * trackWidth;
-    const wheelRZ = player.pos.y - fz * rearDist - rz * trackWidth;
-
-    // Emite o "foguinho" nas rodas traseiras e faíscas/chamas no chão simulando o rastro
-    this.graphics.fluxFlames(wheelLX, 0.3, wheelLZ, player.angle);
-    this.graphics.fluxFlames(wheelRX, 0.3, wheelRZ, player.angle);
-    this.graphics.fluxFlames(wheelLX, 0.1, wheelLZ, player.angle); // Fogo no asfalto
-    this.graphics.fluxFlames(wheelRX, 0.1, wheelRZ, player.angle); // Fogo no asfalto
-
-    if (Math.random() < 0.12) {
-      this.graphics.addShake(0.5);
+    const angle = renderedYaw(player.mesh);
+    const fx = Math.sin(angle), fz = Math.cos(angle);
+    const rear = player.halfLen * .75;
+    for (let side = -1; side <= 1; side += 2) {
+      const offset = side * player.spec.wid * .42;
+      const x = player.mesh.position.x - fx * rear + fz * offset;
+      const z = player.mesh.position.z - fz * rear - fx * offset;
+      const y = this.wheelSurface(x, z).y;
+      this.graphics.fluxFlames(x, .3, z, angle, y);
+      this.graphics.fluxFlames(x, .1, z, angle, y);
     }
   }
 }

@@ -1,8 +1,9 @@
+import { ROAD_DEPTH } from './road-depth';
 import * as THREE from 'three';
 
 export function tireMarkMaterial(): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false,
+    ...ROAD_DEPTH, color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false,
   });
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 vTrack;\n' + shader.vertexShader.replace('#include <begin_vertex>', `

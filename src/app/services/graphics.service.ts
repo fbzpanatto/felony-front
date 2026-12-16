@@ -1,3 +1,4 @@
+import { renderedYaw } from './graphics/render-interpolator';
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import * as THREE from 'three';
 import { CONFIG } from '../models/constants';
@@ -165,8 +166,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     return cityBatch(this.cityAtlas, key);
   }
 
-  fluxFlames(x: number, y: number, z: number, angle: number) {
-    this.fx.fluxFlames(x, y, z, angle);
+  fluxFlames(x: number, y: number, z: number, angle: number, groundY: number) {
+    this.fx.fluxFlames(x, y, z, angle, groundY);
   }
 
   render(dt: number = 0.016, vehicle: Vehicle | null = null, traffic?: readonly Vehicle[], police?: readonly Vehicle[]) {
@@ -383,9 +384,9 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.fx.pickupBurst(x, z, hex);
   }
 
-  driftMarks(car: Vehicle, surfaceAt: WheelSurfaceAt): void {
+  driftMarks(car: Vehicle, surfaceAt: WheelSurfaceAt, shown?: THREE.Group): void {
     if (!car.drifting) return this.fx.endWheelMarks();
-    this.fx.wheelMarks(car.pos.x, car.pos.y, car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt);
+    this.fx.wheelMarks(shown?.position.x ?? car.pos.x, shown?.position.z ?? car.pos.y, shown ? renderedYaw(shown) : car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt);
   }
 
   addShake(v: number) {

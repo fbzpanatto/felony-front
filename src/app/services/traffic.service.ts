@@ -58,10 +58,11 @@ export class TrafficService {
 
   init(scene: THREE.Scene) { this.scene = scene; this.spawner.setScene(scene); }
 
-  reset(): void {
+  reset(keepTrailer: Vehicle | null = null): void {
     this.pool.clear(this.scene);
-    for (const c of this.cars) c.dispose(this.scene);
+    for (const c of this.cars) if (c !== keepTrailer) c.dispose(this.scene);
     this.cars.length = 0;
+    if (keepTrailer) this.cars.push(keepTrailer);
     const lanes = this.city.streetWorld?.lanes;
     if (!lanes) {
       this.street = null;

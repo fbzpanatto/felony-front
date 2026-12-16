@@ -1,3 +1,4 @@
+import { supportAxles } from '../real-road/axle-support';
 import { WORKS_HALF_WIDTH, WORKS_Z } from './sp070-closure';
 import { MathUtils, type Vector2 } from 'three';
 import { streetTileContract } from '../../../models/organic-street-region';
@@ -119,6 +120,7 @@ export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: n
   yield;
   return yield* realRoadSteps({
     points: points.map(p => [p[0], p[1]]), heights, stations, sections, bendAxis: points.map(p => [p[0], p[1]]), origin: { x: 0, z: 0 },
+    firstPavedSpan: 0,
     openEnd: pack.townLoopCm ? (c === 'e' ? 'end' : 'start') : undefined,
     heightAt, kilometerMarks: marks, altitude: y => pack.altitudeOffsetM + y, taperMetersPerLane: TAPER_M_PER_LANE,
   });
@@ -195,18 +197,18 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
   const sites = sp070Sites(pack, e, w);
   const uturn = sp070UTurn(e, w, pack.townLoopCm ? -25865 : undefined);
   const reverseTurn = pack.townLoopCm ? sp070UTurn(w, e, -25975) : undefined;
-  const nearer = (x: number, z: number): { road: RealRoad; near: ReturnType<RealRoad['sample']>; bulb: boolean } => {
-    const a = sites.widen(e.sample(x, z), x, z), b = w.sample(x, z);
+  function nearer(x: number, z: number, contact = false, previousY?: number) {
+    const east = contact ? e.surfaceSample(x,z) : e.sample(x,z);
+    const a = sites.widen(east,x,z,contact), b = contact ? w.surfaceSample(x,z) : w.sample(x,z);
     const c = (reverseTurn && z < -25920 ? reverseTurn : uturn).sample(x,z);
-    const best = b.offset - b.radius < a.offset - a.radius ? { road: w, near: b } : { road: e, near: a };
-    return c.offset - c.radius < best.near.offset - best.near.radius ? { road: e, near: c, bulb: true } : { ...best, bulb: false };
-  };
-  const padSupport = (v: Vehicle): void => {
-    const dx = Math.sin(v.angle) * v.halfLen, dz = Math.cos(v.angle) * v.halfLen;
-    const front = nearer(v.pos.x + dx, v.pos.y + dz).near.height, rear = nearer(v.pos.x - dx, v.pos.y - dz).near.height;
-    v.roadY = (front + rear) / 2;
-    v.roadGrade = (front - rear) / (2 * v.halfLen);
-  };
+    const stacked = previousY !== undefined && a.offset <= a.radius && b.offset <= b.radius && Math.abs(a.height-b.height) > 1;
+    const west = stacked ? Math.abs(b.height-previousY) < Math.abs(a.height-previousY) : b.offset-b.radius < a.offset-a.radius;
+    const near = west ? b : a;
+    if (c.offset-c.radius < near.offset-near.radius) return { road: e, near: c, bulb: true };
+    return { road: west ? w : e, near, bulb: false };
+  }
+  const surfaceSample = (x: number, z: number) => nearer(x,z,true).near;
+  const siteGround = { groundY: (x: number, z: number) => surfaceSample(x,z).height };
   const leftOf = (road: RealRoad, near: ReturnType<RealRoad['sample']>, x: number, z: number): boolean => {
     const s = sectionAt(road.sections, near.along);
     return (x - s.p.x) * s.tz - (z - s.p.z) * s.tx > 0;
@@ -221,7 +223,7 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
     ...e,
     points: [...e.points, ...w.points], heights: [...e.heights, ...w.heights], layout: [...e.layout, ...w.layout],
     sections: [...e.sections, ...w.sections], rails: [...e.rails, ...w.rails],
-    sample: (x, z) => nearer(x, z).near,
+    sample: (x, z) => nearer(x, z).near, surfaceSample,
     terrainHeight: (x, z, near = nearer(x, z).near) => medianCap(x, z, e.terrainHeight(x, z, near)),
   };
   const segments = yield* railSegments(e, w, sites, uturn, reverseTurn);
@@ -244,13 +246,13 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
     covers,
     groundY: (x, z) => {
       if (!covers(x, z)) return null;
-      const { near, bulb } = nearer(x, z);
+      const { near, bulb } = nearer(x,z,true);
       if (near.offset <= near.radius + 0.7) return near.height;
       return medianCap(x, z, bulb ? e.terrainHeight(x, z, near) : e.terrainHeight(x, z));
     },
     support: v => {
-      if (sites.onPad(v.pos.x, v.pos.y) || uturn.onBulb(v.pos.x, v.pos.y) || reverseTurn?.onBulb(v.pos.x, v.pos.y)) padSupport(v);
-      else nearer(v.pos.x, v.pos.y).road.support(v, true);
+      if (sites.onPad(v.pos.x, v.pos.y) || uturn.onBulb(v.pos.x, v.pos.y) || reverseTurn?.onBulb(v.pos.x, v.pos.y)) supportAxles(siteGround,v,2*v.halfLen);
+      else nearer(v.pos.x, v.pos.y, false, v.roadY).road.support(v, true);
       v.roadCurv = 0;
     },
     collide: (pos, radius, out, twoSided = false) => {

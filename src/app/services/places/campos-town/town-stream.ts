@@ -1,3 +1,5 @@
+import { squareAt, squarePoint } from './neighborhood-squares';
+import type { Lot } from './town-lots';
 import { girardiTrees, parkTrees } from './park-gardens';
 import { chavesTile, capivariTile, gazeboTile } from './park-surfaces';
 import { townParks } from './town-parks';
@@ -85,19 +87,25 @@ export class TownStream {
     if (tile) {
       const overlay = townTexture(pack, tile, 1, undefined, true);
       const material = townGroundMaterial(this.materials, overlay, tile);
+      yield;
       const ground = yield* townGround(this.world, tile, material);
+      yield;
       floor = ground.floor;
       this.world.floors.set(tile, floor);
       const edges = new TownBarriers();
       const access = this.houses ? new TownAccess(tile, floor) : undefined;
+      let lots: Lot[] = [];
       if (this.houses) {
-        const lots = townHouses(group, pack, tile, this.houses, edges, floor, overlay, access);
+        lots = townHouses(group, pack, tile, this.houses, edges, floor, overlay, access);
         frontages(group, lots, floor, edges);
       }
-      townParks(group, tile, floor, this.world.water, edges);
+      yield;
+      townParks(group, tile, floor, this.world.water, edges, pack, lots, overlay);
       canPlant = plantingArea(pack, tile, overlay);
       verge = townVerge(pack, tile, canPlant, floor);
+      yield;
       const streets = yield* townRoad(pack, tile, edges, route.sections[1], this.world.grade);
+      yield;
       const deck = new TownDeck();
       for (const index of streets.spans) deck.add(streets.sections[index], streets.sections[index+1]);
       group.add(ground.mesh);
@@ -107,7 +115,9 @@ export class TownStream {
         group.add(water);
         roadView(group, water);
       }
+      yield;
       forestTerrain(group, ground.mesh, this.assets);
+      yield;
       yield* townPavement(group, streets, deck, route.sections[1], access, this.materials['apron'] as THREE.MeshStandardMaterial);
       this.world.decks.set(tile, deck);
       this.world.barriers.set(tile, edges);
@@ -132,8 +142,15 @@ export class TownStream {
           landscapeView(group, landscape);
           if (plants && this.assets) {
             plants.thicken(rect,canPlant,floor);
+            const square = tile && squareAt(tile);
+            if (square) for (const u of [-8,8]) {
+              const { x,z } = squarePoint(square.site,u,1);
+              if (Math.floor(x/rect.sizeX) === ix && Math.floor(z/rect.sizeZ) === iz) {
+                plants.treeAt(u<0 ? 0 : 1,x,floor(x,z)-.17,z,x,7);
+              }
+            }
             if (ix === 4 && iz === -13) {
-              for (const [x,z,h] of [[1069,-2201,6],[1062,-2209,8],[1067,-2191,7],[1080,-2201,7]]) {
+              for (const [x,z,h] of [[1061,-2204,6],[1062,-2209,8],[1067,-2191,7],[1080,-2201,7]]) {
                 plants.treeAt(0,x,floor(x,z)-.17,z,x,h);
               }
             }
@@ -153,8 +170,8 @@ export class TownStream {
     return { i, j, group };
   }
 
-  private pump(i: number, j: number) {
-    const stop = performance.now() + 5;
+  private pump(i: number, j: number, budget = 5) {
+    const stop = performance.now() + budget;
     do {
       this.job ??= this.build(i,j);
       const result = this.job.next();
@@ -228,7 +245,11 @@ export class TownStream {
       a = u;
       b = v;
     }
-    if (this.job || best < Infinity) this.pump(a,b);
+    if (this.job || best < Infinity) {
+      const edgeX = Math.max(0, Math.abs(a-x) - .5) * W;
+      const edgeZ = Math.max(0, Math.abs(b-z) - .5) * D;
+      this.pump(a, b, Math.hypot(edgeX, edgeZ) < 225 ? 5 : 1.5);
+    }
     if (!this.dirty) return false;
     this.dirty = false;
     markStaticShadowDirty();

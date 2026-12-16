@@ -1,4 +1,5 @@
 import type { Vector2 } from 'three';
+import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { CONFIG } from './constants';
 import type { VehicleRole, VehicleSpec } from './types';
 import { clamp } from './utils';
@@ -107,6 +108,7 @@ export function terrainDrag(offroad: number, multiplier: number, speed: number):
 }
 
 export class VehiclePhysics {
+  readonly driftContact = new DriftContact();
   private carryingBoostSpeed = false;
   private driftYawRate: number = 0;
   private driftSpinDir: number = 0;
@@ -123,11 +125,27 @@ export class VehiclePhysics {
     return driftCharacter(vehicle.spec.driftGrip || CONFIG.GRIP_DRIFT, CONFIG.VEHICLES[vehicle.type]?.driftGrip ?? vehicle.spec.driftGrip);
   }
   public resetDrift(): void {
+    this.driftContact.reset();
     this.driftYawRate = 0;
     this.driftRecoverT = 0;
     this.recoverGrip = 0;
     this.exitYaw = 0;
     this.prevHandbrake = false;
+  }
+
+  public contactDrift(vehicle: Vehicle, speed: number): void {
+    if (vehicle.role !== 'player') return;
+    const response = this.driftContact.hit(speed);
+    if (response === 'scrape') return;
+    if (response === 'hard') {
+      vehicle.traumaTimer = HARD_RECOVERY;
+      this.driftRecoverT = 0;
+    } else if (vehicle.drifting && this.recoverGrip > 0) {
+      this.driftRecoverT = CONFIG.DRIFT_GRIP_RECOVER;
+    }
+    vehicle.drifting = false;
+    vehicle.driftSpinT = vehicle.driftKickT = vehicle.driftCarry = vehicle.driftSide = 0;
+    this.driftYawRate = this.exitYaw = 0;
   }
 
   public applyImpulse(vehicle: Vehicle, ix: number, iz: number, approach?: number): void {
@@ -144,22 +162,8 @@ export class VehiclePhysics {
     if (vehicle.role === 'player') {
       const forward = vehicle.vel.x * fx + vehicle.vel.y * fz;
       vehicle.lateral = vehicle.vel.x * fz - vehicle.vel.y * fx;
+      if (approach !== undefined) this.contactDrift(vehicle, approach);
       const sliding = vehicle.drifting || vehicle.driftSpinT > 0 || vehicle.driftKickT > 0;
-      if (approach !== undefined) {
-        const sideHit = Math.abs(along) < Math.hypot(dvx, dvz) * 0.55;
-        const recovery = approach > 12 ? 0.6 : sideHit && approach > 0.8 ? 0.35 : sliding && approach > 2 ? 0.3 : 0;
-        if (recovery > 0) {
-          vehicle.traumaTimer = Math.max(vehicle.traumaTimer, recovery);
-          vehicle.drifting = false;
-          vehicle.driftSpinT = 0;
-          vehicle.driftKickT = 0;
-          vehicle.driftCarry = 0;
-          vehicle.driftSide = 0;
-          this.driftYawRate = 0;
-          this.driftRecoverT = 0;
-          this.exitYaw = 0;
-        }
-      }
       vehicle.speed = sliding && vehicle.traumaTimer <= 0
         ? Math.sign(vehicle.speed) * vehicle.vel.length() : forward;
       return;
@@ -252,7 +256,8 @@ export class VehiclePhysics {
     const brakeLoad = (1 + towMassRatio * CONFIG.TRAILER_BRAKE_EFFICIENCY) / (1 + towMassRatio);
     const brake = (S.brake || CONFIG.BRAKE_DECEL) * surfaceGrip * brakeLoad;
     const speedSign = Math.sign(vehicle.speed);
-    const driftHb = ctl.handbrake && vehicle.usesDriftBrake;
+    if (vehicle.role === 'player') this.driftContact.step(dt);
+    const driftHb = ctl.handbrake && vehicle.usesDriftBrake && !this.driftContact.blocked;
     const spaceBrake = ctl.handbrake && !vehicle.usesDriftBrake;
     let a = 0;
     vehicle.braking = spaceBrake || (!!ctl.brake && vehicle.speed > 0.4);
@@ -352,7 +357,7 @@ export class VehiclePhysics {
       yaw = clamp(rawYaw, -maxYaw, maxYaw);
       if (support > 0) bankForce -= Math.sign(bankForce)*Math.max(0, Math.abs(yaw)*vAbs - maxG*9.81);
       if ((powerOversteer > 0 || S.drivetrain === 'fwd') && vehicle.speed > CONFIG.POWER_SLIP_MIN_SPEED
-        && !ctl.handbrake && !vehicle.drifting && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0) {
+        && !this.driftContact.blocked && !ctl.handbrake && !vehicle.drifting && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0) {
         const cornerLoad = clamp(Math.abs(rawYaw) / maxYaw, 0, 1);
         const driveLoad = clamp(accelReal / lateralLimit, 0, 1) * vehicle.driftThrottle;
         const speedWindow = clamp((vAbs - CONFIG.POWER_SLIP_MIN_SPEED) / CONFIG.POWER_SLIP_MIN_SPEED, 0, 1) * (1 - tNorm);
@@ -363,7 +368,7 @@ export class VehiclePhysics {
       }
     }
     // Contra-esterço no drift não gira o carro de volta: só fecha o ângulo-alvo abaixo.
-    if ((vehicle.drifting || this.driftRecoverT > 0) && Math.abs(vehicle.lateral) > 1.5 && yaw * vehicle.lateral > 0) yaw = 0;
+    if ((vehicle.drifting || (this.driftRecoverT > 0 && !this.driftContact.blocked)) && Math.abs(vehicle.lateral) > 1.5 && yaw * vehicle.lateral > 0) yaw = 0;
     const startAngle = vehicle.angle;
     vehicle.angle += yaw * dt;
 
@@ -430,7 +435,13 @@ export class VehiclePhysics {
     const recoverR = 1 - this.driftRecoverT / CONFIG.DRIFT_GRIP_RECOVER;
     const ease = recoverR * recoverR * (3 - 2 * recoverR);
     const grip = vehicle.driftSpinT > 0 ? driftGrip : vehicle.drifting ? driftGrip * (1 - CONFIG.DRIFT_SPIN_GRIP * driftThrottle) + (normalGrip - driftGrip) * (1 - vehicle.driftCarry) ** 2 : (vehicle.traumaTimer > 0 ? normalGrip * 2.5 : this.driftRecoverT > 0 ? this.recoverGrip + (normalGrip - this.recoverGrip) * ease : normalGrip);
-    if (vehicle.drifting) { this.recoverGrip = grip; this.driftRecoverT = 0; } else this.driftRecoverT = Math.max(0, this.driftRecoverT - dt);
+    if (vehicle.drifting) {
+      this.recoverGrip = grip;
+      this.driftRecoverT = 0;
+    } else if (this.driftRecoverT > 0) {
+      const rate = this.driftContact.blocked ? CONFIG.DRIFT_GRIP_RECOVER / CONTACT_RECOVERY : 1;
+      this.driftRecoverT = Math.max(0, this.driftRecoverT - dt * rate);
+    }
     const lateralTarget = powerSlipAngle > 0 ? -Math.sign(yaw) * vehicle.speed * Math.sin(powerSlipAngle) : 0;
     const lateralRetention = Math.exp(-grip * dt);
     vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
@@ -497,13 +508,11 @@ export class VehiclePhysics {
     const firstTouch = vehicle.contact <= 0;
     vehicle.contact = 0.12;
 
+    this.contactDrift(vehicle, -vn);
     if (vn >= 0) return 0;
     this.exitYaw = 0;
 
     const impact = -vn;
-    if (impact > 12) {
-      vehicle.traumaTimer = 0.6;
-    }
 
     const pn = vehicle.push.x * n.x + vehicle.push.y * n.y;
     if (pn < 0) {

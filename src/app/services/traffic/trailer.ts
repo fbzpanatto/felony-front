@@ -1,3 +1,4 @@
+import { placeGroundY } from '../game/place-support';
 import { CONFIG } from '../../models/constants';
 import { clamp, wrapAngle } from '../../models/utils';
 import { Vehicle } from '../../models/vehicle';
@@ -20,11 +21,17 @@ export function attachTrailer(tractor: Vehicle): Vehicle {
   trailer.isTrailer = true;
   trailer.tractor = tractor;
   tractor.trailer = trailer;
+  alignTrailer(tractor);
+  return trailer;
+}
+
+export function alignTrailer(tractor: Vehicle): void {
+  const trailer = tractor.trailer;
+  if (!trailer) return;
   trailer.angle = tractor.angle;
   const c = trailerCenter(tractor.pos.x, tractor.pos.y, tractor.angle);
   trailer.pos.set(c.x, c.z);
   followTrailer(tractor);
-  return trailer;
 }
 
 export function trailerCenter(x: number, z: number, angle: number): { x: number; z: number } {
@@ -54,7 +61,7 @@ export function followTrailer(tractor: Vehicle): void {
     tractor.push.set(0, 0);
     tr.speed = 0;
     tr.vel.set(0, 0);
-    syncTrailerState(tractor, tr);
+    syncTrailerState(tractor, tr, ax, az);
     return;
   }
   const rel = clamp(raw, -HITCH_LIMIT, HITCH_LIMIT);
@@ -65,17 +72,21 @@ export function followTrailer(tractor: Vehicle): void {
   tr.pos.set(kx - sa * SEMI_KINGPIN_Z, kz - ca * SEMI_KINGPIN_Z);
   tr.speed = tractor.speed * Math.cos(rel);
   tr.vel.set(sa * tr.speed, ca * tr.speed);
-  syncTrailerState(tractor, tr);
+  syncTrailerState(tractor, tr, tr.pos.x + sa * SEMI_TRAILER_AXLE_Z, tr.pos.y + ca * SEMI_TRAILER_AXLE_Z);
 }
 
-function syncTrailerState(tractor: Vehicle, tr: Vehicle): void {
+function syncTrailerState(tractor: Vehicle, tr: Vehicle, axleX: number, axleZ: number): void {
   tr.dir = tractor.dir;
   tr.lane = tractor.lane;
   tr.node = tractor.node;
   tr.braking = tractor.braking;
   tr.stopped = tractor.stopped;
-  tr.roadGrade = tractor.roadGrade * Math.cos(tr.angle - tractor.angle);
-  tr.roadY = tractor.roadY + tractor.roadGrade * SEMI_FIFTH_Z - tr.roadGrade * SEMI_KINGPIN_Z;
+  const pinY = tractor.roadY + tractor.roadGrade * SEMI_FIFTH_Z;
+  const axleY = placeGroundY(axleX, axleZ);
+  tr.onPlaceRoad = axleY !== null;
+  tr.roadGrade = axleY === null ? tractor.roadGrade * Math.cos(tr.angle - tractor.angle)
+    : (pinY - axleY) / (SEMI_KINGPIN_Z - SEMI_TRAILER_AXLE_Z);
+  tr.roadY = pinY - tr.roadGrade * SEMI_KINGPIN_Z;
   tr.roadSegS = tractor.roadSegS;
   tr.roadCurv = tractor.roadCurv;
 }

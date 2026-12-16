@@ -4,6 +4,8 @@ import { ROAD_PROFILES } from '../../../models/road-profile';
 import { GUTTER, type GutterHit } from '../../../models/gutter';
 import type { Vehicle } from '../../../models/vehicle';
 import { railCellKey } from './road-rails';
+import { supportAxles } from './axle-support';
+import { stripHeight } from './road-strip';
 import { laneTapers } from './road-taper';
 
 export const RAIL_OFFSET: number = GUTTER.width;
@@ -32,6 +34,7 @@ export interface RealRoadInput {
   kilometerMarks: readonly (readonly number[])[];
   altitude: (y: number) => number;
   gutters?: boolean;
+  firstPavedSpan?: number;
   taperMetersPerLane?: number;
   openEnd?: 'start' | 'end';
 }
@@ -215,7 +218,10 @@ function* build(input: RealRoadInput) {
     memo = measure(x, z);
     return memo;
   }
-  function measure(x: number, z: number, hit?: GutterHit) {
+  function surfaceSample(x: number, z: number, dx = 0, dz = 0) {
+    return measure(x,z,undefined,input.firstPavedSpan,dx,dz);
+  }
+  function measure(x: number, z: number, hit?: GutterHit, firstPavedSpan?: number, dx = 0, dz = 0) {
     let nearest = Infinity, index = 0;
     const candidates = cells.get(railCellKey(Math.floor(x / SAMPLE_CELL), Math.floor(z / SAMPLE_CELL)));
     if (!candidates) return { cut: 0, along: 0, grade: 0, gate: 0, height: 0, offset: Infinity, radius: 0, structure: 'road' };
@@ -245,8 +251,11 @@ function* build(input: RealRoadInput) {
       hit.offset = (x-MathUtils.lerp(a.p.x,b.p.x,t))*hit.nx + (z-MathUtils.lerp(a.p.z,b.p.z,t))*hit.nz - MathUtils.lerp(a.radius,b.radius,t);
     }
     const cut = Math.sign(side) * MathUtils.lerp(a.rightCut - a.leftCut, b.rightCut - b.leftCut, t);
-    return { cut, along, grade, gate: Math.floor(position), height: spine[index].y + t * (spine[index + 1].y - spine[index].y), offset: Math.sqrt(nearest),
-      radius: sections[index].radius + t * (sections[index + 1].radius - sections[index].radius), structure: sections[index].layout.structure };
+    const radius = a.radius + t * (b.radius - a.radius), offset = Math.sqrt(nearest);
+    const surface = firstPavedSpan !== undefined && offset <= radius + RAIL_OFFSET
+      ? stripHeight(sections, index, firstPavedSpan, x, z, dx, dz) : null;
+    return { cut, along, grade, gate: Math.floor(position), height: surface ?? a.p.y + t * (b.p.y - a.p.y),
+      offset, radius, structure: a.layout.structure };
   }
   function terrainHeight(x: number, z: number, road = sample(x, z)) {
     const natural = heightAt(x, z);
@@ -265,22 +274,20 @@ function* build(input: RealRoadInput) {
     const profile = road.cut > 0 ? Math.max(base, rock) : Math.min(base, MathUtils.lerp(bed, natural, MathUtils.smoothstep(clearance, 5, 13)));
     return MathUtils.lerp(base, profile, Math.abs(road.cut) * (1 - MathUtils.smoothstep(clearance, 16, 34)));
   }
-  function supportHeight(x: number, z: number, practice: boolean) {
-    const road = sample(x, z);
-    if (!practice || road.offset <= road.radius + 0.7) return road.height;
+  function practiceHeight(x: number, z: number) {
+    const road = surfaceSample(x, z);
+    if (road.offset <= road.radius + 0.7) return road.height;
     return MathUtils.lerp(road.height, terrainHeight(x, z, road),
       MathUtils.smoothstep(road.offset, road.radius + 0.7, road.radius + 3));
   }
+  const practiceGround = { groundY: practiceHeight };
+  const raceGround = { groundY: (x: number, z: number, dx: number, dz: number) => surfaceSample(x,z,dx,dz).height };
   function support(car: Vehicle, practice = false) {
     car.gutterProbe = input.gutters ? measure : undefined;
-    const dx = Math.sin(car.angle) * car.halfLen, dz = Math.cos(car.angle) * car.halfLen;
-    const front = supportHeight(car.pos.x + dx, car.pos.y + dz, practice);
-    const rear = supportHeight(car.pos.x - dx, car.pos.y - dz, practice);
-    car.roadY = (front + rear) / 2;
-    car.roadGrade = (front - rear) / (2 * car.halfLen);
+    supportAxles(practice ? practiceGround : raceGround, car, 2 * car.halfLen, practice ? 0 : .08);
   }
   function telemetry(x: number, z: number, car?: Vehicle) {
-    const road = sample(x, z);
+    const road = surfaceSample(x, z);
     if (road.offset > road.radius + 1) {
       return car ? { km: null, altitude: altitude(car.roadY), grade: car.roadGrade * 100 } : null;
     }
@@ -294,7 +301,7 @@ function* build(input: RealRoadInput) {
       grade: road.grade * 100,
     };
   }
-  return { points, heights, layout, sections, rails, sample, gutterProbe: measure, support, terrainHeight, telemetry, heightAt, kilometerMarks };
+  return { points, heights, layout, sections, rails, sample, surfaceSample, gutterProbe: measure, support, terrainHeight, telemetry, heightAt, kilometerMarks };
 }
 
 type Built = ReturnType<typeof build> extends Generator<unknown, infer R, unknown> ? R : never;

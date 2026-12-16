@@ -8,6 +8,10 @@ export function capivariTile(tile: TownTile) {
   return tile.i === 9 && tile.j === -10;
 }
 
+export function capivariGateMargin(x: number, z: number) {
+  return Math.abs(x-4246.5) < 1 ? 1.65 - Math.abs(z+3597) : -Infinity;
+}
+
 export function chavesTile(tile: TownTile) {
   return tile.i === 4 && tile.j === -7;
 }
@@ -48,6 +52,7 @@ export const gazeboPaving = `
   vec2 link = plaza - vec2(0.,7.);
   float run = clamp(dot(link,vec2(5.,5.))/50.,0.,1.);
   pathEdge = min(pathEdge,length(link-run*vec2(5.,5.))-1.48);
+  pathEdge = min(pathEdge,max(abs(plaza.x+.5)-4.,abs(plaza.y-10.)-2.75));
   vec2 exitPath = plaza - vec2(5.,12.);
   float along = clamp(dot(exitPath,vec2(13.,6.))/205.,0.,1.);
   pathEdge = min(pathEdge,length(exitPath-along*vec2(13.,6.))-1.48);
@@ -59,6 +64,9 @@ export const chavesPaving = `
   float across = max(abs(plaza.y)-1.5, abs(plaza.x-9.)-37.);
   float along = max(abs(plaza.x)-1.5, abs(plaza.y+.5)-15.);
   float pathEdge = min(across,along);
+  pathEdge = min(pathEdge,max(abs(plaza.x-17.)-2.75,abs(plaza.y+.75)-6.25));
+  pathEdge = min(pathEdge,max(abs(plaza.x-22.)-1.25,abs(plaza.y+2.)-1.65));
+  pathEdge = min(pathEdge,max(abs(plaza.x-38.)-1.5,abs(plaza.y+2.)-2.));
 ${plazaStone}`;
 
 export const domingosPaving = `
@@ -75,6 +83,11 @@ ${plazaStone}`;
 export const lakePaving = `
   vec2 path = vGround.xz - vec2(4215.,-3597.);
   float edgePath = max(abs(path.y)-1.65,abs(path.x-16.)-16.3);
+  edgePath = min(edgePath,max(abs(path.x-11.)-2.5,abs(path.y-8.)-2.));
+  edgePath = min(edgePath,max(abs(path.x-11.5)-1.55,abs(path.y-3.5)-3.));
+  edgePath = min(edgePath,max(abs(path.x-16.)-1.5,abs(path.y+2.)-1.65));
+  edgePath = min(edgePath,max(abs(path.x-20.5)-1.35,abs(path.y)-2.8));
+  edgePath = min(edgePath,max(abs(path.x-24.)-1.65,abs(path.y-3.)-3.));
   float widthPath = clamp(fwidth(edgePath),.015,.15);
   vec2 pathDx = dFdx(path)*.24, pathDy = dFdy(path)*.24;
   if (edgePath < widthPath) {

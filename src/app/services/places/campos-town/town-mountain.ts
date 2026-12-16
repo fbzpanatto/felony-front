@@ -27,7 +27,7 @@ export function* mountainSteps(): Generator<void, RealRoad, void> {
     bendAxis.push([x,z]);
   }
   cached = yield* realRoadSteps({
-    gutters: true, points, heights, stations, sections, bendAxis, origin: { x: 0, z: 0 }, openEnd: 'end',
+    firstPavedSpan: 1, gutters: true, points, heights, stations, sections, bendAxis, origin: { x: 0, z: 0 }, openEnd: 'end',
     heightAt: (x, z) => MathUtils.lerp(groundHeight(x + mountainOrigin.x, z + mountainOrigin.z) - mountainOrigin.y,
       -TOP.y, MathUtils.smoothstep(z,z0,z1)),
     kilometerMarks: [...properties.kilometerMarks, [stations.at(-1)!,24.8]], altitude: y => y + roadMeters[0][2],

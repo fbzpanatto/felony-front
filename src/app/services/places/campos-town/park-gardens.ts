@@ -41,8 +41,8 @@ export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: T
 
   if (chaves) {
     for (let k=0;k<38;k++) {
-      const r = 3.1*Math.sqrt(k/38), a = k*2.4;
-      bush(2004+r*Math.cos(a),-2474+r*Math.sin(a),.68+hash2(k,7)*.46,true);
+      const r = 2.85 + .18*Math.sin(k*4), a = k*2.4;
+      bush(2004+r*Math.cos(a),-2474+r*Math.sin(a),.44+hash2(k,7)*.2,true);
     }
     for (const side of [-1,1]) for (const row of [-1,1]) {
       for (let k=0;k<16;k++) {
@@ -54,14 +54,15 @@ export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: T
     for (let k=0;k<108;k++) {
       const a = k*Math.PI/54, r = 9.55+hash2(k,7)*.42;
       const u = r*Math.sin(a), v = r*Math.cos(a);
-      if (Math.abs(u-v)<3.1 || (v>0 && Math.abs(u)<2.1) || (v>8.2 && u>0)) continue;
+      if (Math.abs(u-v)<3.1 || (v>0 && Math.abs(u)<2.1) || (v>8.2 && u>-5)) continue;
       bush(1439+u,-1116+v,.53+hash2(k,8)*.37,k%3!==0);
     }
   } else {
     for (let k=0;k<36;k++) {
       const x = 4217+k*.79;
       if (k%11<3) continue;
-      bush(x,-3599.45,.52+hash2(k,3)*.23,k%3===0);
+      if (Math.abs(x-4231)>2 && Math.abs(x-4235.5)>1.9) bush(x,-3599.45,.52+hash2(k,3)*.23,k%3===0);
+      if (Math.abs(x-4226.5)<2.1 || Math.abs(x-4235.5)<1.9 || Math.abs(x-4239)<2.2) continue;
       bush(x,-3594.55,.45+hash2(k,4)*.29,k%4===0);
     }
     const surface = water.sample(4203,-3597)?.level;

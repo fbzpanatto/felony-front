@@ -112,7 +112,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     const x = span.x + span.dx / 2, z = span.z + span.dz / 2;
     const local = x >= tile.minX && x < tile.minX + W && z >= tile.minZ && z < tile.minZ + D;
     if (x < tile.minX - halo || x > tile.minX + W + halo || z < tile.minZ - halo || z > tile.minZ + D + halo) continue;
-    if (++work % 40 === 0) yield;
+    if (++work % 8 === 0) yield;
     const a = endpoint(pack, span, false, summit), b = endpoint(pack, span, true, summit);
     const fork = span.road === pack.manifest.roads[229002366] ? forks[0]
       : span.road === pack.manifest.roads[258848034] ? forks[1] : undefined;
@@ -140,6 +140,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   yield* corners.finish(sections, spans, barriers);
   // A removed median still needs asphalt and wheel support between the two axes.
   for (let j = 0; j < approaches; j++) {
+    if (j && j % 128 === 0) yield;
     const i = spans[j];
     const start = sections[i];
     if (start.layout.structure === 'road' && !rings.has(start)) {

@@ -60,6 +60,29 @@ describe('Mountain drift', () => {
     }
   });
 
+  it('discards only the active chain on contact at the finish', () => {
+    const test = new Attempt(route);
+    const car = new Vehicle('player', 'bavarian', 0);
+    car.speed = 15;
+    car.vel.set(0, 15);
+    car.lateral = 15;
+    car.drifting = true;
+    car.pos.y = 20;
+    test.tick(1, car);
+    car.drifting = false;
+    car.pos.y = 40;
+    test.tick(1, car);
+    const banked = test.points;
+    expect(banked).toBeGreaterThan(0);
+    car.drifting = true;
+    car.pos.y = 60;
+    test.tick(1, car);
+    car.applyImpulse(-car.mass * 3, 0, 4);
+    car.pos.y = 100;
+    test.tick(1, car);
+    expect(test.result?.value).toBe(banked);
+  });
+
   it('rates drift scores at the inclusive medal boundaries', () => {
     course.targets.forEach((target, i) => expect(stars(course, target)).toBe(i + 1));
   });

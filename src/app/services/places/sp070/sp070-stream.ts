@@ -19,6 +19,8 @@ import { drawStation, drawTollPlaza, padMesh, TollArms, tollSign, uturnMesh, typ
 
 const SERRA_HALF_TILE = -144;
 const LOAD_Z = -900;
+// Campos owns the first 12 km from the summit. Leave 9 km to preload the connecting corridor.
+const DESCENT_LOAD_Z = CAMPOS_TOP.z + 3000;
 const KEEP_TILES = 1;
 const EVICT_TILES = 2;
 const LOOK_AHEAD_M = 400;
@@ -56,7 +58,6 @@ export class Sp070Stream {
   private west: RealRoad | null = null;
   private guardPost?: GuardPost;
   private forest?: ForestAssets | null;
-  private forestRequested = false;
   private tileJob: { readonly key: string; readonly steps: Generator<void, THREE.Group, void> } | null = null;
   private road: Sp070Road | null = null;
   private last: { x: number; z: number } | null = null;
@@ -156,6 +157,7 @@ export class Sp070Stream {
 
   private load(): void {
     this.phase = 'loading';
+    void mountainAssets().then(assets => { this.forest = assets; });
     this.started = performance.now();
     Promise.all([loadCorridor(), loadGuardPost()]).then(([pack, post]) => {
       this.guardPost = post;
@@ -168,7 +170,7 @@ export class Sp070Stream {
   }
 
   private advance(pz: number): void {
-    if (this.phase === 'idle' && pz < LOAD_Z) {
+    if (this.phase === 'idle' && pz < LOAD_Z && pz >= DESCENT_LOAD_Z) {
       this.load();
       return;
     }
@@ -391,10 +393,6 @@ export class Sp070Stream {
 
   private buildNearest(px: number, pz: number, here: { i: number; j: number }): boolean {
     if (this.tileJob) return this.pumpTile(here);
-    if (!this.forestRequested && here.j * 2 <= SERRA_HALF_TILE + 10) {
-      this.forestRequested = true;
-      void mountainAssets().then(assets => { this.forest = assets; });
-    }
     const road = this.road!, pack = this.pack!;
     const wanted = this.wanted(px, pz, here);
     let best: { ix: number; iz: number; distance: number } | null = null;
@@ -410,8 +408,8 @@ export class Sp070Stream {
     const key = halfKey(best.ix, best.iz);
     const rect = { ix: best.ix, iz: best.iz, sizeX: HALF_TILE_W, sizeZ: HALF_TILE_D };
     const serra = best.iz < SERRA_HALF_TILE;
-    if (serra && this.forest === undefined) return false;
-    const forest = serra && this.forest ? { assets: this.forest, origin: CAMPOS_TOP } : undefined;
+    if (this.forest === undefined) return false;
+    const forest = this.forest ? { assets: this.forest, origin: CAMPOS_TOP, highway: !serra } : undefined;
     this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials,
       serra ? 'SP-123' : SP070_LABEL, road.sites.skipEdge, forest, this.guardPost) };
     return this.pumpTile(here);

@@ -161,6 +161,29 @@ describe('walking on a street bridge deck', () => {
     return foot.person.position.y;
   }
 
+  it('starts observation immediately but waits for the animation and server before entry', () => {
+    const old = new Vehicle('player', 'sedan', 0);
+    old.pos.set(50, 0);
+    const car = new Vehicle('traffic', 'sedan', 0);
+    car.pos.set(10, 3);
+    car.roadY = DECK_SLOPE * 10;
+    const foot = walker(true, old);
+    const observeEntry = jasmine.createSpy('observe');
+    const confirmEntry = jasmine.createSpy('enter').and.returnValue(false);
+    Object.assign(foot, {
+      onFoot: true, observeEntry, confirmEntry, gameState: { isShopOpen: () => false },
+      traffic: { list: () => [car], isStealable: () => true },
+    });
+    foot.person.position.set(10, 0, 0);
+    foot.step(CONFIG.FIXED_DT);
+    foot.toggleFoot();
+    expect(observeEntry).toHaveBeenCalledOnceWith(car);
+    expect(confirmEntry).not.toHaveBeenCalled();
+    for (let i = 0; i < 1.25 / CONFIG.FIXED_DT; i++) foot.step(CONFIG.FIXED_DT);
+    expect(confirmEntry).toHaveBeenCalledOnceWith(car);
+    expect(foot.onFoot).toBeTrue();
+  });
+
   it('keeps the walker on the street deck', () => {
     for (const onRoad of [true, false]) {
       const flat = flatStandY(onRoad);

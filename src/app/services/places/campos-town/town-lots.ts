@@ -2,10 +2,12 @@ import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-desc
 import { TERRAIN_STEP } from '../real-road/road-mesh';
 import { hash2 } from '../../../models/utils';
 import type { Terrace } from './town-earthworks';
+import { hillside } from './hillside-houses';
 import { grove } from './town-habitat';
 import type { TownPack, TownTile } from './town-pack';
 
 export const urbanBuildings = {
+  [hillside]: { frontage: 'wood', half: .506, back: .431, front: .478, size: 8, min: 7.5 },
   'clinica-compacta': { frontage: 'public', half: .475, back: .418, front: .39, size: 13.5, min: 11.5 },
   'deposito-duplo': { frontage: 'public', half: .487, back: .39, front: .37, size: 18, min: 13.5 },
   'escola-de-bairro': { frontage: 'public', half: .49, back: .25, front: .31, size: 21, min: 17 },
@@ -48,6 +50,10 @@ const smallShops: readonly Building[] = ['loja-com-arcadas','loja-com-apartament
 
 function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: number): Building {
   // Pin unique landmarks to surveyed terraces, independent of tile iteration order.
+  if (site[0] === 208707 && site[2] === -131173) return 'loja-com-arcadas';
+  if (site[0] === 490447 && site[2] === -452299) return 'mercado-de-bairro';
+  if (site[0] === 178736 && site[2] === -252226) return 'chocolateria';
+  if (site[0] === -136877 && site[2] === -206969) return 'loja-com-apartamentos';
   if (site[0] === 244743 && site[2] === -225328) return 'chocolateria';
   if (site[0] === 246460 && site[2] === -228387) return 'loja-com-apartamentos';
   if (site[0] === 223430 && site[2] === -234978) return 'casa-serrana';
@@ -78,6 +84,13 @@ function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: n
     if (roll < .47) return 'pousada-enxaimel';
     if (roll < .6) return 'loja-com-apartamentos';
     return 'comercial-capivari';
+  }
+  if (capivari > 1100 && /^(residential|living_street)$/.test(road.highway) &&
+      Math.abs(x - tile.i * W) < W/2 - 12 && Math.abs(z - tile.j * D) < D/2 - 12) {
+    const dx = pack.naturalHeight(tile, x + 10, z) - pack.naturalHeight(tile, x - 10, z);
+    const dz = pack.naturalHeight(tile, x, z + 10) - pack.naturalHeight(tile, x, z - 10);
+    const rise = Math.hypot(dx, dz);
+    if (rise >= 2.4 && roll < (rise >= 4 ? .61 : .38)) return hillside;
   }
   if (/^(primary|secondary|tertiary)$/.test(road.highway) && neighbors >= 3 && site[1] < 7500) {
     if (tourist && roll < .28) return variant < .55 ? 'pousada-enxaimel' : 'hotel-urbano';

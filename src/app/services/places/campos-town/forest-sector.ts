@@ -18,7 +18,8 @@ export function forestSector(
   group: T.Group,
   plants: ForestPlanting,
   assets: ForestAssets,
-  mountain = 0
+  mountain = 0,
+  highway = false
 ) {
   const { trees, triangles: allowance } = plants;
   if (!trees.length) return;
@@ -46,12 +47,20 @@ export function forestSector(
   const far = make(assets.quad, assets.material, assets.levels ? 0 : trees.length);
   const dynamic = [...near, far].filter((m) => m !== undefined);
   const candidates: Tree[] = [];
+  const sectorBox = new T.Box3();
+  const crowns = new T.Box3();
+  for (const t of trees) {
+    sphere.center.copy(t.base);
+    sphere.center.y += t.height * .5;
+    sphere.radius = t.height * 1.02;
+    crowns.union(sphere.getBoundingBox(sectorBox));
+  }
   const nearRange = 40 + 24 * mountain;
   const lowRange = 14 + 10 * mountain;
   onChunkView(root, (camera, frustum, offset, focus, frame, scene) => {
     const live = assets.levels && forestFrame(scene, assets);
     const stableView = keepsVisibleDetail(camera);
-    live?.sector(offset);
+    live?.sector(offset, highway);
     for (const m of dynamic) {
       m.visible = false;
       m.count = 0;
@@ -59,6 +68,10 @@ export function forestSector(
 
     if (focus) origin.copy(focus);
     else origin.copy(camera.position).sub(offset);
+    if (!frustum.intersectsBox(sectorBox.copy(crowns).translate(offset)) || bounds.distanceToPoint(origin) > 300) {
+      if (live) live.allowance += allowance;
+      return;
+    }
     candidates.length = 0;
     for (const tree of trees) {
       sphere.center.copy(tree.base).add(offset);

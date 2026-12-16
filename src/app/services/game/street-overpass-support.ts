@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { supportAxles } from '../places/real-road/axle-support';
 import type { Vehicle } from '../../models/vehicle';
 import { FLYOVER_BODY_Y, FLYOVER_WALL_M, flyoverToeM, type OverpassSample } from '../../models/world-overpasses';
 
@@ -15,11 +16,8 @@ export function setStreetOverpass(overpass: StreetOverpass | null): void {
 }
 
 const centre = (): OverpassSample => ({ s: 0, lateral: 0, y: 0, dy: 0, flyover: null });
-const CENTRE = centre(), FRONT = centre(), REAR = centre(), PROBE = centre();
-
-function axleY(x: number, z: number, out: OverpassSample): number {
-  return streetOverpass!(x, z, out) ? out.y : 0;
-}
+const CENTRE = centre(), PROBE = centre();
+const deck = { groundY: streetOverpassY };
 
 /** Level 1 follows the profile between the toes; level 0 only climbs on at the toe band, inside the curb lines. */
 export function rideStreetOverpass(v: Vehicle): boolean {
@@ -39,11 +37,7 @@ export function rideStreetOverpass(v: Vehicle): boolean {
     return false;
   }
   v.deckLevel = 1;
-  const fx = Math.sin(v.angle), fz = Math.cos(v.angle), half = v.wheelbase / 2;
-  const front = axleY(v.pos.x + fx * half, v.pos.y + fz * half, FRONT);
-  const rear = axleY(v.pos.x - fx * half, v.pos.y - fz * half, REAR);
-  v.roadY = (front + rear) / 2;
-  v.roadGrade = (front - rear) / v.wheelbase;
+  supportAxles(deck, v, v.wheelbase);
   v.roadCurv = 0;
   return true;
 }
@@ -120,5 +114,5 @@ export function streetDeckContains(x: number, z: number, radius: number): boolea
 }
 
 export function streetOverpassY(x: number, z: number): number {
-  return streetOverpass ? axleY(x, z, PROBE) : 0;
+  return streetOverpass?.(x,z,PROBE) ? PROBE.y : 0;
 }

@@ -11,7 +11,7 @@ export function bankHeight(raw: number, road: number, edge: number, bed: number)
   return MathUtils.lerp(shoulder, raw, verge);
 }
 
-export type Terrace = readonly [xCm: number, yCm: number, zCm: number, street: number, facingX: number, facingZ: number];
+export type Terrace = readonly [xCm: number, yCm: number, zCm: number, street: number, facingX: number, facingZ: number, reach?: number];
 
 export const TERRACE_REACH = 16;
 
@@ -19,8 +19,9 @@ export function terraceHeight(terraces: readonly Terrace[] | undefined, x: numbe
   if (!terraces) return ground;
   for (const site of terraces) {
     const d2 = (x - site[0] / 100) ** 2 + (z - site[2] / 100) ** 2;
-    if (d2 >= TERRACE_REACH ** 2) continue;
-    return MathUtils.lerp(site[1] / 100, ground, MathUtils.smoothstep(Math.sqrt(d2), 8, TERRACE_REACH));
+    const reach = site[6] ?? TERRACE_REACH;
+    if (d2 >= reach ** 2) continue;
+    return MathUtils.lerp(site[1] / 100, ground, MathUtils.smoothstep(Math.sqrt(d2), 8, reach));
   }
   return ground;
 }

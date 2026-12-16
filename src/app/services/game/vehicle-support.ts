@@ -12,7 +12,9 @@ import { Vehicle } from '../../models/vehicle';
 import { CAPTURE_S, ISLAND_MIN, ViaductSupport, pilotViaduct } from '../../models/viaduct';
 import type { DeckSample } from '../../models/world-bridges';
 import { placeGroundY, ridePlaceRoad } from './place-support';
-import { rideStreetOverpass } from './street-overpass-support';
+import type { PreviewWorld } from '../city/drive-world';
+import { applyAxleHeights } from '../places/real-road/axle-support';
+import { rideStreetOverpass, setStreetOverpass } from './street-overpass-support';
 
 const SUP: ViaductSupport = {
   s: 0, y: 0, tx: 1, tz: 0, grade: 0, curvature: 0, lateral: 0,
@@ -34,6 +36,11 @@ const DECK: DeckSample = { y: 0, dy: 0, tx: 1, tz: 0 };
 
 export function setStreetDeck(deck: StreetDeck | null): void {
   streetDeck = deck;
+}
+
+export function setOrganicSurfaces(source: Pick<PreviewWorld['source'], 'riverDeckAt' | 'overpassAt'> | null): void {
+  setStreetDeck(source ? (x,z,out) => source.riverDeckAt(x,z,out) : null);
+  setStreetOverpass(source ? (x,z,out) => source.overpassAt(x,z,out) : null);
 }
 
 const AXLE: DeckSample = { y: 0, dy: 0, tx: 1, tz: 0 };
@@ -61,15 +68,15 @@ function clearDeckRide(v: Vehicle): void {
  */
 export function rideStreetDeck(v: Vehicle): void {
   if (ridePlaceRoad(v) || rideStreetOverpass(v)) return;
-  const onCentre = streetDeck?.(v.pos.x, v.pos.y, DECK) ?? false;
+  if (!streetDeck) return clearDeckRide(v);
+  const onCentre = streetDeck(v.pos.x, v.pos.y, DECK);
   heading(v, H);
   const half = v.wheelbase / 2;
   const front = axleDeckY(v.pos.x + H.x * half, v.pos.y + H.z * half);
   const rear = axleDeckY(v.pos.x - H.x * half, v.pos.y - H.z * half);
   if (!onCentre && front === null && rear === null) return clearDeckRide(v);
-  const tangent = DECK.dy * (H.x * DECK.tx + H.z * DECK.tz);
-  v.roadY = ((front ?? 0) + (rear ?? 0)) / 2;
-  v.roadGrade = onCentre && front !== null && rear !== null ? tangent : ((front ?? 0) - (rear ?? 0)) / v.wheelbase;
+  const tangent = onCentre && front !== null && rear !== null ? DECK.dy * (H.x * DECK.tx + H.z * DECK.tz) : undefined;
+  applyAxleHeights(v, v.wheelbase, front ?? 0, rear ?? 0, tangent);
   v.roadCurv = 0;
 }
 

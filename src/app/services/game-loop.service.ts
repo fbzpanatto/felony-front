@@ -187,8 +187,13 @@ export class GameLoopService extends GameSession {
 
     if (!this.city.streetWorld) this.telemetry.tick(dt, (r) => this.aplicarTickServidor(r));
     this.runFixedSteps(dt);
-    if (!this.gameState.isShopOpen()) this.interp.apply(this.clock.accum / CONFIG.FIXED_DT);
+    if (!this.gameState.isShopOpen()) {
+      this.interp.apply(this.clock.accum / CONFIG.FIXED_DT);
+      this.driving.renderTrails();
+    }
 
+    const pose = this.player.mesh?.position;
+    updateTownHeadlights(this.player, pose && this.city.town?.at(pose.x, pose.z), this.vehicleFactory.lampMatTail.emissiveIntensity > 0);
     updateNeon(this.player, dt, this.driving.wheelSurface);
     this.sky.update(dt);
     this.graphics.updateFx(dt);
@@ -201,13 +206,15 @@ export class GameLoopService extends GameSession {
     this.city.updateLights(px, pz);
     this.graphics.setPursuitFraming(this.heat / POLICE_CONFIG.HEAT_MAX, this.onFoot ? null : this.nearestCop(px, pz)?.pos ?? null);
     const shown = this.onFoot ? null : this.player.mesh;
-    this.graphics.updateCamera(dt, px + this.interp.lagX(shown), pz + this.interp.lagZ(shown),
+    const x = px + this.interp.lagX(shown), z = pz + this.interp.lagZ(shown);
+    const y = py + this.interp.lagY(shown);
+    this.graphics.updateCamera(dt, x, z,
       this.onFoot ? 0 : this.player.vel.x,
       this.onFoot ? 0 : this.player.vel.y,
       this.onFoot,
       angle,
-      py,
-      this.city.town?.at(px, pz) ? py : 0);
+      y,
+      this.city.town?.at(x, z) ? y : 0);
     this.traffic.updateVisualLod(px, py, pz);
     this.graphics.updatePlayerMarker(dt, !this.onFoot && !!this.player,
       px, (this.player?.roadY ?? 0) + (this.player?.spec.hgt ?? 0), pz);
@@ -246,6 +253,7 @@ export class GameLoopService extends GameSession {
     let steps = 0;
     this.cityStreamed = false;
     while (this.clock.accum >= CONFIG.FIXED_DT && steps < CONFIG.MAX_SUBSTEPS) {
+      if (steps > 0) this.driving.renderTrails();
       this.interp.capture(this.interpolated());
       this.fixedUpdate(CONFIG.FIXED_DT);
       this.clock.accum -= CONFIG.FIXED_DT;
@@ -292,7 +300,6 @@ export class GameLoopService extends GameSession {
     }
     followTrailer(this.player);
     this.player.syncMesh(this.vehicleFactory.lampMatTail, this.vehicleFactory.lampMatBrake, dt);
-    updateTownHeadlights(this.player, this.city.town?.at(this.player.pos.x, this.player.pos.y));
     this.driving.syncNitro();
     updateHydraulics(this.player, this.bindings.keys, !this.onFoot && this.state === 'PLAYING', dt);
     this.player.trailer?.syncMesh(this.vehicleFactory.lampMatTail, this.vehicleFactory.lampMatBrake, dt);

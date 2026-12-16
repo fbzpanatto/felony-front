@@ -45,7 +45,10 @@ export class Attempt {
     const slip = advancing ? driftSlip(car) : 0;
     const prime = CONFIG.PRIME_MULTIPLIERS[0];
     if (slip) this.bonuses.drift(dt, slip, car.speed, prime, 1);
-    if (!slip || final) this.earned += Math.max(0, this.bonuses.finishDrift(car));
+    if (!slip || final) {
+      const payout = this.bonuses.finishDrift(car);
+      if (!car.driftBlocked) this.earned += Math.max(0, payout);
+    }
     if (advancing && atHighSpeed(car)) this.earned += this.bonuses.highSpeed(dt, car.groundSpeed(), prime, 1);
     else this.bonuses.highSpeedDuration = 0;
     this.points = Math.floor(this.earned * 100);

@@ -47,6 +47,25 @@ describe('vehicle contact response', () => {
     return collisions;
   }
 
+  it('blocks drift when resting against a car or motorcycle without impact damage', () => {
+    for (const type of ['sedan', 'moto'] as const) {
+      const player = new Vehicle('player', 'bavarian', 0);
+      const other = new Vehicle('traffic', type, 0);
+      player.speed = 22;
+      player.vel.set(0, 22);
+      for (let i = 0; i < 12; i++) {
+        player.step(CONFIG.FIXED_DT, { ...coast, handbrake: true }, true);
+        other.pos.copy(player.pos);
+        other.pos.y += player.halfLen + other.halfLen - 0.05;
+        other.vel.copy(player.vel);
+        collide(player, other);
+      }
+      expect(player.driftBlocked).withContext(type).toBeTrue();
+      expect(player.drifting).toBeFalse();
+      expect(player.hp).toBe(player.maxHp);
+    }
+  });
+
   it('keeps both contact correction passes inside the guardrail', () => {
     const rail = new TownBarriers();
     rail.add(0, -20, 0, 20);

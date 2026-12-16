@@ -288,6 +288,12 @@ export class Vehicle {
     else this.staticT = 0;
   }
 
+  public get driftBlocked(): boolean { return this.physics.driftContact.blocked; }
+
+  public softContact(approach: number): void {
+    this.physics.contactDrift(this, approach);
+  }
+
   public applyImpulse(ix: number, iz: number, approach?: number): void {
     this.physics.applyImpulse(this, ix, iz, approach);
   }

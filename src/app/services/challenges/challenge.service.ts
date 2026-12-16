@@ -1,3 +1,4 @@
+import { gutterHeight } from '../graphics/gutter-height';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
 import { DriftRun, encodeKeys } from './drift-run';
 import { DriftRanking } from './drift-ranking';
@@ -38,8 +39,10 @@ export class ChallengeService {
   private mountainSky?: Pick<THREE.Scene, 'background' | 'fog'>;
   private forest?: ForestAssets;
   private readonly wheelSurface = (x: number, z: number) => {
-    const road = this.stage!.route.sample(x, z);
-    return { y: road.height, grass: road.offset > road.radius };
+    const route = this.stage!.route;
+    const road = route.surfaceSample(x, z);
+    const y = road.offset > road.radius ? gutterHeight(road.height, x, z, route.gutterProbe) : road.height;
+    return { y, grass: road.offset > road.radius && y === road.height };
   };
   private stage?: ReturnType<typeof camposStage>;
   readonly course = camposChallenge;

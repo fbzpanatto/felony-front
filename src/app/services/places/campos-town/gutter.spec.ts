@@ -1,3 +1,4 @@
+import { gutterHeight } from '../../graphics/gutter-height';
 import { Group, Mesh, MeshStandardMaterial } from 'three';
 import { GUTTER, type GutterHit } from '../../../models/gutter';
 import { Vehicle } from '../../../models/vehicle';
@@ -55,6 +56,19 @@ describe('Campos gutter contact', () => {
       road.gutterProbe(x,125,hit);
       expect(hit.offset).toBe(-Infinity);
     }
+  });
+
+  it('projects effects down both banks without changing chassis height or wheel travel', () => {
+    const car = player();
+    const before = [car.roadY, car.roadGrade, ...car.wheels.map(w => w.position.y)];
+    for (const side of [-1, 1]) {
+      for (const [offset, depth] of [[0,0],[GUTTER.ramp/2,.04],[.35,.08],[GUTTER.width-GUTTER.ramp/2,.04],[.75,0]]) {
+        const x = side * (edge + offset);
+        expect(gutterHeight(982, x, 25, car.gutterProbe)).toBeCloseTo(982 - depth, 6);
+        expect(gutterHeight(982, x, 125, car.gutterProbe)).toBe(982);
+      }
+    }
+    expect([car.roadY, car.roadGrade, ...car.wheels.map(w => w.position.y)]).toEqual(before);
   });
 
   it('lets one side fall under gravity, settle below the road and climb out', () => {

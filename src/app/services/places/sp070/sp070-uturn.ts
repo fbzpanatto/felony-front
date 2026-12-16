@@ -90,7 +90,7 @@ export function sp070UTurn(e: RealRoad, w: RealRoad, junctionZ?: number): Sp070U
   const centre: UTurnRow[] = [];
   const row = (p: { x: number; z: number }, y: number, hw: number): void => { centre.push({ x: p.x, y, z: p.z, tx: 0, tz: 0, hw }); };
   row(E.p, E.p.y, E.radius);
-  for (let a = STEP_M; a < A; a += STEP_M) row(world(a, 0), eY(a), E.radius);
+  for (let a = STEP_M; a < A - END_EPS_M; a += STEP_M) row(world(a, 0), eY(a), E.radius);
   const turn = ringSteps(Math.max(lc, rw), STEP_M);
   for (let k = 0; k <= turn; k++) {
     const t = k / turn, r = centreR(t);

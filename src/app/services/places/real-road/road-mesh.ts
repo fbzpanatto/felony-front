@@ -1,3 +1,4 @@
+import { ROAD_DEPTH } from '../../graphics/road-depth';
 import { drain, pacer } from '../../city/street-pacer';
 import { GUTTER } from '../../../models/gutter';
 import { fanHeight, refineTerrain } from './terrain-detail';
@@ -8,7 +9,7 @@ import { pavementFinish } from './pavement-finish';
 import { GuardBeam } from './guard-beam';
 import { bridgeBarrier, kerb, kerbFace, sidewalk, walk, type StripCut, type WalkAccess } from './road-border';
 import type { GuardPost } from './guard-post';
-import { mountainTrees, type MountainForest } from '../campos-town/mountain-forest';
+import { highwayTrees, mountainTrees, type MountainForest } from '../campos-town/mountain-forest';
 import { ForestPlanting } from '../campos-town/forest-planting';
 import { forestSector } from '../campos-town/forest-sector';
 import { FlatPavement } from './flat-pavement';
@@ -19,7 +20,7 @@ import { roadLandscape, type RoadRect } from './road-landscape';
 const STEP = 4;
 export { STEP as TERRAIN_STEP };
 // The city exit arm overlaps the first metres of the lead at the same height: the highway asphalt must win.
-const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, ...ROAD_DEPTH });
 
 export type EdgeSkip = (section: RoadSection, side: -1 | 1) => boolean;
 
@@ -84,16 +85,21 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
     const i = Math.min(countX - 1, Math.floor(u)), j = Math.min(countZ - 1, Math.floor(v));
     const k = j * (countX + 1) + i, dx = u - i, dz = v - j;
     const fan = fans?.get(k);
-    if (fan !== undefined) return fanHeight(fan, mesh.geometry.index!, position, x,z);
+    if (fan !== undefined) return fanHeight(fan, terrainIndex, position, x,z);
     const a = position.getY(k), b = position.getY(k+1);
     const c = position.getY(k+countX+1), d = position.getY(k+countX+2);
     return dx + dz <= 1 ? a + dx * (b - a) + dz * (c - a) : d + (1 - dx) * (c - d) + (1 - dz) * (b - d);
   }
-  const mesh = surface(vertices, indices, colors, grassMaterial);
+  const mesh = yield* surfaceSteps(vertices, indices, colors, grassMaterial);
+  yield;
+  const terrainIndex = mesh.geometry.index!;
   const position = mesh.geometry.attributes['position'];
-  const uv = [];
-  for (let k = 0; k < vertices.length; k += 3) uv.push(vertices[k] / 10, vertices[k + 2] / 10);
-  mesh.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const uv = new Float32Array(position.count * 2);
+  for (let k = 0; k < position.count; k++) {
+    uv[k*2] = vertices[k*3] / 10;
+    uv[k*2+1] = vertices[k*3+2] / 10;
+  }
+  mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   mesh.geometry.setAttribute('rockExposure', new THREE.Float32BufferAttribute(exposure, 1));
   mesh.geometry.setAttribute('soilExposure', new THREE.Float32BufferAttribute(earth, 1));
   mesh.castShadow = castsShadow;
@@ -346,13 +352,13 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   yield;
   const local = chunks.spans.get(key);
   const plants = forest && new ForestPlanting(forest.assets.groundCover);
-  const trees = plants && mountainTrees(plants, forest?.origin);
-  const landscape = roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, plants, post ?? forest?.assets.guardPost);
+  const trees = plants && (forest?.highway ? highwayTrees(plants) : mountainTrees(plants, forest?.origin));
+  const landscape = roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, forest?.highway ? undefined : plants, post ?? forest?.assets.guardPost);
   const root = forest?.root ?? tile;
   roadView(root, ground.mesh);
   landscapeView(root, landscape);
   if (forest) forestTerrain(forest.root ?? tile, ground.mesh, forest.assets);
-  if (plants && forest) forestSector(forest.root ?? tile, landscape, plants, forest.assets, 1);
+  if (plants && forest) forestSector(forest.root ?? tile, landscape, plants, forest.assets, 1, forest.highway);
   tile.add(ground.mesh, landscape);
   yield;
   if (local) {

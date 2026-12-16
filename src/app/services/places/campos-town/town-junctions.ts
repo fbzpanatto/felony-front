@@ -20,17 +20,18 @@ function ordinary(arms: readonly TownSpan[]): boolean {
 export function openCorners(streets: ReadonlyMap<number, Span[]>): void {
   for (const [node, arms] of streets) {
     if (!ordinary(arms)) continue;
-    const wide = node === 4027191287 || arms.some(arm => {
+    const wide = [4027191287, 2377098171, 2734830540, 2724396335, 3773388398].includes(node) || arms.some(arm => {
       const other = streets.get(arm.a === node ? arm.b : arm.a)!;
       return ordinary(other) && arms.length + other.length >= 7 && 1/Math.sqrt(arm.invLengthSq) < bus.len;
     });
     for (const first of arms) {
       if (first.road.oneWay || first.corridor) continue;
       let span = first, from = node, distance = 0;
-      const reach = wide ? 44 : APPROACH;
+      const reach = node === 2377098339 ? 34 : wide ? 44 : APPROACH;
+      const extra = reach > APPROACH ? 4.5 : node === 2376435104 ? 2.5 : 1;
       const width = (s: number) => {
         const t = Math.min(1,s/reach);
-        return first.laneWidth + .3 + (wide ? 4.5 : 1)*(1-t*t*(3-2*t));
+        return first.laneWidth + .3 + extra*(1-t*t*(3-2*t));
       };
       while (distance < reach) {
         const forward = from === span.a, start = distance;

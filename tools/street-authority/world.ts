@@ -20,6 +20,7 @@ import { HITCH_LIMIT } from '../../src/app/services/traffic/trailer';
 import { SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_LEN } from '../../src/app/services/vehicles/stylized/semi/rig';
 
 export { DEFAULT_STREET_SEED };
+const version = '__STREET_WORLD_VERSION__';
 
 type Point = { x: number; z: number };
 
@@ -112,53 +113,58 @@ export function makeWorld(seed: string) {
     return fraction;
   }
 
-  function validateTraffic(actor: Point, seconds: number, observations: readonly TrafficObservation[],
-    previous: readonly (TrafficObservation & { time: number; firstSeen: number })[]) {
-    const known = new Map(previous.map(car => [car.id, car]));
-    const accepted = [];
+  function inspectTraffic(actor: Point, seconds: number, observations: readonly TrafficObservation[],
+    previous: readonly (TrafficObservation & { time: number; firstSeen: number; version?: string })[], target?: string) {
+    let reason = 'RUA_CARRO_AUSENTE';
+    const known = new Map(previous.filter(car => car.version === version).map(car => [car.id, car]));
+    const accepted: (TrafficObservation & {
+      type: VehicleType; livery: number; time: number; firstSeen: number; version: string;
+      trailer?: Point & { angle: number; halfLength: number };
+    })[] = [];
     const seen = new Set<string>();
-    for (const car of observations) {
-      if (seen.has(car.id) || Math.hypot(car.x - actor.x, car.z - actor.z) > 260) continue;
+    function inspect(car: TrafficObservation): string | undefined {
+      if (seen.has(car.id) || Math.hypot(car.x - actor.x, car.z - actor.z) > 260) return 'RUA_CARRO_ALCANCE';
       seen.add(car.id);
-      if (!/^-?\d{1,3}:-?\d{1,3}:\d{1,5}:\d{1,3}$/.test(car.id)) continue;
+      if (!/^-?\d{1,3}:-?\d{1,3}:\d{1,5}:\d{1,3}$/.test(car.id)) return 'RUA_CARRO_ID';
       const [i, j, lane, bin] = car.id.split(':').map(Number) as [number, number, number, number];
-      if ([i, j, lane, bin].join(':') !== car.id) continue;
+      if ([i, j, lane, bin].join(':') !== car.id) return 'RUA_CARRO_ID';
       const nearby = Math.abs(i - Math.round(actor.x / TILE_WIDTH_M)) <= 1 && Math.abs(j - Math.round(actor.z / TILE_DEPTH_M)) <= 1;
       const urban = [i, j].join(',') === CAMPOS_LANE_KEY;
-      if (urban && !CAMPOS_TRAFFIC) continue;
-      if (!urban && !place?.has(i, j)) continue;
+      if (urban && !CAMPOS_TRAFFIC) return 'RUA_CARRO_MAPA';
+      if (!urban && !place?.has(i, j)) return 'RUA_CARRO_MAPA';
       const source = urban ? town : lanesAt(i, j);
       const path = source?.graph.paths[lane];
-      if (!source || !path || path.kind !== 'lane' || source.flags[lane]! & GHOST) continue;
-      if (!urban && !placePath(path)) continue;
+      if (!source || !path || path.kind !== 'lane' || source.flags[lane]! & GHOST) return 'RUA_CARRO_FAIXA';
+      if (!urban && !placePath(path)) return 'RUA_CARRO_FAIXA';
       const spacing = populationSpacing(path.rank);
       const station = bin * spacing + firstTrafficStation(seed, [i, j, lane].join(':'), path.rank);
-      if (station >= path.length) continue;
+      if (station >= path.length) return 'RUA_CARRO_ORIGEM';
       const appearance = trafficAppearance(seed, car.id);
       const maxSpeed = CONFIG.VEHICLES[appearance.type].maxSpeed;
-      if (car.speed > maxSpeed + 8) continue;
+      if (car.speed > maxSpeed + 8) return 'RUA_CARRO_VELOCIDADE';
       const last = known.get(car.id);
       if (last) {
         const dt = seconds - last.time;
-        if (dt < 0 || Math.hypot(car.x - last.x, car.z - last.z) > Math.min(260, dt * (maxSpeed + 8)) + 3) continue;
+        if (dt < 0 || Math.hypot(car.x - last.x, car.z - last.z) > Math.min(260, dt * (maxSpeed + 8)) + 3) return 'RUA_CARRO_DESLOCAMENTO';
       } else {
         let k = 0;
         while (k + 1 < path.cum.length - 1 && path.cum[k + 1]! < station) k++;
         const offset = station - path.cum[k]!;
         const x = path.xs[k]! + offset * path.fx[k]!, z = path.zs[k]! + offset * path.fz[k]!;
-        if (Math.hypot(car.x - x, car.z - z) > spacing + maxSpeed * Math.min(seconds, 60) + 3) continue;
+        if (Math.hypot(car.x - x, car.z - z) > spacing + maxSpeed * Math.min(seconds, 60) + 3) return 'RUA_CARRO_DISTANCIA_ORIGEM';
       }
       const area = urban ? town : lanesAt(Math.round(car.x / TILE_WIDTH_M), Math.round(car.z / TILE_DEPTH_M));
       const hit = { path: 0, seg: 0, s: 0, dist: 0 };
       if (!area || !nearestOnPaths(area.graph, car.x, car.z, false, 8,
-        Math.sin(car.angle), Math.cos(car.angle), hit, car.y)) continue;
+        Math.sin(car.angle), Math.cos(car.angle), hit, car.y)) return 'RUA_CARRO_FORA_DA_VIA';
       const road = area.graph.paths[hit.path]!;
-      if (urban && path.id !== road.id && !last && !path.succ.includes(road.id)) continue;
-      if (!urban && !nearby && (!placePath(path) || !placePath(road) || (!last && path.edgeId !== road.edgeId))) continue;
+      if (urban && path.id !== road.id && !last && !path.succ.includes(road.id)) return 'RUA_CARRO_ROTA';
+      if (!urban && !nearby && (!placePath(path) || !placePath(road) || (!last && path.edgeId !== road.edgeId))) return 'RUA_CARRO_ROTA';
       const k = hit.seg, offset = hit.s - road.cum[k]!;
       const laneY = road.ys[k]! + (road.ys[k + 1]! - road.ys[k]!) * offset / (road.cum[k + 1]! - road.cum[k]! || 1);
-      if (Math.abs(car.y - laneY) > 1.5) continue;
-      if (last && Math.abs(last.y - laneY) > (seconds - last.time) * 8 + 1) continue;
+      const grade = Math.abs(road.ys[k + 1]! - road.ys[k]!) / Math.max(0.01, road.cum[k + 1]! - road.cum[k]!);
+      if (Math.abs(car.y - laneY) > Math.min(2.25, 1.5 + grade * 3)) return 'RUA_CARRO_ALTURA';
+      if (last && Math.abs(last.y - laneY) > (seconds - last.time) * 8 + 1) return 'RUA_CARRO_DESNIVEL';
       let trailer;
       if (appearance.type === 'semi' && car.trailerAngle !== undefined) {
         const angle = car.trailerAngle;
@@ -172,9 +178,13 @@ export function makeWorld(seed: string) {
         }
       }
       accepted.push({ ...car, trailer, y: laneY, type: appearance.type, livery: appearance.livery ?? -1,
-        time: seconds, firstSeen: last?.firstSeen ?? seconds });
+        version, time: seconds, firstSeen: last?.firstSeen ?? seconds });
     }
-    return accepted;
+    for (const car of observations) {
+      const rejected = inspect(car);
+      if (car.id === target && rejected) reason = rejected;
+    }
+    return { accepted, reason, version };
   }
-  return { spawn, garageHomes, homeForChunk, movementFraction, validateTraffic };
+  return { spawn, garageHomes, homeForChunk, movementFraction, inspectTraffic };
 }

@@ -26,7 +26,6 @@ export function guardBloomInput(pass: UnrealBloomPass): void {
   );
 }
 
-const SPEED_BLUR_ENABLED = false;
 const SPEED_BLUR_RISE = 1.5;
 const SPEED_BLUR_FALL = 2.5;
 
@@ -141,7 +140,7 @@ export class PostProcessingService {
     if (!this.active) return;
     const rate = target > this.speedBlur ? SPEED_BLUR_RISE : SPEED_BLUR_FALL;
     this.speedBlur += Math.sign(target - this.speedBlur) * Math.min(Math.abs(target - this.speedBlur), rate * dt);
-    const on = SPEED_BLUR_ENABLED && this.tier !== 'low' && this.speedBlur > 0.01;
+    const on = this.tier !== 'low' && this.speedBlur > 0.01;
     this.speedBlurPass.enabled = on;
     if (!on) return;
     const u = this.speedBlurPass.uniforms;

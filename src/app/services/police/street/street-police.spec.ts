@@ -15,6 +15,8 @@ import { CityCollision } from '../../city/city-collision';
 import { StreetSignals } from '../../city/street-signals';
 import type { PoliceContext } from '../model';
 import type { SightLines } from '../../graphics/sight-lines';
+import { setPlaceRoad } from '../../game/place-support';
+import { updateVehicleSupport } from '../../game/vehicle-support';
 import { loadTown } from '../../places/campos-town/town-loader';
 import { pursuitSteps } from '../../places/campos-town/town-pursuit';
 import { runToEnd } from '../../places/sp070/sp070-road';
@@ -105,6 +107,47 @@ class Rig {
 }
 
 describe('street police', () => {
+  it('keeps pursuit on the Campos grade in both directions from spawn', async () => {
+    const town = await loadTown();
+    const graph = runToEnd(pursuitSteps(town));
+    setPlaceRoad(town);
+    try {
+      for (const dir of [-1, 1]) {
+        const path = graph.paths.find(p => p.length > 100 && dir * (p.ys.at(-1)! - p.ys[0]!) > 6)!;
+        const k = path.cum.findIndex(d => d >= 20);
+        const ahead = path.cum.findIndex(d => d >= path.cum[k]! + 25);
+        for (const kmh of [30, 60, 100]) {
+          const { police, player, ctx } = new Rig(2);
+          police.useGraph(graph);
+          player.pos.set(path.xs[ahead]!, path.zs[ahead]!);
+          player.angle = path.angle[ahead]!;
+          updateVehicleSupport(player);
+          police['makeCop'](path.xs[k]!, path.zs[k]!, path, path.cum[k]!, k, 2);
+          const unit = police['list'][0]!, cop = unit.car;
+          expect(cop.onPlaceRoad).toBeTrue();
+          for (const v of [cop, player]) {
+            v.speed = kmh / 3.6;
+            v.vel.set(Math.sin(v.angle), Math.cos(v.angle)).multiplyScalar(v.speed);
+          }
+          for (let i = 0; i < 12; i++) {
+            player.step(DT, { throttle: 1, brake: 0, steer: 0, handbrake: false }, true, player.roadGrade);
+            updateVehicleSupport(player);
+            unit.seenAge = 0;
+            police['stepCop'](unit, DT, ctx, 2, cop.pos.distanceTo(player.pos));
+          }
+          expect(cop.pursuing).toBeTrue();
+          expect(cop.onPlaceRoad).toBeTrue();
+          const y = cop.roadY, grade = cop.roadGrade;
+          town.support(cop);
+          expect(y).toBeCloseTo(cop.roadY, 7);
+          expect(grade).toBeCloseTo(cop.roadGrade, 7);
+        }
+      }
+    } finally {
+      setPlaceRoad(null);
+    }
+  }, 120000);
+
   it('keeps the last uphill heading across the center line during a Campos search', async () => {
     const rig = new Rig(2), police = rig.police;
     const graph = runToEnd(pursuitSteps(await loadTown()));

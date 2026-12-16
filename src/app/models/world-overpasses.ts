@@ -45,12 +45,45 @@ export function flyoverProfile(halfM: number, dM: number): { readonly y: number;
   return { y: FLYOVER_CREST_M - g * rest * rest / (2 * c), slope: -g * rest / c };
 }
 
+export const FLYOVER_PARAPET_START = FLYOVER_RAMP_M - Math.sqrt(2 * FLYOVER_CURVE_M * FLYOVER_BODY_Y / FLYOVER_GRADE);
+export const FLYOVER_PARAPET_EASE = 6;
+
+// Both straight ramps use the same cross sections measured from the end of the flat deck.
+function rampStations() {
+  const marks = [0];
+  function span(a: number, b: number, step: number) {
+    const count = Math.ceil((b-a)/step);
+    for (let k = 1; k <= count; k++) marks.push(a + (b-a)*k/count);
+  }
+  const end = FLYOVER_RAMP_M - FLYOVER_CURVE_M;
+  span(0, FLYOVER_CURVE_M, 3);
+  span(FLYOVER_CURVE_M, end, 14);
+  span(end, FLYOVER_RAMP_M, 3);
+  for (let k = 0; k <= FLYOVER_PARAPET_EASE; k += 1.5) marks.push(FLYOVER_PARAPET_START-k);
+  return marks.sort((a,b) => a-b).map(d => ({ d, y: flyoverProfile(0,d).y }));
+}
+
+export const FLYOVER_RAMP = rampStations();
+
 export function flyoverAt(f: StreetFlyover, x: number, z: number, out: FlyoverSample): void {
   const rx = x - f.cx, rz = z - f.cz;
   out.s = rx * f.dx + rz * f.dz;
   out.lateral = -rx * f.dz + rz * f.dx;
-  const { y, slope } = flyoverProfile(f.halfM, Math.abs(out.s));
-  out.y = y;
+  const d = Math.abs(out.s) - f.halfM;
+  if (d <= 0 || d >= FLYOVER_RAMP_M) {
+    out.y = d <= 0 ? FLYOVER_CREST_M : 0;
+    out.dy = 0;
+    return;
+  }
+  let lo = 0, hi = FLYOVER_RAMP.length-1;
+  while (hi-lo > 1) {
+    const mid = (lo+hi) >> 1;
+    if (FLYOVER_RAMP[mid]!.d <= d) lo = mid;
+    else hi = mid;
+  }
+  const a = FLYOVER_RAMP[lo]!, b = FLYOVER_RAMP[hi]!;
+  const slope = (b.y-a.y)/(b.d-a.d);
+  out.y = a.y + slope*(d-a.d);
   out.dy = out.s < 0 ? -slope : slope;
 }
 

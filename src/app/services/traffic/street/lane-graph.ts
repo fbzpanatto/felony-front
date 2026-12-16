@@ -794,10 +794,10 @@ export function nearestOnPaths(
         if (laneOnly && path.kind !== 'lane') continue;
         for (let k = 0; k < path.xs.length - 1; k++) {
           if (hx * path.fx[k]! + hz * path.fz[k]! < 0) continue;
-          if (y !== undefined && Math.abs((path.ys[k]! + path.ys[k + 1]!) / 2 - y) > VERT_GATE) continue;
           const sx = path.xs[k + 1]! - path.xs[k]!, sz = path.zs[k + 1]! - path.zs[k]!;
           const len2 = sx * sx + sz * sz;
           const f = len2 > 0 ? Math.min(1, Math.max(0, ((x - path.xs[k]!) * sx + (z - path.zs[k]!) * sz) / len2)) : 0;
+          if (y !== undefined && Math.abs(path.ys[k]! + (path.ys[k + 1]! - path.ys[k]!) * f - y) > VERT_GATE) continue;
           const px = path.xs[k]! + sx * f - x, pz = path.zs[k]! + sz * f - z;
           const d2 = px * px + pz * pz;
           if (d2 >= best) continue;

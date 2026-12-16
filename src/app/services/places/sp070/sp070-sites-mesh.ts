@@ -9,7 +9,7 @@ import { Lot } from '../../city/lot';
 import { LATIN_ROOF_DECKS } from '../../city/styles/latin-roofs';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { surface } from '../real-road/road-mesh';
-import { SEPARATOR_REACH_M, type Sp070Obb, type Sp070Plaza, type Sp070Sites, type Sp070Station } from './sp070-sites';
+import { PAD_DROP_M, PAD_OVERLAP_M, SEPARATOR_REACH_M, type Sp070Obb, type Sp070Plaza, type Sp070Sites, type Sp070Station } from './sp070-sites';
 import type { Sp070UTurn, UTurnRow } from './sp070-uturn';
 
 export interface SitePlacement { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch: number }
@@ -28,7 +28,6 @@ const ARM_CLEARANCE_M = 0.2;
 const ARM_UP = -1.4;
 const ARM_BROKEN = 0.2;
 const ARM_TURN_RAD_S = 2.4;
-const PAD_DROP_M = 0.03;
 const PAD_SKIRT_M = 0.45;
 const BARRIER_H_M = 0.98;
 const BARRIER_HALF_W_M = 0.14;
@@ -169,7 +168,7 @@ export function padMesh(road: RealRoad, sites: Sp070Sites): THREE.Mesh {
     tone.toArray(colors, colors.length);
   };
   rows.forEach(s => {
-    at(s, -(s.radius - 0.5), -PAD_DROP_M, top);
+    at(s, -(s.radius - PAD_OVERLAP_M), -PAD_DROP_M, top);
     at(s, -(s.radius + sites.padAt(s.meters)), -PAD_DROP_M, top);
   });
   const skirt = vertices.length / 3;

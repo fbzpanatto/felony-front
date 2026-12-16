@@ -16,8 +16,8 @@ const THREAT_SHIFT_MAX = 7;
 const CAM_LEAD_SMOOTH = 2.5;
 const CAM_LEAD_AHEAD = 0.2;
 const CAM_LEAD_FAST = 0.15;
-const SPEED_BLUR_FROM = 50;
-const SPEED_BLUR_RANGE = 12;
+const SPEED_BLUR_FROM = 100 / CONFIG.MS_TO_KMH;
+const SPEED_BLUR_RANGE = 80 / CONFIG.MS_TO_KMH;
 const CAM_THREAT_SMOOTH = 1.5;
 const CAM_ZOOM_SMOOTH = 1.3;
 
@@ -402,7 +402,7 @@ export abstract class CameraRig {
 
   private updateSpeedBlur(dt: number, px: number, py: number, pz: number, spd: number, nitro: boolean): void {
     const fast = THREE.MathUtils.clamp((spd - SPEED_BLUR_FROM) / SPEED_BLUR_RANGE, 0, 1);
-    const target = nitro && spd > 8 ? 1 : fast;
+    const target = fast * (nitro ? 1 : 0.75);
     this.activeCamera.updateMatrixWorld();
     const c = this._blurCenter.set(px - renderOrigin.x, py, pz - renderOrigin.z).project(this.activeCamera);
     this.post.setSpeedBlur(target, dt, c.x * 0.5 + 0.5, c.y * 0.5 + 0.5);

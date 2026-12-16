@@ -5,12 +5,14 @@ import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-desc
 import { onChunkView } from '../../graphics/chunk-view-cull';
 import type { TownPack, TownTile } from './town-pack';
 import type { TownBarriers } from './town-walls';
+import { facade, hillside, hillsideMaterial, storeyHeight, storeys, upperStorey } from './hillside-houses';
 import { BuildingShadows } from './building-shadows';
 import { paintAccess, type TownAccess } from './town-access';
 import { buildings, urbanBuildings, planLot, type Building, type Lot } from './town-lots';
 
 type House = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
-type Models = Map<Building, House[]>;
+type Asset = Building | typeof upperStorey;
+type Models = Map<Asset, House[]>;
 let pending: Promise<Models> | undefined;
 
 export function houseAssets(): Promise<Models> {
@@ -22,25 +24,27 @@ export function houseAssets(): Promise<Models> {
 
 async function loadModels(): Promise<Models> {
   const loader = new GLTFLoader();
-  const models = new Map<Building, House[]>();
-  const load = async (path: string): Promise<House> => {
+  const models = new Map<Asset, House[]>();
+  const load = async (path: string, modular: boolean): Promise<House> => {
     const { scene } = await loader.loadAsync(path);
     const model = scene.getObjectByProperty('isMesh', true);
     if (!(model instanceof T.Mesh) || !(model.material instanceof T.MeshStandardMaterial) || !model.material.map) {
       throw new Error('Invalid Campos building: ' + path);
     }
+    if (modular) hillsideMaterial(model.material);
     model.geometry.computeBoundingSphere();
     return model as House;
   };
-  const results = await Promise.allSettled((Object.keys(buildings) as Building[]).map(async type => {
-    const urban = type in urbanBuildings;
+  const results = await Promise.allSettled(([...Object.keys(buildings), upperStorey] as Asset[]).map(async type => {
+    const modular = type === hillside || type === upperStorey;
+    const urban = type === upperStorey || type in urbanBuildings;
     const base = urban ? '/assets/buildings/urban/' : '/assets/places/campos-town/houses/';
     const file = type + '.glb';
-    const full = await load(base + file);
+    const full = await load(base + file, modular);
     const levels = [full];
     models.set(type, levels);
     if (!urban) return;
-    const reduced = await Promise.allSettled([1, 2].map(level => load(base + 'lod' + level + '/' + file)));
+    const reduced = await Promise.allSettled([1, 2].map(level => load(base + 'lod' + level + '/' + file, modular)));
     for (const result of reduced) {
       if (result.status === 'rejected') console.warn('Campos LOD unavailable', result.reason);
       levels.push(result.status === 'fulfilled' ? result.value : levels[levels.length - 1]);
@@ -81,7 +85,10 @@ export function townHouses(root: T.Group, pack: TownPack, tile: TownTile, models
     }
   }
   const shadows = new BuildingShadows();
-  for (const [type, lots] of batches) renderLots(root, type, models.get(type)!, lots, shadows);
+  for (const [type, lots] of batches) {
+    const upper = type === hillside ? models.get(upperStorey) : undefined;
+    renderLots(root, type, models.get(type)!, lots, shadows, upper);
+  }
   shadows.attach(root);
   return Array.from(batches.values()).flat();
 }
@@ -91,17 +98,35 @@ export function houseLevel(distanceSq: number, previous: number): number {
   return distanceSq < (previous === 2 ? 72 : 80) ** 2 ? 1 : 2;
 }
 
-function renderLots(root: T.Group, type: Building, models: House[], lots: Lot[], shadows: BuildingShadows) {
-  const houses = lots.map(({ x, z, yaw, size, base }) => {
+interface Instance {
+  bounds: T.Sphere;
+  matrix: T.Matrix4;
+  color: T.Color;
+  level: number;
+}
+
+function renderLots(root: T.Group, type: Building, models: House[], lots: Lot[], shadows: BuildingShadows, upper?: House[]) {
+  const ground: Instance[] = [], floors: Instance[] = [];
+  for (const lot of lots) {
+    const { x, z, yaw, size, base } = lot;
     const vertical = Math.max(size, buildings[type].size * .94);
+    const count = upper ? storeys(lot) : 1;
     const matrix = new T.Matrix4().makeRotationY(yaw).scale(new T.Vector3(size, vertical, size)).setPosition(x,base,z);
-    shadows.add(models[0].geometry, matrix);
-    const color = tones[Math.floor(hash2(Math.round(100*z), Math.round(100*x)) * tones.length)];
-    const bounds = models[0].geometry.boundingSphere!.clone().applyMatrix4(matrix);
-    return { bounds, matrix, color, level: -1 };
-  });
+    shadows.add(models[0].geometry, count === 1 ? matrix : matrix.clone().scale(new T.Vector3(1, count, 1)));
+    for (let floor = 0; floor < count; floor++) {
+      const transform = floor ? matrix.clone().setPosition(x, base + floor * vertical * storeyHeight, z) : matrix;
+      const color = type === hillside ? facade(lot, floor) : tones[Math.floor(hash2(Math.round(100*z), Math.round(100*x)) * tones.length)];
+      const bounds = (floor ? upper! : models)[0].geometry.boundingSphere!.clone().applyMatrix4(transform);
+      (floor ? floors : ground).push({ bounds, matrix: transform, color, level: -1 });
+    }
+  }
+  renderInstances(root, type, models, ground);
+  if (upper && floors.length) renderInstances(root, upperStorey, upper, floors);
+}
+
+function renderInstances(root: T.Group, type: Asset, models: House[], houses: Instance[]) {
   const meshes = models.map((model, level) => {
-    const mesh = new T.InstancedMesh(model.geometry, model.material, lots.length);
+    const mesh = new T.InstancedMesh(model.geometry, model.material, houses.length);
     mesh.name = 'Campos · ' + type + (level ? ' · LOD' + level : '');
     mesh.receiveShadow = true;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -116,6 +141,8 @@ function renderLots(root: T.Group, type: Building, models: House[], lots: Lot[],
     root.add(mesh);
     return mesh;
   });
+  const slots = meshes.map(() => houses.slice());
+  const changed = meshes.map(() => false);
   onChunkView(root, (camera, frustum, offset, focus) => {
     if (focus) eye.copy(focus);
     else eye.copy(camera.position).sub(offset);
@@ -127,12 +154,18 @@ function renderLots(root: T.Group, type: Building, models: House[], lots: Lot[],
       if (!frustum.intersectsSphere(sphere)) continue;
       house.level = meshes.length === 1 ? 0 : houseLevel(distanceSq, house.level);
       const mesh = meshes[house.level];
-      mesh.setMatrixAt(mesh.count, house.matrix);
-      mesh.setColorAt(mesh.count++, house.color);
+      const slot = mesh.count++;
+      if (slots[house.level][slot] === house) continue;
+      slots[house.level][slot] = house;
+      changed[house.level] = true;
+      mesh.setMatrixAt(slot, house.matrix);
+      mesh.setColorAt(slot, house.color);
     }
-    for (const mesh of meshes) {
+    for (let i = 0; i < meshes.length; i++) {
+      const mesh = meshes[i];
       mesh.visible = mesh.count > 0;
-      if (!mesh.visible) continue;
+      if (!mesh.visible || !changed[i]) continue;
+      changed[i] = false;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
     }

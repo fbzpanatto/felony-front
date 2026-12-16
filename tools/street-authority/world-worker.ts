@@ -26,7 +26,8 @@ const methods = {
     return chunk ? zone?.chunk?.cx === chunk.cx && zone.chunk.cy === chunk.cy : zone?.type === 'home';
   },
   homeForChunk: world.homeForChunk,
-  validateTraffic: world.validateTraffic,
+  validateTraffic: (...args: Parameters<typeof world.inspectTraffic>) => world.inspectTraffic(...args).accepted,
+  inspectTraffic: world.inspectTraffic,
   movementClear: (segments: readonly (readonly [{ x: number; z: number }, { x: number; z: number }])[]) =>
     segments.every(([from, to]) => (1 - world.movementFraction(from, to)) * Math.hypot(to.x - from.x, to.z - from.z) <= 0.008),
   stickerId,
@@ -42,6 +43,7 @@ function dispatch(request: Request): unknown {
     case 'canDeposit': return methods.canDeposit(...request.args);
     case 'homes': return methods.homes();
     case 'homeForChunk': return methods.homeForChunk(...request.args);
+    case 'inspectTraffic': return methods.inspectTraffic(...request.args);
     case 'validateTraffic': return methods.validateTraffic(...request.args);
     case 'movementClear': return methods.movementClear(...request.args);
     case 'stickerId': return methods.stickerId(...request.args);
@@ -50,7 +52,7 @@ function dispatch(request: Request): unknown {
 
 port.on('message', async (request: Request) => {
   try {
-    if (request.method === 'validateTraffic') await places;
+    if (request.method === 'validateTraffic' || request.method === 'inspectTraffic') await places;
     port.postMessage({ id: request.id, result: dispatch(request) });
   } catch (error) {
     port.postMessage({ id: request.id, error: error instanceof Error ? error.message : String(error) });

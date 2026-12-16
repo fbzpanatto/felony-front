@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { railCellKey } from '../real-road/road-rails';
 
 const CELL = 16;
-interface Edge { x: number; z: number; dx: number; dz: number; inv: number; walkable: boolean; top: number; endTop: number }
+interface Edge { x: number; z: number; dx: number; dz: number; inv: number; walkable: boolean | 'crossing'; top: number; endTop: number }
 
 export class TownBarriers {
   private readonly grid = new Map<number, Edge[]>();
@@ -21,7 +21,7 @@ export class TownBarriers {
     return pushOut(pos, out, this.push(pos.x, pos.y, radius, out));
   }
 
-  add(x: number, z: number, u: number, w: number, walkable = false, top = NaN, endTop = top) {
+  add(x: number, z: number, u: number, w: number, walkable: Edge['walkable'] = false, top = NaN, endTop = top) {
     const dx = u - x, dz = w - z;
     if (dx * dx + dz * dz < 1e-10) return;
     const edge = { x, z, dx, dz, walkable, top, endTop, inv: 1 / (dx * dx + dz * dz) };
@@ -35,12 +35,13 @@ export class TownBarriers {
     }
   }
 
-  push(x: number, z: number, radius: number, out: THREE.Vector2, solidOnly = false, hit?: { top: number }): number {
+  push(x: number, z: number, radius: number, out: THREE.Vector2, filter: boolean | 'foot' = false, hit?: { top: number }): number {
     const bucket = this.grid.get(railCellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!bucket) return 0;
     let best = radius * radius;
     for (const e of bucket) {
-      if (solidOnly && e.walkable) continue;
+      if (filter === true && e.walkable) continue;
+      if (filter === 'foot' && e.walkable === 'crossing') continue;
       const rx = x - e.x, rz = z - e.z;
       const t = THREE.MathUtils.clamp((rx * e.dx + rz * e.dz) * e.inv, 0, 1);
       const dx = rx - t * e.dx, dz = rz - t * e.dz;

@@ -30,9 +30,13 @@ export function treeBatch(assets: ForestAssets, parent: T.Group, models: T.Buffe
   mesh.frustumCulled = false;
   parent.add(mesh);
   const cached = vertexCache(models);
-  return (plants: Plant[]) => {
+  const previous: { vertices: Float32Array; start: number; coverage?: number; indices?: Uint32Array; offset: number }[] = [];
+  return (plants: Plant[], reuse = false) => {
     let count = 0, cursor = 0;
     const out = buffer.array;
+    let slot = 0;
+    let vertexStart = out.length, vertexEnd = 0;
+    let indexStart = index.count, indexEnd = 0;
     for (const plant of plants) {
       const { level, coverage, facing } = plant;
       if (level < 0) continue;
@@ -42,11 +46,32 @@ export function treeBatch(assets: ForestAssets, parent: T.Group, models: T.Buffe
       const ids = faces ?? layout.indices;
       if (cursor + vertices.length > out.length || count + ids.length > index.count)
         throw Error('LOD batch overflow');
-      out.set(vertices, cursor);
-      cursor += vertices.length;
-      if (coverage !== undefined) {
-        for (let i = cursor - vertices.length + STRIDE - 1; i < cursor; i += STRIDE) out[i] = coverage;
+      const old = previous[slot];
+      const samePosition = reuse && old?.start === cursor;
+      if (!samePosition || old.vertices !== vertices || old.coverage !== coverage) {
+        out.set(vertices, cursor);
+        vertexStart = Math.min(vertexStart, cursor);
+        vertexEnd = cursor + vertices.length;
+        if (coverage !== undefined) {
+          for (let i = cursor + STRIDE - 1; i < vertexEnd; i += STRIDE) out[i] = coverage;
+        }
       }
+      const unchanged = samePosition && !faces && old.offset === count && old.indices === layout.indices;
+      if (reuse) {
+        const entry = previous[slot++] ??= { vertices, start: cursor, offset: count };
+        entry.vertices = vertices;
+        entry.start = cursor;
+        entry.coverage = coverage;
+        entry.indices = faces ? undefined : layout.indices;
+        entry.offset = count;
+      }
+      cursor += vertices.length;
+      if (unchanged) {
+        count += ids.length;
+        continue;
+      }
+      indexStart = Math.min(indexStart, count);
+      indexEnd = count + ids.length;
       if (faces) {
         for (let i = 0; i < faces.length; i++) index.array[count++] = base + layout.remap[faces[i]] - 1;
       } else {
@@ -55,11 +80,20 @@ export function treeBatch(assets: ForestAssets, parent: T.Group, models: T.Buffe
     }
     mesh.visible = count > 0;
     geometry.setDrawRange(0, count);
-    buffer.clearUpdateRanges();
-    buffer.addUpdateRange(0, cursor);
-    buffer.needsUpdate = true;
-    index.clearUpdateRanges();
-    index.addUpdateRange(0, count);
-    index.needsUpdate = true;
+    previous.length = slot;
+    upload(buffer, vertexStart, vertexEnd);
+    upload(index, indexStart, indexEnd);
   };
+}
+
+function upload(buffer: T.InterleavedBuffer | T.BufferAttribute, start: number, end: number) {
+  if (end <= start) return;
+  // A culled draw can still have a pending upload from the previous frame.
+  for (const range of buffer.updateRanges) {
+    start = Math.min(start, range.start);
+    end = Math.max(end, range.start + range.count);
+  }
+  buffer.clearUpdateRanges();
+  buffer.addUpdateRange(start, end - start);
+  buffer.needsUpdate = true;
 }

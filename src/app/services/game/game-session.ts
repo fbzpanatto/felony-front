@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as sync from './server-sync';
-import { setPlaceRoad } from './place-support';
+import { ridePlaceRoad, setPlaceRoad } from './place-support';
 import { streetMapLayer } from './street-map';
 import { createPlayerVehicle, placeAtHome, resolveStartVehicleType, rollSpawnOrigin } from './player-spawn';
 import { DEFAULT_STREET_SEED } from '../city/world-seed';
@@ -146,9 +146,8 @@ export abstract class GameSession extends LoopRuntime {
     const at = spot ? { x: spot.x, z: spot.z, angle: spot.yaw } : street.spawn;
     this.player.pos.set(at.x, at.z);
     this.player.angle = at.angle;
-    const road = this.city.roadAt(at.x, at.z);
-    setPlaceRoad(road);
-    road?.support(this.player);
+    setPlaceRoad(this.city);
+    ridePlaceRoad(this.player);
     this.gameState.homeChunkX.set(at.x / CONFIG.CHUNK);
     this.gameState.homeChunkY.set(at.z / CONFIG.CHUNK);
   }
@@ -332,7 +331,7 @@ export abstract class GameSession extends LoopRuntime {
 
     newCar.pos.set(this.foot.person.position.x, this.foot.person.position.z);
     newCar.angle = this.foot.person.rotation.y;
-    this.city.roadAt(newCar.pos.x, newCar.pos.y)?.support(newCar);
+    ridePlaceRoad(newCar);
     newCar.vel.set(0, 0);
     newCar.speed = 0;
 

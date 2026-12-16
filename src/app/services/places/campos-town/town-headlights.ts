@@ -1,24 +1,33 @@
-import { Material, Mesh, MeshStandardMaterial, Vector4, type Object3D } from 'three';
+import { Material, Mesh, MeshStandardMaterial, Vector3, Vector4, type Object3D } from 'three';
 import type { Vehicle } from '../../../models/vehicle';
 import { CAMPOS_TOP } from '../../../models/world-descriptor';
 import type { TownWorld } from './town-world';
+import { renderedForward } from '../../graphics/render-interpolator';
 import { worldOriginUniform } from '../../graphics/render-origin';
 
+const direction = new Vector3();
 const source = new Vector4(0,0,0,0);
 export const beamPose = new Vector4();
 export const beamShape = new Vector4(0,0,0,0);
 
-export function updateTownHeadlights(car: Vehicle, town?: TownWorld | null): void {
+export function updateTownHeadlights(car: Vehicle, town: TownWorld | null | undefined, enabled: boolean): void {
   beamShape.z = 0;
+  source.set(0,0,0,0);
   const beam = car.beam;
-  if (!town || car.isStored || !beam?.visible || !car.mesh.visible) return;
-  const x = car.pos.x - CAMPOS_TOP.x, z = car.pos.y - CAMPOS_TOP.z;
+  if (!beam) return;
+  beam.visible = enabled && car.role === 'player';
+  if (!town || car.isStored || !beam.visible || !car.mesh?.visible) return;
+  const { position } = car.mesh;
+  const x = position.x - CAMPOS_TOP.x, z = position.z - CAMPOS_TOP.z;
   if (town.pack.clearance(x,z) > 0) return;
   const lamp = beam.children[0];
   if (!lamp) return;
-  beamPose.set(x,z,Math.sin(car.angle),Math.cos(car.angle));
+  renderedForward(car.mesh, direction);
+  const horizontal = Math.hypot(direction.x, direction.z);
+  if (horizontal < 1e-6) return;
+  beamPose.set(x,z,direction.x / horizontal,direction.z / horizontal);
   beamShape.set(beam.position.z, Math.abs(lamp.position.x), lamp.scale.z, lamp.scale.x);
-  source.set(car.pos.x, car.roadY + Math.min(1.1,car.spec.hgt*.46), car.pos.y, car.roadGrade);
+  source.set(position.x, position.y + Math.min(1.1,car.spec.hgt*.46), position.z, direction.y / horizontal);
   beam.visible = false;
 }
 

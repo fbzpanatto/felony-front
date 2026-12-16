@@ -8,17 +8,30 @@ export type PlaceRoad = Pick<Sp070Road, 'covers' | 'support' | 'collide' | 'grou
 };
 
 export function footObstacle(x: number, z: number, radius: number, normal: THREE.Vector2, solidOnly = false): number {
-  return placeRoad?.footObstacle?.(x,z,radius,normal,solidOnly) ?? 0;
+  return roadAt(x,z)?.footObstacle?.(x,z,radius,normal,solidOnly) ?? 0;
 }
 
 export function vaultHeight(x: number, z: number): number | null {
-  return placeRoad?.vaultHeight?.(x,z) ?? null;
+  return roadAt(x,z)?.vaultHeight?.(x,z) ?? null;
 }
 
-let placeRoad: PlaceRoad | null = null;
+interface RoadSource {
+  roadAt(x: number, z: number): PlaceRoad | null;
+}
 
-export function setPlaceRoad(road: PlaceRoad | null): void {
-  placeRoad = road;
+let source: RoadSource | null = null;
+
+export function setPlaceRoad(road: PlaceRoad | RoadSource | null): void {
+  source = road && !('roadAt' in road) ? { roadAt: () => road } : road;
+}
+
+function roadAt(x: number, z: number): PlaceRoad | null {
+  return source?.roadAt(x, z) ?? null;
+}
+
+function coveredRoad(x: number, z: number): PlaceRoad | null {
+  const road = roadAt(x, z);
+  return road?.covers(x, z) ? road : null;
 }
 
 const PROBE = new THREE.Vector2();
@@ -27,8 +40,9 @@ const NORMAL = new THREE.Vector2();
 /** Real-place roads carry their own height field: the car follows the road, or the carved terrain beside it. */
 export function ridePlaceRoad(v: Vehicle): boolean {
   v.gutterProbe = undefined;
-  v.onPlaceRoad = !!placeRoad?.covers(v.pos.x, v.pos.y);
-  if (!v.onPlaceRoad || !placeRoad) return false;
+  const placeRoad = coveredRoad(v.pos.x, v.pos.y);
+  v.onPlaceRoad = !!placeRoad;
+  if (!placeRoad) return false;
   placeRoad.support(v);
   return true;
 }
@@ -36,7 +50,8 @@ export function ridePlaceRoad(v: Vehicle): boolean {
 /** Guard rails of the place road: three probes along the body, pushed back to the asphalt side. */
 export function placeRoadCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: boolean },
   oldX = v.pos.x, oldZ = v.pos.y, oldAngle = v.angle): THREE.Vector2 | null {
-  if (!placeRoad || (!placeRoad.covers(v.pos.x, v.pos.y) && !placeRoad.covers(oldX, oldZ))) return null;
+  const placeRoad = coveredRoad(v.pos.x, v.pos.y) ?? coveredRoad(oldX, oldZ);
+  if (!placeRoad) return null;
   if (!sweepRoad(v, placeRoad, out, oldX, oldZ, oldAngle)) return null;
   if (contact) contact.structural = true;
   return out;
@@ -48,7 +63,7 @@ export function separateAlongRoad(v: Vehicle, dx: number, dz: number): void {
   const x = v.pos.x, z = v.pos.y;
   v.pos.x += dx;
   v.pos.y += dz;
-  if (placeRoad && (dx || dz)) placeRoadCollide(v, separationNormal, undefined, x, z);
+  if (source && (dx || dz)) placeRoadCollide(v, separationNormal, undefined, x, z);
 }
 
 type RoadBarrier = Pick<PlaceRoad, 'collide'>;
@@ -88,18 +103,24 @@ export function sweepRoad(v: Vehicle, road: RoadBarrier, out: THREE.Vector2,
 
 /** Rails stop a walker from either side: a person behind a rail must not be thrown onto the asphalt. */
 export function placeRoadPush(pos: THREE.Vector2, radius: number, out: THREE.Vector2): boolean {
-  return !!placeRoad?.covers(pos.x, pos.y) && placeRoad.collide(pos, radius, out, true);
+  const placeRoad = coveredRoad(pos.x, pos.y);
+  if (!placeRoad) return false;
+  if (!placeRoad.footObstacle) return placeRoad.collide(pos,radius,out,true);
+  const depth = placeRoad.footObstacle(pos.x,pos.y,radius,out,false);
+  if (!depth) return false;
+  pos.addScaledVector(out,depth);
+  return true;
 }
 
 export function placeBarrier(pos: THREE.Vector2, radius: number, out: THREE.Vector2): boolean {
-  return placeRoad?.collide(pos, radius, out, true) ?? false;
+  return roadAt(pos.x, pos.y)?.collide(pos, radius, out, true) ?? false;
 }
 
 export function onPlaceRoad(x: number, z: number): boolean {
-  return !!placeRoad?.covers(x, z);
+  return !!coveredRoad(x, z);
 }
 
 /** Ground height of the place road area at a point, or null outside it. */
 export function placeGroundY(x: number, z: number): number | null {
-  return placeRoad?.groundY(x, z) ?? null;
+  return roadAt(x, z)?.groundY(x, z) ?? null;
 }

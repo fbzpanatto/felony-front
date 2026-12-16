@@ -43,6 +43,10 @@ const root = path.resolve(__dirname, '../../../public/assets/places/campos-town/
 const manifest = require(path.join(root, 'manifest.json'));
 const tiles = manifest.tiles.map(({ i, j }) => require(path.join(root, `t_${i}_${j}.json`)));
 const pack = new TownPack(manifest, tiles);
+if (process.argv.includes('--scan-streets')) {
+  require('./scan-streets.cjs')(new TownWorld(pack), tiles, require(outfile));
+  return;
+}
 require('./check-corners.cjs')(require(outfile), pack);
 assert.deepEqual([...pack.degree].filter(([, degree]) => degree === 1), [[0,1]]);
 assert.equal(pack.degree.get(2734763785),2,'Araponga must continue past the former turnaround');

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { DistrictBounds, DistrictPoint } from '../../models/organic-district-geometry';
 import { roadCrossSection } from '../../models/road-profile';
 import {
-  FLYOVER_BODY_Y, FLYOVER_CLEARANCE_M, FLYOVER_CREST_M, FLYOVER_CURVE_M, FLYOVER_GRADE, FLYOVER_RAMP_M, FLYOVER_WALL_M,
+  FLYOVER_BODY_Y, FLYOVER_CLEARANCE_M, FLYOVER_CREST_M, FLYOVER_PARAPET_START, FLYOVER_PARAPET_EASE, FLYOVER_RAMP, FLYOVER_WALL_M,
   flyoverProfile, flyoverToeM, type StreetFlyover,
 } from '../../models/world-overpasses';
 import { PILOT_TILE_M, STRIPE_SPAN } from '../graphics/pilot-art';
@@ -16,10 +16,6 @@ const COPING_H = 0.08;
 const COPING_W = 0.6;
 const PARAPET_H = 0.95;
 const PARAPET_W = 0.3;
-const PARAPET_EASE_M = 6;
-const PARAPET_EASE_STEP_M = 1.5;
-const CURVE_STEP_M = 3;
-const STRAIGHT_STEP_M = 14;
 const OVERLAP_M = 0.1;
 const ABUTMENT_M = 0.6;
 const PILASTER_M = 0.2;
@@ -59,25 +55,9 @@ function frameOf(f: StreetFlyover): Frame {
 
 const heightAt = (f: StreetFlyover, s: number): number => flyoverProfile(f.halfM, Math.abs(s)).y;
 
-const parapetStartM = (halfM: number): number => halfM + FLYOVER_RAMP_M - Math.sqrt(2 * FLYOVER_CURVE_M * FLYOVER_BODY_Y / FLYOVER_GRADE);
-
 function parapetLift(halfM: number, d: number): number {
-  const t = Math.min(1, Math.max(0, (parapetStartM(halfM) - d) / PARAPET_EASE_M));
+  const t = Math.min(1, Math.max(0, (halfM + FLYOVER_PARAPET_START - d) / FLYOVER_PARAPET_EASE));
   return PARAPET_H * t * t * (3 - 2 * t);
-}
-
-function stationsOf(halfM: number): number[] {
-  const marks: number[] = [halfM];
-  const span = (a: number, b: number, step: number): void => {
-    const count = Math.ceil((b - a) / step);
-    for (let k = 1; k <= count; k++) marks.push(a + (b - a) * k / count);
-  };
-  span(halfM, halfM + FLYOVER_CURVE_M, CURVE_STEP_M);
-  span(halfM + FLYOVER_CURVE_M, halfM + FLYOVER_RAMP_M - FLYOVER_CURVE_M, STRAIGHT_STEP_M);
-  span(halfM + FLYOVER_RAMP_M - FLYOVER_CURVE_M, halfM + FLYOVER_RAMP_M, CURVE_STEP_M);
-  const start = parapetStartM(halfM);
-  for (let k = 0; k <= PARAPET_EASE_M / PARAPET_EASE_STEP_M; k++) marks.push(start - k * PARAPET_EASE_STEP_M);
-  return marks.sort((a, b) => a - b);
 }
 
 class PieceBuilder {
@@ -142,7 +122,7 @@ function sidesOf(piece: PieceBuilder, f: StreetFlyover, s0: number, s1: number):
 
 function rampPieces(frame: Frame, side: -1 | 1): OverpassPiece[] {
   const { f } = frame;
-  const marks = stationsOf(f.halfM);
+  const marks = FLYOVER_RAMP.map(row => f.halfM + row.d);
   return marks.slice(1).map((d1, k) => {
     const [s0, s1] = [side * marks[k]!, side * d1].sort((a, b) => a - b) as [number, number];
     const piece = new PieceBuilder(frame);

@@ -47,6 +47,11 @@ module.exports = function checkRails(world, tiles, api) {
         if (road.skipEdge(a,side)) continue;
         const from = road.edgeLine(a,side), to = road.edgeLine(b,side);
         paint.add(a.p.x+a.tz*from, a.p.z-a.tx*from, b.p.x+b.tz*to, b.p.z-b.tx*to);
+        const x = a.p.x + a.tz*side*(a.radius+.7), z = a.p.z - a.tx*side*(a.radius+.7);
+        const u = b.p.x + b.tz*side*(b.radius+.7), v = b.p.z - b.tx*side*(b.radius+.7);
+        for (const t of [.25,.5,.75]) {
+          assert(barriers.push(x+t*(u-x),z+t*(v-z),.02,normal) > 0, 'Missing vehicle barrier at ' + [x,z]);
+        }
         for (const section of [a,b]) {
           const offset = side * (section.radius + .7);
           const x = section.p.x + section.tz * offset, z = section.p.z - section.tx * offset;

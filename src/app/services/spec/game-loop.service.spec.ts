@@ -7,6 +7,8 @@ import { VehicleFactoryService } from '../vehicle-factory.service';
 import { KeyBindings } from '../game/key-bindings';
 import { Vehicle } from '../../models/vehicle';
 import { CAMPOS_TOP } from '../../models/world-descriptor';
+import { TrafficService } from '../traffic.service';
+import { attachTrailer, trailerCenter } from '../traffic/trailer';
 import { setPlaceRoad } from '../game/place-support';
 import { updateVehicleSupport } from '../game/vehicle-support';
 
@@ -50,6 +52,29 @@ describe('GameLoopService dev teleport', () => {
     expect(player.roadSegS).toBe(-1);
     updateVehicleSupport(player);
     expect(player.roadY).toBe(CAMPOS_TOP.y);
+    expect(player.onPlaceRoad).toBeTrue();
+  });
+
+  it('keeps an attached trailer in traffic at the new pose on teleport', () => {
+    const player = new Vehicle('player', 'semi', 0);
+    const trailer = attachTrailer(player);
+    const dispose = spyOn(trailer, 'dispose');
+    const traffic = new TrafficService({} as GraphicsService, {} as VehicleFactoryService, {} as never, {} as never);
+    traffic.list().push(trailer);
+    const road = {
+      covers: () => true, groundY: () => 12,
+      support: (v: Vehicle) => { v.roadY = 12; },
+    };
+    const loop = {
+      devTools: true, player, city: { roadAt: () => road }, traffic, graphics: { updateCamera: () => {} },
+    } as unknown as GameLoopService;
+    expect(GameLoopService.prototype.devTeleport.call(loop, 200, 300, 1)).toBeTrue();
+    const at = trailerCenter(200, 300, 1);
+    expect(traffic.list()).toEqual([trailer]);
+    expect(dispose).not.toHaveBeenCalled();
+    expect(trailer.pos.x).toBeCloseTo(at.x, 8);
+    expect(trailer.pos.y).toBeCloseTo(at.z, 8);
+    expect(trailer.roadY).toBeCloseTo(12, 8);
   });
 
   it('refuses outside dev tools', async () => {

@@ -17,10 +17,11 @@ import { LoopClock } from './loop-clock';
 import { AutoQuality, QUALITY_LEVELS } from './auto-quality';
 import { SkyClock } from './sky-clock';
 import { PlayerDriving, DriveInput } from './player-driving';
-import { setPlaceRoad } from './place-support';
+import { ridePlaceRoad, setPlaceRoad } from './place-support';
 import { GameOverFlow } from './game-over';
 import { HudPublisher } from './hud-publisher';
 import { KeyBindings } from './key-bindings';
+import { entryMessage } from './street-entry';
 import { StreetWorldAuthority } from './street-world-authority';
 import { TollGate } from './toll-gate';
 import { CollectiblesService } from '../collectibles.service';
@@ -44,7 +45,7 @@ import { PlayerApiService } from '../api/player-api.service';
 import { Vehicle, realTopSpeed } from '../../models/vehicle';
 import { QualityLevel, VehicleType } from '../../models/types';
 import { ApiRunTickResponse } from '../api/api.types';
-import { canCouple, coupleTrailer, uncoupleTrailer } from '../traffic/trailer';
+import { alignTrailer, canCouple, coupleTrailer, uncoupleTrailer } from '../traffic/trailer';
 
 declare const FELONY_DEV_SERVE: boolean;
 
@@ -117,9 +118,10 @@ export abstract class LoopRuntime {
     this.player.vel.set(0, 0);
     this.player.clearSupport();
     // Physics runs before the next city streaming update.
-    setPlaceRoad(road);
-    placeRoad?.support(this.player);
-    this.traffic.reset();
+    setPlaceRoad(this.city);
+    ridePlaceRoad(this.player);
+    alignTrailer(this.player);
+    this.traffic.reset(this.player.trailer);
     // dt 60, not 1: with dt 1 about 2% of a 50 km jump stays in the camera focus.
     this.graphics.updateCamera(60, x, z, 0, 0, false, this.player.angle, this.player.roadY, placeRoad ? this.player.roadY : 0);
     return true;
@@ -236,12 +238,11 @@ export abstract class LoopRuntime {
     this.foot = new OnFoot(this.host, this.waves, this.collisions, this.gameState, this.graphics, this.audio, this.city, this.traffic,
       this.police, this.garage, (vehicle) => {
         if (!this.city.streetWorld || !this.auth.autenticado() || vehicle.temporaryPolice) return true;
-        return this.streetAuthority.enter(vehicle).then(allowed => {
-          if (!allowed && this.state === 'PLAYING') {
-            this.gameState.toast('O servidor não confirmou a entrada no veículo. Tente de novo.', '#ffd369');
-          }
-          return allowed;
+        return this.streetAuthority.enter(vehicle, code => {
+          if (this.state === 'PLAYING') this.gameState.toast(entryMessage(code), '#ffd369');
         });
+      }, vehicle => {
+        if (this.city.streetWorld && this.auth.autenticado() && !vehicle.temporaryPolice) this.streetAuthority.observeEntry(vehicle);
       });
     this.telemetry = new RunTelemetry(this.host, this.foot, this.mission, this.runs);
     this.zones = new ServiceZones(this.host, this.wallet, this.economy, this.waves, this.gameState, this.graphics, this.audio, () => this.repaintPlayer());

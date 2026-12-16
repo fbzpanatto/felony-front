@@ -1,3 +1,4 @@
+import { spanHeight } from '../real-road/road-strip';
 import { RETURN_Z } from './sp070-closure';
 import type { Vector2 } from 'three';
 import { SIDEWALK_H } from '../../../models/city-levels';
@@ -18,7 +19,8 @@ export const SP070_TOLL_POIS = Object.freeze({
 const STATION_HALF_M = 110;
 const PAD_W = 34;
 export const PAD_RAMP_M = 50;
-const PAD_LIFT_M = 0.03;
+export const PAD_DROP_M = 0.03;
+export const PAD_OVERLAP_M = 0.5;
 const SITE_SETBACK_M = 20;
 const FORECOURT_LATERAL_M = 4;
 const ISLAND_LENGTH_M = 24;
@@ -77,7 +79,9 @@ export interface Sp070Sites {
   readonly separator: { readonly from: number; readonly to: number };
   capAt(c: Sp070Carriageway, meters: number): number | null;
   padAt(meters: number): number;
-  widen(sample: Sample, x: number, z: number): Sample;
+  stationHeight(x: number, z: number): number;
+  padHeight(x: number, z: number, meters: number): number | null;
+  widen(sample: Sample, x: number, z: number, contact?: boolean): Sample;
   onPad(x: number, z: number): boolean;
   skipEdge(section: RoadSection, side: -1 | 1): boolean;
   pushOut(pos: Plan, radius: number, out: Vector2): boolean;
@@ -85,13 +89,17 @@ export interface Sp070Sites {
 }
 
 export function sectionAt(sections: readonly RoadSection[], meters: number): RoadSection {
+  return sections[sectionIndex(sections,meters)]!;
+}
+
+function sectionIndex(sections: readonly RoadSection[], meters: number): number {
   let lo = 0, hi = sections.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
     if (sections[mid]!.meters <= meters) lo = mid;
     else hi = mid - 1;
   }
-  return sections[lo]!;
+  return lo;
 }
 
 function settledAt(section: RoadSection): boolean {
@@ -133,7 +141,7 @@ function stationOf(poi: Sp070Poi, road: RealRoad): Sp070Station {
   const reach = s.radius + SITE_SETBACK_M;
   return {
     meters, from: meters - STATION_HALF_M, to: meters + STATION_HALF_M,
-    x: s.p.x - s.tz * reach, y: s.p.y - PAD_LIFT_M - SIDEWALK_H, z: s.p.z + s.tx * reach, yaw: Math.atan2(s.tx, s.tz), pitch: pitchAt(road, meters),
+    x: s.p.x - s.tz * reach, y: s.p.y - PAD_DROP_M - SIDEWALK_H, z: s.p.z + s.tx * reach, yaw: Math.atan2(s.tx, s.tz), pitch: pitchAt(road, meters),
     radius: s.radius, lateral: s.radius + FORECOURT_LATERAL_M,
   };
 }
@@ -192,12 +200,27 @@ export function sp070Sites(pack: Sp070Pack, e: RealRoad, w: RealRoad): Sp070Site
     const s = sectionAt(e.sections, sample.along);
     return (x - s.p.x) * s.tz - (z - s.p.z) * s.tx < 0;
   };
-  const widen = (sample: Sample, x: number, z: number): Sample => {
+  const padHeight = (x: number, z: number, meters: number): number | null => {
+    const index = sectionIndex(e.sections, meters);
+    for (let i = index-1; i <= index+1; i++) {
+      const a = e.sections[i], b = e.sections[i+1];
+      if (!a || !b || a.meters < station.from || b.meters > station.to) continue;
+      const y = spanHeight(a,b,x,z, PAD_OVERLAP_M-a.radius, PAD_OVERLAP_M-b.radius,
+        -a.radius-padAt(a.meters), -b.radius-padAt(b.meters), -PAD_DROP_M);
+      if (y !== -Infinity) return y;
+    }
+    return null;
+  };
+  const widen = (sample: Sample, x: number, z: number, contact = false): Sample => {
     const pad = padAt(sample.along);
-    return pad > 0 && rightOf(sample, x, z) ? { ...sample, radius: sample.radius + pad } : sample;
+    if (!pad || !rightOf(sample,x,z)) return sample;
+    const height = contact && sample.offset > sample.radius + RAIL_OFFSET
+      ? padHeight(x,z,sample.along) ?? sample.height : sample.height;
+    return { ...sample, radius: sample.radius + pad, height };
   };
   return {
-    plazas, station, outline, separator, padAt, widen,
+    plazas, station, outline, separator, padAt, padHeight, widen,
+    stationHeight: (x,z) => widen(e.surfaceSample(x,z),x,z,true).height,
     capAt: (c, meters) => plazas.some(plaza => plaza.c === c && Math.abs(meters - plaza.meters) <= BOOTH_SLOW_HALF_M) ? BOOTH_CAP_MPS : null,
     onPad: (x, z) => {
       const sample = e.sample(x, z), pad = padAt(sample.along);

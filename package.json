@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
+    "prestart": "node tools/drift/build.cjs --local && node tools/street-authority/build-world.cjs --local",
+    "prebuild": "node tools/street-authority/build-world.cjs --version",
+    "preverify": "node tools/street-authority/build-world.cjs --version",
     "start": "ng serve",
     "build": "ng build",
     "deploy:production": "bash tools/deploy-production.sh",
@@ -14,6 +17,7 @@
     "car:blueprint": "node tools/car-preview/blueprint.cjs",
     "test:street-contract": "node tools/street-authority/test-contract.cjs",
     "build:drift": "node tools/drift/build.cjs",
+    "test:drift": "node tools/drift/build.cjs --check && cd ../felony-backend && node --import tsx ../game3d_v2/tools/drift/check-replay.cjs",
     "build:street-world": "node tools/street-authority/build-world.cjs"
   },
   "private": true,

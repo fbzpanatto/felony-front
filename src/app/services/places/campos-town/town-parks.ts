@@ -1,8 +1,11 @@
+import { paintAccess, paintSquare } from './town-access';
 import { gardenBeds } from './park-gardens';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { parkBatch, parkLevels } from './park-lod';
-import type { TownTile } from './town-pack';
+import type { Lot } from './town-lots';
+import { furniturePlan, furniture, type Item } from './furniture-plan';
+import type { TownPack, TownTile } from './town-pack';
 import { domingosTile, chavesTile, gazeboTile, capivariTile } from './park-surfaces';
 import type { TownBarriers } from './town-walls';
 import type { TownWater } from './town-water';
@@ -42,12 +45,33 @@ function fence(edges: TownBarriers, [x,,z,yaw]: Placement, w: number, d: number)
 }
 
 export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: number) => number,
-                          water: TownWater, edges: TownBarriers) {
+                          water: TownWater, edges: TownBarriers, pack: TownPack, lots: readonly Lot[], overlay: T.CanvasTexture) {
   const domingos = domingosTile(tile), chaves = chavesTile(tile);
   const plaza = domingos || gazeboTile(tile) || chaves;
-  if (!plaza && !capivariTile(tile)) return;
+  const batches = new Map<Item, Placement[]>();
+  const ctx = (overlay.image as HTMLCanvasElement).getContext('2d')!;
+  paintSquare(ctx,tile);
+  for (const { item,x,z,yaw,platform } of furniturePlan(pack,tile,lots)) {
+    const [,w,d] = furniture[item];
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const levels = [-w,w].flatMap(u => [-d,d].map(v => floor(x+u*c+v*s,z-u*s+v*c)));
+    const base = Math.min(...levels);
+    if (Math.max(...levels)-base > .24 && item !== 'chafariz-de-praca') continue;
+    if (platform) {
+      paintAccess(ctx,tile,platform.lot,pack,platform.side,platform.end);
+    }
+    const spots = batches.get(item) ?? [];
+    spots.push([x,base-.025,z,yaw]);
+    batches.set(item,spots);
+  }
+  if (!plaza && !capivariTile(tile) && !batches.size) return;
   let retired = false;
   root.addEventListener('removed', () => { retired = true; });
+  for (const [item,spots] of batches) {
+    const [size,w,d] = furniture[item];
+    place(item,size,spots,w,d);
+  }
+  if (!plaza && !capivariTile(tile)) return;
   if (!domingos) gardenBeds(root,plaza,floor,water,chaves);
 
   function place(name: string, size: number, spots: Placement[], w: number, d: number, draft = 0) {
@@ -56,7 +80,12 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
       const scale = new T.Vector3(size,size,size);
       const transforms = spots.map(spot => {
         const [x,y,z,yaw] = spot;
-        fence(edges,spot,w,d);
+        if (name === 'portal-do-parque' || name === 'pergolado-com-trepadeira') {
+          for (const u of [-w,w]) for (const v of name === 'portal-do-parque' ? [0] : [-d,d]) {
+            const r = name === 'portal-do-parque' ? .39 : .2;
+            fence(edges,[x+u*Math.cos(yaw)+v*Math.sin(yaw),y,z-u*Math.sin(yaw)+v*Math.cos(yaw),yaw],r,r);
+          }
+        } else fence(edges,spot,w,d);
         return new T.Matrix4().makeRotationY(yaw).scale(scale).setPosition(x,y,z);
       });
       parkBatch(root,'Campos · ' + name,model.levels,model.material,transforms,Math.max(36,size*3.1));

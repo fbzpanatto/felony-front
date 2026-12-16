@@ -8,6 +8,7 @@ import type { GutterHit, GutterProbe } from '../../../models/gutter';
 import type { Vehicle } from '../../../models/vehicle';
 import { mountain } from './town-mountain';
 import type { PlaceRoad } from '../../game/place-support';
+import { supportAxles } from '../real-road/axle-support';
 import { roadChunks, RAIL_OFFSET, ROAD_BED_M } from '../real-road/real-road';
 import { TownPack, type TownTile } from './town-pack';
 import { pushOut, TownBarriers } from './town-walls';
@@ -97,7 +98,7 @@ export class TownWorld implements PlaceRoad {
     const i = Math.round(x/W), j = Math.round(z/D);
     if (!this.has(i,j)) return null;
     const tile = this.pack.tile(i,j);
-    const near = this.route.sample(x,z);
+    const near = z >= 0 ? this.route.surfaceSample(x,z) : this.route.sample(x,z);
     if (z >= 0 && near.offset <= near.radius + RAIL_OFFSET) return TOP.y + near.height;
     if (!tile) return TOP.y + this.route.terrainHeight(x,z,near);
     const deck = this.deckHeight(x,z,RAIL_OFFSET);
@@ -114,12 +115,7 @@ export class TownWorld implements PlaceRoad {
 
   support(v: Vehicle) {
     v.gutterProbe = this.gutterProbe;
-    const half = v.wheelbase / 2;
-    const dx = Math.sin(v.angle) * half, dz = Math.cos(v.angle) * half;
-    const front = this.groundY(v.pos.x + dx, v.pos.y + dz) ?? v.roadY;
-    const rear = this.groundY(v.pos.x - dx, v.pos.y - dz) ?? front;
-    v.roadY = (front + rear) / 2;
-    v.roadGrade = (front - rear) / v.wheelbase;
+    supportAxles(this, v, v.wheelbase);
     v.roadCurv = 0;
   }
 
@@ -140,18 +136,22 @@ export class TownWorld implements PlaceRoad {
   }
 
   footObstacle(worldX: number, worldZ: number, radius: number, out: Vector2, solidOnly: boolean, hit?: { top: number }): number {
+    return this.obstacle(worldX,worldZ,radius,out,solidOnly ? true : 'foot',hit);
+  }
+
+  private obstacle(worldX: number, worldZ: number, radius: number, out: Vector2, filter: boolean | 'foot', hit?: { top: number }) {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
-    let depth = this.rails.push(x,z,radius,out,solidOnly);
+    let depth = this.rails.push(x,z,radius,out,filter);
     for (let i = Math.round((x-radius-REACH)/W); !depth && i <= Math.round((x+radius+REACH)/W); i++) {
       for (let j = Math.round((z-radius-REACH)/D); !depth && j <= Math.round((z+radius+REACH)/D); j++) {
         const tile = this.pack.tile(i,j);
-        if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out,solidOnly,hit) ?? 0;
+        if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out,filter,hit) ?? 0;
       }
     }
     return depth;
   }
 
   collide(pos: { x: number; y: number }, radius: number, out: Vector2) {
-    return pushOut(pos, out, this.footObstacle(pos.x, pos.y, radius, out, false));
+    return pushOut(pos, out, this.obstacle(pos.x, pos.y, radius, out, false));
   }
 }

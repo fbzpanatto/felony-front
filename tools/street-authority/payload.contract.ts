@@ -15,7 +15,7 @@ test('street HTTP payloads survive the backend schema unchanged', async () => {
   const runId = randomUUID(), instanceId = randomUUID(), pass = randomUUID();
   const position = { x: 6056.818, y: 979.602, z: -47719.633 };
   const direction = { x: 1, y: 0, z: 0 };
-  const car = { id: '13:-133:933:6', ...position, angle: 2.591841, speed: 0 };
+  const car = { id: '13:-133:929:6', ...position, angle: 2.591841, speed: 0 };
   const calls: { url: string; body: StreetRequest }[] = [];
   const http = {
     post(url: string, request: StreetRequest) {

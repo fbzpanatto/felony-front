@@ -45,6 +45,23 @@ describe('drift marks', () => {
 });
 
 describe('Vehicle effects on slopes', () => {
+  it('emits flames and tire smoke from the wheel surface independently of the global effect height', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { spark: new THREE.BoxGeometry() }, mat: {} });
+    fx.init();
+    fx.fxY = 22;
+    spyOn(Math, 'random').and.returnValue(.1);
+    fx.fluxFlames(1,.1,2,0,982);
+    fx.smoke(-1,2,1,981.9);
+    fx.update(0);
+    const m = new THREE.Matrix4();
+    (scene.children[0] as THREE.InstancedMesh).getMatrixAt(0,m);
+    expect(m.elements[13]).toBeCloseTo(982.15,3);
+    (scene.children[1] as THREE.InstancedMesh).getMatrixAt(0,m);
+    expect(m.elements[13]).toBeCloseTo(982.08,3);
+    expect(fx.fxY).toBe(22);
+  });
+
   it('fits both edges of each skid to the cross-slope', () => {
     const scene = new THREE.Scene();
     const fx = new ParticleFx({ scene: () => scene, geo: { quad: new THREE.PlaneGeometry() }, mat: { tireMark: tireMarkMaterial() } });

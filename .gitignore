@@ -50,15 +50,19 @@
 .claude/*
 !.claude/skills/
 .claude/skills/*
+!.claude/skills/rodar-deploy/
 !.claude/skills/car-rig/
 !.claude/skills/building-rig/
 !.claude/skills/lugar-real
+!.claude/skills/urbanismo
 .agents/*
 !.agents/skills/
 .agents/skills/*
+!.agents/skills/rodar-deploy/
 !.agents/skills/car-rig/
 !.agents/skills/sonorizacao/
 !.agents/skills/lugar-real/
+!.agents/skills/urbanismo/
 
 # Historical composite includes an external photograph without redistribution permission.
 /docs/vehicle-production/evidence/compact89/2026-11-11/reference-before-after.png

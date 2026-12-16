@@ -218,6 +218,7 @@ export class VehicleCollisions {
         }
 
         if (soft) {
+          if (v === this.host.player || o === this.host.player) this.host.player.softContact(approach);
           if (approach <= 0 || (vMobility === null && oMobility === null)) return;
           const jn = approach / invSum;
           v.applyImpulse(-nx * jn * (vMobility ?? 1), -nz * jn * (vMobility ?? 1));

@@ -10,7 +10,7 @@ import {
 import { EDGE_INSET, LANE_WIDTH, type RoadSection } from '../real-road/real-road';
 import type { Sp070Carriageway } from './sp070-pack';
 import type { Sp070Frame, Sp070Road } from './sp070-road';
-import { sectionAt, STATION_LANE_CAP_MPS, type Sp070Sites } from './sp070-sites';
+import { PAD_DROP_M, sectionAt, STATION_LANE_CAP_MPS, type Sp070Sites } from './sp070-sites';
 import type { Sp070UTurn } from './sp070-uturn';
 
 export const SP070_EXIT_PREFIX = 'pm/exit/';
@@ -169,13 +169,17 @@ function capsOf(info: readonly Station[], run: Run): number[] {
   return info.slice(run.from, run.to + 1).map(station => station.cap);
 }
 
-function connectorLine(from: Line, to: Line, id: string, cap: number): Line {
+function connectorLine(from: Line, to: Line, id: string, cap: number, station?: Sp070Sites): Line {
   const a = from.xs.length - 1;
   const draft = hermite('connector', id, -1, LANE_RANK, cap, from.xs[a]!, from.zs[a]!, from.tx[a]!, from.tz[a]!, to.xs[0]!, to.zs[0]!, to.tx[0]!, to.tz[0]!);
   const n = draft.xs.length - 1;
   draft.xs[0] = from.xs[a]!; draft.zs[0] = from.zs[a]!;
   draft.xs[n] = to.xs[0]!; draft.zs[n] = to.zs[0]!;
-  const ys = draft.xs.map((_, k) => MathUtils.lerp(from.ys[a]!, to.ys[0]!, k / n));
+  const ys = draft.xs.map((x, k) => {
+    if (!k) return from.ys[a]!;
+    if (k === n) return to.ys[0]!;
+    return station?.stationHeight(x,draft.zs[k]!) ?? MathUtils.lerp(from.ys[a]!,to.ys[0]!,k/n);
+  });
   return { xs: draft.xs, zs: draft.zs, ys, tx: draft.tx, tz: draft.tz };
 }
 
@@ -200,7 +204,7 @@ function forecourtLine(frame: Sp070Frame, sites: Sp070Sites): Line {
     if (k % STATION_LANE_STRIDE && k !== inside.length - 1) return;
     line.xs.push(s.p.x - s.tz * lateral);
     line.zs.push(s.p.z + s.tx * lateral);
-    line.ys.push(s.p.y);
+    line.ys.push(s.p.y - PAD_DROP_M);
   });
   tangentsOf(line);
   return line;
@@ -215,8 +219,8 @@ function stationChains(frame: Sp070Frame, sites: Sp070Sites, lane: Chain, base: 
   const a = pick(from), b = pick(to);
   const forecourt = forecourtLine(frame, sites);
   const cap = STATION_LANE_CAP_MPS;
-  const entry = connectorLine(pointLine(lane.line, a), forecourt, 'st.in', cap);
-  const exit = connectorLine(forecourt, pointLine(lane.line, b), 'st.out', cap);
+  const entry = connectorLine(pointLine(lane.line, a), forecourt, 'st.in', cap, sites);
+  const exit = connectorLine(forecourt, pointLine(lane.line, b), 'st.out', cap, sites);
   lane.split = { d: [lane.line.xs[a]!, lane.line.zs[a]!], m: [lane.line.xs[b]!, lane.line.zs[b]!] };
   const c: Sp070Carriageway = 'e';
   return [

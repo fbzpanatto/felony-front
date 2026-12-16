@@ -1,3 +1,5 @@
+import { squareAt } from './neighborhood-squares';
+import { capivariGateMargin } from './park-surfaces';
 import { openCorners } from './town-junctions';
 import { smoothAlignment } from './town-alignment';
 import { taperSplits, widenTurns } from './town-turns';
@@ -101,10 +103,13 @@ export class TownPack {
       if (tile.h.length !== COLS * (D / STEP + 1) || tile.minX !== tile.i * W - W / 2 || tile.minZ !== tile.j * D - D / 2) {
         throw new Error('Invalid Campos terrain grid');
       }
-      for (const site of tile.terraces ?? []) {
+      const square = squareAt(tile);
+      const terraces = tile.terraces ?? [];
+      for (const site of square ? [...terraces,square.site] : terraces) {
         const x = site[0] / 100, z = site[2] / 100;
-        for (let i = Math.floor((x-TERRACE_REACH)/CELL); i <= (x+TERRACE_REACH)/CELL; i++) {
-          for (let j = Math.floor((z-TERRACE_REACH)/CELL); j <= (z+TERRACE_REACH)/CELL; j++) {
+        const reach = site[6] ?? TERRACE_REACH;
+        for (let i = Math.floor((x-reach)/CELL); i <= (x+reach)/CELL; i++) {
+          for (let j = Math.floor((z-reach)/CELL); j <= (z+reach)/CELL; j++) {
             const id = key(i,j);
             const bucket = this.sites.get(id) ?? [];
             bucket.push(site);
@@ -184,13 +189,15 @@ export class TownPack {
   parapet(x: number, z: number): number {
     const bridges = this.bridges.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!bridges) return 0;
+    const gate = capivariGateMargin(x,z);
+    if (gate >= -.3) return 0;
     let edge = Infinity;
     for (const s of bridges) {
       const u = x - s.x, v = z - s.z;
       const t = MathUtils.clamp((u*s.dx + v*s.dz)*s.invLengthSq, 0, 1);
       edge = Math.min(edge, Math.hypot(u-t*s.dx, v-t*s.dz) - MathUtils.lerp(s.radius,s.endRadius,t));
     }
-    return .84 * (1 - MathUtils.smoothstep(edge, 1.1, 4.8));
+    return .84 * (1 - MathUtils.smoothstep(edge, 1.1, 4.8)) * MathUtils.smoothstep(-gate,.3,1.65);
   }
 
   spans(tile: TownTile): Set<TownSpan> {

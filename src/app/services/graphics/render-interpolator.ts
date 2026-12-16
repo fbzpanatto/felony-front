@@ -1,5 +1,16 @@
 import * as THREE from 'three';
 
+const forward = new THREE.Vector3();
+
+export function renderedForward(mesh: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(0, 0, 1).applyQuaternion(mesh.quaternion);
+}
+
+export function renderedYaw(mesh: THREE.Object3D): number {
+  renderedForward(mesh, forward);
+  return Math.atan2(forward.x, forward.z);
+}
+
 interface Pose {
   readonly p: THREE.Vector3;
   readonly q: THREE.Quaternion;
@@ -56,6 +67,11 @@ export class RenderInterpolator {
   lagX(o: THREE.Object3D | null | undefined): number {
     const s = this.savedOf(o);
     return s ? o!.position.x - s.p.x : 0;
+  }
+
+  lagY(o: THREE.Object3D | null | undefined): number {
+    const s = this.savedOf(o);
+    return s ? o!.position.y - s.p.y : 0;
   }
 
   lagZ(o: THREE.Object3D | null | undefined): number {

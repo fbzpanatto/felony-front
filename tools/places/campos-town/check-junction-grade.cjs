@@ -2,13 +2,17 @@ const assert = require('node:assert/strict');
 
 module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, townRoad, townPavementMeshes, drain, Vehicle, THREE, CAMPOS_TOP }) {
   const { pack } = world;
-  for (const [i,j] of [[2,-6],[3,-6],[4,-7],[8,-3],[8,-2],[-4,-1],[-4,-2],[0,0],[0,-1]]) {
-    const tile = pack.tile(i,j);
+  function mount(tile) {
     const road = drain(townRoad(pack,tile,new TownBarriers(),world.route.sections[1],world.grade));
     const deck = new TownDeck();
     for (const k of road.spans) deck.add(road.sections[k], road.sections[k+1]);
     const meshes = drain(townPavementMeshes(road,deck));
     world.decks.set(tile, deck);
+    return meshes;
+  }
+  for (const [i,j] of [[2,-6],[3,-6],[4,-7],[8,-3],[8,-2],[-4,-1],[-4,-2],[0,0],[0,-1]]) {
+    const tile = pack.tile(i,j);
+    const meshes = mount(tile);
     if (i === 0 && j === 0) {
       const x = -118.28543, z = -146.75652;
       const ray = new THREE.Raycaster(new THREE.Vector3(x,100,z), new THREE.Vector3(0,-1,0));
@@ -38,6 +42,34 @@ module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, to
           lastGrade = car.roadGrade;
         }
       }
+      const curb = () => {
+        const samples = [];
+        const deck = world.decks.get(tile);
+        for (const [x,z] of [[-209.32664,-157.41379],[-209.54365,-156.90841],[-209.78038,-156.35708]]) {
+          car.pos.set(CAMPOS_TOP.x+x,CAMPOS_TOP.z+z);
+          world.support(car);
+          const hit = { offset: -Infinity, nx: 0, nz: 0 };
+          car.gutterProbe(car.pos.x,car.pos.y,hit);
+          assert(Number.isFinite(car.roadY) && Number.isFinite(car.roadGrade));
+          samples.push({ pavement: deck.pavementY(x,z), offset: hit.offset, y: car.roadY, grade: car.roadGrade });
+        }
+        return samples;
+      };
+      const before = curb();
+      assert(Number.isFinite(before[0].pavement));
+      assert.equal(before[0].offset,-Infinity);
+      assert.equal(before[1].pavement,-Infinity);
+      assert(Math.abs(before[1].offset-.35) < .001);
+      assert.equal(before[2].offset,-Infinity);
+      const original = world.decks.get(tile);
+      const level = world.groundY(CAMPOS_TOP.x+x,CAMPOS_TOP.z+z);
+      world.decks.delete(tile);
+      for (const mesh of meshes) mesh.geometry.dispose();
+      assert(Math.abs(world.groundY(CAMPOS_TOP.x+x,CAMPOS_TOP.z+z)-CAMPOS_TOP.y-world.grade.at(x,z)) < 1e-8);
+      mount(tile);
+      assert.notEqual(world.decks.get(tile),original);
+      assert.equal(world.groundY(CAMPOS_TOP.x+x,CAMPOS_TOP.z+z),level);
+      assert.deepEqual(curb(),before);
     }
   }
   const seam = pack.tile(0,0).minZ;

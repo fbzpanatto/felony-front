@@ -2,7 +2,8 @@ import type { Sp070Plaza } from '../places/sp070/sp070-sites';
 import type { ApiFrontier, ApiRunEvent, ApiWallet } from '../api/api.types';
 import type { TrafficObservation } from '../traffic/street/traffic-identity';
 import { firstValueFrom, timeout } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { streetFailure, temporaryEntryFailure } from './street-entry';
+import { STREET_VERSION } from './street-version';
 import type { CollectibleItem } from '../../models/collectibles';
 import type { Vehicle } from '../../models/vehicle';
 import type { PlayerApiService } from '../api/player-api.service';
@@ -41,6 +42,7 @@ export interface StreetEconomy {
 }
 
 export interface StreetRequest {
+  readonly streetVersion: string;
   readonly traffic?: readonly TrafficObservation[];
   readonly action: StreetAction;
   readonly events?: readonly ApiRunEvent[];
@@ -48,6 +50,7 @@ export interface StreetRequest {
 }
 
 export interface StreetResponse {
+  readonly trafficIds?: readonly string[];
   readonly frontier?: ApiFrontier | null;
   readonly receipt: StreetEventReceipt | null;
   readonly collected: CollectibleItem | null;
@@ -62,7 +65,8 @@ interface StreetSession {
   lastSample?: StreetTrailSample;
   lastProgressAttempt?: StreetTrailSample;
   lastProgress: number;
-  lastTraffic?: readonly TrafficObservation[];
+  lastTraffic?: readonly string[];
+  failure?: string;
   entering: boolean;
   depositing: boolean;
   nextProgress: number;
@@ -140,17 +144,40 @@ export class StreetWorldAuthority {
     return !!await this.send({ kind: 'progress' });
   }
 
-  async enter(vehicle: Vehicle): Promise<boolean> {
+  observeEntry(vehicle: Vehicle): void {
+    const session = this.session;
+    if (!session || !vehicle.streetId || session.entering) return;
+    session.nextProgress = performance.now() + 2000;
+    void this.send({ kind: 'progress' });
+  }
+
+  async enter(vehicle: Vehicle, refused?: (code: string) => void): Promise<boolean> {
     const source = vehicle.streetId ?? (vehicle.instanceId && 'owned:' + vehicle.instanceId);
     const session = this.session;
-    if (!source || !session || session.entering) return false;
+    if (!source || !session || session.entering) {
+      const code = !source ? 'RUA_CARRO_SEM_ID' : !session ? 'RUA_SEM_SESSAO' : 'RUA_ENTRADA_PENDENTE';
+      console.warn('Street entry', code);
+      refused?.(code);
+      return false;
+    }
     session.entering = true;
     try {
-      if (!await this.prepareTraffic(session, source) || this.session !== session) return false;
-      const result = await this.send({ kind: 'enter', source });
-      if (!result || session !== this.session) return false;
-      if (result.receipt) this.thefts.set(vehicle, result.receipt);
-      return true;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ready = await this.prepareTraffic(session, source, attempt > 0);
+        if (session !== this.session) return false;
+        const result = ready ? await this.send({ kind: 'enter', source }) : null;
+        if (session !== this.session) return false;
+        if (result) {
+          if (result.receipt) this.thefts.set(vehicle, result.receipt);
+          return true;
+        }
+        const code = session.failure ?? 'UNKNOWN';
+        if (attempt || !temporaryEntryFailure(code)) {
+          refused?.(code);
+          return false;
+        }
+      }
+      return false;
     } finally {
       session.entering = false;
     }
@@ -206,15 +233,15 @@ export class StreetWorldAuthority {
     return result?.toll ?? null;
   }
 
-  private async prepareTraffic(session: StreetSession, source?: string): Promise<boolean> {
+  private async prepareTraffic(session: StreetSession, source?: string, refresh = false): Promise<boolean> {
     await session.jobs;
     if (this.session !== session) return false;
     const age = performance.now() - session.lastProgress;
-    const missing = source && !session.lastTraffic?.some(car => car.id === source)
+    const missing = source && !session.lastTraffic?.includes(source)
       && this.traffic().some(car => car.id === source);
-    if (age >= 2000 || missing) {
+    if (refresh || age >= 2000 || missing) {
       if (!await this.send({ kind: 'progress' })) return false;
-    } else if (!source || !session.lastTraffic?.some(car => car.id === source)) {
+    } else if (!source || !session.lastTraffic?.includes(source)) {
       return true;
     }
     // The server needs two observations at least 300 ms apart to confirm a traffic vehicle.
@@ -248,7 +275,8 @@ export class StreetWorldAuthority {
     const depositAt = action.kind === 'deposit' ? session.lastSample : undefined;
     const operation = session.jobs.then(async () => {
       if (this.session !== session) return null;
-      if (!depositAt) this.record(session, this.pose(), performance.now(), true);
+      const sampledAt = performance.now();
+      if (!depositAt) this.record(session, this.pose(), sampledAt, true);
       const pending = depositAt ? session.trail.indexOf(depositAt) + 1 : session.trail.length;
       const trail = session.trail.slice(0, pending);
       const last = depositAt ?? session.lastSample;
@@ -256,20 +284,20 @@ export class StreetWorldAuthority {
       if (action.kind === 'progress') session.lastProgressAttempt = session.lastSample;
       const events = action.kind === 'enter' || action.kind === 'pick' ? [] : this.economy.take();
       try {
-        const request: StreetRequest = { action, trail, traffic: this.traffic(), ...(events.length ? { events } : {}) };
+        const request: StreetRequest = { streetVersion: STREET_VERSION, action, trail, traffic: this.traffic(), ...(events.length ? { events } : {}) };
         const result = await firstValueFrom(this.api.playStreet(session.runId, request).pipe(timeout(12000)));
         if (this.session !== session) return null;
         this.economy.settle(events);
         if (result.wallet) this.economy.apply(result.wallet);
         if (result.frontier) this.applyFrontier(result.frontier);
         session.trail.splice(0, pending);
-        session.lastTraffic = request.traffic;
-        session.lastProgress = performance.now();
+        session.lastTraffic = result.trafficIds ?? request.traffic?.map(car => car.id);
+        session.failure = undefined;
+        session.lastProgress = sampledAt;
         return result;
       } catch (error) {
-        if (error instanceof HttpErrorResponse && error.status === 409) {
-          console.warn(`Street refused ${action.kind}: ${error.error?.codigo ?? 'unknown'}`, trail.at(-1));
-        }
+        session.failure = streetFailure(error);
+        console.warn('Street request failed', action.kind, session.failure);
         if (this.session === session) this.economy.settle(events);
         return null;
       }

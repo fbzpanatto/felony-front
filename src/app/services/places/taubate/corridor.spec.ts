@@ -1,3 +1,5 @@
+import { realRoad, type RoadPoint } from '../real-road/real-road';
+import type { Vehicle } from '../../../models/vehicle';
 import { Vector2 } from 'three';
 import { buildStreetStreamTile, type StreetTile } from '../../../models/organic-street-region';
 import { buildStreetTileCity, newStreetTileCityMemo, tileOwnsNode } from '../../../models/organic-street-tile-city';
@@ -101,6 +103,46 @@ describe('Taubaté corridor', () => {
     expect(excess).toBeLessThan(0);
     expect(worst).toBeLessThanOrEqual(.07);
   }, 120000);
+
+  it('keeps both axles on the incoming level across a stacked crossing in either direction', () => {
+    const e = road.frames.e.road, w = road.frames.w.road;
+    const { x, z } = e.sections[2000]!.p;
+    for (const [axis, height] of [[e,-8],[w,4]] as const) {
+      const points = [-20,-10,0,10,20].map((m): RoadPoint => axis === e ? [x+m,z] : [x,z+m]);
+      const crossing = realRoad({
+        points, heights: points.map(() => height), stations: [0,10,20,30,40], bendAxis: points,
+        sections: [{ fromIndex: 0, lanes: 2, travelLanes: 2, structure: axis === e ? 'tunnel' : 'bridge' }],
+        origin: { x: 0, z: 0 }, heightAt: () => -10, kilometerMarks: [], altitude: y => y, firstPavedSpan: 0,
+      });
+      spyOn(axis,'sample').and.callFake(crossing.sample);
+      spyOn(axis,'support').and.callFake(crossing.support);
+    }
+    for (const sign of [-1,1]) for (const height of [-8,4]) {
+      const angle = height < 0 ? sign*Math.PI/2 : sign > 0 ? 0 : Math.PI;
+      const car = { pos: new Vector2(), angle, halfLen: 2, roadY: height+.1 } as Vehicle;
+      for (let m=-6; m<=6; m+=.5) {
+        car.pos.set(x+m*Math.sin(angle),z+m*Math.cos(angle));
+        road.support(car);
+        expect(car.roadY).toBeCloseTo(height,6);
+        expect(car.roadGrade).toBeCloseTo(0,6);
+      }
+    }
+  });
+
+  it('supports both approaches to each toll in either direction', () => {
+    for (const p of road.sites.plazas) for (const sign of [-1,1]) {
+      const axis = road.frames[p.c].road;
+      for (let m=-35; m<=35; m++) {
+        const x = p.x+m*p.tx, z = p.z+m*p.tz;
+        const car = { pos: { x, y: z }, angle: Math.atan2(sign*p.tx,sign*p.tz), halfLen: 2, roadY: p.y } as Vehicle;
+        road.support(car);
+        const a = axis.surfaceSample(x+2*sign*p.tx,z+2*sign*p.tz);
+        const b = axis.surfaceSample(x-2*sign*p.tx,z-2*sign*p.tz);
+        expect(car.roadY).toBeCloseTo((a.height+b.height)/2,6);
+        expect(car.roadGrade).toBeCloseTo((a.height-b.height)/4,6);
+      }
+    }
+  });
 
   it('shares the SP-123 portal without a challenge runout', () => {
     const foot = town.route.sections.at(-1)!;

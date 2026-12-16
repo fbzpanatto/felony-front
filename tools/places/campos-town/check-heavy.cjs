@@ -49,7 +49,132 @@ function fits(world, top, spec, turn, start, end, radius) {
   return true;
 }
 
-module.exports = function checkHeavy(world, { CONFIG, BUS_WHEELBASE_RATIO, CAMPOS_TOP }) {
+function checkTranchesi(world, { CONFIG, BUS_WHEELBASE_RATIO, CAMPOS_TOP, TownBarriers, townRoad, drain }) {
+  const tile = world.pack.tile(6,-4);
+  const road = drain(townRoad(world.pack,tile,new TownBarriers(),world.route.sections[1]));
+  const paint = new TownBarriers();
+  for (const i of road.spans) {
+    const a = road.sections[i], b = road.sections[i+1];
+    if (a.layout.lanes === 2) paint.add(a.p.x,a.p.z,b.p.x,b.p.z);
+    for (const side of [-1,1]) {
+      if (road.skipEdge(a,side)) continue;
+      const u = road.edgeLine(a,side), v = road.edgeLine(b,side);
+      paint.add(a.p.x+a.tz*u,a.p.z-a.tx*u,b.p.x+b.tz*v,b.p.z-b.tx*v);
+    }
+  }
+
+  // Tangent entry and circular sweep between the two junctions, in local metres.
+  const paths = [
+    { x:3066.75, z:-1408, radius:14.1, angle:.61, reverse:true },
+    { x:3067.25, z:-1407.25, radius:19.9, angle:.55, reverse:false },
+  ];
+  const normal = new Vector2(), pos = new Vector2();
+  for (const { x,z,radius,angle,reverse } of paths) {
+    for (const type of ['truck','bus']) {
+      const spec = CONFIG.VEHICLES[type];
+      const ratio = type === 'bus' ? BUS_WHEELBASE_RATIO : CONFIG.WHEELBASE_RATIO;
+      assert(radius >= spec.len*ratio/Math.tan(spec.steerMax));
+      const length = radius*(angle+Math.PI/2);
+      const steps = Math.ceil((length+26)*8);
+      for (let i=0; i<=steps; i++) {
+        const s = (reverse ? steps-i : i)*(length+26)/steps-26;
+        const a = angle-Math.max(0,s)/radius;
+        const tx = Math.cos(a), tz = Math.sin(a);
+        const px = x-radius*tz+Math.min(0,s)*tx;
+        const pz = z+radius*tx+Math.min(0,s)*tz;
+        for (let k=-8; k<=8; k++) for (const side of [-1,1]) {
+          const u = px+tx*k*spec.len/16-tz*side*spec.wid/2;
+          const v = pz+tz*k*spec.len/16+tx*side*spec.wid/2;
+          pos.set(CAMPOS_TOP.x+u,CAMPOS_TOP.z+v);
+          assert(!paint.push(u,v,.2,normal), type+' touches Tranchesi markings at '+[u,v]);
+          assert(world.onRoad(pos.x,pos.y) && !world.collide(pos,.15,normal), type+' leaves Tranchesi at '+[u,v]);
+        }
+      }
+    }
+  }
+}
+
+function checkNeighborhoods(world, { CONFIG, BUS_WHEELBASE_RATIO, CAMPOS_TOP }) {
+  const nodes = [2377098171,2377098339,2734830540,2724396335,2376435104,3773388398];
+  const pack = world.pack;
+  const offsets = [pack.widths.avenueLane/2,2.4,1.7,3.75,4.5];
+  let checked = 0;
+  for (const node of nodes) {
+    const arms = pack.connections.get(node);
+    assert.equal(arms.length, node === 2376435104 || node === 3773388398 ? 3 : 4);
+    for (const incoming of arms) for (const outgoing of arms) {
+      if (incoming === outgoing) continue;
+      const [x,z] = point(incoming,node);
+      const turns = [];
+      for (const reach of [15,11,19,8]) {
+        const [a,b] = approach(pack,incoming,node,reach);
+        const [g,h,run] = approach(pack,outgoing,node,reach);
+        const angle = Math.atan2(b*g-a*h,-a*g-b*h);
+        if (Math.abs(angle) < .65) continue;
+        turns.push({ x,z,u:-a,v:-b,g,h,angle,run });
+      }
+      if (!turns.length) continue;
+      for (const type of ['bus','truck']) {
+        const spec = CONFIG.VEHICLES[type];
+        const ratio = type === 'bus' ? BUS_WHEELBASE_RATIO : CONFIG.WHEELBASE_RATIO;
+        const radius = spec.len*ratio/Math.tan(spec.steerMax);
+        const clear = turns.some(turn => offsets.some(s => offsets.some(e =>
+          [.1,2,4].some(r => fits(world,CAMPOS_TOP,spec,turn,s,e,radius+r)))));
+        assert(clear, [type,node,incoming.road.name,outgoing.road.name].join(' '));
+        checked++;
+      }
+    }
+  }
+  console.log('Neighborhood heavy vehicle sweeps', checked);
+}
+
+function checkLookout(world, { CONFIG, CAMPOS_TOP, BUS_WHEELBASE_RATIO }) {
+  const pack = world.pack, normal = new Vector2(), pos = new Vector2();
+  let node = 7979942241;
+  let span = pack.connections.get(node).find(s => s.b === node);
+  const path = [new Vector2(...point(span,node))];
+  while (node !== 7981156357) {
+    node = node === span.a ? span.b : span.a;
+    path.push(new Vector2(...point(span,node)));
+    const links = pack.connections.get(node);
+    assert.equal(links.length,2);
+    span = links.find(s => s !== span);
+    assert(path.length < 100);
+  }
+  for (const side of [-1,1]) {
+    let lane = path.map((p,i) => {
+      const d = path[Math.min(i+1,path.length-1)].clone().sub(path[Math.max(i-1,0)]).normalize();
+      return p.clone().addScaledVector(new Vector2(-d.y,d.x),side*span.laneWidth/2);
+    });
+    for (let k=0; k<2; k++) lane = lane.map((p,i) => !i || i===lane.length-1 ? p :
+      p.clone().multiplyScalar(.5).addScaledVector(lane[i-1],.25).addScaledVector(lane[i+1],.25));
+    if (side<0) lane.reverse();
+    for (const type of ['truck','bus']) {
+      const spec = CONFIG.VEHICLES[type];
+      const ratio = type==='bus' ? BUS_WHEELBASE_RATIO : CONFIG.WHEELBASE_RATIO;
+      const minimum = spec.len*ratio/Math.tan(spec.steerMax);
+      let min = Infinity, hits = 0;
+      for (let i=1;i<lane.length-1;i++) {
+        const a = lane[i].clone().sub(lane[i-1]), b = lane[i+1].clone().sub(lane[i]);
+        min = Math.min(min,(a.length()+b.length())/(2*a.angleTo(b)));
+        const tangent = lane[i+1].clone().sub(lane[i-1]).normalize();
+        for (let k=-8;k<=8;k++) for (const flank of [-1,1]) {
+          const u = k*spec.len/16, v = flank*spec.wid/2;
+          pos.set(CAMPOS_TOP.x+lane[i].x+u*tangent.x-v*tangent.y,CAMPOS_TOP.z+lane[i].y+u*tangent.y+v*tangent.x);
+          if (!world.onRoad(pos.x,pos.y) || world.collide(pos,.15,normal)) hits++;
+        }
+      }
+      assert(min >= minimum, type+' cannot steer through Monte Rosa');
+      assert.equal(hits,0,type+' leaves Monte Rosa on side '+side);
+    }
+  }
+}
+
+module.exports = function checkHeavy(world, api) {
+  const { CONFIG, BUS_WHEELBASE_RATIO, CAMPOS_TOP } = api;
+  checkTranchesi(world,api);
+  checkNeighborhoods(world,api);
+  checkLookout(world,api);
   const pack = world.pack;
   const failed = [];
   let turns = 0;

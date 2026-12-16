@@ -71,6 +71,7 @@ export class OnFoot {
     private readonly police: PoliceService,
     private readonly garage: GarageService,
     private readonly confirmEntry?: (vehicle: Vehicle) => boolean | Promise<boolean>,
+    private readonly observeEntry?: (vehicle: Vehicle) => void,
   ) {}
 
   actorX(): number {
@@ -512,6 +513,7 @@ export class OnFoot {
           best.speed = 0;
           best.vel.set(0, 0);
           best.braking = true;
+          this.observeEntry?.(best);
           this.updateJackingBar();
         } else {
           this.requestEntry(this.host.player);

@@ -48,6 +48,7 @@ class ForestFrame {
   private ground?: T.InstancedMesh;
   allowance = 0;
   private budget = 0;
+  private highwayOnly = true;
   stats?: {
     levels: number[]; total: number; ground: number; saved: number; remaining: number;
     bands: number[][]; transition: ReturnType<ReturnType<typeof transitionPlanner>>['stats'];
@@ -62,7 +63,8 @@ class ForestFrame {
     afterChunkViews(scene, (camera, frustum) => this.finish(camera, frustum));
   }
 
-  sector(offset: T.Vector3) {
+  sector(offset: T.Vector3, highway = false) {
+    this.highwayOnly &&= highway;
     if (!this.plants.length && !this.floor.length) this.parent.position.subVectors(offset, this.scene.position);
     this.delta.subVectors(offset, this.scene.position).sub(this.parent.position);
   }
@@ -132,6 +134,8 @@ class ForestFrame {
   }
 
   private finish(camera: T.Camera, eye: T.Frustum) {
+    const reuse = this.highwayOnly || camera instanceof T.PerspectiveCamera;
+    this.highwayOnly = true;
     const saved = this.clipTerrain(eye);
     this.parent.visible = !!(this.plants.length || this.floor.length);
     this.groundCover();
@@ -160,7 +164,7 @@ class ForestFrame {
     budget = Math.max(budget, Math.min(minimumTotal, this.allowance + saved)) - minimumTotal;
     const result = this.plan(plants, this.costs, Math.max(0, Math.min(budget, 40000)), true,
       (plant, level) => this.facing(plant, camera, this.offset, level), keepsVisibleDetail(camera));
-    this.draw(plants.concat(result.transitions));
+    this.draw(plants.concat(result.transitions), reuse);
     const levels = [0, 0, 0], bands = [[0, 0], [0, 0], [0, 0]];
     for (const t of plants) {
       const band = bands[t.distance < 40 ? 0 : t.distance < 100 ? 1 : 2];

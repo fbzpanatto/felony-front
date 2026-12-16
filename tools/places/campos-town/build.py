@@ -21,6 +21,7 @@ from vidal_access import agripino_bend, vidal_crossing, vidal_frontage, yamaguch
 from through_streets import adhemar_access, irineu_junction
 from street_links import street_links
 from street_profile import junction_limits, smooth_deck
+from neighborhood import monte_rosa, neighborhood_crossings
 from network import APPROACH, JOIN, PERIMETER, PORTAL, Edge, Point, inside, select
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -155,9 +156,8 @@ def split(a: XYZ, b: XYZ) -> list[XYZ]:
     return list(dict.fromkeys(tuple(round(p + t * (q - p)) for p, q in zip(a, b)) for t in sorted(cuts)))
 
 
-def partition(edges: list[Edge], xyz: dict[int, XYZ], skip: set[int]) -> dict[Tile, list]:
+def partition(edges: list[Edge], xyz: dict[int, XYZ], skip: set[int], seam: int) -> dict[Tile, list]:
     pieces = defaultdict(list)
-    seam = min(xyz) - 1
     for wid, a, b, _ in edges:
         path = split(xyz[a], xyz[b])
         # Reserve seam IDs on removed streets to keep unrelated tiles stable.
@@ -251,7 +251,10 @@ def main() -> None:
     edges = join_streets([e for e in edges if e.way not in skip])
     sampled = join_streets(sampled)
     align_streets([e for e in sampled if e.way not in skip], xyz)
-    tiles = terrain(dem, partition(sampled, xyz, skip))
+    seam = min(xyz) - 1
+    sampled = neighborhood_crossings(sampled, xyz)
+    monte_rosa(sampled, xyz)
+    tiles = terrain(dem, partition(sampled, xyz, skip, seam))
     sampled = [e for e in sampled if e.way not in skip]
     fields = ('name', 'ref', 'highway', 'surface', 'bridge', 'tunnel', 'layer', 'junction', 'maxspeed')
     streets = {}
@@ -273,7 +276,9 @@ def main() -> None:
     place_terraces(tiles, streets, ways, points, barriers, tile, graded, infill=True)
     files = {f't_{i}_{j}.json': geo.dump(t) for (i, j), t in tiles.items()}
     sizes = {name: len(gzip.compress(body, mtime=0)) for name, body in files.items()}
-    manifest = dict(version=1, place='campos-town', edgeCount=len(edges), sampleCount=len(sampled)-len(edges), sources=sources,
+    samples = len({n for e in sampled for n in (e.a,e.b) if n < 0})
+    edge_count = len(sampled) - samples
+    manifest = dict(version=1, place='campos-town', edgeCount=edge_count, sampleCount=samples, sources=sources,
                     credits=['© OpenStreetMap contributors (ODbL)', 'Mapzen Terrain Tiles / AWS Open Data (Terrarium)', 'DER-SP (CC BY 4.0)'],
                     transform=dict(epsg=31983, utmOrigin=[EAST, NORTH], altitudeOffsetM=ALT, localAxes=['east', 'up', 'south']),
                     access=[dict(node=PORTAL, ref='SP-123', km=46)], roads=streets, capivariAxis=CAPIVARI, features=features,
@@ -285,7 +290,7 @@ def main() -> None:
     if max(sizes.values()) > 32768 or total > 2 * 1024 * 1024:
         raise ValueError('Town download budget exceeded')
     from validate import verify
-    verify(manifest, tiles, len(edges))
+    verify(manifest, tiles, edge_count)
     OUT.mkdir(parents=True, exist_ok=True)
     for name, body in files.items():
         (OUT / name).write_bytes(body)

@@ -48,10 +48,12 @@ export function* townGround(world: TownWorld, tile: TownTile, material: THREE.Me
     return weight ? THREE.MathUtils.lerp(urban, route.heightAt(x,z), weight) : urban;
   };
   const sample = (x: number, z: number) => {
-    const near = route.sample(x,z);
-    if ((z >= 0 && near.offset - near.radius < 32) || blend.weight(x,z) === 1) return near;
+    if (z >= 0) {
+      const near = route.sample(x,z);
+      if (near.offset - near.radius < 32 || blend.weight(x,z) === 1) return near;
+    }
     const clearance = pack.clearance(x,z,BANK_REACH);
-    return { ...near, cut: 0, offset: clearance, radius: 0, structure: 'road' };
+    return { cut: 0, along: 0, grade: 0, gate: 0, height: 0, offset: clearance, radius: 0, structure: 'road' };
   };
   const terrainHeight = (x: number, z: number) => {
     if (x >= tile.minX && x <= tile.minX + W && z >= tile.minZ && z <= tile.minZ + D) return world.terrain(tile,x,z);

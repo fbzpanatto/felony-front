@@ -518,7 +518,7 @@ export class StreetPolice {
     car.kind = 'patrol';
     car.pos.set(x, z);
     car.angle = lane.angle[seg]!;
-    if (this.graph !== this.deps.graph) updateVehicleSupport(car);
+    updateVehicleSupport(car);
     car.stun = 0;
     car.contact = 0;
     car.pursuing = false;

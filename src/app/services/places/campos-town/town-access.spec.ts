@@ -3,7 +3,7 @@ import { pavement } from '../real-road/road-mesh';
 import { RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { paintAccess, TownAccess } from './town-access';
 import { townGroundMaterial } from './town-ground';
-import { townTexture } from './town-surface';
+import { TOWN_TEXTURE_PAD, townTexture } from './town-surface';
 import type { TownPack, TownTile } from './town-pack';
 
 describe('Campos paving', () => {
@@ -22,6 +22,41 @@ describe('Campos paving', () => {
       expect(access.weight(section, 1, surface)).toBe(1);
       expect(surface.b).toBeGreaterThan(.5);
     }
+  });
+
+  it('paves both shelter orientations without covering the opposite lawn', () => {
+    const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
+    const pack = { manifest: { features: [] }, clearance: (_x: number,z: number) => 18-z } as unknown as TownPack;
+    for (const side of [-1,1]) {
+      const mask = townTexture(pack,tile,1,undefined,true);
+      const ctx = (mask.image as HTMLCanvasElement).getContext('2d')!;
+      const lot = { x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'estacao-da-vila' as const,size:20,corners:[] };
+      paintAccess(ctx,tile,lot,pack);
+      const paving = (x: number,z: number) => ctx.getImageData(x-tile.minX+TOWN_TEXTURE_PAD,z-tile.minZ+TOWN_TEXTURE_PAD,1,1).data;
+      const opposite = paving(-side*8,13);
+      paintAccess(ctx,tile,lot,pack,side);
+      expect(paving(side*8,13)[2]).toBe(255);
+      expect(paving(side*8,13)[0]).toBeGreaterThan(188);
+      expect(paving(side*8,15)[2]).toBeGreaterThan(220);
+      expect(paving(-side*8,13)).toEqual(opposite);
+      expect(opposite[0]).toBeLessThan(188);
+      mask.dispose();
+    }
+  });
+
+  it('covers the newsstand corners while retaining the grass beyond the stall', () => {
+    const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
+    const pack = { manifest: { features: [] }, clearance: (_x: number,z: number) => 18-z } as unknown as TownPack;
+    const lot = { x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'edificio-comercial' as const,size:18,corners:[] };
+    const mask = townTexture(pack,tile,1,undefined,true);
+    const ctx = (mask.image as HTMLCanvasElement).getContext('2d')!;
+    paintAccess(ctx,tile,lot,pack);
+    paintAccess(ctx,tile,lot,pack,1,9.12);
+    const red = (x: number,z: number) => ctx.getImageData(x-tile.minX+TOWN_TEXTURE_PAD,z-tile.minZ+TOWN_TEXTURE_PAD,1,1).data[0];
+    expect(red(7,8)).toBeGreaterThan(188);
+    expect(red(-7,8)).toBeLessThan(188);
+    expect(red(7,11)).toBeLessThan(188);
+    mask.dispose();
   });
 
   it('cuts both sides of the ramp at the actual gate even between road samples', () => {

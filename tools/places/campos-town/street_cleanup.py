@@ -6,6 +6,8 @@ from street_approaches import XYZ
 def retired_ways(edges: list[Edge]) -> set[int]:
     oito, = {e.way for e in edges if e.way < 0 and 4027181435 in (e.a, e.b)}
     return {
+        *range(902908839, 902908848), 229073135, 855889123, 855889124,
+        273870673, 273870654, next(e.way for e in edges if e.way < 0 and 3875769780 in (e.a,e.b)),
         976631489, 400090684,  # Alameda Dezesseis
         740043651, 740043649, 976644454, oito,  # Alameda Oito
         268146621, 837000751,  # Lewin
@@ -39,6 +41,30 @@ def align_streets(roads: list[Edge], xyz: dict[int, XYZ]) -> None:
 
     def set_path(path: list[int], points: list[XYZ]) -> None:
         xyz.update(zip(path, points, strict=True))
+
+    # Open the acute angles at Tranchesi without moving the shared junction or its grades.
+    crossing = 2721141036
+    def approach(first: int, points: list[tuple[int, int]]) -> None:
+        prev, node = crossing, first
+        for x, z in points:
+            xyz[node] = x, xyz[node][1], z
+            other, = (n for n in adjacent[node] if n != prev)
+            prev, node = node, other
+
+    west, east = sorted((n for n, w in adjacent[crossing].items() if w == 266583762),
+                        key=lambda n: xyz[n][0])
+    approach(west, [(303040,-141030),(302385,-141490),(301840,-142025),(301195,-142705),
+                    (300521,-143424),(299778,-144077)])
+    approach(east, [(304450,-140370),(305025,-139995),(305495,-139555),
+                    (305730,-139325),(305850,-139225),(305980,-139140),(306005,-139125),
+                    (306150,-139050),(306300,-138995),(306540,-138945),(306955,-138925),(307151,-138967)])
+    approach(arm(crossing,266581092,1)[1],
+             [(304050,-141285),(304205,-141910),(304190,-142435),(304140,-142710),
+              (304055,-142955),(303945,-143165),(303785,-143405),(303175,-144160)])
+    approach(arm(crossing,266583770,1)[1],
+             [(303645,-140295),(303460,-139790),(303425,-139185),(303625,-138350),
+              (303830,-138010),(304125,-137725),(304485,-137520),(304890,-137380),
+              (305665,-137190),(306370,-136935)])
 
     # Keep the western portal of the divided approach level across the whole merge.
     for node, (x,y,z) in xyz.items():

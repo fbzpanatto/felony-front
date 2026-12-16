@@ -29,6 +29,10 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
     const folders = type in urbanBuildings ? ['buildings/urban','buildings/urban/lod1','buildings/urban/lod2'] : ['places/campos-town/houses'];
     return [type, folders.map(folder => loadModel(T, type, folder))];
   }));
+  const upper = 'casa-de-encosta-superior';
+  const hillside = 'casa-de-encosta';
+  models.set(upper, ['buildings/urban','buildings/urban/lod1','buildings/urban/lod2'].map(folder => loadModel(T, upper, folder)));
+  const heights = new Set(), paints = new Set(), finishes = new Set();
   let level = -1;
   for (const [distance, expected] of [[20,0],[39,0],[43,1],[39,1],[81,2],[76,2],[71,1],[35,0]]) {
     level = houseLevel(distance ** 2, level);
@@ -42,6 +46,15 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
     floors.set(tile, floor);
     const root = new T.Group(), walls = new TownBarriers();
     const access = new TownAccess(tile, floor);
+    if (tile.i === 9 && tile.j === -10) {
+      for (const z of [-3598,-3597,-3596]) {
+        for (let x = 4242; x <= 4249; x += .1) {
+          assert.equal(barriers.push(x,z,.5,normal,'foot'),0,'Blocked Capivari entrance');
+          if (Math.abs(x-4246.5)<.3) assert.equal(streets.parapet(x,z),0,'Parapet across the park path');
+        }
+      }
+      assert(streets.parapet(4246.4,-3602) > .8, 'Missing bridge protection');
+    }
     lots.push(...townHouses(root, pack, tile, models, walls, floor, undefined, access));
     for (const i of streets.spans) for (const side of [-1,1]) {
       if (streets.skipEdge(streets.sections[i], side)) continue;
@@ -66,6 +79,7 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
     root.remove(caster);
     caster.geometry.dispose();
     const urban = [];
+    const bases = new Map();
     const types = new Set(), sites = new Set(tile.terraces.map(([x,,z]) => x + ',' + z));
     for (const mesh of root.children) {
       if (mesh.name.includes(' · LOD')) continue;
@@ -77,10 +91,25 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
       assert(mesh.isInstancedMesh && !mesh.castShadow);
       assert.equal(mesh.geometry, model.geometry);
       assert.equal(mesh.material, model.material);
-      const { half, front, back } = buildings[type];
+      const { half, front, back } = buildings[type === upper ? hillside : type];
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, matrix);
         const center = point(0,0);
+        if (type === hillside || type === upper) {
+          const key = Math.round(center.x*100) + ',' + Math.round(center.z*100);
+          const color = new T.Color();
+          mesh.getColorAt(i, color);
+          finishes.add(Math.floor(color.r));
+          paints.add(color.g);
+          if (type === upper) {
+            const base = bases.get(key);
+            assert(base, 'Missing hillside foundation');
+            assert(Math.abs(center.y - base.y - base.count * base.height) < .0001, 'Detached upper storey');
+            base.count++;
+            continue;
+          }
+          bases.set(key, { y: center.y, height: .475 * matrix.elements[5], count: 1 });
+        }
         assert(sites.delete(Math.round(center.x*100) + ',' + Math.round(center.z*100)));
         if (type in urbanBuildings) urban.push({ type, center: center.clone() });
         const axis = new T.Vector3().setFromMatrixColumn(matrix, 2).normalize();
@@ -103,6 +132,7 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
         });
       }
     }
+    for (const base of bases.values()) heights.add(base.count);
     assert.equal(sites.size, 0);
     const scene = new T.Scene(), cull = new ChunkViewCull();
     const camera = new T.OrthographicCamera(-50, 50, 50, -50, .1, 1000);
@@ -148,6 +178,9 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
     }
     for (const [point,owner] of seamPoints) checkDepth(point, floors.get(owner));
     for (const type of models.keys()) assert(counts[type] > 0, 'Missing ' + type);
+    assert.deepEqual(heights, new Set([1,2,3]));
+    assert.deepEqual(finishes, new Set([0,1,2]));
+    assert(paints.size >= 6);
     assert.equal(counts['capela-da-serra'], 1);
     assert.equal(counts['estacao-da-vila'], 1);
     console.log('Campos buildings', counts);

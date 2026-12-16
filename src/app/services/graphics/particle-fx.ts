@@ -149,12 +149,12 @@ export class ParticleFx {
     for (const f of this.flames) f.reset();
   }
 
-  fluxFlames(x: number, y: number, z: number, angle: number): void {
+  fluxFlames(x: number, y: number, z: number, angle: number, groundY: number): void {
     if (Math.random() > this.quality) return;
     const fx = Math.sin(angle);
     const fz = Math.cos(angle);
     const hex = Math.random() > 0.4 ? 0xff2b2b : 0xff4d00;
-    const p = this.emitParticle(x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3, hex);
+    const p = this.emitParticle(x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3, hex, groundY);
     p.vx = -fx * 4 + (Math.random() - 0.5) * 3;
     p.vz = -fz * 4 + (Math.random() - 0.5) * 3;
     p.vy = 2 + Math.random() * 4;
@@ -180,12 +180,12 @@ export class ParticleFx {
     return this.newParticle();
   }
 
-  private emitParticle(x: number, y: number, z: number, hex: number): Particle {
+  private emitParticle(x: number, y: number, z: number, hex: number, groundY = this.fxY): Particle {
     const p = this.acquireParticle();
     p.plume = Plume.None;
     p.hex = hex;
-    p.x = x; p.y = y + this.fxY; p.z = z;
-    p.floor = this.fxY;
+    p.x = x; p.y = y + groundY; p.z = z;
+    p.floor = groundY;
     p.rx = Math.random() * 3; p.ry = Math.random() * 3; p.rz = Math.random() * 3;
     p.scale = 1;
     p.vx = 0;
@@ -236,10 +236,8 @@ export class ParticleFx {
 
   smoke(x: number, z: number, size = 1, groundY = this.fxY): void {
     if (Math.random() > this.quality) return;
-    const p = this.emitParticle(x, 0, z, 0xffffff);
+    const p = this.emitParticle(x, .18, z, 0xffffff, groundY);
     p.plume = Plume.Tire;
-    p.floor = groundY;
-    p.y = groundY + .18;
     p.vx = (Math.random() - .5) * 1.25;
     p.vz = (Math.random() - .5) * 1.25;
     p.vy = .42 + Math.random() * .46;

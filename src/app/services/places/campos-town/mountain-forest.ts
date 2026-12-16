@@ -10,6 +10,7 @@ export interface MountainForest {
   assets: ForestAssets;
   origin?: Origin;
   root?: Group;
+  highway?: boolean;
 }
 
 export function mountainTrees(plants: ForestPlanting, origin: Origin = { x: 0, y: 0, z: 0 }): RoadTree {
@@ -22,5 +23,13 @@ export function mountainTrees(plants: ForestPlanting, origin: Origin = { x: 0, y
     const pine = roll < mixed + .12 + MathUtils.smoothstep(elevation, -940, -420) * (.06 + .12 * wood);
     plants.place(flora, pine ? 1 : 2, x, y, z, yaw, pine ? width * .85 : width,
       (pine ? 3.78 : 3.24) * size + height * (pine ? 1.03 : .81));
+  };
+}
+
+export function highwayTrees(plants: ForestPlanting): RoadTree {
+  return (flora, x, y, z, size, width, height, yaw, roll) => {
+    const pine = roll < .2;
+    flora.quad('pilotContact', x, y + .012, z, width, width);
+    plants.treeAt(pine ? 1 : 2, x, y, z, yaw, 3.24 * size + height * (pine ? 1.03 : .81));
   };
 }

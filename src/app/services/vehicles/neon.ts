@@ -1,3 +1,5 @@
+import { renderedYaw } from '../graphics/render-interpolator';
+import { ROAD_DEPTH } from '../graphics/road-depth';
 import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
 import type { WheelSurfaceAt } from '../graphics/particle-fx';
@@ -12,7 +14,6 @@ const AXES = [1, COLUMNS - 1, COLUMNS, COLUMNS + 1];
 const SPREAD = 1.65;
 const CLEARANCE = 0.035;
 const up = new THREE.Vector3(0, 1, 0);
-const forward = new THREE.Vector3();
 const heading = new THREE.Quaternion();
 const MIN_SATURATION = 0.85;
 const PULSE_RATE = Math.PI * 2 * 0.9;
@@ -86,7 +87,7 @@ function stateFor(v: Vehicle): NeonState {
   s?.mat.dispose();
   const geo = geometryFor(v).clone();
   // fog: false — fog colour added through an additive plane shows as a pale slab out to the mesh edge.
-  const mat = new THREE.MeshBasicMaterial({ map: profileTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, dithering: true, fog: false });
+  const mat = new THREE.MeshBasicMaterial({ ...ROAD_DEPTH, map: profileTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, dithering: true, fog: false });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = UNDERGLOW_NAME;
   mesh.visible = false;
@@ -125,8 +126,7 @@ export function updateNeon(v: Vehicle, dt: number, surfaceAt: WheelSurfaceAt): v
   s.rotation.copy(quaternion);
 
   // Cancel body pitch before projecting onto the road, including cross-slope during a drift.
-  forward.set(0, 0, 1).applyQuaternion(quaternion);
-  const yaw = Math.atan2(forward.x, forward.z);
+  const yaw = renderedYaw(v.mesh);
   s.mesh.quaternion.copy(quaternion).invert().multiply(heading.setFromAxisAngle(up, yaw));
   const sin = Math.sin(yaw), cos = Math.cos(yaw);
   const attr = s.mesh.geometry.getAttribute('position');

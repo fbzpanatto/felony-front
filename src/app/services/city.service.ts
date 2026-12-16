@@ -3,8 +3,7 @@ import * as THREE from 'three';
 import { GraphicsService } from './graphics.service';
 import { GameStateService } from './game-state.service';
 import { setPlaceRoad } from './game/place-support';
-import { setStreetDeck } from './game/vehicle-support';
-import { setStreetOverpass } from './game/street-overpass-support';
+import { setOrganicSurfaces } from './game/vehicle-support';
 import { CONFIG } from '../models/constants';
 import type { RunWorld } from '../models/run-world';
 import { Signals } from './city/signals';
@@ -57,7 +56,7 @@ export class CityService {
   private place: Sp070Stream | null = null;
   private sceneInitialized = false;
 
-  constructor(private graphics: GraphicsService, gameState: GameStateService) {
+  constructor(private graphics: GraphicsService, private readonly gameState: GameStateService) {
     this.signals = new Signals(graphics);
     this.mesh = new ChunkMesh(graphics, this.services);
     this.streaming = new ChunkStreaming(gameState, this.mesh, this.services, this.landmarks, (cx, cy, key) => {
@@ -105,8 +104,8 @@ export class CityService {
     this.openGround = new OpenGround(sc, (i,j) => !!this.place?.covered(i,j) || !!this.town?.covered(i,j));
     this.graphics.floatingOrigin = true;
     this.initScene(sc);
-    setStreetDeck(null);
-    setStreetOverpass(null);
+    setPlaceRoad(this);
+    setOrganicSurfaces(null);
     this.mountStreet(sc, world);
     if (!await this.town.prepare(world.spawn.x, world.spawn.z)) throw new Error('Campos indisponível');
     const graph = this.town.pursuitAt(CAMPOS_HOME.x, CAMPOS_HOME.z);
@@ -129,8 +128,7 @@ export class CityService {
 
   initStreetPreview(sc: THREE.Scene, world: PreviewWorld): void {
     this.initOrganicPreview(sc, world.source);
-    setStreetDeck((x, z, out) => world.source.riverDeckAt(x, z, out));
-    setStreetOverpass((x, z, out) => world.source.overpassAt(x, z, out));
+    setOrganicSurfaces(world.source);
     this.mountStreet(sc, world);
   }
 
@@ -141,6 +139,7 @@ export class CityService {
   }
 
   initOrganicPreview(scene: THREE.Scene, source: OrganicChunkFeed): void {
+    setPlaceRoad(null);
     this.initScene(scene);
     this.organicPreview = source;
     this.streaming.setOrganicPreview(source);
@@ -172,9 +171,10 @@ export class CityService {
   update(px: number, pz: number): void {
     this.campos?.update();
     if (this.place) {
+      const target = this.gameState.gpsTarget();
+      if (target && !this.town?.at(target.x, target.z)) this.place.request();
       if (this.place.update(px, pz)) this.openGround?.refresh();
       if (this.town?.update(px,pz)) this.openGround?.refresh();
-      setPlaceRoad(this.roadAt(px,pz));
     }
     this.openGround?.update(px, pz);
     if (this.organicPreview) this.streaming.update(px, pz, false);

@@ -1,3 +1,6 @@
+import { squareEntrance } from './neighborhood-squares';
+import { pacer } from '../../city/street-pacer';
+import { capivariGateMargin } from './park-surfaces';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
 import { MathUtils, Vector3 } from 'three';
 import { railCellKey } from '../real-road/road-rails';
@@ -211,14 +214,14 @@ export class TownCorners {
     }
     const removed = new Set<Segment>();
     const joined = new Set<Segment>();
-    let work = 0;
+    const pause = pacer();
     // Both tiles must trim the same segments. Only the incoming tile emits the arc.
     const tips = [...this.ends.values()].filter(s => !this.starts.has(s.end.key));
     tips.sort((a,b) => a.end.key - b.end.key);
     for (const incoming of tips) {
       const tip = incoming.end;
       if (removed.has(incoming)) continue;
-      if (++work % 32 === 0) yield;
+      if (pause()) yield;
       const options: { outgoing: Segment; distance: number }[] = [];
       for (let x = Math.floor((tip.x - JOIN_LIMIT) / 4); x <= Math.floor((tip.x + JOIN_LIMIT) / 4); x++) {
         for (let z = Math.floor((tip.z - JOIN_LIMIT) / 4); z <= Math.floor((tip.z + JOIN_LIMIT) / 4); z++) {
@@ -235,21 +238,24 @@ export class TownCorners {
       options.sort((a,b) => a.distance - b.distance);
       candidates: for (const { outgoing } of options) {
         const trims = incoming.boulevard !== outgoing.boulevard ? AVENUE_TRIMS : TRIMS;
+        const incomingTrims = new Map<number, ReturnType<typeof retreat>>();
+        const outgoingTrims = new Map<number, ReturnType<typeof retreat>>();
         for (let attempt = 0; attempt < trims.length * FIT.length; attempt++) {
+          if (attempt % 16 === 0 && pause()) yield;
           const [before,after] = trims[attempt % trims.length];
-          const a = retreat(incoming, this.ends, true, before);
-          const b = retreat(outgoing, this.starts, false, after);
+          if (!incomingTrims.has(before)) incomingTrims.set(before, retreat(incoming, this.ends, true, before));
+          if (!outgoingTrims.has(after)) outgoingTrims.set(after, retreat(outgoing, this.starts, false, after));
+          const a = incomingTrims.get(before), b = outgoingTrims.get(after);
           if (!a || !b) continue;
-          const trim = [...a.trim, ...b.trim];
           if (a.trim.some(s => b.trim.includes(s))) continue;
-          if (trim.some(s => removed.has(s))) continue;
+          if (a.trim.some(s => removed.has(s)) || b.trim.some(s => removed.has(s))) continue;
           if (attempt < trims.length && before > 3.2 && !incoming.boulevard && !outgoing.boulevard &&
               (!retreat(incoming, this.ends, true, before * 1.8) || !retreat(outgoing, this.starts, false, after * 1.8))) continue;
           const arc = bend(this.pack, a.point, b.point, a.segment, b.segment, attempt >= trims.length, FIT[Math.floor(attempt / trims.length)]);
           if (!arc) continue;
           joined.add(outgoing);
           joined.add(incoming);
-          for (const s of trim) {
+          for (const s of [...a.trim, ...b.trim]) {
             if (s.local) this.hide(s.owner,s.side);
             removed.add(s);
           }
@@ -274,8 +280,11 @@ export class TownCorners {
       }
     }
     for (const s of this.starts.values()) {
-      if (s.local && !removed.has(s)) barriers.add(s.start.x,s.start.z,s.end.x,s.end.z,
-        true, s.start.section.p.y + .16, s.end.section.p.y + .16);
+      if (!s.local || removed.has(s)) continue;
+      const x = (s.start.x+s.end.x)/2, z = (s.start.z+s.end.z)/2;
+      const crossing = capivariGateMargin(x,z) > 0 || squareEntrance(x,z) > 0;
+      barriers.add(s.start.x,s.start.z,s.end.x,s.end.z,
+        crossing ? 'crossing' : true, s.start.section.p.y + .16, s.end.section.p.y + .16);
     }
   }
 }

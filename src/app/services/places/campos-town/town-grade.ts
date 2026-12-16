@@ -5,7 +5,8 @@ const STEP = 2;
 
 // A world-aligned quadratic spline keeps the grade continuous across tile boundaries.
 export class TownGrade {
-  private readonly levels = new Map<number, number>();
+  private readonly levels = new Float64Array(256 * 256);
+  private readonly tags = new Float64Array(256 * 256).fill(NaN);
 
   constructor(private readonly pack: TownPack) {}
 
@@ -16,13 +17,12 @@ export class TownGrade {
 
   private node(i: number, j: number) {
     const key = railCellKey(i,j);
-    let y = this.levels.get(key);
-    if (y === undefined) {
-      y = this.pack.streetLevel(i*STEP,j*STEP);
-      if (this.levels.size >= 65536) this.levels.clear();
-      this.levels.set(key,y);
+    const slot = ((i & 255) << 8) | (j & 255);
+    if (this.tags[slot] !== key) {
+      this.levels[slot] = this.pack.streetLevel(i*STEP,j*STEP);
+      this.tags[slot] = key;
     }
-    return y;
+    return this.levels[slot];
   }
 
   readonly at = (x: number, z: number): number => {
