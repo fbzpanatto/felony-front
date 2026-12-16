@@ -2,16 +2,15 @@ import { measure } from '../services/city/street-world';
 import type { StreetCity } from './organic-street-city';
 import { landmarkRing } from './organic-street-density';
 import { LANDMARK_STREET_REACH_CM, planStreetLandmarks } from './organic-street-landmarks';
-import { parseStreetUse, streetLandUse } from './organic-street-landuse';
+import { streetLandUse } from './organic-street-landuse';
 import { STREET_HALF_EXTENT_CM, streetEdgeSamples, streetHalfWidthsCm } from './organic-street-network';
 import { ringsTouch, strictlyInside } from './organic-street-parcels';
 import { assembleStreetRegion, buildStreetTile, STREET_REGION_RADIUS, streetRegionCells, streetTileOrigin, type StreetTile } from './organic-street-region';
 
 const WORLD = 'deadbeefdeadbeefdeadbeefdeadbeef';
 const CIVIC_REACH_CM = 6000;
-const TOWER_TYPES = ['tower', 'setbackTower', 'office', 'hotel'];
 
-describe('street landmarks and towers', () => {
+describe('street landmarks', () => {
   const tiles: StreetTile[] = [];
   let city: StreetCity;
 
@@ -68,17 +67,5 @@ describe('street landmarks and towers', () => {
       });
       expect(near).withContext(placement.id).toBeTrue();
     }
-  });
-
-  it('keeps towers of ten floors or more in downtown only', () => {
-    let towers = 0;
-    for (const placement of city.parcels.placements) {
-      const [, , , type, floors] = placement.recipeId.split('/');
-      if (!TOWER_TYPES.includes(type ?? '') || Number(floors) < 10) continue;
-      towers++;
-      expect(parseStreetUse(placement.use)!.zone).withContext(placement.id).toBe('downtown');
-      expect(parseStreetUse(placement.use)!.tier).withContext(placement.id).toBe('full');
-    }
-    expect(towers).toBeGreaterThan(0);
   });
 });

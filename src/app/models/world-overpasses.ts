@@ -1,5 +1,4 @@
 import { STREET_BORDER_STUB_CM, STREET_HALF_EXTENT_CM, streetEdgeSamples, streetHalfWidthsCm, type StreetNetwork, type StreetNode, type StreetPointCm } from './organic-street-network';
-import { BRIDGE_MAX_GRADE } from './world-bridges';
 
 export const FLYOVER_CLEARANCE_M = 4.5;
 export const FLYOVER_DECK_DEPTH_M = 0.9;

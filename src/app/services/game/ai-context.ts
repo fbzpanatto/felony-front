@@ -1,7 +1,5 @@
 import { Vehicle } from '../../models/vehicle';
-import { AudioService } from '../audio.service';
 import { GameStateService } from '../game-state.service';
-import { GraphicsService } from '../graphics.service';
 import { PoliceContext, PoliceService } from '../police.service';
 import { TrafficContext, TrafficService } from '../traffic.service';
 import { LoopHost } from './loop-host';
@@ -16,8 +14,6 @@ export class AiContextBuilder {
     private readonly gameState: GameStateService,
     private readonly traffic: TrafficService,
     private readonly police: PoliceService,
-    private readonly graphics: GraphicsService,
-    private readonly audio: AudioService,
   ) {}
 
   build(px: number, pz: number, heat: number, hour: number, playerBaseTop: number): PoliceContext & TrafficContext {

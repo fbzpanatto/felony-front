@@ -1,5 +1,4 @@
 import { Vehicle } from '../../models/vehicle';
-import { CONFIG } from '../../models/constants';
 import { laneOffset } from '../../models/drive-math';
 import type { ConsolidatedScan } from './sensors';
 

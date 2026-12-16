@@ -16,7 +16,7 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | `pickup` | — | Unassessed | — |
 | `kaido` | — | Unassessed | — |
 | `fuoco` | — | Unassessed | — |
-| `ronin` | 2 — AWAITING REVIEW | IN PRODUCTION | [Status](vehicles/ronin.md) |
+| `ronin` | Installed GLB | Procedural prototype retired | [Status](vehicles/ronin.md) |
 | `shogun` | — | Unassessed | — |
 | `charger69` | — | Unassessed | — |
 | `tofu86` | 4 — AWAITING REVIEW | IN PRODUCTION | [Status](vehicles/tofu86.md) |

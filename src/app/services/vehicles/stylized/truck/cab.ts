@@ -10,7 +10,6 @@ import { addWindscreen } from './windscreen';
 import { addFrontFogLamps, addFrontGrille, addFrontLamps } from './front-lamps';
 import { CabEnd, cabEndSectionX, cabEndZ, cabFlankEnd, cabHalfWidth, cabRoofHeights, rakeZ } from './surface';
 import {
-  onFront,
   rakedBox,
   sidePanel,
 } from './draw';
@@ -44,11 +43,6 @@ import {
   STEP_H,
   STEP_W,
   STEP_Z,
-  VISOR_BEVEL,
-  VISOR_DEPTH,
-  VISOR_LIFT,
-  VISOR_THICKNESS,
-  VISOR_WIDTH_INSET,
   ARCH_LIP_BOTTOM,
   BUMPER_BEVEL,
   BUMPER_PROUD,

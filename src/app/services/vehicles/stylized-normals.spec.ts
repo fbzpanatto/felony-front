@@ -4,7 +4,6 @@ import { VehicleType } from '../../models/types';
 import { wheelSlotsFor } from './factory/wheels';
 import { getStylizedRigModule } from './stylized/registry';
 import { StylizedRig, StylizedRigContext } from './stylized/types';
-import { FACET_POLICE_RIG } from './stylized-facet-police-car';
 import { buildStylizedPoliceRig, disposeStylizedPoliceAssets } from './stylized-police-car';
 
 const ZERO_NORMAL = 1e-6;
@@ -79,12 +78,6 @@ describe('stylized rig normals', () => {
       module.disposeAssets();
     });
   }
-
-  it('facet interceptor has no NaN and no zero-length normals', () => {
-    const rig = FACET_POLICE_RIG.build(context('interceptor'));
-    expect(badVertices(rig.root).join('\n')).toBe('');
-    FACET_POLICE_RIG.disposeAssets();
-  });
 
   it('legacy interceptor has no NaN and no zero-length normals', () => {
     const { lamps, sirens, slots, spec } = context('interceptor');

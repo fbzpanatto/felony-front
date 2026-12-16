@@ -1,5 +1,5 @@
 import { districtCellAt, freezeDistrict } from './organic-district-geometry';
-import type { NativeParcelAsset, NativeParcelMeasure, NativeParcelUse } from './organic-district-parcels';
+import type { NativeParcelAsset, NativeParcelMeasure } from './organic-district-parcels';
 import type { RegionCoord } from './regional-plan';
 import type { BlockFace, FaceRun, StreetGeometry, StreetSurface } from './organic-street-geometry';
 import { parseStreetUse, streetUse, type StreetLandUseAt, type StreetTier, type StreetUse, type StreetZone } from './organic-street-landuse';

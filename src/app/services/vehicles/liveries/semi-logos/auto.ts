@@ -1,4 +1,4 @@
-import { FAMILY, LogoFn, circle, ellipse, poly, ring, rrect, star, stroke, text } from './draw';
+import { FAMILY, LogoFn, circle, ellipse, poly, ring, rrect, stroke, text } from './draw';
 
 export const AUTO_LOGOS: Record<string, LogoFn> = {
   volksvagui: (c, l, x, y, s) => {

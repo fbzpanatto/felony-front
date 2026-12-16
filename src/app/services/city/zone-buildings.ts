@@ -46,7 +46,7 @@ export function buildTower(job: Job): void {
 }
 
 export function buildHotel(job: Job): void {
-  const { p, h } = job;
+  const { p } = job;
   upperFaces({ ...job, exteriorWallOnly: true }, 'wide', 3.2);
   groundFaces(job);
   recessedLobby(job, 'hotel');

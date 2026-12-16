@@ -77,7 +77,6 @@ export class AudioService {
   private sirenGain!: GainNode;
   private sirenPan!: StereoPannerNode;
   private ambience: PursuitAmbience | null = null;
-  private skidSrc!: AudioBufferSourceNode;
   private skidGain!: GainNode;
   private skidFilter!: BiquadFilterNode;
   private noiseBuf!: AudioBuffer;
@@ -89,9 +88,7 @@ export class AudioService {
   /** Só a trilha sonora; independe do mestre estar ligado. */
   public musicEnabled = signal<boolean>(this.loadPreference(MUSIC_PREF_KEY, true));
   private intensity = 0;
-  private boostSrc!: AudioBufferSourceNode;
   private boostGain!: GainNode;
-  private boostFilter!: BiquadFilterNode;
   private wasBoosting = false;
   private windGain!: GainNode;
   private windFilter!: BiquadFilterNode;
@@ -253,7 +250,7 @@ export class AudioService {
       this.sirenOsc.connect(this.sirenGain); this.sirenGain.connect(this.sirenPan); this.sirenPan.connect(this.master);
       this.sirenOsc.start();
 
-      ({ src: this.skidSrc, filter: this.skidFilter, gain: this.skidGain } =
+      ({ filter: this.skidFilter, gain: this.skidGain } =
         loopedNoise(this.ctx, this.noiseBuf, 'bandpass', 2600, this.master, 1.4));
 
       this.musicGain = this.ctx.createGain();
@@ -261,7 +258,7 @@ export class AudioService {
       this.musicGain.connect(this.master);
 
       // Som sibilante de jato de ar/nitro
-      ({ src: this.boostSrc, filter: this.boostFilter, gain: this.boostGain } =
+      ({ gain: this.boostGain } =
         loopedNoise(this.ctx, this.noiseBuf, 'highpass', 3500, this.master));
       ({ filter: this.windFilter, gain: this.windGain } = loopedNoise(this.ctx, this.noiseBuf, 'lowpass', 400, this.master, 0.8));
 

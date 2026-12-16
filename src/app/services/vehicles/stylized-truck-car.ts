@@ -21,8 +21,6 @@ import {
 } from './stylized/truck/materials';
 import { getWheelGeometry } from './stylized/heavy-wheel';
 import {
-  BUMPER_PROUD,
-  FOG_Y,
   WHEEL_TUCK,
 } from './stylized/truck/constants';
 import {

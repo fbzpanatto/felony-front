@@ -1,4 +1,4 @@
-import { boundsFrom, clipDistrictBounds, districtCellAt, districtCellBounds, districtCellsFor, dot, frameBounds, framePoint,
+import { clipDistrictBounds, districtCellAt, districtCellBounds, districtCellsFor, dot, frameBounds, framePoint,
   freezeDistrict, intersects, type DistrictBounds, type DistrictPoint } from './organic-district-geometry';
 import { districtWalkAnchorId } from './organic-district-reservations';
 import { DISTRICT_ROAD_PROFILES, DISTRICT_VEHICLE_ENVELOPES, type DistrictLane, type DistrictRoad } from './organic-district-roads';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { makePlayerPerson, posePlayerPerson } from '../game/player-model';
-import { advancePersonPhase, personJointGeometry, personStride } from './person-rig';
+import { advancePersonPhase, personStride } from './person-rig';
 
 const world = { isOnRoad: (_x: number, z: number, margin = 0): boolean => z < -margin };
 // The approved flat-ground walk sinks the rigid toe this deep at heel strike; curbs must not clip deeper.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SIDES } from '../types';
-import { PartBin, sideDisc } from '../kit';
+import { PartBin } from '../kit';
 import { C } from '../passenger/materials';
 
 /** Perfil do pneu em coordenadas [raio, posição no eixo x]; raio 1 na banda de rodagem. */

@@ -185,7 +185,7 @@ export class ChunkMesh {
 
   private *assemble(prep: PreparoDeChunk, ownedGeos: THREE.BufferGeometry[],
     ownedBatches: THREE.BatchedMesh[]): Generator<void, Chunk, void> {
-    const { cx, cy, arms, bk, kinds, lots, chunkServices } = prep;
+    const { cx, cy, bk, kinds, lots, chunkServices } = prep;
 
     const group = new THREE.Group();
     group.position.set(cx * CONFIG.CHUNK, 0, cy * CONFIG.CHUNK);

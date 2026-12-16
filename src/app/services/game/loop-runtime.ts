@@ -229,8 +229,8 @@ export abstract class LoopRuntime {
       host: this.host, gameState: this.gameState, waves: this.waves, city: this.city, authority: this.streetAuthority,
       runId: () => this.runs.idAtual, others: () => [...this.traffic.list(), ...this.police.list()],
     });
-    this.economy = new Economy(this.host, this.wallet, this.waves, this.gameState, this.graphics, this.audio, this.city, this.police,
-      this.traffic, this.runs, this.auth, this.api, this.streetAuthority);
+    this.economy = new Economy(this.host, this.wallet, this.waves, this.gameState, this.graphics, this.city, this.police,
+      this.runs, this.auth, this.api, this.streetAuthority);
     this.collisions = new VehicleCollisions(this.host, this.wallet, this.waves, this.gameState, this.graphics, this.audio, this.police,
       this.traffic, this.runs, () => this.driving.input);
     this.foot = new OnFoot(this.host, this.waves, this.collisions, this.gameState, this.graphics, this.audio, this.city, this.traffic,
@@ -244,7 +244,7 @@ export abstract class LoopRuntime {
         });
       });
     this.telemetry = new RunTelemetry(this.host, this.foot, this.mission, this.runs);
-    this.zones = new ServiceZones(this.host, this.wallet, this.economy, this.waves, this.gameState, this.graphics, this.audio, () => this.repaintPlayer());
+    this.zones = new ServiceZones(this.host, this.wallet, this.economy, this.waves, this.graphics, this.audio, () => this.repaintPlayer());
     this.clock = new LoopClock(this.gameState);
     this.quality = new AutoQuality(this.gameState, this.graphics);
     this.sky = new SkyClock(this.host, this.foot, this.city, this.graphics, this.vehicleFactory);
@@ -254,9 +254,8 @@ export abstract class LoopRuntime {
     this.gameOverFlow = new GameOverFlow(this.host, this.wallet, this.waves, this.foot, this.gameState, this.graphics, this.audio,
       this.auth, this.runs, () => this.worldEpoch);
     this.hud = new HudPublisher(this.host, this.wallet, this.waves, this.foot, this.driving, this.sky, this.gameState, this.graphics,
-      this.audio, this.city, this.traffic, this.police);
-    this.aiContext = new AiContextBuilder(this.host, this.foot, this.collisions, this.gameState, this.traffic, this.police,
-      this.graphics, this.audio);
+      this.audio, this.city, this.police);
+    this.aiContext = new AiContextBuilder(this.host, this.foot, this.collisions, this.gameState, this.traffic, this.police);
     this.bindings = new KeyBindings(this.document, this.host, this.clock, this.quality, this.roadRage, this.foot, this.waves,
       this.gameState, this.graphics, this.audio, this.mission,
       {

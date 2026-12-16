@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { kaidoDialSpeed } from './kaido-dial-speed';
 import { Vehicle } from '../../models/vehicle';
 import { CONFIG } from '../../models/constants';
@@ -10,7 +9,6 @@ import { GameStateService, GPS_ARRIVE_M, GpsPoint } from '../game-state.service'
 import { nearbyGridServices } from '../../models/service-grid';
 import { GraphicsService } from '../graphics.service';
 import { PoliceService } from '../police.service';
-import { TrafficService } from '../traffic.service';
 import { writeClockHud, writeHudDistances } from './hud';
 import { chunkMarkerWorld } from '../city/service-markers';
 import { LoopHost } from './loop-host';
@@ -99,7 +97,6 @@ export class HudPublisher {
     private readonly graphics: GraphicsService,
     private readonly audio: AudioService,
     private readonly city: CityService,
-    private readonly traffic: TrafficService,
     private readonly police: PoliceService,
   ) {}
 
@@ -268,7 +265,6 @@ export class HudPublisher {
     if (!this.gameState.minimapRef) return;
     const g = this.gameState.minimapRef.getContext('2d');
     if (!g) return;
-    const { onFoot, player } = this.host;
     const angle = this.foot.actorAngle();
     // Canvas e bússola usam a MESMA amostra de orientação. No mundo, +Z é sul.
     this.gameState.navigationHeading.set(180 - angle * 180 / Math.PI);

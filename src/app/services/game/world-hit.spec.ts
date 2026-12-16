@@ -2,13 +2,10 @@ import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
 import type { VehicleRole } from '../../models/types';
-import type { AudioService } from '../audio.service';
 import { CityCollision } from '../city/city-collision';
 import type { Signals } from '../city/signals';
 import type { ChunkStreaming } from '../city/streaming';
-import type { CityService } from '../city.service';
 import type { GraphicsService } from '../graphics.service';
-import type { VehicleFactoryService } from '../vehicle-factory.service';
 import { FATAL_IMPACT, WorldHit, type WorldHitCity } from './world-hit';
 import { setStreetDeck, updateVehicleSupport } from './vehicle-support';
 

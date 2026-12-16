@@ -1,7 +1,6 @@
 import { CONFIG } from '../../models/constants';
 import { AudioService } from '../audio.service';
 import { ServiceZone } from '../city.service';
-import { GameStateService } from '../game-state.service';
 import { GraphicsService } from '../graphics.service';
 import { Economy } from './economy';
 import { LoopHost } from './loop-host';
@@ -30,7 +29,6 @@ export class ServiceZones {
     private readonly wallet: Carteira,
     private readonly economy: Economy,
     private readonly waves: WaveHeat,
-    private readonly gameState: GameStateService,
     private readonly graphics: GraphicsService,
     private readonly audio: AudioService,
     private readonly repaint: () => void = () => undefined,
