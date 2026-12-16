@@ -17,11 +17,13 @@ export const TERRACE_REACH = 16;
 
 export function terraceHeight(terraces: readonly Terrace[] | undefined, x: number, z: number, ground: number) {
   if (!terraces) return ground;
+  let closest = Infinity, height = ground;
   for (const site of terraces) {
     const d2 = (x - site[0] / 100) ** 2 + (z - site[2] / 100) ** 2;
     const reach = site[6] ?? TERRACE_REACH;
-    if (d2 >= reach ** 2) continue;
-    return MathUtils.lerp(site[1] / 100, ground, MathUtils.smoothstep(Math.sqrt(d2), 8, reach));
+    if (d2 >= reach ** 2 || d2 >= closest) continue;
+    closest = d2;
+    height = MathUtils.lerp(site[1] / 100, ground, MathUtils.smoothstep(Math.sqrt(d2), 8, reach));
   }
-  return ground;
+  return height;
 }

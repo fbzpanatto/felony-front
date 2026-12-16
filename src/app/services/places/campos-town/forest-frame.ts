@@ -24,16 +24,18 @@ export function forestStats(scene: T.Scene) {
   return frames.get(scene)?.stats;
 }
 
-export function forestTerrain(root: T.Group, mesh: T.Mesh, assets?: ForestAssets | null) {
+export function forestTerrain(root: T.Group, mesh: T.Mesh, assets?: ForestAssets | null, creditTrees = true) {
   if (!assets?.levels) return;
-  const blocks = terrainBlocks(mesh);
+  const blocks = { ...terrainBlocks(mesh), creditTrees };
   onChunkView(root, (_, __, ___, ____, _____, scene) => forestFrame(scene, assets)?.terrain.add(blocks));
 }
 
+type FrameBlocks = TerrainBlocks & { creditTrees: boolean };
+
 class ForestFrame {
   readonly parent = new T.Group();
-  readonly terrain = new Set<TerrainBlocks>();
-  private readonly previous = new Set<TerrainBlocks>();
+  readonly terrain = new Set<FrameBlocks>();
+  private readonly previous = new Set<FrameBlocks>();
   private readonly plants: Plant[] = [];
   private readonly floor: Tree[] = [];
   private readonly plan = transitionPlanner();
@@ -126,7 +128,8 @@ class ForestFrame {
     const camera = light?.shadow.camera;
     if (camera) this.shadow.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const blocks of this.terrain) {
-      saved += blocks.update(eye, camera ? this.shadow : undefined);
+      const clipped = blocks.update(eye, camera ? this.shadow : undefined);
+      if (blocks.creditTrees) saved += clipped;
       this.previous.add(blocks);
     }
     this.terrain.clear();

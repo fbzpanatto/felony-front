@@ -50,6 +50,8 @@ const smallShops: readonly Building[] = ['loja-com-arcadas','loja-com-apartament
 
 function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: number): Building {
   // Pin unique landmarks to surveyed terraces, independent of tile iteration order.
+  if (site[0] === 114498 && site[2] === -68228) return 'clinica-compacta';
+  if (site[0] === 384787 && site[2] === -268441) return 'edificio-comercial';
   if (site[0] === 208707 && site[2] === -131173) return 'loja-com-arcadas';
   if (site[0] === 490447 && site[2] === -452299) return 'mercado-de-bairro';
   if (site[0] === 178736 && site[2] === -252226) return 'chocolateria';
@@ -128,7 +130,7 @@ function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: n
   }
   const relief = Math.abs(pack.naturalHeight(tile,x,z) - site[1]/100);
   if (neighbors <= 5 && (site[1] > 7500 || grove(x,z) > .64 || relief > 1.35)) {
-    return neighbors <= 3 && roll < .31 ? 'cabana-triangular' : 'chale-alpino';
+    return roll < .31 ? 'cabana-triangular' : 'chale-alpino';
   }
   if (variant < .33) return 'casa-araucaria';
   return variant < .66 ? 'casa-hortensias' : 'casa-serrana';

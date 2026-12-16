@@ -18,7 +18,7 @@ export function townVerge(pack: TownPack, tile: TownTile, allow: ReturnType<type
       const cx = s.x + s.dx / 2, cz = s.z + s.dz / 2;
       const a = Math.round(cx * 10), b = Math.round(cz * 10);
       const rank = hash3(a,b,side);
-      if (rank > Math.min(.85, .105 / Math.sqrt(s.invLengthSq))) return;
+      if (rank > Math.min(.85, .16 / Math.sqrt(s.invLengthSq))) return;
       const tx = s.dx * Math.sqrt(s.invLengthSq), tz = s.dz * Math.sqrt(s.invLengthSq);
       const radius = (s.radius + s.endRadius) / 2;
       const offset = 5.5 + hash3(a,b,side*5) * 6;
@@ -50,7 +50,7 @@ export function townVerge(pack: TownPack, tile: TownTile, allow: ReturnType<type
     saplings.sort((a,b) => a.rank - b.rank);
     return (x,z,kind) => {
       if (kind === 'sapling') {
-        if (z > -60 || hash2(Math.round(x*11),Math.round(z*13)) > .24) return;
+        if (z > -60 || hash2(Math.round(x*11),Math.round(z*13)) > .38) return;
         return saplings.pop();
       }
       if (!spots.length || z > -60 || hash2(Math.round(x*7),Math.round(z*7)) < .3) return;

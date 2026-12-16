@@ -2,6 +2,27 @@ import { Frustum, Matrix4, Mesh, OrthographicCamera, PlaneGeometry } from 'three
 import { terrainBlocks } from './lod-terrain';
 
 describe('Campos terrain visibility', () => {
+  it('keeps off-camera pavement in the shadow pass without changing wheel support', () => {
+    const mesh = new Mesh(new PlaneGeometry(480,360,120,90));
+    mesh.castShadow = true;
+    const support = mesh.geometry.index!;
+    const original = support.array.slice();
+    const blocks = terrainBlocks(mesh);
+    const camera = new OrthographicCamera(-25,25,25,-25,.1,100);
+    function frustum(x: number) {
+      camera.position.set(x,0,20);
+      camera.updateMatrixWorld();
+      return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
+    const eye = frustum(-80), light = frustum(80);
+    const clipped = blocks.update(eye,eye);
+    expect(blocks.update(eye,light)).toBeLessThan(clipped);
+    expect(mesh.geometry.drawRange.count).toBeLessThan(support.count);
+    expect(support.array).toEqual(original);
+    blocks.update(eye);
+    expect(mesh.geometry.drawRange.count).toBe(support.count);
+  });
+
   it('retains the sampling index and skips redundant uploads when the view is unchanged', () => {
     const geometry = new PlaneGeometry(480, 360, 120, 90);
     const original = geometry.index!;

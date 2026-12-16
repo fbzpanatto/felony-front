@@ -47,7 +47,7 @@ function staticInstances(mesh: T.InstancedMesh) {
 }
 
 // Road vertices and instance transforms already use the tile root's coordinate space.
-export function roadView(root: T.Group, mesh: T.Mesh) {
+export function roadView(root: T.Group, mesh: T.Mesh, clipPerspective = false) {
   const batch = mesh instanceof T.InstancedMesh ? mesh : undefined;
   const bounds = batch ?? mesh.geometry;
   if (!bounds.boundingBox) bounds.computeBoundingBox();
@@ -59,7 +59,7 @@ export function roadView(root: T.Group, mesh: T.Mesh) {
       view.hidePart(mesh);
       return;
     }
-    filter?.(eye, offset, iso);
+    filter?.(eye, offset, iso || clipPerspective);
     if (batch?.count === 0) view.hidePart(mesh);
   });
 }
