@@ -1,0 +1,27 @@
+<h2>Quadro de líderes</h2>
+<div role="group" aria-label="Classificação">
+  <button [attr.aria-pressed]="!general()" (click)="general.set(false)">Por carro</button>
+  <button [attr.aria-pressed]="general()" (click)="general.set(true)">Geral</button>
+</div>
+<p>{{ general() ? 'Todos os carros e percursos' : game.vehicleEntry().name + ' · ' + (game.direction() === 'up' ? 'Subida' : 'Descida') }}</p>
+@let entries = rows();
+@if (entries === null) {
+  <p role="status">Ranking indisponível.</p>
+  <button (click)="game.ranking.revision.update(refresh)">Recarregar</button>
+} @else if (!entries) {
+  <p role="status">Carregando…</p>
+} @else if (!entries.length) {
+  <p role="status">Ainda sem recordes. Seja o primeiro a completar a prova em menos de 10 minutos.</p>
+} @else {
+  <ol tabindex="0" aria-label="Melhores resultados">
+    @for (row of entries; track row.username) {
+      <li>
+        <strong>{{ $index + 1 }}</strong>
+        <span>{{ row.username }}
+          @if (general()) { <small>{{ names.get(row.carId) || row.carId }} · SP-123 {{ row.direction === 'up' ? '↗ Subida' : '↘ Descida' }}</small> }
+        </span>
+        <b>{{ row.score }} pts<small>{{ time(row.timeMs) }}</small></b>
+      </li>
+    }
+  </ol>
+}

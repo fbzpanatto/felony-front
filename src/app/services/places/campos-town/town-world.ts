@@ -1,7 +1,7 @@
 import { TownWater } from './town-water';
 import { SummitBlend } from './summit-blend';
 import { DeckContact, TownDeck } from './town-deck';
-import { MathUtils, type Vector2 } from 'three';
+import { MathUtils, Vector2 } from 'three';
 import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 import type { GutterHit, GutterProbe } from '../../../models/gutter';
 import type { Vehicle } from '../../../models/vehicle';
@@ -9,7 +9,7 @@ import { mountain } from './town-mountain';
 import type { PlaceRoad } from '../../game/place-support';
 import { roadChunks, RAIL_OFFSET, ROAD_BED_M } from '../real-road/real-road';
 import { TownPack, type TownTile } from './town-pack';
-import { TownBarriers } from './town-walls';
+import { pushOut, TownBarriers } from './town-walls';
 
 // The tile that owns a corner can be across the seam from the far end of its arc.
 const REACH = 26;
@@ -24,17 +24,13 @@ export class TownWorld implements PlaceRoad {
   readonly floors = new Map<TownTile, (x: number, z: number) => number>();
   readonly decks = new Map<TownTile, TownDeck>();
   readonly barriers = new Map<TownTile, TownBarriers>();
-  private readonly rails = new TownBarriers();
+  private readonly rails = TownBarriers.fromRoad(this.route, 1);
   private readonly corridor = new Set<number>();
 
   constructor(readonly pack: TownPack) {
     // The first section is a seven-metre challenge runout beyond km 46.
     const { p } = this.route.sections[0];
     this.chunks.spans.get(halfKey(Math.floor(p.x / (W/2)), Math.floor(p.z / (D/2))))?.shift();
-    for (let i = 1; i < this.route.rails.length; i++) {
-      const beam = this.route.sections[i].layout.structure === 'road';
-      for (const r of this.route.rails[i]) this.rails.add(r.x, r.z, r.x + r.dx, r.z + r.dz, beam);
-    }
     for (const [x, z] of this.route.points) {
       const i = Math.round(x/W), j = Math.round(z/D);
       for (let a = i-1; a <= i+1; a++) for (let b = j-1; b <= j+1 && b < 37; b++) this.corridor.add(key(a,b));
@@ -72,20 +68,26 @@ export class TownWorld implements PlaceRoad {
 
   private readonly contact = new DeckContact();
 
-  private deckHeight(x: number, z: number, shoulder: number, hit?: GutterHit) {
+  private deckHeight(x: number, z: number, shoulder: number, hit?: GutterHit, visual = false) {
     this.contact.reset();
     for (let u = Math.round((x-REACH)/W); u <= Math.round((x+REACH)/W); u++) {
       for (let v = Math.round((z-REACH)/D); v <= Math.round((z+REACH)/D); v++) {
         const owner = this.pack.tile(u,v);
         if (!owner) continue;
-        const level = this.decks.get(owner)?.height(x,z,shoulder,hit,this.contact);
-        if (hit && this.contact.asphalt) return level!;
+        const deck = this.decks.get(owner);
+        if (!deck) continue;
+        if (visual) {
+          this.contact.top = Math.max(this.contact.top, deck.pavementY(x,z));
+          continue;
+        }
+        const level = deck.height(x,z,shoulder,hit,this.contact);
+        if (hit && this.contact.asphalt) return level;
       }
     }
     return this.contact.height;
   }
 
-  groundY(worldX: number, worldZ: number): number | null {
+  groundY(worldX: number, worldZ: number, visual = false): number | null {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
     const i = Math.round(x/W), j = Math.round(z/D);
     if (!this.has(i,j)) return null;
@@ -93,6 +95,10 @@ export class TownWorld implements PlaceRoad {
     const near = this.route.sample(x,z);
     if (z >= 0 && near.offset <= near.radius + RAIL_OFFSET) return TOP.y + near.height;
     if (!tile) return TOP.y + this.route.terrainHeight(x,z,near);
+    if (visual) {
+      const pavement = this.deckHeight(x,z,RAIL_OFFSET,undefined,true);
+      if (Number.isFinite(pavement)) return TOP.y + pavement;
+    }
     const deck = this.deckHeight(x,z,RAIL_OFFSET);
     if (Number.isFinite(deck)) return TOP.y + deck;
     if (this.pack.clearance(x,z) <= RAIL_OFFSET) return TOP.y + this.pack.height(tile,x,z);
@@ -116,33 +122,35 @@ export class TownWorld implements PlaceRoad {
     v.roadCurv = 0;
   }
 
+  private readonly wallNormal = new Vector2();
+  private readonly wallHit = { top: NaN };
+
   vaultHeight(worldX: number, worldZ: number): number | null {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
-    if ((this.water.sample(x,z)?.edge ?? Infinity) < 1.5 || this.pack.parapet(x,z)) return null;
+    if ((this.water.sample(x,z)?.edge ?? Infinity) < 1.5) return null;
     const near = this.route.sample(x,z);
     if (z >= 0 && Math.abs(near.offset-near.radius-RAIL_OFFSET) < .4) {
       return near.structure === 'road' ? TOP.y + near.height + .954 : null;
     }
-    return null;
+    this.wallHit.top = NaN;
+    this.footObstacle(worldX,worldZ,.02,this.wallNormal,false,this.wallHit);
+    if (!Number.isFinite(this.wallHit.top)) return null;
+    return TOP.y + this.wallHit.top + this.pack.parapet(x,z);
   }
 
-  footObstacle(worldX: number, worldZ: number, radius: number, out: Vector2, solidOnly: boolean): number {
+  footObstacle(worldX: number, worldZ: number, radius: number, out: Vector2, solidOnly: boolean, hit?: { top: number }): number {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
     let depth = this.rails.push(x,z,radius,out,solidOnly);
     for (let i = Math.round((x-radius-REACH)/W); !depth && i <= Math.round((x+radius+REACH)/W); i++) {
       for (let j = Math.round((z-radius-REACH)/D); !depth && j <= Math.round((z+radius+REACH)/D); j++) {
         const tile = this.pack.tile(i,j);
-        if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out,solidOnly) ?? 0;
+        if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out,solidOnly,hit) ?? 0;
       }
     }
     return depth;
   }
 
   collide(pos: { x: number; y: number }, radius: number, out: Vector2) {
-    const depth = this.footObstacle(pos.x,pos.y,radius,out,false);
-    if (!depth) return false;
-    pos.x += out.x * depth;
-    pos.y += out.y * depth;
-    return true;
+    return pushOut(pos, out, this.footObstacle(pos.x, pos.y, radius, out, false));
   }
 }

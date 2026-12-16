@@ -1,8 +1,9 @@
+import { factorySpec, vehicleSpec } from './api/vehicle-spec';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { PlayerApiService } from './api/player-api.service';
 import { ApiCatalog } from './api/api.types';
-import { ORGANIC_LATERAL_G, ORGANIC_FACTORY_SPECS } from '../models/organic-vehicle-balance';
+import { ORGANIC_LATERAL_G } from '../models/organic-vehicle-balance';
 import { CONFIG } from '../models/constants';
 import { VehicleSpec, VehicleType } from '../models/types';
 
@@ -41,14 +42,7 @@ export class CatalogService {
     try {
       this.catalogo = await firstValueFrom(this.api.getCatalog());
       this.specs = Object.fromEntries(
-        this.catalogo.vehicles.map((v) => [v.type, {
-          maxSpeed: v.max_speed, accel: v.accel, mass: v.mass, hp: v.hp,
-          len: v.len, wid: v.wid, hgt: v.hgt, cls: v.cls_code as VehicleSpec['cls'],
-          brake: v.brake, grip: v.grip, steerRate: v.steer_rate, steerMax: v.steer_max,
-          driftGrip: v.drift_grip, offroadMult: v.offroad_mult, maxLateralG: v.max_lateral_g,
-          drivetrain: v.drivetrain ?? undefined,
-          powerOversteer: v.power_oversteer,
-        }]),
+        this.catalogo.vehicles.map(v => [v.type, vehicleSpec(v)]),
       );
       // Espelha na tabela compilada: é o que faz IA, malha e UI concordarem com o servidor.
       // O `prewarmAllAsync` da fábrica roda depois do boot (game-loop), então o cache de
@@ -60,7 +54,7 @@ export class CatalogService {
     }
     this.specs = { ...CONFIG.VEHICLES, ...this.specs };
     for (const type of Object.keys(ORGANIC_LATERAL_G) as VehicleType[]) {
-      this.specs[type] = { ...this.specs[type], ...ORGANIC_FACTORY_SPECS[type], maxLateralG: ORGANIC_LATERAL_G[type] };
+      this.specs[type] = factorySpec(type, this.specs[type]);
     }
     espelharSpecsNoConfig(this.specs);
   }

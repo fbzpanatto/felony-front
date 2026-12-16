@@ -1,3 +1,4 @@
+import { WeightPreviewComponent } from '../weight-preview/weight-preview.component';
 import { ChangeDetectionStrategy, Component, inject, signal, computed, HostListener, effect, untracked, ElementRef, afterNextRender, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PartsBenchComponent } from '../parts-bench/parts-bench.component';
@@ -7,7 +8,7 @@ import { GameStateService } from '../../services/game-state.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import type { StoredVehicle } from '../../models/types';
 import { computeTrueStats } from '../../services/garage/dyno';
-import { pontosMovidos, type UpgradeLevels } from '../../services/garage/stored-vehicle';
+import type { UpgradeLevels } from '../../services/garage/stored-vehicle';
 
 const ATTRIBUTES = [
   { key: 'maxSpeed', label: 'Velocidade final', text: 'speedText' },
@@ -21,7 +22,7 @@ const ATTRIBUTES = [
 @Component({
   selector: 'app-garage-app',
   standalone: true,
-  imports: [CommonModule, PartsBenchComponent],
+  imports: [WeightPreviewComponent, CommonModule, PartsBenchComponent],
   templateUrl: './garage-app.component.html',
   styleUrl: './garage-app.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -77,7 +78,7 @@ export class GarageAppComponent {
 
   buildAtiva = computed(() => this.selectedStoredCar()?.activeBuildSlot ?? 1);
 
-  /** Rascunho do remap (null = fora do modo remap). Só vira gasto ao confirmar. */
+  /** Rascunho do remap (null = fora do modo remap). Só é salvo ao confirmar. */
   remap = signal<UpgradeLevels | null>(null);
 
   remapLivres = computed(() => {
@@ -86,18 +87,6 @@ export class GarageAppComponent {
     if (!car || !draft) return 0;
     return car.upgrades.totalEarnedPF - Object.values(draft).reduce((a, b) => a + b, 0);
   });
-
-  remapMovidos = computed(() => {
-    const car = this.selectedStoredCar();
-    const draft = this.remap();
-    return car && draft ? pontosMovidos(car.upgrades.upgrades, draft) : 0;
-  });
-
-  remapCustoTexto = computed(() => '$' + this.moeda.format(this.remapMovidos() * this.garage.remapCostPerPoint));
-
-  remapPrecoTexto(): string {
-    return '$' + this.moeda.format(this.garage.remapCostPerPoint);
-  }
 
   rotuloNovaBuild(car: StoredVehicle): string | null {
     const custo = this.garage.custoNovaBuild(car);
@@ -253,7 +242,7 @@ export class GarageAppComponent {
     const draft = this.remap();
     const base = draft ?? car.upgrades.upgrades;
     const stat = this.statDoControle(base, 1);
-    const spec = this.garage.getPreviewSpec(car.id, stat, { ...base, [stat]: base[stat] + 1 });
+    const spec = this.garage.getPreviewSpec(car.id, stat, draft ?? undefined);
     if (!spec) return null;
     const texto = this.textosDoSpec(spec).controleText;
     if (!draft) return texto;
@@ -283,14 +272,14 @@ export class GarageAppComponent {
   private textosDoSpec(spec: import('../../models/types').VehicleSpec) {
     const t = this.computeTrueStats(spec);
     return {
-      speedText: Math.round(t.trueMaxSpeed * 3.6) + ' KM/H',
+      speedText: (t.trueMaxSpeed * 3.6).toFixed(1) + ' KM/H',
       accelText: t.time100 === Infinity ? 'N/A' : t.time100.toFixed(2) + 's',
-      brakeText: t.trueBrake.toFixed(1) + ' m/s²',
-      gripText: t.trueGrip.toFixed(1),
-      lateralGText: t.trueLateralG.toFixed(2) + ' G',
-      controleText: t.trueGrip.toFixed(1) + ' · ' + t.trueLateralG.toFixed(2) + ' G',
-      weightText: Math.round(t.mass * 1000) + ' kg',
-      hpText: t.hp + ' PTS',
+      brakeText: t.trueBrake.toFixed(2) + ' m/s²',
+      gripText: t.trueGrip.toFixed(2),
+      lateralGText: t.trueLateralG.toFixed(3) + ' G',
+      controleText: t.trueGrip.toFixed(2) + ' · ' + t.trueLateralG.toFixed(3) + ' G',
+      weightText: (t.mass * 1000).toFixed(1) + ' kg',
+      hpText: t.hp.toFixed(1) + ' PTS',
     };
   }
 

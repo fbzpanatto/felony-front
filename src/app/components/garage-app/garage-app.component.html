@@ -57,9 +57,7 @@
             </div>
             @if (remap()) {
               <div class="remap-panel">
-                <div><strong>{{ remapLivres() }} PF livres · {{ remapCustoTexto() }}</strong>
-                  <p>Retirar um ponto custa {{ remapPrecoTexto() }}.</p>
-                </div>
+                <strong>{{ remapLivres() }} PF livres · Redistribuição gratuita</strong>
                 <button type="button" class="primary" (click)="confirmarRemap()">Confirmar</button>
                 <button type="button" (click)="remap.set(null)">Cancelar</button>
               </div>
@@ -77,6 +75,9 @@
                     <h3>{{ attribute.label }}</h3>
                     <strong>{{ stats[attribute.text] }}</strong>
                     @if (preview) { <span class="next-value">{{ preview }}</span> }
+                    @if (key === 'mass' && preview) {
+                      <app-weight-preview [carId]="car.id" [draft]="remap()" />
+                    }
                     <div class="attribute-action">
                       @if (remap()) {
                         <button type="button" [disabled]="level < 1" [attr.aria-label]="'Retirar ponto de ' + attribute.label"

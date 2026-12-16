@@ -1,3 +1,4 @@
+import { DrivingBonuses, driftSlip, atHighSpeed } from './driving-bonuses';
 import { streetWrongWay } from './street-wrong-way';
 import { CONFIG } from '../../models/constants';
 import { AudioService } from '../audio.service';
@@ -52,18 +53,12 @@ export function primeMultiplierAt(gameState: HomeChunkSource, x: number, z: numb
 }
 
 export class Economy {
-  driftDuration = 0;
-  driftCashGained = 0;
+  private bonuses = new DrivingBonuses();
   wrongWayDuration = 0;
   wrongWayCashGained = 0;
-  highSpeedDuration = 0;
 
   resetSession(): void {
-    this.highSpeedDuration = 0;
-    // Drift e contramão em curso não atravessam de uma partida para a outra (nem o dinheiro
-    // acumulado deles, que seria pago na partida nova).
-    this.driftDuration = 0;
-    this.driftCashGained = 0;
+    this.bonuses = new DrivingBonuses();
     this.wrongWayDuration = 0;
     this.wrongWayCashGained = 0;
   }
@@ -145,77 +140,39 @@ export class Economy {
 
   /** Drift: onda e pagamento ao fim do drift; corpo do `fixedUpdate` do laço. */
   updateDrift(dt: number, px: number, pz: number): void {
-    // --- CÁLCULO DE DRIFT ---
-    if (!this.host.onFoot && this.host.player.drifting && Math.abs(this.host.player.lateral) > 1.5) {
-      this.driftDuration += dt;
-      const slip = Math.abs(this.host.player.lateral) - 1.5;
-
-      this.waves.addWaveProgress(slip * dt * 2.0, px, pz);
-
-      const primeMultiplier = primeMultiplierAt(this.gameState, px, pz);
-
-      const driftEarnings = slip * this.driftDuration * (this.host.player.speed / 15) * dt * (primeMultiplier * 0.0005) * this.waves.wave;
-      if (driftEarnings > 0) {
-        this.driftCashGained += driftEarnings;
-        this.gameState.driftCash.set(this.driftCashGained);
-      }
-    } else {
-      // Encerrou o drift. Avalia se foi um drift lucrativo
-      if (this.driftCashGained > 0.01) {
-        if (this.host.player.traumaTimer > 0 || this.host.player.driftSpinT > 0) {
-          this.gameState.pushGain('DRIFT', 'FALHOU', 'fail');
-        } else {
-          this.wallet.cash += this.driftCashGained;
-          this.gameState.cash.set(this.wallet.cash);
-          this.gameState.pushGain('DRIFT', `+$${this.driftCashGained.toFixed(2)}`, 'drift');
-          // FASE 2: registra o ganho no servidor (clamp + ledger, run ativa).
-          this.runs.enfileirar({type: 'drift', amount: this.driftCashGained});
-        }
-      }
-      this.driftDuration = 0;
-      this.driftCashGained = 0;
-      this.gameState.driftCash.set(0);
+    const car = this.host.player;
+    const slip = this.host.onFoot ? 0 : driftSlip(car);
+    if (slip > 0) {
+      this.waves.addWaveProgress(slip * dt * 2, px, pz);
+      this.bonuses.drift(dt, slip, car.speed, primeMultiplierAt(this.gameState, px, pz), this.waves.wave);
+      this.gameState.driftCash.set(this.bonuses.driftCashGained);
+      return;
     }
+    const amount = this.bonuses.finishDrift(car);
+    this.gameState.driftCash.set(0);
+    if (amount < 0) this.gameState.pushGain('DRIFT', 'FALHOU', 'fail');
+    if (amount <= 0) return;
+    this.wallet.cash += amount;
+    this.gameState.cash.set(this.wallet.cash);
+    this.gameState.pushGain('DRIFT', `+$${amount.toFixed(2)}`, 'drift');
+    this.runs.enfileirar({ type: 'drift', amount });
   }
 
-  /** Bônus de alta velocidade; devolve se alimentou a onda neste quadro (`highSpeedFedWave`). */
   updateHighSpeed(dt: number, px: number, pz: number): boolean {
-    // --- NOVO: BÔNUS POR ALTA VELOCIDADE (A CADA 1 SEGUNDO > 70 KM/H / ~19.44 M/S) ---
-    const minSpeedThreshold = CONFIG.HIGH_SPEED_THRESHOLD;
-    const isHighSpeed = !this.host.onFoot &&
-      !this.host.stealthMode &&
-      this.host.player.groundSpeed() >= minSpeedThreshold &&
-      (this.host.player.onViaduct || this.city.isOnRoad(px, pz)) &&
-      this.host.player.traumaTimer <= 0;
-
-    // Flag do quadro: o bloco de excesso de velocidade só alimenta a onda quando este não alimentou.
-    const highSpeedFedWave = isHighSpeed;
-    if (highSpeedFedWave) {
-      this.highSpeedDuration += dt;
-
-      // Alimenta a barra de onda proporcionalmente ao tempo em alta velocidade
-      this.waves.addWaveProgress(2.0 * dt, px, pz);
-
-      // A cada 1 segundo completo sustentado acima de 70 km/h
-      if (this.highSpeedDuration >= 1.0) {
-        this.highSpeedDuration -= 1.0; // Consome 1 segundo e mantém o excedente de dt
-
-        const primeMultiplier = primeMultiplierAt(this.gameState, px, pz);
-
-        // Paga o valor de 1 segundo ponderado pelo excesso de velocidade, número primo e onda
-        const speedRatio = this.host.player.groundSpeed() / minSpeedThreshold;
-        const payout = speedRatio * (primeMultiplier * 0.004) * this.waves.wave;
-
-        this.wallet.cash += payout;
-        this.gameState.cash.set(this.wallet.cash);
-        this.gameState.pushGain('VELOCIDADE', `+$${payout.toFixed(2)}`, 'speed');
-        this.runs.enfileirar({type: 'speed', amount: payout});
-      }
-    } else {
-      // Bateu (traumaTimer > 0), saiu do asfalto, reduziu a velocidade ou ativou o limitador: zera a contagem
-      this.highSpeedDuration = 0;
+    const car = this.host.player;
+    if (this.host.onFoot || this.host.stealthMode || !atHighSpeed(car) || !(car.onViaduct || this.city.isOnRoad(px, pz))) {
+      this.bonuses.highSpeedDuration = 0;
+      return false;
     }
-    return highSpeedFedWave;
+    this.waves.addWaveProgress(2 * dt, px, pz);
+    const amount = this.bonuses.highSpeed(dt, car.groundSpeed(), primeMultiplierAt(this.gameState, px, pz), this.waves.wave);
+    if (amount > 0) {
+      this.wallet.cash += amount;
+      this.gameState.cash.set(this.wallet.cash);
+      this.gameState.pushGain('VELOCIDADE', `+$${amount.toFixed(2)}`, 'speed');
+      this.runs.enfileirar({ type: 'speed', amount });
+    }
+    return true;
   }
 
   bankCash(): void {

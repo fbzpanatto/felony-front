@@ -71,6 +71,12 @@ app-dev-menu { position: absolute; left: calc(var(--side-width) + var(--margin) 
 #map-services .nav-category { color: ui.$muted; font-size: 7px; }
 #map-services .nav-dist { font-size: 8px; font-weight: 600; }
 #driving-cluster { position: absolute; bottom: max(var(--margin), env(safe-area-inset-bottom)); right: max(var(--margin), env(safe-area-inset-right)); width: var(--dial-width); }
+.pressed-keys {
+  position: absolute; bottom: calc(max(var(--margin), env(safe-area-inset-bottom)) + 68px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 5px; padding: 5px; min-height: 44px; background: #10151ef2; border: 1px solid #424b5a;
+  kbd { min-width: 34px; padding: 5px 9px; text-align: center; color: #10151e; background: #3dff9e; font: 700 22px/1 var(--font-display); }
+  span { padding: 0 9px; color: ui.$muted; font-size: 13px; font-weight: 700; white-space: nowrap; }
+}
 #hud-toast, #hud-hint { position: absolute; left: 50%; transform: translateX(-50%); text-align: center; overflow-wrap: anywhere; background: #10151ef2; border-left: 2px solid ui.$accent; padding: 8px 14px; transition: opacity .2s; }
 #hud-toast { top: 90px; width: min(420px, calc(100% - var(--side-width) - var(--dial-width) - 4 * var(--margin))); font-size: 16px; font-weight: 700; }
 #hud-hint { bottom: var(--margin); width: min(360px, calc(100% - 2 * var(--dial-width) - 4 * var(--margin))); font-size: 11px; }

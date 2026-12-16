@@ -189,7 +189,7 @@ export function applyPartMods(
   spec.grip *= 1 + soma.grip / 100;
   spec.maxLateralG *= 1 + (soma.maxLateralG + (soma.grip - tireGrip) * GRIP_TO_LATERAL_G) / 100;
   spec.driftGrip *= 1 + soma.driftGrip / 100;
-  spec.hp = Math.max(1, Math.round(spec.hp * (1 + soma.hp / 100)));
+  spec.hp = Math.max(1, spec.hp * (1 + soma.hp / 100));
   // Offroad: positivo AUMENTA o arrasto fora do asfalto (pior — é o custo
   // das peças de pista e do acerto "Pista"). steerMax: o slider de curva.
   spec.offroadMult *= 1 + soma.offroad / 100;

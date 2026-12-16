@@ -1,3 +1,5 @@
+import { TownBarriers } from '../places/campos-town/town-walls';
+import { setPlaceRoad } from './place-support';
 import { policeShove, StreetShove } from '../police/street/street-shove';
 import { StreetWallSight } from '../police/street/street-wall-sight';
 import { attachTrailer } from '../traffic/trailer';
@@ -44,6 +46,28 @@ describe('vehicle contact response', () => {
     collisions.collideVehicles(CONFIG.FIXED_DT);
     return collisions;
   }
+
+  it('keeps both contact correction passes inside the guardrail', () => {
+    const rail = new TownBarriers();
+    rail.add(0, -20, 0, 20);
+    setPlaceRoad({
+      covers: () => true, support: () => undefined, groundY: () => 0,
+      collide: (p,r,n) => rail.collide(p,r,n),
+    });
+    try {
+      const player = new Vehicle('player', 'sedan', 0);
+      const other = new Vehicle('traffic', 'sedan', 0);
+      other.pos.x = -other.spec.wid / 2;
+      player.pos.x = other.pos.x - 1.4;
+      const collisions = collide(player, other);
+      expect(other.pos.x).toBeCloseTo(-other.spec.wid / 2, 5);
+      expect(player.pos.x).toBeLessThan(-other.spec.wid / 2 - 1.4);
+      collisions.separateVehicles();
+      expect(other.pos.x).toBeCloseTo(-other.spec.wid / 2, 5);
+    } finally {
+      setPlaceRoad(null);
+    }
+  });
 
   it('transfers a controlled police shove through contact without changing vehicle mass', () => {
     const player = new Vehicle('player', 'sedan', 0);

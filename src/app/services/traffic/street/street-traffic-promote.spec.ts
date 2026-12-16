@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Vehicle } from '../../../models/vehicle';
+import { TownBarriers } from '../../places/campos-town/town-walls';
 import { setPlaceRoad } from '../../game/place-support';
 import type { StreetPath } from './lane-graph';
 import { StreetTraffic, type StreetTrafficContext, type StreetTrafficDeps } from './street-traffic';
@@ -20,7 +21,7 @@ function lane(): StreetPath {
 describe('StreetTraffic promotion on a raised road', () => {
   afterEach(() => setPlaceRoad(null));
 
-  it('puts the promoted car on the road before its first rendered frame', () => {
+  function promote() {
     spyOn(Math, 'random').and.returnValue(0.5);
     setPlaceRoad({ covers: () => true, support: (v: Vehicle) => { v.roadY = ROAD_Y; }, collide: () => false, groundY: () => ROAD_Y } as never);
     const cars: Vehicle[] = [];
@@ -34,7 +35,8 @@ describe('StreetTraffic promotion on a raised road', () => {
     const factory = { randomTrafficType: () => 'sedan', createMesh: (t: Vehicle) => { t.mesh = new THREE.Group(); }, lampMatTail: null, lampMatBrake: null };
     const traffic = new StreetTraffic({
       graph: { paths: [lane()], buckets: new Map(), junctions: [] }, cars, scene: new THREE.Scene(), inView: (x: number, z: number): boolean => inView(x, z, 12),
-      graphics: { spawnCamera: true, inView }, vehicleFactory: factory,
+      graphics: { spawnCamera: true, inView, sparks: () => undefined }, vehicleFactory: factory,
+      city: { collideBuildings: () => null },
       sensors: { neighbors: [], fillNeighbors: () => undefined },
       spawner: {
         makeCar: (x: number, z: number, _dir: number[], _visible: unknown, angle: number) => {
@@ -51,6 +53,33 @@ describe('StreetTraffic promotion on a raised road', () => {
     } as unknown as StreetTrafficDeps);
     traffic.update(0.01, ctx, 1, 20);
     expect(cars.length).toBe(1);
+    return { traffic, cars, ctx };
+  }
+
+  it('keeps a spinning car on the road after a lateral impact', () => {
+    const { traffic, cars, ctx } = promote();
+    const car = cars[0]!;
+    const rails = new TownBarriers();
+    rails.add(0, 0, 450, 0);
+    setPlaceRoad({
+      covers: () => true, support: v => { v.roadY = ROAD_Y; }, groundY: () => ROAD_Y,
+      collide: (p,r,n) => rails.collide(p,r,n),
+    });
+    car.angle = Math.PI / 2;
+    car.pos.y = -1.2;
+    car.speed = 0;
+    car.spinRate = 2;
+    car.push.set(5, 34);
+    for (let i = 0; i < 8; i++) {
+      traffic.update(.05, ctx, 1, 20);
+      const radius = car.spec.wid / 2;
+      const end = Math.abs(Math.cos(car.angle)) * (car.halfLen - radius);
+      expect(car.pos.y + end + radius).toBeLessThanOrEqual(.00001);
+    }
+  });
+
+  it('puts the promoted car on the road before its first rendered frame', () => {
+    const { cars } = promote();
     expect(cars[0]!.roadY).toBe(ROAD_Y);
     expect(cars[0]!.mesh!.position.y).toBeGreaterThan(ROAD_Y - 1);
   });

@@ -363,16 +363,16 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.fx.smoke(x, z);
   }
 
-  engineSmoke(x: number, y: number, z: number, isFire: boolean = false) {
-    this.fx.engineSmoke(x, y, z, isFire);
+  engineSmoke(x: number, y: number, z: number, isFire = false, vx = 0, vz = 0) {
+    this.fx.engineSmoke(x, y, z, isFire, vx, vz);
   }
 
   nitroJet(anchor: THREE.Object3D, x: number, y: number, z: number, slot: number) {
     this.fx.nitroJet(anchor, x, y, z, slot);
   }
 
-  nitroFlame(x: number, y: number, z: number, angle: number, carSpeed = 0, direction?: THREE.Vector3) {
-    this.fx.nitroFlame(x, y, z, angle, carSpeed, direction);
+  nitroSmoke(x: number, y: number, z: number, direction: THREE.Vector3, speed: number, scale = 1): void {
+    this.fx.nitroSmoke(x, y, z, direction, speed, scale);
   }
 
   debris(x: number, z: number, power?: number) {
@@ -383,12 +383,9 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.fx.pickupBurst(x, z, hex);
   }
 
-  wheelMarks(x: number, z: number, angle: number, wheelbase: number, track: number, surfaceAt: WheelSurfaceAt) {
-    this.fx.wheelMarks(x, z, angle, wheelbase, track, surfaceAt);
-  }
-
-  endWheelMarks() {
-    this.fx.endWheelMarks();
+  driftMarks(car: Vehicle, surfaceAt: WheelSurfaceAt): void {
+    if (!car.drifting) return this.fx.endWheelMarks();
+    this.fx.wheelMarks(car.pos.x, car.pos.y, car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt);
   }
 
   addShake(v: number) {

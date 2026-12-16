@@ -17,14 +17,13 @@ const tip = new THREE.Vector3();
 const exhaustDirection = new THREE.Vector3();
 
 export function fireNitroExhaust(player: Vehicle, graphics: GraphicsService): void {
-  const back = player.angle + Math.PI;
   if (player.type === 'moto') {
     const exhaust = player.body.getObjectByName(MOTO_EXHAUST_NAME);
     if (!exhaust) return;
     const w = exhaust.getWorldPosition(tip);
     const direction = exhaustDirection.set(0, 0, -1).transformDirection(exhaust.matrixWorld);
     graphics.nitroJet(exhaust, 0, 0, 0, 0);
-    graphics.nitroFlame(w.x + renderOrigin.x, w.y - graphics.fxY, w.z + renderOrigin.z, back, player.speed, direction);
+    graphics.nitroSmoke(w.x + renderOrigin.x, w.y, w.z + renderOrigin.z, direction, player.speed, .55);
     return;
   }
   const tips = EXHAUST_TIPS[player.type] ?? [[0, 0.45, -(player.halfLen + 0.25)]];
@@ -32,6 +31,7 @@ export function fireNitroExhaust(player: Vehicle, graphics: GraphicsService): vo
   tips.forEach(([x, y, z], slot) => {
     graphics.nitroJet(player.mesh, x, y, z, slot);
     const w = player.mesh.localToWorld(tip.set(x, y, z));
-    graphics.nitroFlame(w.x + renderOrigin.x, w.y - graphics.fxY, w.z + renderOrigin.z, back, player.speed);
+    const direction = exhaustDirection.set(0, 0, -1).transformDirection(player.mesh.matrixWorld);
+    graphics.nitroSmoke(w.x + renderOrigin.x, w.y, w.z + renderOrigin.z, direction, player.speed);
   });
 }

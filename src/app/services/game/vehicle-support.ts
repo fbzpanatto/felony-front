@@ -43,6 +43,10 @@ export function streetDeckY(x: number, z: number): number {
   return placeGroundY(x, z) ?? (streetDeck?.(x, z, AXLE) ? AXLE.y : 0);
 }
 
+export function viaductSurfaceY(v: Vehicle, x: number, z: number): number {
+  return pilotViaduct().supportAt(x, z, SUP, v.roadSegS)?.y ?? v.roadY;
+}
+
 function axleDeckY(x: number, z: number): number | null {
   return streetDeck?.(x, z, AXLE) ? AXLE.y : null;
 }

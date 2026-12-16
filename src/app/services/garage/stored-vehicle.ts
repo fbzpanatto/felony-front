@@ -54,29 +54,28 @@ export function mesclarBuilds(novo: StoredVehicle, antigo: StoredVehicle | undef
   };
 }
 
-/** Pontos movidos num remap = soma do que cada stat perdeu (subir usa PF livre e é grátis). */
-export function pontosMovidos(atual: UpgradeLevels, novo: UpgradeLevels): number {
-  return (Object.keys(atual) as (keyof UpgradeLevels)[]).reduce((n, k) => n + Math.max(0, atual[k] - novo[k]), 0);
-}
+const PF_MAX = 100;
+const EXPO_MAX = 1 - Math.exp(-PF_MAX / 12);
 
-export function ganhoPf(n: number, tau = 12, teto = 0.5, inicial = 0): number {
-  return inicial + (teto - inicial) * (1 - Math.exp(-n / tau));
+export function ganhoPf(n: number, teto = 0.5, inicial = 0): number {
+  const pontos = Math.min(PF_MAX, Math.max(0, n));
+  const exponencial = (1 - Math.exp(-pontos / 12)) / EXPO_MAX;
+  const progresso = 0.75 * exponencial + 0.25 * (pontos / PF_MAX);
+  return inicial + (teto - inicial) * progresso;
 }
-
-// CONTROLE gasta 2 PF por nível (grip + G): tau pela metade mantém o ritmo de progressão por PF.
-const TAU_CONTROLE = 6;
 
 export function aplicarPontosPf(spec: SpecEditavel, ups: UpgradeLevels, type: VehicleType): void {
   const civil = type !== 'interceptor' && type !== 'interceptor-c5' && type !== 'swat';
+  // Controle alterna entre grip e G, então cada nível equivale a dois PF.
   const controle = civil ? 0.20 : 0;
   const longitudinal = civil ? 0.15 : 0;
-  const pfMass = spec.mass * (1 - ganhoPf(ups.mass, 12, 0.15));
+  const pfMass = spec.mass * (1 - ganhoPf(ups.mass, 0.15));
   const inercia = spec.mass / pfMass;
-  spec.accel *= (1 + ganhoPf(ups.accel, 12, 0.5, longitudinal)) * inercia;
-  spec.brake *= (1 + ganhoPf(ups.brake, 12, 0.5, longitudinal)) * inercia;
+  spec.accel *= (1 + ganhoPf(ups.accel, 0.5, longitudinal)) * inercia;
+  spec.brake *= (1 + ganhoPf(ups.brake, 0.5, longitudinal)) * inercia;
   spec.maxSpeed *= 1 + ganhoPf(ups.maxSpeed);
-  spec.grip *= 1 + ganhoPf(ups.grip, TAU_CONTROLE, 0.5, controle);
-  spec.maxLateralG *= 1 + ganhoPf(ups.maxLateralG, TAU_CONTROLE, 0.5, controle);
+  spec.grip *= 1 + ganhoPf(ups.grip * 2, 0.5, controle);
+  spec.maxLateralG *= 1 + ganhoPf(ups.maxLateralG * 2, 0.5, controle);
   spec.hp *= 1 + ganhoPf(ups.hp);
   spec.mass = pfMass;
 }

@@ -5,7 +5,7 @@ import { environment } from '../../../environments/environment';
 import { newStoredVehicle } from './stored-vehicle';
 import type { GarageService } from '../garage.service';
 
-type GarageState = Pick<GarageService, 'storedCars' | 'activeVehicleId' | 'unlockedVehicles' | 'purchasedSlots' | 'DEFAULT_UNLOCKED_VEHICLES'>;
+type GarageState = Pick<GarageService, 'storedCars' | 'activeVehicleId' | 'unlockedVehicles' | 'purchasedSlots' | 'DEFAULT_UNLOCKED_VEHICLES' | 'maxPfPerVehicle'>;
 
 function setupInitialCars(garage: GarageState): void {
   if (garage.storedCars().length === 0) {
@@ -40,8 +40,9 @@ export function applyDevModeOverrides(garage: GarageState, auth: AuthService): v
   if (!environment.production && !auth.autenticado()) {
     const allTypes = Object.keys(CONFIG.VEHICLES) as VehicleType[];
     const testStored = allTypes.map((type, idx) =>
-      newStoredVehicle(`dev-${type}-${idx}`, type));
+      newStoredVehicle(`dev-${type}-${idx}`, type, garage.maxPfPerVehicle));
     garage.storedCars.set(testStored);
+    garage.activeVehicleId.set(testStored.find(car => car.type === 'sedan')?.id ?? null);
     garage.unlockedVehicles.set(allTypes);
     garage.purchasedSlots.set(allTypes.length);
   }

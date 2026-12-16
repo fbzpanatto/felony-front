@@ -258,7 +258,8 @@ export class TownCorners {
             this.hide(arc[i], -1);
             spans.push(sections.length + i);
             const u = arc[i], v = arc[i+1], reach = u.radius + RAIL_OFFSET, next = v.radius + RAIL_OFFSET;
-            barriers.add(u.p.x + u.tz * reach, u.p.z - u.tx * reach, v.p.x + v.tz * next, v.p.z - v.tx * next);
+            barriers.add(u.p.x + u.tz * reach, u.p.z - u.tx * reach, v.p.x + v.tz * next, v.p.z - v.tx * next,
+              true, u.p.y + .16, v.p.y + .16);
           }
           sections.push(...arc);
           break candidates;
@@ -273,7 +274,8 @@ export class TownCorners {
       }
     }
     for (const s of this.starts.values()) {
-      if (s.local && !removed.has(s)) barriers.add(s.start.x,s.start.z,s.end.x,s.end.z);
+      if (s.local && !removed.has(s)) barriers.add(s.start.x,s.start.z,s.end.x,s.end.z,
+        true, s.start.section.p.y + .16, s.end.section.p.y + .16);
     }
   }
 }

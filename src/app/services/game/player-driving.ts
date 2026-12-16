@@ -9,8 +9,9 @@ import { GraphicsService } from '../graphics.service';
 import { LoopHost } from './loop-host';
 import { TOP_LIFT } from '../city/street-overpass';
 import { streetOverpassY } from './street-overpass-support';
-import { onRampApron, updateVehicleSupport } from './vehicle-support';
-import { FATAL_IMPACT, WALL_IMPACT_MIN, WorldHit } from './world-hit';
+import { onRampApron, streetDeckY, updateVehicleSupport, viaductSurfaceY } from './vehicle-support';
+import { playerWallEffects } from './player-wall-effects';
+import { WorldHit } from './world-hit';
 import { WaveHeat } from './wave-heat';
 import { DriveControls } from './drive-controls';
 
@@ -62,6 +63,7 @@ export class PlayerDriving extends DriveControls {
     player.groundAt ??= this.hit.groundFor(player);
     const onRoad = player.onViaduct || this.city.isOnRoad(player.pos.x, player.pos.y, 0) || onRampApron(player.pos.x, player.pos.y);
     this.input.reverseThrottle = this.city.streetWorld ? 1 : undefined;
+    const oldX = player.pos.x, oldZ = player.pos.y, oldAngle = player.angle;
     const distance = player.step(dt, this.input, onRoad, player.roadGrade, this.terrain);
     if (player.gutter?.impact) {
       this.audio.gutter(player.gutter.impact);
@@ -72,7 +74,7 @@ export class PlayerDriving extends DriveControls {
     if (!player.temporaryPolice) this.host.distance += distance;
 
     this.graphics.fxY = player.roadY;
-    this.resolveWorldHit(dt);
+    this.resolveWorldHit(dt, oldX, oldZ, oldAngle);
     if (!this.city.streetWorld) this.curbImpact();
     this.driftAndBoost(dt);
     this.graphics.setNitro(this.boosting);
@@ -117,34 +119,27 @@ export class PlayerDriving extends DriveControls {
     this.audio.crash(Math.min(0.5, excess / 40));
   }
 
-  private resolveWorldHit(dt: number): void {
+  private resolveWorldHit(dt: number, oldX: number, oldZ: number, oldAngle: number): void {
     const player = this.host.player;
-    const impact = this.hit.resolve(player, dt);
+    const impact = this.hit.resolve(player, dt, oldX, oldZ, oldAngle);
     if (this.hit.smashed > 0) this.smashEffects();
-    if (impact <= WALL_IMPACT_MIN) return;
-
-    if (impact > FATAL_IMPACT) this.graphics.addPopupOverlay(player.pos.x, 3.5, player.pos.y, 'IMPACTO FATAL', '#ff2b2b');
-    this.graphics.sparks(player.pos.x, player.pos.y, 0xffffff, Math.min(14, impact * 1.4));
-    this.graphics.addShake(Math.min(1.1, impact * 0.09));
-    this.audio.crash(impact / 18);
-    if (impact > 12) this.graphics.debris(player.pos.x, player.pos.y, impact * 0.4);
+    if (!playerWallEffects(player, impact, this.graphics, this.audio)) return;
     this.waves.combo = 1;
   }
 
-  private readonly wheelSurface = (x: number, z: number) => {
+  readonly wheelSurface = (x: number, z: number) => {
     const player = this.host.player;
     if (player.deckLevel === 1) return { y: streetOverpassY(x, z) + TOP_LIFT, grass: false };
-    if (player.onViaduct) return { y: player.roadY + 0.08, grass: false };
-    const surface = this.city.wheelSurface(x, z);
-    return surface.absoluteY || player.roadY === 0 ? surface : { y: surface.y + player.roadY, grass: surface.grass };
+    if (player.onViaduct) return { y: viaductSurfaceY(player, x, z) + 0.08, grass: false };
+    const surface = this.city.wheelSurface(x, z, true);
+    if (surface.absoluteY) return surface;
+    const deck = streetDeckY(x, z);
+    return { y: deck + (player.onPlaceRoad ? 0 : surface.y), grass: surface.grass };
   };
 
   private driftAndBoost(dt: number): void {
     const player = this.host.player;
-    if (!player.drifting) this.graphics.endWheelMarks();
-    if (player.drifting) {
-      this.graphics.wheelMarks(player.pos.x, player.pos.y, player.angle, player.wheelbase, player.spec.wid * 0.84, this.wheelSurface);
-    }
+    this.graphics.driftMarks(player, this.wheelSurface);
     this.advanceBoost(dt, player);
   }
 

@@ -5,48 +5,29 @@ import type { AdvancedField, SetupAxis } from './car-setup';
 export interface SetupAxisUi {
   key: SetupAxis;
   label: string;
-  /** As cinco paradas, de -2 a +2 (índice 2 = centro). */
-  stops: readonly [string, string, string, string, string];
+  stops: readonly [string, string, string];
   /** Uma frase de consequência por parada — nada de camber/toe no simples. */
-  dicas: readonly [string, string, string, string, string];
+  dicas: readonly [string, string, string];
 }
 
 export const SETUP_AXES_UI: readonly SetupAxisUi[] = [
   {
     key: 'marcha',
-    label: 'MARCHA',
-    stops: ['ARRANCADA', 'CURTA', 'EQUILIBRADA', 'LONGA', 'FINAL'],
-    dicas: [
-      '+arranque, −final',
-      '+arranque, −um pouco de final',
-      'padrão de fábrica',
-      '+final, −um pouco de arranque',
-      '+final, −arranque',
-    ],
+    label: 'CÂMBIO',
+    stops: ['ARRANCADA', 'NORMAL', 'VELOCIDADE'],
+    dicas: ['Arranca mais rápido e perde velocidade final.', 'Resposta de fábrica.', 'Ganha velocidade final e demora mais para arrancar.'],
   },
   {
     key: 'curva',
     label: 'NA CURVA',
-    stops: ['SEGURA', 'PRESA', 'NORMAL', 'SOLTA', 'DRIFT'],
-    dicas: [
-      'carro mais seguro, traseira bem presa',
-      'traseira presa, curva firme',
-      'padrão de fábrica',
-      'traseira começa a sair',
-      'solta a traseira de propósito (espaço)',
-    ],
+    stops: ['GRIP', 'NORMAL', 'DRIFT'],
+    dicas: ['A traseira fica mais estável nas curvas.', 'Resposta de fábrica.', 'Facilita soltar a traseira com o freio de mão.'],
   },
   {
     key: 'suspensao',
     label: 'SUSPENSÃO',
-    stops: ['CONFORTO', 'RUA', 'ESPORTIVA', 'FIRME', 'PISTA'],
-    dicas: [
-      'melhor na terra, macia',
-      'um pouco melhor na terra',
-      'padrão de fábrica',
-      'melhor no asfalto',
-      'ótima no asfalto, ruim na terra',
-    ],
+    stops: ['TERRA', 'NORMAL', 'ASFALTO'],
+    dicas: ['Perde menos velocidade na terra.', 'Resposta de fábrica.', 'Faz curvas mais rápido no asfalto e perde mais velocidade na terra.'],
   },
 ];
 
@@ -70,9 +51,8 @@ export const GRUPO_DO_EIXO: Readonly<Record<SetupAxis, readonly AdvancedField[]>
 export interface SetupAdvancedFieldUi {
   key: AdvancedField;
   label: string;
-  /** As cinco paradas — para diffLock, mapeadas a 0/25/50/75/100. */
-  stops: readonly [string, string, string, string, string];
-  dicas: readonly [string, string, string, string, string];
+  stops: readonly [string, string, string];
+  dicas: readonly [string, string, string];
   /** O que libera o campo (texto do cadeado quando bloqueado). */
   unlockLabel: string;
 }
@@ -94,14 +74,8 @@ export const SETUP_ADVANCED_UI: readonly SetupAdvancedGroupUi[] = [
       {
         key: 'finalDrive',
         label: 'RELAÇÃO FINAL',
-        stops: ['ARRANCADA', 'CURTA', 'ORIGINAL', 'LONGA', 'FINAL'],
-        dicas: [
-          'muito +arranque, −final',
-          '+arranque, −um pouco de final',
-          'relação de fábrica',
-          '+final, −um pouco de arranque',
-          'muita +final, −arranque',
-        ],
+        stops: ['ARRANCADA', 'ORIGINAL', 'FINAL'],
+        dicas: ['Arranca mais rápido e perde velocidade final.', 'relação de fábrica', 'Ganha velocidade final e demora mais para arrancar.'],
         unlockLabel: 'ABRE COM CÂMBIO T3 (CLOSE-RATIO/SEQUENCIAL)',
       },
     ],
@@ -114,40 +88,22 @@ export const SETUP_ADVANCED_UI: readonly SetupAdvancedGroupUi[] = [
       {
         key: 'springFront',
         label: 'MOLA DIANTEIRA',
-        stops: ['MACIA+', 'MACIA', 'ORIGINAL', 'RÍGIDA', 'RÍGIDA+'],
-        dicas: [
-          'dianteira livre: responde, traseira solta',
-          'dianteira um pouco mais livre',
-          'mola de fábrica',
-          'vira menos, traseira pregada',
-          'subesterço de verdade',
-        ],
+        stops: ['MACIA', 'ORIGINAL', 'RÍGIDA'],
+        dicas: ['A frente vira mais e a traseira solta mais fácil.', 'mola de fábrica', 'A frente vira menos.'],
         unlockLabel: 'ABRE COM SUSPENSÃO T2 (COILOVER)',
       },
       {
         key: 'springRear',
         label: 'MOLA TRASEIRA',
-        stops: ['MACIA+', 'MACIA', 'ORIGINAL', 'RÍGIDA', 'RÍGIDA+'],
-        dicas: [
-          'traseira pregada, vira menos',
-          'traseira um pouco mais pregada',
-          'mola de fábrica',
-          'responde mais, traseira solta',
-          'sobresterço de verdade',
-        ],
+        stops: ['MACIA', 'ORIGINAL', 'RÍGIDA'],
+        dicas: ['A traseira fica estável e o carro vira menos.', 'mola de fábrica', 'A traseira sai com mais facilidade.'],
         unlockLabel: 'ABRE COM SUSPENSÃO T2 (COILOVER)',
       },
       {
         key: 'rideHeight',
         label: 'ALTURA',
-        stops: ['ALTA+', 'ALTA', 'ORIGINAL', 'BAIXA', 'BAIXA+'],
-        dicas: [
-          'muito melhor na terra, −G no asfalto',
-          'melhor na terra',
-          'altura de fábrica',
-          '+G no asfalto, pior na terra',
-          'raspando: máximo de G, terrível na terra',
-        ],
+        stops: ['ALTA', 'ORIGINAL', 'BAIXA'],
+        dicas: ['Perde menos velocidade na terra e faz curvas mais devagar.', 'altura de fábrica', 'Faz curvas mais rápido e perde mais velocidade na terra.'],
         unlockLabel: 'ABRE COM SUSPENSÃO T2 (COILOVER)',
       },
     ],
@@ -160,66 +116,36 @@ export const SETUP_ADVANCED_UI: readonly SetupAdvancedGroupUi[] = [
       {
         key: 'arbFront',
         label: 'BARRA DIANTEIRA',
-        stops: ['MACIA+', 'MACIA', 'ORIGINAL', 'RÍGIDA', 'RÍGIDA+'],
-        dicas: [
-          '−G, traseira solta',
-          'um pouco menos de G',
-          'barra de fábrica',
-          '+G, traseira pregada',
-          'muito +G, traseira pregada',
-        ],
-        unlockLabel: 'ABRE COM SUSPENSÃO T3 (PISTA)',
+        stops: ['MACIA', 'ORIGINAL', 'RÍGIDA'],
+        dicas: ['Menos aderência e traseira mais solta.', 'barra de fábrica', 'Mais aderência e traseira mais estável.'],
+        unlockLabel: 'ABRE COM SUSPENSÃO T3 OU SUPERIOR',
       },
       {
         key: 'arbRear',
         label: 'BARRA TRASEIRA',
-        stops: ['MACIA+', 'MACIA', 'ORIGINAL', 'RÍGIDA', 'RÍGIDA+'],
-        dicas: [
-          '−G, traseira pregada',
-          'um pouco menos de G',
-          'barra de fábrica',
-          '+G, traseira solta',
-          'muito +G, traseira solta',
-        ],
-        unlockLabel: 'ABRE COM SUSPENSÃO T3 (PISTA)',
+        stops: ['MACIA', 'ORIGINAL', 'RÍGIDA'],
+        dicas: ['Menos aderência e traseira mais estável.', 'barra de fábrica', 'Mais aderência e traseira mais solta.'],
+        unlockLabel: 'ABRE COM SUSPENSÃO T3 OU SUPERIOR',
       },
       {
         key: 'camberFront',
         label: 'CAMBAGEM DIANTEIRA',
-        stops: ['RETA+', 'RETA', 'ORIGINAL', 'NEGATIVA', 'NEGATIVA+'],
-        dicas: [
-          '−G em curva, melhor na terra',
-          'um pouco menos de G',
-          'cambagem de fábrica',
-          '+G em curva, pior na terra',
-          'máximo de G dianteiro, ruim na terra',
-        ],
-        unlockLabel: 'ABRE COM SUSPENSÃO T3 (PISTA)',
+        stops: ['RETA', 'ORIGINAL', 'NEGATIVA'],
+        dicas: ['Menos aderência na curva e menos arrasto na terra.', 'cambagem de fábrica', 'Mais aderência na curva e mais arrasto na terra.'],
+        unlockLabel: 'ABRE COM SUSPENSÃO T3 OU SUPERIOR',
       },
       {
         key: 'camberRear',
         label: 'CAMBAGEM TRASEIRA',
-        stops: ['RETA+', 'RETA', 'ORIGINAL', 'NEGATIVA', 'NEGATIVA+'],
-        dicas: [
-          '−G em curva, melhor na terra',
-          'um pouco menos de G',
-          'cambagem de fábrica',
-          '+G em curva, pior na terra',
-          'máximo de G traseiro, ruim na terra',
-        ],
-        unlockLabel: 'ABRE COM SUSPENSÃO T3 (PISTA)',
+        stops: ['RETA', 'ORIGINAL', 'NEGATIVA'],
+        dicas: ['Menos aderência na curva e menos arrasto na terra.', 'cambagem de fábrica', 'Mais aderência na curva e mais arrasto na terra.'],
+        unlockLabel: 'ABRE COM SUSPENSÃO T3 OU SUPERIOR',
       },
       {
         key: 'diffLock',
         label: 'BLOQUEIO DO DIFERENCIAL',
-        stops: ['ABERTO', 'SOLTO', 'EQUILIBRADO', 'PRESO', 'TRAVADO'],
-        dicas: [
-          'controle total, ruim na terra',
-          'mais controle no drift',
-          'diferencial de fábrica',
-          '+tração, traseira mais solta',
-          'travado: tração e G, traseira solta',
-        ],
+        stops: ['ABERTO', 'EQUILIBRADO', 'TRAVADO'],
+        dicas: ['Traseira mais estável e mais arrasto na terra.', 'diferencial de fábrica', 'Faz curvas mais rápido e facilita soltar a traseira.'],
         unlockLabel: 'ABRE COM PNEU T2 (COMPOSTO)',
       },
     ],
@@ -232,14 +158,8 @@ export const SETUP_ADVANCED_UI: readonly SetupAdvancedGroupUi[] = [
       {
         key: 'brakeBias',
         label: 'BALANÇO DE FREIO',
-        stops: ['DIANT.+', 'DIANT.', 'EQUILÍBRIO', 'TRAS.', 'TRAS.+'],
-        dicas: [
-          'muito estável e eficiente',
-          'estável na freada',
-          'balanço de fábrica',
-          'rotacional na entrada',
-          'giro de verdade, pouco eficiente',
-        ],
+        stops: ['FRENTE', 'NORMAL', 'TRASEIRA'],
+        dicas: ['Freia mais forte e mantém a traseira estável.', 'balanço de fábrica', 'Freia menos e facilita girar o carro.'],
         unlockLabel: 'ABRE COM FREIO T2',
       },
     ],

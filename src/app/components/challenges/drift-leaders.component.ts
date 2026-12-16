@@ -1,0 +1,32 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { catchError, of, startWith, switchMap } from 'rxjs';
+import { DriftApiService } from '../../services/api/drift-api.service';
+import { ChallengeService } from '../../services/challenges/challenge.service';
+import { driftCars } from '../../services/challenges/drift-build';
+import { raceTime } from '../../services/challenges/drift-ranking';
+
+@Component({
+  selector: 'app-drift-leaders',
+  standalone: true,
+  templateUrl: './drift-leaders.component.html',
+  styleUrl: './drift-leaders.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class DriftLeadersComponent {
+  readonly game = inject(ChallengeService);
+  private readonly api = inject(DriftApiService);
+  readonly general = signal(false);
+  readonly time = raceTime;
+  readonly refresh = (n: number) => n + 1;
+  readonly names = new Map<string, string>(driftCars.map(c => [c.id, c.name]));
+  private readonly filter = computed(() => ({
+    revision: this.game.ranking.revision(),
+    board: this.general() ? undefined : {
+      track: 'sp123' as const, direction: this.game.direction(), carId: this.game.setup.car(),
+    },
+  }));
+  readonly rows = toSignal(toObservable(this.filter).pipe(
+    switchMap(({ board }) => this.api.leaders(board).pipe(startWith(undefined), catchError(() => of(null)))),
+  ));
+}

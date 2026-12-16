@@ -9,6 +9,18 @@ interface Strip {
   b: RoadSection;
 }
 
+function triangleHeight(x: number, z: number, base: RoadSection, tip: RoadSection, side: number) {
+  const dx = tip.p.x + side * tip.tz * tip.radius - base.p.x;
+  const dz = tip.p.z - side * tip.tx * tip.radius - base.p.z;
+  const distance = dx * base.tx + dz * base.tz;
+  if (Math.abs(distance) < 1e-8) return -Infinity;
+  const t = ((x - base.p.x) * base.tx + (z - base.p.z) * base.tz) / distance;
+  if (t < 0 || t > 1) return -Infinity;
+  const lateral = (x - base.p.x - dx*t) * base.tz - (z - base.p.z - dz*t) * base.tx;
+  if (Math.abs(lateral) > base.radius * (1-t) + 1e-6) return -Infinity;
+  return base.p.y + (tip.p.y - base.p.y) * t;
+}
+
 export class DeckContact {
   sum = 0;
   weight = 0;
@@ -38,6 +50,17 @@ export class TownDeck {
         bucket.push(strip);
       }
     }
+  }
+
+  pavementY(x: number, z: number): number {
+    const bucket = this.cells.get(railCellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!bucket) return -Infinity;
+    let y = -Infinity;
+    // Match the asphalt diagonal in road-mesh, even on a banked junction.
+    for (const { a, b } of bucket) {
+      y = Math.max(y, triangleHeight(x,z,a,b,-1), triangleHeight(x,z,b,a,1));
+    }
+    return y;
   }
 
   height(x: number, z: number, shoulder = RAIL_OFFSET, hit?: GutterHit, contact?: DeckContact) {

@@ -1,7 +1,7 @@
 import { VehicleType } from '../../models/types';
 import { CatalogService } from '../catalog.service';
 import { PartsService } from '../parts.service';
-import { applyPartMods } from '../../models/part';
+import { applyPartMods, type PartDef } from '../../models/part';
 import {
   type CarSetup, type SetupTiers, desbloqueiosDoAvancado, envelopeDoSetup,
   modsDoSetup, normalizarSetup, setupPadrao,
@@ -21,7 +21,7 @@ export class VehicleSpecs {
    * (`catalog.service.specEfetivo` no backend) — usado pela física a cada
    * frame. A AUTORIDADE é o servidor: os níveis de upgrade só mudam via API.
    */
-  public getModifiedVehicleSpec(typeOrId: string): import('../../models/types').VehicleSpec | null {
+  public getModifiedVehicleSpec(typeOrId: string, preview?: PartDef): import('../../models/types').VehicleSpec | null {
     if (!typeOrId) return null;
 
     let car = this.garage.getStoredCar(typeOrId);
@@ -45,7 +45,7 @@ export class VehicleSpecs {
     const customSpec = { ...baseSpec };
 
     aplicarPontosPf(customSpec, car?.upgrades?.upgrades ?? emptyUpgradeLevels(), type);
-    this.aplicarPecasEAcerto(customSpec, car?.id ?? null);
+    this.aplicarPecasEAcerto(customSpec, car?.id ?? null, preview);
 
     return customSpec;
   }
@@ -111,15 +111,18 @@ export class VehicleSpecs {
   /**
    * Soma os percentuais de peças e acerto antes de aplicar, como no servidor.
    */
-  private aplicarPecasEAcerto(spec: SpecEditavel, carId: string | null): void {
+  private aplicarPecasEAcerto(spec: SpecEditavel, carId: string | null, preview?: PartDef): void {
     if (!carId) return;
     const setup = this.setupDo(carId);
     const tiers = this.tiersDePecas(carId);
+    if (preview && (preview.slot === 'gearbox' || preview.slot === 'tire' || preview.slot === 'suspension' || preview.slot === 'brake')) {
+      tiers[preview.slot] = preview.tier;
+    }
     // O desbloqueio poda o avançado na APLICAÇÃO (Fase 2): campo cuja peça
     // saiu do carro não gera efeito — e volta sozinho se a peça retornar.
     const acerto = modsDoSetup(setup, envelopeDoSetup(tiers), desbloqueiosDoAvancado(tiers));
-    const tireGrip = this.parts.partInSlot(carId, 'tire')?.def.mods.grip ?? 0;
-    applyPartMods(spec, [...this.parts.modsFor(carId), acerto], tireGrip);
+    const tire = preview?.slot === 'tire' ? preview : this.parts.partInSlot(carId, 'tire')?.def;
+    applyPartMods(spec, [...this.parts.modsFor(carId, preview), acerto], tire?.mods.grip);
   }
 
   // Gets a baseline spec without upgrades for Cardex

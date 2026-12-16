@@ -54,7 +54,7 @@ const SEEDS: readonly PartSeed[] = [
     id: 'engine-race', slot: 'engine', tier: 4, icon: '🏎️',
     name: 'Bloco de Competição', short: 'PROTÓTIPO',
     flavor: 'Sai da caixa com mapa próprio e etiqueta de aviso. Traduzindo: não é para ir ao mercado — e o motor sabe.',
-    mods: { maxSpeed: 13, accel: 10, hp: -3 },
+    mods: { maxSpeed: 13, accel: 10, hp: -6 },
   },
 
   // ── TURBO ──────────────────────────────────────────────────────────────────
@@ -74,13 +74,13 @@ const SEEDS: readonly PartSeed[] = [
     id: 'turbo-twin', slot: 'turbo', tier: 3, icon: '🌪️',
     name: 'Twin-Scroll', short: 'TWIN',
     flavor: 'Duas volutas, resposta curta. O lag virou lenda contada por quem nunca andou num carro desses.',
-    mods: { accel: 12, maxSpeed: 3, hp: -3 },
+    mods: { accel: 12, maxSpeed: 3, hp: -4 },
   },
   {
     id: 'turbo-race', slot: 'turbo', tier: 4, icon: '🔥',
     name: 'Pressão de Competição', short: '1.6 BAR',
     flavor: '1,6 bar e uma luz no painel que você aprendeu a ignorar. O motor que se vire — você quer é o empurrão.',
-    mods: { accel: 16, maxSpeed: 4, hp: -4 },
+    mods: { accel: 16, maxSpeed: 4, hp: -7 },
   },
 
   // ── NITRO ──────────────────────────────────────────────────────────────────
@@ -96,19 +96,19 @@ const SEEDS: readonly PartSeed[] = [
     id: 'nitro-street', slot: 'nitro', tier: 2, icon: '💨',
     name: 'Kit Úmido de Rua', short: 'ÚMIDO',
     flavor: 'Injeção úmida, solenoide de verdade e a garrafa presa no lugar certo. O botão do Shift finalmente faz jus ao nome.',
-    mods: { boostPower: 8, boostDuration: 24 },
+    mods: { boostPower: 6, boostDuration: 23 },
   },
   {
     id: 'nitro-direct', slot: 'nitro', tier: 3, icon: '🧪',
     name: 'Direct Port', short: 'DIRECT',
     flavor: 'Um bico por cilindro e linha de aço trançado. A pressão chega igual em todos — e o ponteiro sobe igual em todos.',
-    mods: { boostPower: 12, boostDuration: 36 },
+    mods: { boostPower: 8, boostDuration: 40 },
   },
   {
     id: 'nitro-proto', slot: 'nitro', tier: 4, icon: '🚀',
     name: 'Protótipo N2O', short: 'N2O',
     flavor: 'Garrafa de competição, aquecedor, purga e um adesivo que ninguém entende. Vai acabar rápido — mas acaba bonito.',
-    mods: { boostPower: 16, boostDuration: 45 },
+    mods: { boostPower: 16, boostDuration: 14 },
   },
 
   // ── FREIO ──────────────────────────────────────────────────────────────────
@@ -134,7 +134,7 @@ const SEEDS: readonly PartSeed[] = [
     id: 'brake-endurance', slot: 'brake', tier: 4, icon: '🏁',
     name: 'Freio de Endurance', short: 'ENDURANCE',
     flavor: 'Refrigerado a ar, pastilha de competição. Feito para vinte e quatro horas de castigo — e pesado como quarenta.',
-    mods: { brake: 20, mass: 2 },
+    mods: { brake: 22, mass: 2 },
   },
 
   // ── SUSPENSÃO ──────────────────────────────────────────────────────────────
@@ -154,13 +154,13 @@ const SEEDS: readonly PartSeed[] = [
     id: 'susp-bars', slot: 'suspension', tier: 3, icon: '📐',
     name: 'Barras Estabilizadoras', short: 'BARRAS',
     flavor: 'Menos rolagem, mais confiança. No asfalto a traseira acompanha o volante; na terra, ela pula junto.',
-    mods: { grip: 10, maxLateralG: 5, offroad: 15 },
+    mods: { grip: 10, maxLateralG: 5, offroad: 12 },
   },
   {
     id: 'susp-track', slot: 'suspension', tier: 4, icon: '🏁',
     name: 'Suspensão de Pista', short: 'PISTA',
     flavor: 'Rígida como trilho de trem. No asfalto liso é outra máquina; fora dele, é outro problema — e dos grandes.',
-    mods: { grip: 14, maxLateralG: 6, offroad: 25 },
+    mods: { grip: 14, maxLateralG: 6, offroad: 20 },
   },
 
   // ── CHASSI ─────────────────────────────────────────────────────────────────
@@ -180,13 +180,13 @@ const SEEDS: readonly PartSeed[] = [
     id: 'chassis-cage', slot: 'chassis', tier: 3, icon: '🏗️',
     name: 'Gaiola Soldada', short: 'GAIOLA',
     flavor: 'Tubo de aço soldado no lugar certo, reforço nas torres. Pesa como uma âncora — mas se entortar, você sai andando e conta a história.',
-    mods: { mass: 2, maxLateralG: 2, hp: 8 },
+    mods: { mass: 2, maxLateralG: 2, hp: 14 },
   },
   {
     id: 'chassis-monocoque', slot: 'chassis', tier: 4, icon: '🛡️',
     name: 'Monocoque de Competição', short: 'MONOCOQUE',
     flavor: 'Estrutura tubular e fibra no lugar de chapa. Leve como uma pena, frágil como um segredo — e um seguro que não cobre.',
-    mods: { mass: -14, maxLateralG: 3, hp: -2 },
+    mods: { mass: -11, maxLateralG: 3, hp: -6 },
   },
 
   // ── CÂMBIO ─────────────────────────────────────────────────────────────────
@@ -196,7 +196,7 @@ const SEEDS: readonly PartSeed[] = [
     id: 'gearbox-short', slot: 'gearbox', tier: 1, icon: '⛓️',
     name: 'Câmbio Curto', short: 'CURTO',
     flavor: 'Relação de morro e semáforo: o giro sobe rápido e a saída sai no grito. Na reta, o conta-giros pede água.',
-    mods: { accel: 8, maxSpeed: -3 },
+    mods: { accel: 12, maxSpeed: -5 },
   },
   {
     id: 'gearbox-long', slot: 'gearbox', tier: 2, icon: '🛣️',
@@ -208,13 +208,13 @@ const SEEDS: readonly PartSeed[] = [
     id: 'gearbox-close', slot: 'gearbox', tier: 3, icon: '⚙️',
     name: 'Close-Ratio', short: 'CLOSE',
     flavor: 'Escadinha de competição: nunca cai de giro entre uma marcha e outra. Não é o mais esperto em nada — e é ótimo em tudo.',
-    mods: { accel: 5, maxSpeed: 2 },
+    mods: { accel: 5, maxSpeed: 3 },
   },
   {
     id: 'gearbox-seq', slot: 'gearbox', tier: 4, icon: '🏎️',
     name: 'Sequencial de Competição', short: 'SEQUENCIAL',
     flavor: 'Alavanca de corrida, troca em milissegundos e um estalo que arrepia. O preço? Melhor sentar antes de perguntar.',
-    mods: { accel: 9, maxSpeed: 4 },
+    mods: { accel: 8, maxSpeed: 4, mass: 1 },
   },
 ];
 

@@ -200,7 +200,7 @@ export function linhasDyno(
     const subiu = b > a;
     return maiorMelhor ? subiu : !subiu;
   };
-  const kmh = (ms: number) => `${Math.round(ms * 3.6)} KM/H`;
+  const kmh = (ms: number) => `${(ms * 3.6).toFixed(1)} KM/H`;
   const seg = (t: number) => (t === Infinity ? 'N/A' : `${t.toFixed(2)}s`);
   const traseira = (a: number) => {
     const pct = Math.round((a - 1) * 100);
@@ -213,8 +213,8 @@ export function linhasDyno(
       // honesto é o mesmo que a garagem usa. "POTÊNCIA 420 PTS" no ônibus
       // ensinava errado: ele é o mais lento da frota.
       label: 'LATARIA (PV)',
-      antes: `${Math.round(antes.hp)} PTS`,
-      depois: `${Math.round(depois.hp)} PTS`,
+      antes: `${antes.hp.toFixed(1)} PTS`,
+      depois: `${depois.hp.toFixed(1)} PTS`,
       melhor: cmp(antes.hp, depois.hp, true, 0.001),
     },
     {

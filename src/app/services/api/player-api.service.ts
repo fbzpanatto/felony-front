@@ -78,7 +78,7 @@ export class PlayerApiService {
     return this.http.post<ApiBuildResponse>(`${this.base}/garage/vehicles/${id}/builds`, {});
   }
 
-  /** Remap: grava a alocação completa; reduzir stats custa por ponto movido. */
+  /** Remap: grava a alocação completa. */
   setBuild(id: string, slot: number, stats: ApiBuild['stats']): Observable<ApiBuildResponse> {
     return this.http.put<ApiBuildResponse>(`${this.base}/garage/vehicles/${id}/builds/${slot}`, stats);
   }

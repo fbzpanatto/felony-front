@@ -73,6 +73,9 @@
                 <span [class.positive]="mod.positivo">{{ mod.label }} <strong>{{ mod.value }}</strong></span>
               }
             </div>
+            @if (item.equippedOn !== carId()) {
+              <app-weight-preview [carId]="carId()" [part]="item.def" />
+            }
           </div>
           @if (item.equippedOn === carId()) {
             <button type="button" (click)="removeSelected()">Guardar na mochila</button>
@@ -92,9 +95,10 @@
       <header class="section-head"><h3>Estilo de pilotagem</h3></header>
       <div class="presets" aria-label="Presets de acerto">
         @for (preset of presets; track preset.id) {
-          <button type="button" class="preset" [attr.aria-pressed]="presetAtivo() === preset.id" (click)="aplicarPreset(preset)">{{ preset.label }}</button>
+          <button type="button" class="preset" [attr.aria-pressed]="presetAtivo() === preset.id" (click)="aplicarPreset(preset)">{{ preset.label }}<small>{{ presetHints[preset.id] }}</small></button>
         }
       </div>
+      @if (!presetAtivo()) { <p class="hint">Acerto personalizado. Escolher um estilo substitui os ajustes atuais.</p> }
       <details class="fine-tuning">
         <summary>Ajuste fino</summary>
         @for (eixo of axes; track eixo.key) {
@@ -113,9 +117,9 @@
             <div class="stops">
               @for (parada of eixo.stops; track parada) {
                 <button class="stop"
-                        [attr.aria-pressed]="setup()[eixo.key] === $index - 2"
+                        [attr.aria-pressed]="positionIndex(setup()[eixo.key]) === $index"
                         [title]="eixo.dicas[$index]"
-                        (click)="pararEm(eixo.key, $index - 2)">{{ parada }}</button>
+                        (click)="pararEm(eixo.key, positions[$index])">{{ parada }}</button>
               }
             </div>
             <span class="axis-hint">{{ dicaDoEixo(eixo) }}</span>
@@ -150,9 +154,9 @@
                       <div class="stops">
                         @for (parada of campo.stops; track parada) {
                           <button class="stop"
-                                  [attr.aria-pressed]="indiceDoCampo(campo.key) === $index - 2"
+                                  [attr.aria-pressed]="positionIndex(indiceDoCampo(campo.key)) === $index"
                                   [title]="campo.dicas[$index]"
-                                  (click)="pararAvancadoEm(campo.key, $index - 2)">{{ parada }}</button>
+                                  (click)="pararAvancadoEm(campo.key, positions[$index])">{{ parada }}</button>
                         }
                       </div>
                       <span class="axis-hint">{{ dicaDoCampo(campo) }}</span>

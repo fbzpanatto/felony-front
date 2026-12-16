@@ -309,10 +309,11 @@ export class Vehicle {
   }
 
   public step(dt: number, ctl: VehicleControls, isOnRoad: boolean, grade: number = 0, adapter?: VehicleDriveAdapter): number {
+    const wheels = adapter?.wheels ?? this.visuals.wheelContacts;
     if (this.gutterProbe && this.role === 'player' && dt > 0) {
-      (this.gutter ??= new GutterContact()).step(this, this.visuals.wheelContacts, this.gutterProbe, dt);
+      (this.gutter ??= new GutterContact()).step(this, wheels, this.gutterProbe, dt);
     } else this.gutter = undefined;
-    return this.physics.step(this, this.visuals.wheelContacts, dt, ctl, isOnRoad, grade, adapter);
+    return this.physics.step(this, wheels, dt, ctl, isOnRoad, grade, adapter);
   }
 
   public resolveWorldCollision(n: THREE.Vector2, dt: number = 1 / 60, slide: boolean = false): number {

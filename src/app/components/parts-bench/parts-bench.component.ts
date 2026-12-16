@@ -1,3 +1,4 @@
+import { WeightPreviewComponent } from '../weight-preview/weight-preview.component';
 import {
   ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked,
 } from '@angular/core';
@@ -20,7 +21,7 @@ import { computeTrueStats, indiceDeBuild, linhasDyno, type DynoRow } from '../..
  * BANCADA — o "character sheet" do carro, na tela inicial.
  *
  * Papel: mostrar os OITO slots (motor, turbo, câmbio, freio, suspensão,
- * chassi, pneu e nitro), o ACERTO (sliders de 5 paradas + presets, TUNNING
+ * chassi, pneu e nitro), o ACERTO (seletores de 3 posições + presets, TUNNING
  * P0.6), o DYNO (antes → depois, P1.2) e a mochila de peças — com drag &
  * drop de verdade. Pneu e nitro são peças como as outras: compra cria UMA
  * instância, equipa em UM carro, e arrastar para a mochila libera para outro.
@@ -31,6 +32,7 @@ import { computeTrueStats, indiceDeBuild, linhasDyno, type DynoRow } from '../..
 @Component({
   selector: 'app-parts-bench',
   standalone: true,
+  imports: [WeightPreviewComponent],
   templateUrl: './parts-bench.component.html',
   styleUrl: './parts-bench.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -66,7 +68,18 @@ export class PartsBenchComponent {
   public readonly build = computed(() => this.parts.buildRating(this.carId()));
   public readonly backpack = computed<BackpackItem[]>(() => this.parts.backpackFor(this.carId()));
 
-  // ── Acerto (TUNNING P0.6): sliders de 5 paradas + presets de um clique ────
+  // ── Acerto (TUNNING P0.6): seletores de 3 posições + presets de um clique ────
+  public readonly positions = [-2, 0, 2] as const;
+  public readonly presetHints: Record<string, string> = {
+    drift: 'Saída rápida e traseira solta',
+    equilibrado: 'Resposta de fábrica',
+    grip: 'Mais aderência no asfalto',
+  };
+
+  public positionIndex(value: number): number {
+    return Math.sign(value) + 1;
+  }
+
   public readonly axes = SETUP_AXES_UI;
   public readonly presets = SETUP_PRESETS;
 
@@ -275,7 +288,7 @@ export class PartsBenchComponent {
     event.stopPropagation();
     const delta = event.key === 'ArrowRight' ? 1 : -1;
     const atual = this.indiceDoCampo(campo);
-    this.pararAvancadoEm(campo, Math.min(2, Math.max(-2, atual + delta)));
+    this.pararAvancadoEm(campo, this.positions[Math.min(2, Math.max(0, this.positionIndex(atual) + delta))]);
   }
 
   /** O grupo inteiro está no neutro? (controla o "voltar ao preset"). */
@@ -316,7 +329,7 @@ export class PartsBenchComponent {
 
   /** A frase de consequência da parada ATUAL do campo avançado. */
   public dicaDoCampo(campo: SetupAdvancedFieldUi): string {
-    return campo.dicas[this.indiceDoCampo(campo.key) + 2];
+    return campo.dicas[this.positionIndex(this.indiceDoCampo(campo.key))];
   }
 
   /** Setas do teclado andam uma parada por vez — o slider nunca exige arrasto. */
@@ -326,12 +339,12 @@ export class PartsBenchComponent {
     event.stopPropagation();
     const delta = event.key === 'ArrowRight' ? 1 : -1;
     const atual = this.setup()[eixo];
-    this.pararEm(eixo, Math.min(2, Math.max(-2, atual + delta)));
+    this.pararEm(eixo, this.positions[Math.min(2, Math.max(0, this.positionIndex(atual) + delta))]);
   }
 
-  /** A frase de consequência da parada ATUAL do eixo (índice 2 = centro). */
+  /** A frase de consequência da parada atual do eixo. */
   public dicaDoEixo(eixo: SetupAxisUi): string {
-    return eixo.dicas[this.setup()[eixo.key] + 2];
+    return eixo.dicas[this.positionIndex(this.setup()[eixo.key])];
   }
 
   // ── Drag & drop ────────────────────────────────────────────────────────────

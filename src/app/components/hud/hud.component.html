@@ -107,6 +107,12 @@
       }
     </div>
   </div>
+  @if (gameState.pressedKeys(); as keys) {
+    <div class="pressed-keys" aria-hidden="true">
+      @for (key of keys; track key) { <kbd>{{ key }}</kbd> }
+      @empty { <span>SEM TECLAS</span> }
+    </div>
+  }
   <app-drift-meter [state]="gameState.driftState()" [ratio]="gameState.driftRatio()" [degrees]="gameState.driftDeg()" />
   @for (k of [gameState.provokeSeq()]; track k) {
     @if (k > 0) {

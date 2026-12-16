@@ -1,3 +1,4 @@
+import { WeightPreviewComponent } from '../weight-preview/weight-preview.component';
 import { Component, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GameStateService } from '../../services/game-state.service';
@@ -32,7 +33,7 @@ import { modLines, partArt, type ModLine } from '../../services/garage/parts-pre
 @Component({
   selector: 'app-workshop',
   standalone: true,
-  imports: [CommonModule],
+  imports: [WeightPreviewComponent, CommonModule],
   templateUrl: './workshop.component.html',
   styleUrls: ['./workshop.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -85,7 +86,7 @@ export class WorkshopComponent {
   }
 
   public partPriceLabel(part: PartDef): string {
-    return `$ ${this.priceFmt.format(part.price)}`;
+    return part.price === 0 ? 'GRÁTIS' : `$ ${this.priceFmt.format(part.price)}`;
   }
 
   public ownedCount(part: PartDef): number {
@@ -110,7 +111,7 @@ export class WorkshopComponent {
 
   /** true = o tier ainda não abriu para ESTE jogador (falta fronteira). */
   public bloqueadaPorGate(part: PartDef): boolean {
-    return this.gateKmDo(part.tier) > this.garage.fronteiraMaxKm();
+    return part.price !== 0 && this.gateKmDo(part.tier) > this.garage.fronteiraMaxKm();
   }
 
   /** Texto do cadeado: onde a peça abre. */

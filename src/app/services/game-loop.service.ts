@@ -189,6 +189,7 @@ export class GameLoopService extends GameSession {
     this.runFixedSteps(dt);
     if (!this.gameState.isShopOpen()) this.interp.apply(this.clock.accum / CONFIG.FIXED_DT);
 
+    updateNeon(this.player, dt, this.driving.wheelSurface);
     this.sky.update(dt);
     this.graphics.updateFx(dt);
 
@@ -293,7 +294,6 @@ export class GameLoopService extends GameSession {
     this.player.syncMesh(this.vehicleFactory.lampMatTail, this.vehicleFactory.lampMatBrake, dt);
     updateTownHeadlights(this.player, this.city.town?.at(this.player.pos.x, this.player.pos.y));
     this.driving.syncNitro();
-    updateNeon(this.player, dt);
     updateHydraulics(this.player, this.bindings.keys, !this.onFoot && this.state === 'PLAYING', dt);
     this.player.trailer?.syncMesh(this.vehicleFactory.lampMatTail, this.vehicleFactory.lampMatBrake, dt);
     this.player.drawEffects(this.graphics);

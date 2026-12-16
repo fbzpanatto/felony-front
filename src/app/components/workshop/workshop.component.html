@@ -74,6 +74,7 @@
                 </div>
               }
             </dl>
+            <app-weight-preview [carId]="garage.activeVehicleId()" [part]="part" />
 
             @if (gated) {
               <p class="part-status gate">Bloqueada até a fronteira km {{ gateKmDo(part.tier) }}. Seu recorde é km {{ garage.fronteiraMaxKm() }}.</p>

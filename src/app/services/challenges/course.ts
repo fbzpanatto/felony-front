@@ -4,7 +4,6 @@ export type Point = readonly [x: number, z: number];
 export interface ChallengeBuild {
   readonly type: VehicleType;
   readonly upgrades: Partial<VehicleUpgrades>;
-  readonly parts: readonly string[];
 }
 
 export interface Challenge {
@@ -12,7 +11,6 @@ export interface Challenge {
   goal: string;
   length: number;
   targets: readonly [number, number, number];
-  build: ChallengeBuild;
 }
 
 export interface Course extends Challenge {
@@ -21,14 +19,13 @@ export interface Course extends Challenge {
   gates: readonly Point[];
 }
 
-export const DRIFT_LINK_SECONDS = 5;
+export const RANK_LIMIT_MS = 600_000;
 export const MEDALS = ['Bronze', 'Prata', 'Ouro'] as const;
 
 export function stars(course: Challenge, value: number): number {
   return course.targets.filter(target => value >= target).length;
 }
 
-export const ROAD_HALF = 8;
 export function segment(course: Course, index: number) {
   const a = course.gates[index - 1] ?? course.start, b = course.gates[index];
   const dx = b[0] - a[0], dz = b[1] - a[1];

@@ -80,9 +80,43 @@ describe('Roadside vault', () => {
     expect(person.position.z).toBeCloseTo(-1);
   });
 
-  it('only accepts a guardrail, even when sprinting', () => {
-    const pos = new T.Vector3(0,0,-.7);
+  it('hops over sidewalk edges in both directions without reaching down', () => {
+    floor = 0;
     top = .16;
+    const person = makePlayerPerson();
+    person.position.z = -.7;
+    let peak = 0;
+    person.userData.updateModel = (_dt,_speed,_breath,_strike,pose) => {
+      if (!pose) return;
+      expect(pose.grip).toBe(0);
+      expect(pose.lean).toBe(0);
+      peak = Math.max(peak,person.position.y);
+    };
+    for (const sign of [1,-1]) {
+      const jump = FootVault.plan(city,person.position,0,sign,6)!;
+      for (let i=0; i<60 && !jump.done; i++) jump.step(person,1/60);
+      expect(person.position.z*sign).toBeGreaterThan(.6);
+      person.position.z = sign*.7;
+    }
+    expect(peak).toBeGreaterThan(.16);
+    expect(peak).toBeLessThan(.4);
+  });
+
+  it('interpolates a sloped wall and keeps building edges solid', () => {
+    const walls = new TownBarriers();
+    walls.add(0,0,4,0,true,.74,1.14);
+    walls.add(0,2,4,2);
+    const hit = { top: NaN };
+    const n = new T.Vector2();
+    walls.push(1,0,.6,n,false,hit);
+    expect(hit.top).toBeCloseTo(.84);
+    expect(walls.push(1,0,.6,n,true)).toBe(0);
+    expect(walls.push(1,2,.6,n,true)).toBeGreaterThan(0);
+  });
+
+  it('rejects solid walls, open ground and excessively high obstacles', () => {
+    const pos = new T.Vector3(0,0,-.7);
+    top = 2;
     expect(FootVault.plan(city,pos,0,1,6)).toBeUndefined();
     top = null;
     expect(FootVault.plan(city,pos,0,1,6)).toBeUndefined();

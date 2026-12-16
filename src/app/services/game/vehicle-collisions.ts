@@ -1,3 +1,4 @@
+import { separateAlongRoad } from './place-support';
 import { Vehicle } from '../../models/vehicle';
 import { driveLaunchFactor } from '../../models/vehicle-physics';
 import { vehicleContact } from '../traffic/trailer-contact';
@@ -212,10 +213,8 @@ export class VehicleCollisions {
 
         const corr = Math.max(coll.overlap - 0.01, 0) / invSum;
         if (isFinite(corr)) {
-          v.pos.x -= nx * corr * invV;
-          v.pos.y -= nz * corr * invV;
-          o.pos.x += nx * corr * invO;
-          o.pos.y += nz * corr * invO;
+          separateAlongRoad(v, -nx * corr * invV, -nz * corr * invV);
+          separateAlongRoad(o, nx * corr * invO, nz * corr * invO);
         }
 
         if (soft) {
@@ -373,10 +372,8 @@ export class VehicleCollisions {
         const invO = 1 / o.mass;
         const corr = Math.max(coll.overlap - 0.01, 0) / (invV + invO);
 
-        v.pos.x -= nx * corr * invV;
-        v.pos.y -= nz * corr * invV;
-        o.pos.x += nx * corr * invO;
-        o.pos.y += nz * corr * invO;
+        separateAlongRoad(v, -nx * corr * invV, -nz * corr * invV);
+        separateAlongRoad(o, nx * corr * invO, nz * corr * invO);
       });
     }
   }

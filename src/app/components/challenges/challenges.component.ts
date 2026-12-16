@@ -1,22 +1,52 @@
+import { DriftLeadersComponent } from './drift-leaders.component';
+import { raceTime } from '../../services/challenges/drift-ranking';
+import { CarIconService } from '../../services/car-icon.service';
+import { driftCars, driftStats } from '../../services/challenges/drift-setup';
+import { computeTrueStats } from '../../services/garage/dyno';
+import { surveys } from '../../services/challenges/mountain/campos-data';
 import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
 import { DriftMeterComponent } from '../hud/drift-meter/drift-meter.component';
 import { PauseMenuComponent } from '../hud/pause-menu/pause-menu.component';
 import { GameStateService } from '../../services/game-state.service';
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterRender, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterRender, computed, inject, viewChild } from '@angular/core';
 import { ChallengeService } from '../../services/challenges/challenge.service';
-import { MEDALS } from '../../services/challenges/course';
+import { MEDALS, RANK_LIMIT_MS } from '../../services/challenges/course';
 
 @Component({
   selector: 'app-challenges',
   standalone: true,
-  imports: [SpeedometerComponent, DriftMeterComponent, PauseMenuComponent],
+  imports: [DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent],
   templateUrl: './challenges.component.html',
   styleUrl: './challenges.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ChallengesComponent {
   readonly game = inject(ChallengeService);
+  readonly time = raceTime;
+  readonly limit = RANK_LIMIT_MS;
   readonly medals = MEDALS;
+  readonly setup = this.game.setup;
+  readonly cars = driftCars;
+  readonly attributes = driftStats;
+  private readonly icons = inject(CarIconService);
+  readonly carIcon = computed(() => {
+    this.icons.iconRendered();
+    const { id, livery } = this.game.vehicleEntry();
+    return this.icons.getIcon(id, livery ?? 0xeeeeee);
+  });
+  readonly dyno = computed(() => {
+    const stats = computeTrueStats(this.game.vehicleSpec());
+    return { speed: (stats.trueMaxSpeed * 3.6).toFixed(1), time: Number.isFinite(stats.time100)
+      ? stats.time100.toFixed(2).replace('.', ',') + ' s' : '—' };
+  });
+  readonly profile = computed(() => {
+    if (!this.game.mountainReady()) return null;
+    const points = surveys[this.game.direction()].geometry.coordinates;
+    const start = points[0][2], end = points[points.length - 1][2];
+    const path = points.map(([, , y], i) =>
+      (i ? 'L' : 'M') + (320 * i / (points.length - 1)).toFixed(1) + ' ' + (80 - (y - 600) / 14).toFixed(1)).join('');
+    return { start, end, path };
+  });
   readonly settings = inject(GameStateService);
   private readonly action = viewChild<ElementRef<HTMLButtonElement>>('primary');
   constructor() {

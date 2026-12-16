@@ -1,3 +1,4 @@
+import { integrity } from './game/integrity';
 import { Injectable, signal, computed } from '@angular/core';
 import { PoliceState } from '../models/types';
 import { clamp } from '../models/utils';
@@ -80,6 +81,7 @@ export class GameStateService {
 
 
   public cash = signal(0);
+  readonly pressedKeys = signal<readonly string[] | null>(null);
   public debugPos = signal<string | null>(null);
   public banked = signal(0);
   
@@ -225,9 +227,10 @@ export class GameStateService {
   public displaySpeed = computed(() => this.speedForDisplay(this.indicatedSpeed() ?? this.speed()));
   public displayUnit = computed(() => this.units() === 'imperial' ? 'mph' : 'km/h');
   
-  public hpPercentage = computed(() => (this.hp() / this.maxHp()) * 100);
-  public isHpCritical = computed(() => this.hpPercentage() < 35);
-  public hpColor = computed(() => this.hpPercentage() < 30 ? '#ff2b2b' : (this.hpPercentage() < 60 ? '#ffd23f' : '#3dff9e'));
+  private readonly health = integrity(this.hp, this.maxHp);
+  public hpPercentage = this.health.hpPercentage;
+  public isHpCritical = this.health.isHpCritical;
+  public hpColor = this.health.hpColor;
 
 
   public formatDistance(meters: number): string {

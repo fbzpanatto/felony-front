@@ -1,3 +1,5 @@
+import { applyPartMods } from '../../models/part';
+import { PART_BY_ID } from './parts-catalog';
 import { CONFIG } from '../../models/constants';
 import { Vehicle, realTopSpeed } from '../../models/vehicle';
 import type { VehicleSpec } from '../../models/types';
@@ -43,6 +45,27 @@ function time100DoVehicle(spec: VehicleSpec, comBoost: boolean): number {
 describe('dyno — paridade com a pista', () => {
   const sedan = CONFIG.VEHICLES['sedan'];
 
+  function fitted(type: 'bavarian' | 'sedan', id: string) {
+    const spec = { ...CONFIG.VEHICLES[type] };
+    applyPartMods(spec, [PART_BY_ID.get(id)!.mods]);
+    return computeTrueStats(spec);
+  }
+
+  it('keeps launch, balanced gearing and top speed distinct on the Bavarian', () => {
+    const short = fitted('bavarian', 'gearbox-short');
+    const sequential = fitted('bavarian', 'gearbox-seq');
+    const long = fitted('bavarian', 'gearbox-long');
+    expect(short.time100).toBeLessThan(sequential.time100);
+    expect(sequential.time100).toBeLessThan(long.time100);
+    expect(long.trueMaxSpeed).toBeGreaterThan(sequential.trueMaxSpeed);
+    expect(sequential.trueMaxSpeed).toBeGreaterThan(short.trueMaxSpeed);
+  });
+
+  it('rewards sustained boost on the sedan and burst power on the Bavarian', () => {
+    expect(fitted('sedan', 'nitro-direct').time100Boost).toBeLessThan(fitted('sedan', 'nitro-proto').time100Boost);
+    expect(fitted('bavarian', 'nitro-proto').time100Boost).toBeLessThan(fitted('bavarian', 'nitro-direct').time100Boost);
+  });
+
   it('final sustentada é a fórmula do próprio Vehicle (fonte única)', () => {
     const t = computeTrueStats(sedan);
     expect(t.trueMaxSpeed).toBeCloseTo(realTopSpeed(sedan), 10);
@@ -69,8 +92,8 @@ describe('dyno — paridade com a pista', () => {
     const fabrica = computeTrueStats(sedan);
     expect(fabrica.boostMaxSpeed).toBeGreaterThan(fabrica.trueMaxSpeed * 1.1);
 
-    const comT1 = computeTrueStats({ ...sedan, boostPower: 4, boostDuration: 12 });
-    const comT4 = computeTrueStats({ ...sedan, boostPower: 16, boostDuration: 45 });
+    const comT1 = fitted('sedan', 'nitro-junk');
+    const comT4 = fitted('sedan', 'nitro-proto');
     expect(comT1.boostMaxSpeed).toBeGreaterThan(fabrica.boostMaxSpeed);
     expect(comT4.boostMaxSpeed).toBeGreaterThan(comT1.boostMaxSpeed);
     expect(comT4.time100Boost).toBeLessThan(comT1.time100Boost);

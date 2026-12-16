@@ -70,8 +70,8 @@ export class PartsService {
    */
   public readonly catalogParts = computed<readonly PartDef[]>(() => {
     const remoto = this.catalog.partsCatalog;
-    if (!remoto?.length) return PART_CATALOG;
-    return remoto.map(defFromServer);
+    const catalog = remoto?.length ? remoto.map(defFromServer) : PART_CATALOG;
+    return this.gratisEmDev() ? catalog.map(part => ({ ...part, price: 0 })) : catalog;
   });
 
   public readonly catalogById = computed<ReadonlyMap<string, PartDef>>(
@@ -125,12 +125,12 @@ export class PartsService {
   }
 
   /** Modificadores de tudo que está no carro. Alimenta o spec efetivo. */
-  public modsFor(carId: string | null | undefined): PartMods[] {
+  public modsFor(carId: string | null | undefined, preview?: PartDef): PartMods[] {
     if (!carId) return [];
     const slots = this.partsOn(carId);
     const mods: PartMods[] = [];
     for (const slot of PART_SLOTS) {
-      const def = this.def(this.instance(slots[slot])?.partId);
+      const def = preview?.slot === slot ? preview : this.def(this.instance(slots[slot])?.partId);
       if (def) mods.push(def.mods);
     }
     return mods;
@@ -388,24 +388,11 @@ export class PartsService {
     return typeof msg === 'string' && msg.length ? msg : fallback;
   }
 
-  /**
-   * Dev/offline: três peças de exemplo para a bancada não nascer vazia (e
-   * para o programador ver o drag & drop sem esperar juntar $15 mil). Nunca
-   * roda em produção.
-   */
   private seedDevShowcase(): void {
-    if (environment.production || this.inventory().length) return;
-    const carId = 'dev-sedan-0';
-    this.inventory.set([
-      { id: 'dev-part-engine', partId: 'engine-cam' },
-      { id: 'dev-part-turbo', partId: 'turbo-street' },
-      { id: 'dev-part-brake', partId: 'brake-pad' },
-      { id: 'dev-part-susp', partId: 'susp-coil' },
-      { id: 'dev-part-tire', partId: 'sport' },
-      { id: 'dev-part-nitro', partId: 'nitro-street' },
-    ]);
+    if (!this.gratisEmDev() || this.inventory().length) return;
+    this.inventory.set(PART_CATALOG.map(part => ({ id: `dev-part-${part.id}`, partId: part.id })));
     const slots = emptyVehicleParts();
-    slots.engine = 'dev-part-engine';
-    this.equipped.set({ [carId]: slots });
+    slots.engine = 'dev-part-engine-cam';
+    this.equipped.set({ 'dev-sedan-0': slots });
   }
 }

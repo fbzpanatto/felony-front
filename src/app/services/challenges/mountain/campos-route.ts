@@ -1,13 +1,18 @@
+import { Vector2 } from 'three';
+import type { Vehicle } from '../../../models/vehicle';
+import { CONFIG } from '../../../models/constants';
+import { sweepRoad } from '../../game/place-support';
+import { resolveWallImpact } from '../../game/world-hit';
+import { TownBarriers } from '../../places/campos-town/town-walls';
 import { realRoad } from '../../places/real-road/real-road';
 import { Challenge, Course, Point } from '../course';
 import { groundHeight, roadMeters, mountainOrigin, surveys, camposSurvey, localAxis, type SerraDirection } from './campos-data';
 
 export const camposChallenge: Challenge = {
   name: 'Campos do Jordão',
-  goal: 'Ligue duas derrapagens de lados opostos. Vale a melhor sequência.',
+  goal: 'Pontue com drift. A partir de 70 km/h, ganhe também por velocidade. Empates vão para o menor tempo.',
   targets: [15, 35, 65],
   get length() { return surveys.down.properties.axisMeters; },
-  build: { type: 'bavarian', upgrades: { maxSpeed: 2, accel: 6 }, parts: ['engine-cam', 'turbo-junk', 'drift'] },
 };
 
 export function camposRoute(direction: SerraDirection = 'down', short = false) {
@@ -26,7 +31,13 @@ export function camposRoute(direction: SerraDirection = 'down', short = false) {
     ...camposChallenge, length: spine.reduce((sum, p, i) => i ? sum + Math.hypot(p.x - spine[i - 1].x, p.z - spine[i - 1].z) : 0, 0), start: points[0], gates: points.slice(1),
     gateWidths: road.layout.slice(1).map(lane => lane.radius),
   };
-  return { ...road, course };
+  const rails = TownBarriers.fromRoad(road);
+  const normal = new Vector2();
+  function collide(car: Vehicle, oldX: number, oldZ: number, oldAngle: number): number {
+    if (!sweepRoad(car, rails, normal, oldX, oldZ, oldAngle)) return 0;
+    return resolveWallImpact(car, normal, CONFIG.FIXED_DT);
+  }
+  return { ...road, course, collide };
 }
 
 export type MountainRoute = ReturnType<typeof camposRoute>;

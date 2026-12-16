@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
-import { GlowRings, UNDERGLOW_NAME, underglowGeometry } from './stylized/loft/glow';
+import type { WheelSurfaceAt } from '../graphics/particle-fx';
+import { UNDERGLOW_NAME } from './stylized/loft/glow';
 
 export type NeonMode = 'off' | 'fixed' | 'pulse';
 
 const NEXT: Record<NeonMode, NeonMode> = { off: 'fixed', fixed: 'pulse', pulse: 'off' };
-const BOOST = 1.3;
-// Rings only shape the mesh for draping; the light profile lives in a smooth 1D texture so no ring edges show.
-const RINGS: GlowRings = [[0, 1], [0.6, 1], [0.85, 1], [0.95, 1], [1, 1], [1.05, 1], [1.1, 1], [1.18, 1], [1.26, 1]];
-const K_MAX = 1.26;
-const PEAK = 0.95;
-const INNER_WIDTH = 0.1;
-const OUTER_WIDTH = 0.045;
+const BOOST = 1.05;
+const COLUMNS = 7;
+const AXES = [1, COLUMNS - 1, COLUMNS, COLUMNS + 1];
+const SPREAD = 1.65;
+const CLEARANCE = 0.035;
+const up = new THREE.Vector3(0, 1, 0);
+const forward = new THREE.Vector3();
+const heading = new THREE.Quaternion();
 const MIN_SATURATION = 0.85;
 const PULSE_RATE = Math.PI * 2 * 0.9;
 const MIN_LIGHTNESS = 0.5;
@@ -22,8 +24,10 @@ interface NeonState {
   mesh: THREE.Mesh;
   mat: THREE.MeshBasicMaterial;
   base: THREE.Color;
-  rest: Float32Array;
-  pose: [number, number, number];
+  position: THREE.Vector3;
+  rotation: THREE.Quaternion;
+  level: number;
+  heights: Float32Array;
 }
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
@@ -33,43 +37,35 @@ function geometryFor(v: Vehicle): THREE.BufferGeometry {
   const key = `${v.spec.len}|${v.spec.wid}`;
   let geo = geoCache.get(key);
   if (!geo) {
-    geo = underglowGeometry({ len: v.spec.len, wid: v.spec.wid, hgt: v.spec.hgt }, 0xffffff, RINGS);
-    geo.setAttribute('uv', radialUv(geo, v.spec.wid * 0.5, v.spec.len * 0.48));
+    geo = new THREE.PlaneGeometry(v.spec.wid * SPREAD, v.spec.len * SPREAD, COLUMNS - 1, Math.max(12, Math.ceil(v.spec.len * 2)));
+    geo.rotateX(-Math.PI / 2);
     geoCache.set(key, geo);
   }
   return geo;
-}
-
-// Matches underglowGeometry's superellipse (x/a)^4 + (z/b)^4 = k^4.
-function radialUv(geo: THREE.BufferGeometry, a: number, b: number): THREE.BufferAttribute {
-  const pos = geo.getAttribute('position');
-  const uv = new Float32Array(pos.count * 2);
-  for (let i = 0; i < pos.count; i++) {
-    const k = Math.pow((pos.getX(i) / a) ** 4 + (pos.getZ(i) / b) ** 4, 0.25);
-    uv[i * 2] = Math.min(1, k / K_MAX);
-    uv[i * 2 + 1] = 0.5;
-  }
-  return new THREE.BufferAttribute(uv, 2);
 }
 
 let profile: THREE.DataTexture | null = null;
 
 function profileTexture(): THREE.DataTexture {
   if (profile) return profile;
-  const n = 512;
-  const data = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    const k = (i / (n - 1)) * K_MAX;
-    const w = k < PEAK ? INNER_WIDTH : OUTER_WIDTH;
-    const f = Math.exp(-(((k - PEAK) / w) ** 2)) * (i === n - 1 ? 0 : 1);
-    const c = Math.round(255 * f);
-    data.set([c, c, c, 255], i * 4);
+  const n = 256;
+  const data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = Math.abs((2 * i / (n - 1) - 1) * SPREAD);
+    const z = Math.abs((2 * j / (n - 1) - 1) * SPREAD);
+    const radius = Math.pow(x ** 4 + z ** 4, .25);
+    const edge = radius - .94;
+    const wash = Math.exp(-edge * edge / .13);
+    const strip = Math.exp(-edge * edge / .009);
+    const side = 1 - .35 * THREE.MathUtils.smoothstep(z, .55, 1.1);
+    const c = Math.round(255 * (.45 * strip + .55 * wash) * side);
+    data.set([c, c, c, 255], (j * n + i) * 4);
   }
-  profile = new THREE.DataTexture(data, n, 1);
+  profile = new THREE.DataTexture(data, n, n);
   profile.magFilter = THREE.LinearFilter;
   profile.minFilter = THREE.LinearFilter;
   profile.wrapS = THREE.ClampToEdgeWrapping;
-  profile.colorSpace = THREE.NoColorSpace;
+  profile.colorSpace = THREE.SRGBColorSpace;
   profile.needsUpdate = true;
   return profile;
 }
@@ -96,8 +92,8 @@ function stateFor(v: Vehicle): NeonState {
   mesh.visible = false;
   mesh.frustumCulled = false;
   v.mesh.add(mesh);
-  const rest = (geo.getAttribute('position').array as Float32Array).slice();
-  s = { mode: 'off', phase: 0, mesh, mat, base: neonColor(v.color), rest, pose: [NaN, NaN, NaN] };
+  s = { mode: 'off', phase: 0, mesh, mat, base: neonColor(v.color),
+    position: new THREE.Vector3(NaN, NaN, NaN), rotation: new THREE.Quaternion(), level: -1, heights: new Float32Array(geo.getAttribute('position').count) };
   states.set(v, s);
   return s;
 }
@@ -111,7 +107,7 @@ export function cycleNeon(v: Vehicle): NeonMode {
   return s.mode;
 }
 
-export function updateNeon(v: Vehicle, dt: number): void {
+export function updateNeon(v: Vehicle, dt: number, surfaceAt: WheelSurfaceAt): void {
   const s = states.get(v);
   if (!s || s.mode === 'off' || !v.mesh) return;
   let k = 1;
@@ -120,22 +116,42 @@ export function updateNeon(v: Vehicle, dt: number): void {
     k = 0.15 + 0.85 * (0.5 + 0.5 * Math.sin(s.phase));
   }
   s.mat.color.copy(s.base).multiplyScalar(BOOST * k);
-  drape(v, s);
-}
 
-// Curbs sit above the road plane: each vertex follows the ground under it so the glow lies on road and sidewalk alike.
-function drape(v: Vehicle, s: NeonState): void {
-  const ground = v.groundAt;
-  if (!ground) return;
-  const [px, pz, pa] = s.pose;
-  if (px === v.pos.x && pz === v.pos.y && pa === v.angle) return;
-  s.pose = [v.pos.x, v.pos.y, v.angle];
-  const sin = Math.sin(v.angle), cos = Math.cos(v.angle);
-  const attr = s.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-  const out = attr.array as Float32Array;
-  for (let i = 0; i < out.length; i += 3) {
-    const x = s.rest[i], z = s.rest[i + 2];
-    out[i + 1] = s.rest[i + 1] + ground(v.pos.x + cos * x + sin * z, v.pos.y - sin * x + cos * z);
+  const { position, quaternion } = v.mesh;
+  const level = v.roadSegS >= 0 ? 2 : v.deckLevel;
+  if (s.level === level && s.position.equals(position) && s.rotation.equals(quaternion)) return;
+  s.level = level;
+  s.position.copy(position);
+  s.rotation.copy(quaternion);
+
+  // Cancel body pitch before projecting onto the road, including cross-slope during a drift.
+  forward.set(0, 0, 1).applyQuaternion(quaternion);
+  const yaw = Math.atan2(forward.x, forward.z);
+  s.mesh.quaternion.copy(quaternion).invert().multiply(heading.setFromAxisAngle(up, yaw));
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const attr = s.mesh.geometry.getAttribute('position');
+  for (let i = 0; i < attr.count; i++) {
+    const x = attr.getX(i), z = attr.getZ(i);
+    const ground = surfaceAt(position.x + cos * x + sin * z, position.z - sin * x + cos * z);
+    s.heights[i] = ground.y - position.y;
+  }
+  // Cover the high edge of a step even when it falls between samples.
+  const heights = s.heights;
+  for (let i = 0; i < attr.count; i++) {
+    let y = heights[i];
+    const column = i % COLUMNS;
+    if (column > 0 && column < COLUMNS - 1 && i >= COLUMNS && i < attr.count - COLUMNS) {
+      for (const axis of AXES) {
+        const a = heights[i-axis], b = heights[i+axis];
+        if (a + b - 2*heights[i] > CLEARANCE) y = Math.max(y,a,b);
+      }
+    } else {
+      const inner = i + (column === 0 ? 1 : column === COLUMNS - 1 ? -1 : 0)
+        + (i < COLUMNS ? COLUMNS : i >= attr.count - COLUMNS ? -COLUMNS : 0);
+      const next = heights[2*inner-i];
+      if (2*heights[inner] - next - y > CLEARANCE) y = heights[inner];
+    }
+    attr.setY(i, y + CLEARANCE);
   }
   attr.needsUpdate = true;
 }

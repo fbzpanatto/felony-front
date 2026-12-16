@@ -157,6 +157,20 @@ describe('Vehicle handling balance', () => {
     expect(rolling.angle).toBeCloseTo(rollingLegacy.angle, 8);
   });
 
+  it('starts drifting at 25 km/h and sustains it down to 20 km/h', () => {
+    const car = atSpeed('bavarian', 25 / 3.6);
+    const slide = { ...coast, steer: 1, handbrake: true };
+    car.step(DT, slide, true);
+    expect(car.drifting).toBeTrue();
+    expect(car.driftKickT).toBeGreaterThan(0);
+    for (const [kmh, expected] of [[22, true], [20, true], [19.9, false], [24.9, false], [25, true]] as const) {
+      car.speed = kmh / 3.6;
+      car.vel.set(0, car.speed);
+      car.step(DT, slide, true);
+      expect(car.drifting).withContext(String(kmh)).toBe(expected);
+    }
+  });
+
   it('holds full drift carry under power across drivetrain types after releasing the handbrake', () => {
     const spec = CONFIG.VEHICLES.shogun;
     for (const drivetrain of ['fwd', 'awd', 'rwd'] as const) {

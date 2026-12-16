@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 
-module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, townRoad, CAMPOS_TOP }) {
+module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, townRoad, pavement, THREE, CAMPOS_TOP }) {
   const { pack } = world;
   for (const [i,j] of [[2,-6],[3,-6],[4,-7],[8,-3],[8,-2],[-4,-1],[-4,-2],[0,0],[0,-1]]) {
     const tile = pack.tile(i,j);
@@ -10,6 +10,15 @@ module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, to
     const road = result.value, deck = new TownDeck();
     for (const k of road.spans) deck.add(road.sections[k], road.sections[k+1]);
     world.decks.set(tile, deck);
+    if (i === 0 && j === 0) {
+      const x = -118.28543, z = -146.75652;
+      const mesh = pavement(road, road.spans, road.skipEdge, road);
+      const ray = new THREE.Raycaster(new THREE.Vector3(x,100,z), new THREE.Vector3(0,-1,0));
+      const asphalt = ray.intersectObject(mesh, false)[0].point.y;
+      const projected = world.groundY(CAMPOS_TOP.x+x, CAMPOS_TOP.z+z, true) - CAMPOS_TOP.y;
+      assert(Math.abs(projected-asphalt) < .001, 'Underglow misses roundabout asphalt ' + [projected,asphalt]);
+      mesh.geometry.dispose();
+    }
   }
   for (const id of [593904382,2377098527,3875769784,3875770141]) {
     const arms = pack.connections.get(id);

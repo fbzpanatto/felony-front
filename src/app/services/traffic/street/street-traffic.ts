@@ -435,6 +435,7 @@ export class StreetTraffic {
     if (state.forceT > 0) state.forceT -= dt;
     if (t.honkCd > 0) t.honkCd -= dt;
     const physical = this.paths[state.path]!.turnRadius !== undefined;
+    const oldX = t.pos.x, oldZ = t.pos.y, oldAngle = t.angle;
     const target = this.accelerate(t, state, dt, ctx, physical);
     this.curb(t, state, dt);
     if (physical) {
@@ -447,14 +448,13 @@ export class StreetTraffic {
       state.px = t.pos.x;
       state.pz = t.pos.y;
       state.detour = (t.pos.y-lane.zs[state.seg]!)*lane.fx[state.seg]! - (t.pos.x-lane.xs[state.seg]!)*lane.fz[state.seg]!;
-      if (placeRoadCollide(t, this.normal)) t.resolveWorldCollision(this.normal, dt);
     } else if (state.passing !== null || state.detourGoal !== 0 || state.detour !== 0 || state.yieldGoal !== 0) {
       if (this.drive(t, state, dt)) return true;
     } else {
       if (this.advance(t, state, t.speed * dt)) return true;
       this.place(t, state, dt);
     }
-    this.collide(t, state, dt);
+    this.collide(t, state, dt, oldX, oldZ, oldAngle);
     this.watch(t, state, dt);
     if (t.stopT > CONFIG.TRAFFIC_DEADLOCK_T || state.boxT > CONFIG.TRAFFIC_BOX_EVICT) return this.relieve(t, state);
     const path = this.paths[state.path]!, fx = path.fx[state.seg]!, fz = path.fz[state.seg]!;
@@ -475,13 +475,14 @@ export class StreetTraffic {
     t.push.x += Math.sin(t.angle) * t.speed;
     t.push.y += Math.cos(t.angle) * t.speed;
     t.speed = 0;
+    const oldX = t.pos.x, oldZ = t.pos.y, oldAngle = t.angle;
     stepSpin(t, dt);
     t.decayPush(dt, t.spec.grip * CONFIG.TRAFFIC_KNOCK_FRICTION);
     t.vel.set(t.push.x, t.push.y);
     t.pos.x += t.push.x * dt;
     t.pos.y += t.push.y * dt;
     t.braking = true;
-    this.collide(t, state, dt);
+    this.collide(t, state, dt, oldX, oldZ, oldAngle);
     rideStreetDeck(t);
     syncVisuals(t, dt, ctx.time, false, t.dir, 0, 0, this.deps.graphics, this.deps.vehicleFactory);
     return false;
@@ -992,9 +993,9 @@ export class StreetTraffic {
   }
 
 
-  private collide(t: Vehicle, state: CarState, dt: number): void {
-    let impact = 0;
-    if (this.hitSolids(t, state)) impact = t.resolveWorldCollision(this.normal, dt);
+  private collide(t: Vehicle, state: CarState, dt: number, oldX: number, oldZ: number, oldAngle: number): void {
+    let impact = placeRoadCollide(t, this.normal, undefined, oldX, oldZ, oldAngle) ? t.resolveWorldCollision(this.normal, dt) : 0;
+    if (this.hitSolids(t, state)) impact = Math.max(impact, t.resolveWorldCollision(this.normal, dt));
     if (impact > 2.0) {
       t.damage(impact * CONFIG.WALL_DAMAGE * 0.8);
       this.deps.graphics.sparks(t.pos.x, t.pos.y, 0xffffff, Math.min(10, impact));

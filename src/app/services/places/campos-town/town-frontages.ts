@@ -37,7 +37,8 @@ export function frontages(group: T.Group, lots: readonly Lot[], floor: (x: numbe
       for (let i = 0; i < 2; i++) {
         const a = points[i], b = points[i+1];
         if (Math.abs(a.y-b.y) > 1.05) continue;
-        walls.add(a.x,a.z,b.x,b.z);
+        const height = wood ? .83 : .74;
+        walls.add(a.x,a.z,b.x,b.z,true,a.y+height,b.y+height);
         part(a,b,wood ? .64 : 1.05,.28,wood ? -.08 : .125,stone);
         if (wood) {
           part(a,b,.13,.11,.44,timber);

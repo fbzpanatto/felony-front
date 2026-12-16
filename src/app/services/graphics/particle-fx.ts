@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
+import { Plume, combustionMesh, writePlume } from './combustion';
 import { NitroFlame } from './nitro-flame';
 
 export type WheelSurfaceAt = (x: number, z: number) => { y: number; grass: boolean };
@@ -8,6 +9,7 @@ const RUBBER = new THREE.Color(0x1b1918);
 const SOIL = new THREE.Color(0x925932);
 
 export interface Particle {
+  plume: Plume;
   x: number; y: number; z: number;
   floor: number;
   rx: number; ry: number; rz: number;
@@ -35,6 +37,7 @@ export class ParticleFx {
 
   private particles: Particle[] = [];
   private freeParticles: Particle[] = [];
+  private readonly plumes = combustionMesh();
   private particleMesh!: THREE.InstancedMesh;
   private particleColors!: Float32Array;
   private particleOpacities!: Float32Array;
@@ -42,7 +45,7 @@ export class ParticleFx {
   private readonly _dummyPart = new THREE.Object3D();
 
   private marksMesh: THREE.InstancedMesh | null = null;
-  private readonly _dummyMark = new THREE.Object3D();
+  private readonly markMatrix = new THREE.Matrix4();
   private readonly _markLast = new Float32Array(8).fill(NaN);
   private readonly markHeight = new Float32Array(4);
   private markCursor = 0;
@@ -90,7 +93,8 @@ export class ParticleFx {
     this.particleMesh.geometry.setAttribute('instanceColor', new THREE.InstancedBufferAttribute(this.particleColors, 3).setUsage(THREE.DynamicDrawUsage));
     this.particleMesh.geometry.setAttribute('instanceOpacity', new THREE.InstancedBufferAttribute(this.particleOpacities, 1).setUsage(THREE.DynamicDrawUsage));
     this.particleMesh.frustumCulled = false;
-    this.ctx.scene().add(this.particleMesh);
+    this.particleMesh.count = this.plumes.count = 0;
+    this.ctx.scene().add(this.particleMesh, this.plumes);
     for (const f of this.flames) f.reset();
   }
 
@@ -130,7 +134,9 @@ export class ParticleFx {
       this.freeParticles.push(p);
     }
 
-    this.particles.length = 0;
+    this.particles.length = this.plumes.count = 0;
+    if (this.particleMesh) this.particleMesh.count = 0;
+    this.endWheelMarks();
 
     if (this.marksMesh) {
       const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -160,7 +166,7 @@ export class ParticleFx {
   }
 
   private newParticle(): Particle {
-    return { x: 0, y: 0, z: 0, floor: 0, rx: 0, ry: 0, rz: 0, scale: 1, hex: 0xffffff, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, spin: 0, grav: -52, growth: 0, glow: 1 };
+    return { plume: Plume.None, x: 0, y: 0, z: 0, floor: 0, rx: 0, ry: 0, rz: 0, scale: 1, hex: 0xffffff, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, spin: 0, grav: -52, growth: 0, glow: 1 };
   }
 
   private acquireParticle(): Particle {
@@ -176,6 +182,7 @@ export class ParticleFx {
 
   private emitParticle(x: number, y: number, z: number, hex: number): Particle {
     const p = this.acquireParticle();
+    p.plume = Plume.None;
     p.hex = hex;
     p.x = x; p.y = y + this.fxY; p.z = z;
     p.floor = this.fxY;
@@ -229,25 +236,42 @@ export class ParticleFx {
 
   smoke(x: number, z: number, size = 1, groundY = this.fxY): void {
     if (Math.random() > this.quality) return;
-    const p = this.emitParticle(x, 0.5, z, Math.random() > 0.5 ? 0xb3ada0 : 0xa59b8a);
+    const p = this.emitParticle(x, 0, z, 0xffffff);
+    p.plume = Plume.Tire;
     p.floor = groundY;
-    p.y = groundY + .5;
-    p.vx = (Math.random() - 0.5) * 3; p.vz = (Math.random() - 0.5) * 3; p.vy = 3.5;
-    p.maxLife = p.life = 0.6;
-    p.scale = 1.1 * size;
-    p.grav = 2; p.growth = 3.2 * size; p.spin = 0.6;
+    p.y = groundY + .18;
+    p.vx = (Math.random() - .5) * 1.25;
+    p.vz = (Math.random() - .5) * 1.25;
+    p.vy = .42 + Math.random() * .46;
+    p.maxLife = p.life = .7 + Math.random() * .42;
+    p.scale = size * (.65 + .35 * Math.random());
+    p.grav = .25;
+    p.growth = 2.5 * size;
   }
 
-  engineSmoke(x: number, y: number, z: number, isFire: boolean = false): void {
+  engineSmoke(x: number, y: number, z: number, isFire = false, vx = 0, vz = 0): void {
     if (Math.random() > this.quality) return;
-    const hex = isFire ? (Math.random() > 0.5 ? 0xe8662a : 0xf0b050) : (Math.random() > 0.5 ? 0x77706a : 0x45403c);
-    const life = isFire ? 0.4 : 0.8;
-    const p = this.emitParticle(x, y, z, hex);
-    p.vx = (Math.random() - 0.5) * 4; p.vz = (Math.random() - 0.5) * 4; p.vy = 4 + Math.random() * 3;
-    p.maxLife = p.life = life;
-    p.scale = 1.5;
-    p.grav = 3; p.growth = 4; p.spin = 1;
-    if (isFire) p.glow = 2.5;
+    if (!isFire || Math.random() < .4) {
+      const p = this.emitParticle(x, y, z, 0x555555);
+      p.plume = Plume.Engine;
+      p.vx = vx * .25 + Math.random() - .5;
+      p.vz = vz * .25 + Math.random() - .5;
+      p.vy = .85 + Math.random() * .55;
+      p.maxLife = p.life = .52 + Math.random() * .26;
+      p.scale = .43;
+      p.grav = .22;
+      p.growth = 1.45;
+    }
+    if (!isFire) return;
+    const p = this.emitParticle(x + (Math.random() - .5) * .65, y, z + (Math.random() - .5) * .65, 0xff9222);
+    p.plume = Plume.Flame;
+    p.vx = vx * .89 + Math.random() - .5;
+    p.vz = vz * .89 + Math.random() - .5;
+    p.vy = 1.7 + Math.random() * 1.2;
+    p.maxLife = p.life = .18 + Math.random() * .17;
+    p.scale = .41 + Math.random() * .32;
+    p.grav = .7;
+    p.growth = .4;
   }
 
   nitroJet(anchor: THREE.Object3D, x: number, y: number, z: number, slot: number): void {
@@ -255,33 +279,20 @@ export class ParticleFx {
     this.flames[slot].fire(anchor, x, y, z);
   }
 
-  nitroFlame(x: number, y: number, z: number, angle: number, carSpeed = 0, direction?: THREE.Vector3): void {
-    const fx = direction?.x ?? Math.sin(angle);
-    const fz = direction?.z ?? Math.cos(angle);
-    const cvx = -fx * carSpeed;
-    const cvz = -fz * carSpeed;
-    const plumeScale = direction ? 0.55 : 1;
-    if (Math.random() < 0.6) {
-      const p = this.emitParticle(x, y, z, 0xffa020);
-      const speed = direction ? 4 + Math.random() * 4 : 6;
-      p.vx = fx * speed + (direction ? 0 : cvx * 0.6 + (Math.random() - 0.5) * 8);
-      p.vz = fz * speed + (direction ? 0 : cvz * 0.6 + (Math.random() - 0.5) * 8);
-      p.vy = direction ? direction.y * speed : 1 + Math.random() * 3;
-      p.maxLife = p.life = 0.25 + Math.random() * 0.2;
-      p.scale = 0.28 * plumeScale;
-      p.grav = direction ? 0 : -8; p.spin = 4;
-      p.glow = 2.5;
-    }
-    if (Math.random() < 0.8) {
-      const p = this.emitParticle(x, y, z, Math.random() > 0.5 ? 0x6e6a66 : 0x8a8580);
-      const speed = direction ? 1 + Math.random() * 2 : 2;
-      p.vx = fx * speed + (direction ? 0 : (Math.random() - 0.5) * 2);
-      p.vz = fz * speed + (direction ? 0 : (Math.random() - 0.5) * 2);
-      p.vy = direction ? direction.y * speed : 1 + Math.random() * 1.5;
-      p.maxLife = p.life = 0.8 + Math.random() * 0.4;
-      p.scale = 0.9 * plumeScale;
-      p.grav = direction ? 0 : 1; p.growth = 3.4 * plumeScale; p.spin = 0.8;
-    }
+  nitroSmoke(x: number, y: number, z: number, direction: THREE.Vector3, speed: number, scale = 1): void {
+    if (Math.random() > this.quality * .85) return;
+    const offset = scale * (.42 + Math.random() * .34);
+    const p = this.emitParticle(x + offset * direction.x, y - this.fxY + offset * direction.y, z + offset * direction.z, 0xa4afba);
+    p.plume = Plume.Exhaust;
+    p.floor = p.y - .25;
+    const jet = 3 + Math.random() * 2 - speed * .16;
+    p.vx = direction.x * jet + (Math.random() - .5) * .75;
+    p.vz = direction.z * jet + (Math.random() - .5) * .75;
+    p.vy = direction.y * jet + .48 + Math.random() * .45;
+    p.maxLife = p.life = .38 + Math.random() * .26;
+    p.scale = scale * (.3 + Math.random() * .18);
+    p.grav = .5;
+    p.growth = 1.9 * scale;
   }
 
   debris(x: number, z: number, power?: number): void {
@@ -330,14 +341,19 @@ export class ParticleFx {
       if (Number.isNaN(lx) || d > 4) continue;
       const rise = surface.y - previousY;
       const mx = (lx + wx) / 2, mz = (lz + wz) / 2;
-      if (!surface.grass && Math.random() < 0.6) this.smoke(wx, wz, 0.65, surface.y);
+      if (!surface.grass && Math.random() < (w < 2 ? .28 : .85)) this.smoke(wx, wz, w < 2 ? .55 : .9, surface.y);
       const i = this.markCursor;
       this.markCursor = (this.markCursor + 1) % this.maxMarks;
-      this._dummyMark.position.set(mx, (previousY + surface.y) / 2 + 0.045, mz);
-      this._dummyMark.rotation.set(-Math.PI / 2 - Math.atan2(rise,d), Math.atan2(dx,dz), 0, 'YXZ');
-      this._dummyMark.scale.set(surface.grass ? 0.34 : 0.26, Math.hypot(d,rise) * 1.04, 1);
-      this._dummyMark.updateMatrix();
-      this.marksMesh.setMatrixAt(i, this._dummyMark.matrix);
+      const width = surface.grass ? .34 : .26;
+      const sx = dz / d * width, sz = -dx / d * width;
+      const cross = surfaceAt(mx + sx / 2, mz + sz / 2).y - surfaceAt(mx - sx / 2, mz - sz / 2).y;
+      this.markMatrix.set(
+        sx, -dx * 1.04, 0, mx,
+        cross, -rise * 1.04, 1, (previousY + surface.y) / 2 + .045,
+        sz, -dz * 1.04, 0, mz,
+        0, 0, 0, 1,
+      );
+      this.marksMesh.setMatrixAt(i, this.markMatrix);
       this.marksMesh.setColorAt(i, surface.grass ? SOIL : RUBBER);
       this.marksMesh.instanceColor!.needsUpdate = true;
     }
@@ -355,6 +371,9 @@ export class ParticleFx {
   update(dt: number): void {
     for (const f of this.flames) f.update(dt);
     this.shake = Math.max(0, this.shake - CONFIG.CAM_SHAKE_DECAY * dt * (0.5 + this.shake));
+    const exhaustDrag = Math.exp(-4 * dt);
+    this.plumes.count = 0;
+    let solids = 0;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -364,6 +383,10 @@ export class ParticleFx {
         this.particles.pop();
         this.freeParticles.push(p);
         continue;
+      }
+      if (p.plume === Plume.Exhaust) {
+        p.vx *= exhaustDrag;
+        p.vz *= exhaustDrag;
       }
       p.vy += p.grav * dt;
       p.x += p.vx * dt;
@@ -380,25 +403,34 @@ export class ParticleFx {
       if (p.growth) {
         p.scale += p.growth * dt;
       }
+      if (p.plume !== Plume.None) {
+        writePlume(this.plumes, p);
+        continue;
+      }
+      const index = solids++;
       const t = p.life / p.maxLife;
 
       this._dummyPart.position.set(p.x, p.y, p.z);
       this._dummyPart.rotation.set(p.rx, p.ry, p.rz);
       this._dummyPart.scale.set(p.scale, p.scale, p.scale);
       this._dummyPart.updateMatrix();
-      this.particleMesh.setMatrixAt(i, this._dummyPart.matrix);
+      this.particleMesh.setMatrixAt(index, this._dummyPart.matrix);
 
       const r = (((p.hex >> 16) & 255) / 255) * p.glow;
       const g = (((p.hex >> 8) & 255) / 255) * p.glow;
       const b = ((p.hex & 255) / 255) * p.glow;
-      this.particleColors[i * 3] = r;
-      this.particleColors[i * 3 + 1] = g;
-      this.particleColors[i * 3 + 2] = b;
-      this.particleOpacities[i] = t;
+      this.particleColors[index * 3] = r;
+      this.particleColors[index * 3 + 1] = g;
+      this.particleColors[index * 3 + 2] = b;
+      this.particleOpacities[index] = t;
+    }
+    if (this.plumes.count) {
+      this.plumes.instanceMatrix.needsUpdate = true;
+      this.plumes.geometry.attributes['plume'].needsUpdate = true;
     }
     if (this.particleMesh) {
-      this.particleMesh.count = this.particles.length;
-      if (this.particles.length > 0) {
+      this.particleMesh.count = solids;
+      if (solids > 0) {
         this.particleMesh.instanceMatrix.needsUpdate = true;
         this.particleMesh.geometry.attributes['instanceColor'].needsUpdate = true;
         this.particleMesh.geometry.attributes['instanceOpacity'].needsUpdate = true;

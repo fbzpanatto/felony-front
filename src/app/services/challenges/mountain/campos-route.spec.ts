@@ -1,6 +1,8 @@
 import './campos-fixture';
+import { CONFIG } from '../../../models/constants';
 import { Vehicle } from '../../../models/vehicle';
 import { Attempt } from '../attempt';
+import { segment } from '../course';
 import { mountainOrigin, roadMeters } from './campos-data';
 import { streetHalfWidthsCm } from '../../../models/organic-street-network';
 import { EDGE_INSET } from '../../places/real-road/real-road';
@@ -26,7 +28,7 @@ describe('Campos do Jordão downhill', () => {
     }
   });
   it('holds the Bavarian against a rail on both sides of roads, bridges and tunnels', () => {
-    const route = camposRoute(), car = new Vehicle('player', 'bavarian', 0xffffff);
+    const route = camposRoute();
     for (const side of [-1, 1]) for (const structure of ['road', 'bridge', 'tunnel']) {
       const sections = route.sections;
       const index = sections.findIndex((a, i) => i > 20 && i + 10 < sections.length && a.layout.structure === structure
@@ -35,16 +37,43 @@ describe('Campos do Jordão downhill', () => {
       const { p, tx, tz, radius } = sections[index];
       const nx = tz * side, nz = -tx * side;
       for (const glide of [0, 3]) {
+        const car = new Vehicle('player', 'bavarian', 0xffffff);
         car.angle = Math.atan2(nx, nz);
         car.pos.set(p.x + nx * (radius + 5) + tx * glide, p.z + nz * (radius + 5) + tz * glide);
         car.vel.set(nx * 50 + tx * glide, nz * 50 + tz * glide);
         route.collide(car, p.x, p.z, car.angle);
+        expect(car.alive).toBeFalse();
+        expect(car.hp).toBe(0);
         const offset = route.sample(car.pos.x, car.pos.y).offset;
         expect(offset).toBeLessThan(radius);
         expect(Math.abs(car.vel.x * nx + car.vel.y * nz)).toBeLessThan(2);
         expect(car.vel.x * tx + car.vel.y * tz).toBeCloseTo(glide, -1);
       }
     }
+  });
+  it('applies city damage once through a swept rail contact and ends a destroyed run without medals', () => {
+    const route = camposRoute(), car = new Vehicle('player', 'bavarian', 0xffffff);
+    const { p, tx, tz, radius } = route.sections[150];
+    const resolve = spyOn(car, 'resolveWorldCollision').and.callThrough();
+    car.angle = Math.atan2(tz, -tx);
+    car.pos.set(p.x + tz * (radius + 5), p.z - tx * (radius + 5));
+    car.vel.set(tz * 16, -tx * 16);
+    const impact = route.collide(car, p.x, p.z, car.angle);
+    expect(resolve).toHaveBeenCalledOnceWith(jasmine.anything(), CONFIG.FIXED_DT, CONFIG.WALL_SLIDE);
+    expect(impact).toBeGreaterThan(12);
+    expect(car.traumaTimer).toBeGreaterThan(0);
+    expect(car.hp).toBeCloseTo(car.maxHp - impact * CONFIG.WALL_DAMAGE);
+    const hp = car.hp;
+    car.vel.set(tz * 16, -tx * 16);
+    car.pos.set(p.x + tz * radius, p.z - tx * radius);
+    expect(route.collide(car, p.x, p.z, car.angle)).toBe(0);
+    expect(car.hp).toBe(hp);
+
+    const attempt = new Attempt(route.course);
+    attempt.points = 100;
+    car.damage(hp);
+    attempt.tick(CONFIG.FIXED_DT, car);
+    expect(attempt.result).toEqual({ value: 100, stars: 0, reason: 'Veículo destruído.' });
   });
   it('follows the visible pavement at the IGC orthophoto control points', () => {
     const controls = [[436839, 7480068.93], [435362.33, 7477637.13], [436160.4, 7475986.5]];
@@ -90,24 +119,25 @@ describe('Campos do Jordão downhill', () => {
     }
   });
 
-  it('can leave the road, rejoin farther down and finish practice without a medal', () => {
-    const route = camposRoute();
-    const car = new Vehicle('player', 'bavarian', 0xffffff);
-    const practice = new Attempt(route.course), strict = new Attempt(route.course);
-    car.pos.set(route.points[0][0] + 300, route.points[0][1]);
-    route.support(car, true);
-    expect(car.roadY).toBeGreaterThan(0);
-    practice.tickPractice(1, car, null);
-    strict.tick(1, car, false);
-    expect(strict.result?.reason).toBe('Você saiu da rua.');
-    expect(practice.result).toBeNull();
-    car.pos.set(...route.points[100]);
-    practice.tickPractice(1, car, route.sample(car.pos.x, car.pos.y).gate);
-    expect(practice.gate).toBeGreaterThan(98);
-    expect(practice.result).toBeNull();
-    car.pos.set(...route.points[route.points.length - 1]);
-    practice.tickPractice(1, car, route.sample(car.pos.x, car.pos.y).gate);
-    expect(practice.result).toEqual({ value: 0, stars: 0, reason: '' });
+  it('allows the full width of the highway in both directions', () => {
+    for (const direction of ['down', 'up'] as const) {
+      const { course } = camposRoute(direction);
+      const car = new Vehicle('player', 'bavarian', 0xffffff);
+      const attempt = new Attempt(course);
+      const index = direction === 'down' ? 307 : 231;
+      for (const gate of course.gates.slice(0, index)) {
+        car.pos.set(...gate);
+        attempt.tick(CONFIG.FIXED_DT, car);
+      }
+      const { b, sin, cos } = segment(course, index);
+      expect(course.gateWidths[index]).toBeGreaterThan(8.1);
+      for (const along of [-4, 0.1]) {
+        car.pos.set(b[0] + sin * along - cos * 8.1, b[1] + cos * along + sin * 8.1);
+        attempt.tick(CONFIG.FIXED_DT, car);
+      }
+      expect(attempt.result).toBeNull();
+      expect(attempt.gate).toBe(index + 1);
+    }
   });
 
   it('keeps the bends, grade and gate order at real scale', () => {
@@ -115,7 +145,7 @@ describe('Campos do Jordão downhill', () => {
     expect(real.course.length).toBeGreaterThan(20000);
     expect(real.course.length).toBeLessThan(22000);
     expect(real.heights[0] - real.heights.at(-1)!).toBeGreaterThan(900);
-    const driver = new Vehicle('player', real.course.build!.type, 0xffffff);
+    const driver = new Vehicle('player', 'bavarian', 0xffffff);
     for (const stage of [real, camposRoute('up')]) {
       const attempt = new Attempt(stage.course);
       stage.course.gates.forEach(([x, z], i) => {

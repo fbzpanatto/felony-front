@@ -3,6 +3,7 @@ import { VehicleType } from '../models/types';
 import { CONFIG } from '../models/constants';
 import { GameStateService } from './game-state.service';
 import { CatalogService } from './catalog.service';
+import type { PartDef } from '../models/part';
 import { PartsService } from './parts.service';
 import { AuthService } from './auth.service';
 import { PlayerApiService } from './api/player-api.service';
@@ -12,7 +13,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { CARDEX_CATALOG, type CardexEntry } from './garage/cardex-catalog';
 import { type CarSetup, type SetupTiers, normalizarSetup } from '../models/car-setup';
-import { mesclarBuilds, storedVehicleFromApi, type UpgradeLevels } from './garage/stored-vehicle';
+import { mesclarBuilds, newStoredVehicle, storedVehicleFromApi, type UpgradeLevels } from './garage/stored-vehicle';
 import { VehicleSpecs } from './garage/vehicle-specs';
 import { loadInitialGarage, applyDevModeOverrides } from './garage/initial-garage';
 
@@ -276,16 +277,7 @@ export class GarageService {
       ? crypto.randomUUID()
       : Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
 
-    const newCar: import('../models/types').StoredVehicle = {
-      id: generatedId,
-      type: type,
-      upgrades: {
-        maxDistanceIndex: 0,
-        frontierPoints: 0,
-        totalEarnedPF: 0,
-        upgrades: { maxSpeed: 0, accel: 0, brake: 0, grip: 0, maxLateralG: 0, hp: 0, mass: 0 }
-      }
-    };
+    const newCar = newStoredVehicle(generatedId, type, this.maxPfPerVehicle);
 
     this.storedCars.update(list => [...list, newCar]);
     this.setActiveVehicle(newCar.id);
@@ -357,10 +349,6 @@ export class GarageService {
     return this.catalog.rules?.garage.maxPfPerVehicle ?? 100;
   }
 
-  public get remapCostPerPoint(): number {
-    return (this.catalog.rules?.garage.remapCostPerPointCents ?? 100000) / 100;
-  }
-
   public get maxBuildsPerType(): number {
     return this.catalog.rules?.garage.maxBuildsPerType ?? 4;
   }
@@ -381,7 +369,23 @@ export class GarageService {
   }
 
   public remapBuild(carId: string, slot: number, stats: UpgradeLevels): Promise<boolean> {
+    if (!environment.production && !this.auth.autenticado()) {
+      return Promise.resolve(slot === 1 && this.previewDevAllocation(carId, stats));
+    }
     return this.chamarBuild(carId, () => this.api.setBuild(carId, slot, stats), 'REMAP CONCLUÍDO!');
+  }
+
+  private previewDevAllocation(id: string, stats: UpgradeLevels): boolean {
+    const car = this.getStoredCar(id);
+    if (!car) return false;
+    const levels = Object.values(stats);
+    if (levels.some(n => !Number.isSafeInteger(n) || n < 0)) return false;
+    const free = car.upgrades.totalEarnedPF - levels.reduce((sum, n) => sum + n, 0);
+    if (free < 0) return false;
+    this.patchStoredCar(car.id, c => ({
+      ...c, upgrades: { ...c.upgrades, upgrades: { ...stats }, frontierPoints: free },
+    }));
+    return true;
   }
 
   private async chamarBuild(carId: string, chamada: () => Observable<ApiBuildResponse>, ok: string): Promise<boolean> {
@@ -418,7 +422,11 @@ export class GarageService {
       return false;
     }
 
-    if (!this.auth.autenticado()) return false;
+    if (!this.auth.autenticado()) {
+      return !environment.production && this.previewDevAllocation(id, {
+        ...prog.upgrades, [stat]: prog.upgrades[stat] + 1,
+      });
+    }
     try {
       const r = await this.api.upgradeStat(id, stat).toPromise();
       const atualizado = this.paraStoredLocal(r!.vehicle);
@@ -430,8 +438,8 @@ export class GarageService {
     }
   }
 
-  public getModifiedVehicleSpec(typeOrId: string): import('../models/types').VehicleSpec | null {
-    return this.specs.getModifiedVehicleSpec(typeOrId);
+  public getModifiedVehicleSpec(typeOrId: string, preview?: PartDef): import('../models/types').VehicleSpec | null {
+    return this.specs.getModifiedVehicleSpec(typeOrId, preview);
   }
 
   public getPreviewSpec(

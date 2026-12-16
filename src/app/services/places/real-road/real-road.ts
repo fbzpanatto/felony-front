@@ -3,7 +3,7 @@ import { arcLengthCm, pointAt, STREET_CLASS_PROFILES, travelAt, type Piece } fro
 import { ROAD_PROFILES } from '../../../models/road-profile';
 import { GUTTER, type GutterHit } from '../../../models/gutter';
 import type { Vehicle } from '../../../models/vehicle';
-import { railCellKey, resolveRailContact } from './road-rails';
+import { railCellKey } from './road-rails';
 import { laneTapers } from './road-taper';
 
 export const RAIL_OFFSET: number = GUTTER.width;
@@ -207,9 +207,6 @@ function* build(input: RealRoadInput) {
       return { x, z, dx, dz, lengthSq: dx * dx + dz * dz };
     });
   });
-  function collide(car: Vehicle, oldX: number, oldZ: number, oldAngle: number) {
-    resolveRailContact(car, oldX, oldZ, oldAngle, rails, cells, SAMPLE_CELL);
-  }
   let memoX = NaN, memoZ = NaN, memo: ReturnType<typeof measure>;
   function sample(x: number, z: number) {
     if (x === memoX && z === memoZ) return memo;
@@ -297,7 +294,7 @@ function* build(input: RealRoadInput) {
       grade: road.grade * 100,
     };
   }
-  return { points, heights, layout, sections, rails, sample, gutterProbe: measure, collide, support, terrainHeight, telemetry, heightAt, kilometerMarks };
+  return { points, heights, layout, sections, rails, sample, gutterProbe: measure, support, terrainHeight, telemetry, heightAt, kilometerMarks };
 }
 
 type Built = ReturnType<typeof build> extends Generator<unknown, infer R, unknown> ? R : never;

@@ -11,6 +11,14 @@ import { RoadRage } from './road-rage';
 import { WaveHeat } from './wave-heat';
 import { cycleNeon, NeonMode } from '../vehicles/neon';
 
+declare const FELONY_DEV_SERVE: boolean;
+const SHOW_KEYS = typeof FELONY_DEV_SERVE !== 'undefined' && FELONY_DEV_SERVE;
+
+const KEY_LABELS: Readonly<Record<string, string>> = {
+  Space: 'ESPAÇO', ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT',
+  ArrowUp: '↑', ArrowLeft: '←', ArrowDown: '↓', ArrowRight: '→',
+};
+
 const NEON_LABEL: Record<NeonMode, string> = { off: 'NEON DESLIGADO', fixed: 'NEON LIGADO', pulse: 'NEON PULSANTE' };
 
 export interface KeyActions {
@@ -41,7 +49,15 @@ export class KeyBindings {
     private readonly actions: KeyActions,
   ) {}
 
+  private showKeys(): void {
+    const labels = Object.keys(this.keys)
+      .filter(code => this.keys[code] && (code in KEY_LABELS || /^Key[A-Z]$|^Digit[0-9]$/.test(code)))
+      .map(code => KEY_LABELS[code] ?? code.replace(/^(Key|Digit)/, ''));
+    this.gameState.pressedKeys.set([...new Set(labels)]);
+  }
+
   install(): void {
+    if (SHOW_KEYS) this.showKeys();
     this.doc.addEventListener('visibilitychange', () => {
       if (this.doc.hidden && this.host.state === 'PLAYING' && !this.clock.paused) {
         this.clock.pause('JOGO PAUSADO (ABA INATIVA)');
@@ -55,11 +71,13 @@ export class KeyBindings {
     win?.addEventListener('keyup', (e) => {
       this.keys[e.code] = false;
       this.once[e.code] = false;
+      if (SHOW_KEYS) this.showKeys();
     });
 
     this.roadRage.setupRoadRageKeys();
     win?.addEventListener('blur', () => {
       for (const k in this.keys) this.keys[k] = false;
+      if (SHOW_KEYS) this.showKeys();
       if (this.host.state === 'PLAYING' && !this.clock.paused) this.clock.pause('JOGO PAUSADO (JANELA SEM FOCO)');
     });
     win?.addEventListener('focus', () => {
@@ -74,6 +92,7 @@ export class KeyBindings {
     if (!this.gameState.loadingDone() || this.gameState.isSettingsOpen()) return;
     if (this.actions.handleMenuKeys(e)) return;
     this.keys[e.code] = true;
+    if (SHOW_KEYS && !e.repeat) this.showKeys();
     if (!this.audioStarted) {
       this.audioStarted = true;
       this.audio.init();

@@ -5,7 +5,7 @@ import type { WheelContact } from './vehicle-physics';
 
 export interface VehicleEngineEffects {
   fxY: number;
-  engineSmoke(x: number, y: number, z: number, isFire: boolean): void;
+  engineSmoke(x: number, y: number, z: number, isFire: boolean, vx: number, vz: number): void;
 }
 
 export class VehicleVisuals {
@@ -292,10 +292,10 @@ export class VehicleVisuals {
       const fz = Math.cos(vehicle.angle);
       const px = vehicle.pos.x + fx * vehicle.halfLen * 0.7;
       const pz = vehicle.pos.y + fz * vehicle.halfLen * 0.7;
-      const py = 0.6 + vehicle.spec.hgt * 0.5;
+      const py = vehicle.spec.hgt * .58 + vehicle.roadGrade * vehicle.halfLen * .7 + this.groundLift;
       const keep = graphics.fxY;
       graphics.fxY = vehicle.roadY;
-      graphics.engineSmoke(px, py, pz, isFire);
+      graphics.engineSmoke(px, py, pz, isFire, vehicle.vel.x, vehicle.vel.y);
       graphics.fxY = keep;
     }
   }

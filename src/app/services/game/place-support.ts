@@ -34,23 +34,56 @@ export function ridePlaceRoad(v: Vehicle): boolean {
 }
 
 /** Guard rails of the place road: three probes along the body, pushed back to the asphalt side. */
-export function placeRoadCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: boolean }): THREE.Vector2 | null {
-  if (!placeRoad?.covers(v.pos.x, v.pos.y)) return null;
-  const fx = Math.sin(v.angle), fz = Math.cos(v.angle);
+export function placeRoadCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: boolean },
+  oldX = v.pos.x, oldZ = v.pos.y, oldAngle = v.angle): THREE.Vector2 | null {
+  if (!placeRoad || (!placeRoad.covers(v.pos.x, v.pos.y) && !placeRoad.covers(oldX, oldZ))) return null;
+  if (!sweepRoad(v, placeRoad, out, oldX, oldZ, oldAngle)) return null;
+  if (contact) contact.structural = true;
+  return out;
+}
+
+const separationNormal = new THREE.Vector2();
+
+export function separateAlongRoad(v: Vehicle, dx: number, dz: number): void {
+  const x = v.pos.x, z = v.pos.y;
+  v.pos.x += dx;
+  v.pos.y += dz;
+  if (placeRoad && (dx || dz)) placeRoadCollide(v, separationNormal, undefined, x, z);
+}
+
+type RoadBarrier = Pick<PlaceRoad, 'collide'>;
+
+function probeRoad(v: Vehicle, road: RoadBarrier, out: THREE.Vector2, angle: number): THREE.Vector2 | null {
+  const fx = Math.sin(angle), fz = Math.cos(angle);
   const half = v.spec.wid / 2, reach = Math.max(0, v.halfLen - half);
   let nx = 0, nz = 0;
   for (let k = -1; k <= 1; k++) {
     const x = v.pos.x + fx * reach * k, z = v.pos.y + fz * reach * k;
     PROBE.set(x, z);
-    if (!placeRoad.collide(PROBE, half, NORMAL)) continue;
+    if (!road.collide(PROBE, half, NORMAL)) continue;
     v.pos.x += PROBE.x - x;
     v.pos.y += PROBE.y - z;
     nx += NORMAL.x;
     nz += NORMAL.y;
   }
   if (!nx && !nz) return null;
-  if (contact) contact.structural = true;
   return out.set(nx, nz).normalize();
+}
+
+export function sweepRoad(v: Vehicle, road: RoadBarrier, out: THREE.Vector2,
+  oldX: number, oldZ: number, oldAngle: number): boolean {
+  const radius = v.spec.wid / 2, reach = Math.max(0, v.halfLen - radius);
+  const dx = v.pos.x - oldX, dz = v.pos.y - oldZ;
+  const turn = Math.atan2(Math.sin(v.angle - oldAngle), Math.cos(v.angle - oldAngle));
+  const steps = Math.max(1, Math.ceil((Math.hypot(dx, dz) + Math.abs(turn) * reach) / (radius * 0.45)));
+  v.pos.set(oldX, oldZ);
+  let hit = false;
+  for (let step = 1; step <= steps; step++) {
+    v.pos.x += dx / steps;
+    v.pos.y += dz / steps;
+    if (probeRoad(v, road, out, oldAngle + turn * step / steps)) hit = true;
+  }
+  return hit;
 }
 
 /** Rails stop a walker from either side: a person behind a rail must not be thrown onto the asphalt. */

@@ -12,7 +12,7 @@ describe('Organic City cornering parts', () => {
     const mods = ids.map(id => PART_BY_ID.get(id)!.mods);
     const before = spec.maxLateralG;
     applyPartMods(spec, mods, mods[0].grip);
-    expect(spec.maxLateralG).toBeCloseTo(before * 1.34, 8);
+    expect(spec.maxLateralG).toBeCloseTo(before * 1.28, 8);
     expect(spec.maxLateralG).toBeGreaterThanOrEqual(1.65);
     expect(spec.maxLateralG).toBeLessThanOrEqual(1.8);
   });

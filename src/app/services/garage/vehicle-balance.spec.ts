@@ -11,6 +11,7 @@ import { createPlayerVehicle } from '../game/player-spawn';
 import { GameStateService } from '../game-state.service';
 import { GarageService } from '../garage.service';
 import { PartsService } from '../parts.service';
+import { PART_BY_ID } from './parts-catalog';
 import { computeTrueStats } from './dyno';
 import { emptyUpgradeLevels, ganhoPf } from './stored-vehicle';
 
@@ -131,13 +132,22 @@ describe('Vehicle balance through the garage', () => {
 
       const upgraded = spawn();
       expect(upgraded.spec.drivetrain).toBe(base.drivetrain);
-      const massFactor = 1 - ganhoPf(stats.mass, 12, 0.15);
+      const massFactor = 1 - ganhoPf(stats.mass, 0.15);
       expect(upgraded.mass).toBeCloseTo(base.mass * massFactor * 0.96, 8);
-      expect(upgraded.spec.accel).toBeCloseTo(base.accel * (1.15 + ganhoPf(stats.accel, 12, 0.35)) * 1.16 / (massFactor * 0.96), 8);
+      expect(upgraded.spec.accel).toBeCloseTo(base.accel * (1.15 + ganhoPf(stats.accel, 0.35)) * 1.16 / (massFactor * 0.96), 8);
       expect(timeTo100(upgraded)).toBeCloseTo(computeTrueStats(upgraded.spec).time100, 8);
       expect(garage.getStoredCar(id)?.activeBuildSlot).toBe(2);
       expect(garage.getStoredCar(id)?.upgrades.frontierPoints).toBe(2);
       expect(garage.getPreviewSpec(id, 'accel')?.accel ?? 0).toBeGreaterThan(upgraded.spec.accel);
+
+      const lighter = garage.getPreviewSpec(id, 'mass')!;
+      expect(lighter.accel).toBeGreaterThan(upgraded.spec.accel);
+      expect(lighter.brake).toBeGreaterThan(upgraded.spec.brake);
+
+      const replacement = garage.getModifiedVehicleSpec(id, PART_BY_ID.get('engine-forged')!)!;
+      expect(replacement.mass).toBeCloseTo(base.mass * massFactor, 8);
+      expect(replacement.brake).toBeCloseTo(upgraded.spec.brake * 0.96, 8);
+      expect(spawn().spec).toEqual(upgraded.spec);
 
       garage.hidratar(state);
       expect(spawn().spec).toEqual(upgraded.spec);

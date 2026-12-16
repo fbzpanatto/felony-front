@@ -11,6 +11,19 @@ export type WorldHitCity = Pick<CityService, 'collideBuildings' | 'collideSignal
 export const WALL_IMPACT_MIN = 2.0;
 export const FATAL_IMPACT = 38;
 
+export function resolveWallImpact(v: Vehicle, normal: THREE.Vector2, dt: number, damage = true): number {
+  const impact = v.resolveWorldCollision(normal, dt, CONFIG.WALL_SLIDE);
+  if (!damage) return impact;
+  if (impact <= WALL_IMPACT_MIN) return impact;
+  if (impact > FATAL_IMPACT) {
+    v.hp = 0;
+    v.alive = false;
+  } else {
+    v.damage(impact * CONFIG.WALL_DAMAGE);
+  }
+  return impact;
+}
+
 /** World collision shared by the player and the police: same probes, same constants, same damage. */
 export class WorldHit {
   /** Props broken by the last `resolve` call. */
@@ -45,24 +58,16 @@ export class WorldHit {
   }
 
   /** Smashes props, resolves the wall hit and applies damage; returns the impact speed (0 without contact). */
-  resolve(v: Vehicle, dt: number): number {
+  resolve(v: Vehicle, dt: number, oldX = v.pos.x, oldZ = v.pos.y, oldAngle = v.angle): number {
     // T04: on the viaduct only the deck parapets collide; on the ground the curb of the street below does not apply.
     this.smashed = v.onViaduct ? 0 : this.smashProps(v);
     const hitViaduct = viaductCollide(v, this.n, this.viaductContact) !== null || streetOverpassCollide(v, this.n, this.viaductContact) !== null
-      || placeRoadCollide(v, this.n, this.viaductContact) !== null;
+      || placeRoadCollide(v, this.n, this.viaductContact, oldX, oldZ, oldAngle) !== null;
     const hitWall = !v.onViaduct && this.offRoadHit(v);
     if (!hitWall && !hitViaduct) return 0;
 
-    const impact = v.resolveWorldCollision(this.n, dt, CONFIG.WALL_SLIDE);
-    if (v.role === 'police' && hitViaduct && !hitWall && !this.viaductContact.structural) return impact;
-    if (impact <= WALL_IMPACT_MIN) return impact;
-    if (impact > FATAL_IMPACT) {
-      v.hp = 0;
-      v.alive = false;
-    } else {
-      v.damage(impact * CONFIG.WALL_DAMAGE);
-    }
-    return impact;
+    const exempt = v.role === 'police' && hitViaduct && !hitWall && !this.viaductContact.structural;
+    return resolveWallImpact(v, this.n, dt, !exempt);
   }
 
   private offRoadHit(v: Vehicle): boolean {

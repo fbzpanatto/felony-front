@@ -1,20 +1,21 @@
+import { cycleNeon, updateNeon } from '../vehicles/neon';
+import { DriftRun, encodeKeys } from './drift-run';
+import { DriftRanking } from './drift-ranking';
+import { integrity } from '../game/integrity';
+import { playerWallEffects } from '../game/player-wall-effects';
 import { mountainAssets, type ForestAssets } from '../places/campos-town/forest-assets';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import * as THREE from 'three';
-import { CONFIG, VEHICLE_SPECS } from '../../models/constants';
-import { Vehicle } from '../../models/vehicle';
+import { CONFIG } from '../../models/constants';
 import { AudioService, type AudioState } from '../audio.service';
 import { GameStateService } from '../game-state.service';
 import { GraphicsService } from '../graphics.service';
 import { VehicleFactoryService } from '../vehicle-factory.service';
 import { fireNitroExhaust } from '../game/nitro-exhaust';
-import { DriveControls } from '../game/drive-controls';
-import { CARDEX_CATALOG } from '../garage/cardex-catalog';
-import { PART_BY_ID } from '../garage/parts-catalog';
-import { PartsService } from '../parts.service';
+import { CatalogService } from '../catalog.service';
+import { DriftSetup, driftCars } from './drift-setup';
 import { Attempt } from './attempt';
 import { challengeVehicleSpec } from './challenge-vehicle';
-import { segment } from './course';
 import { courseMarkers } from './course-markers';
 import { loadCampos, camposSurvey, localAxis, mountainOrigin, type SerraDirection } from './mountain/campos-data';
 import { camposChallenge, type MountainRoute } from './mountain/campos-route';
@@ -26,30 +27,38 @@ type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
 @Injectable({ providedIn: 'root' })
 export class ChallengeService {
   readonly screen = signal<Screen>('closed');
-  readonly practice = signal(true);
-  readonly short = signal(true);
   readonly direction = signal<SerraDirection>('down');
   readonly roadHud = signal<ReturnType<MountainRoute['telemetry']>>(null);
   readonly mountainReady = signal(false);
   readonly routeInfo = computed(() => {
     if (!this.mountainReady()) return { startKm: 0, endKm: 0, length: 0 };
-    const { startKm, endKm, axisXY } = camposSurvey(this.direction(), this.short()).properties;
+    const { startKm, endKm, axisXY } = camposSurvey(this.direction(), false).properties;
     return { startKm, endKm, length: roadBends(localAxis(axisXY), mountainOrigin).length };
   });
   private mountainSky?: Pick<THREE.Scene, 'background' | 'fog'>;
   private forest?: ForestAssets;
+  private readonly wheelSurface = (x: number, z: number) => {
+    const road = this.stage!.route.sample(x, z);
+    return { y: road.height, grass: road.offset > road.radius };
+  };
   private stage?: ReturnType<typeof camposStage>;
   readonly course = camposChallenge;
-  readonly vehicleEntry = computed(() => CARDEX_CATALOG.find(entry => entry.id === this.course.build.type));
-  private readonly preparation = computed(() => this.course.build.parts
-    .map(id => this.parts.def(id) ?? PART_BY_ID.get(id))
-    .filter(part => part !== undefined));
+  private readonly catalog = inject(CatalogService);
+  readonly ranking = inject(DriftRanking);
+  readonly setup = new DriftSetup(() => this.catalog.rules?.garage.maxPfPerVehicle ?? 100);
+  readonly vehicleEntry = computed(() => driftCars.find(entry => entry.id === this.setup.car())!);
+  readonly vehicleSpec = computed(() => challengeVehicleSpec(this.catalog.specDe(this.setup.car()), this.setup.build()));
+  readonly timeMs = signal(0);
+  private run?: DriftRun;
   readonly count = signal(3);
   readonly driftState = signal<'off' | 'on' | 'spin'>('off');
   readonly driftRatio = signal(0);
   readonly degrees = signal(0);
   readonly driftPoints = signal(0);
   readonly gear = signal('D');
+  private readonly hp = signal(100);
+  private readonly maxHp = signal(100);
+  readonly health = integrity(this.hp, this.maxHp);
   readonly speed = signal(0);
   readonly boost = signal(100);
   readonly boostExhausted = signal(false);
@@ -65,13 +74,9 @@ export class ChallengeService {
   readonly cameraFollow = this.graphics.mountainCameraFollow.asReadonly();
   private readonly factory = inject(VehicleFactoryService);
   private readonly settings = inject(GameStateService);
-  private readonly parts = inject(PartsService);
 
   readonly notice = signal('');
   private markers?: THREE.Group;
-  private car?: Vehicle;
-  private attempt?: Attempt;
-  private controls = new DriveControls();
   private readonly keys: Record<string, boolean> = {};
   private countdown = 3;
   private accum = 0;
@@ -95,13 +100,14 @@ export class ChallengeService {
     this.clearCar();
     this.notice.set('');
     this.audio.aplicarPausa(this.settings.isPaused());
+    this.setup.stock();
     this.screen.set('closed');
   }
 
   start(): void {
     if (!this.mountainReady()) return;
     this.clearCar();
-    this.stage = camposStage(this.direction(), this.short(), this.graphics.mat, this.forest);
+    this.stage = camposStage(this.direction(), false, this.graphics.mat, this.forest);
     const route = this.stage.route.course;
     this.notice.set('');
     const scene = this.graphics.scene;
@@ -111,24 +117,20 @@ export class ChallengeService {
     scene.fog = new THREE.FogExp2(sky, 0.0038);
     scene.add(this.stage.mesh);
 
-    this.markers = courseMarkers(route, this.short() ? 1 : 10);
+    this.markers = courseMarkers(route, 10);
     const heights = this.stage.route.heights;
     this.markers.children.forEach(gate => gate.position.y = heights[gate.userData['gate'] + 1]);
     this.graphics.scene.add(this.markers);
     this.showGates(0);
-    const type = this.course.build.type;
-    const customSpec = challengeVehicleSpec(VEHICLE_SPECS[type], this.course.build, this.preparation());
-    this.car = new Vehicle('player', type, this.vehicleEntry()?.livery ?? 0xeeeeee, { variant: 0, customSpec });
-    this.car.pos.set(...route.start);
-    const leg = segment(route, 0);
-    this.car.angle = Math.atan2(leg.sin, leg.cos);
-    this.stage.route.support(this.car);
+    const { id, livery } = this.vehicleEntry();
+    this.run = new DriftRun(this.stage.route, id, this.vehicleSpec(), this.settings.keyboardThrottle(), livery);
+    const { car } = this.run;
+    this.ranking.start({ track: 'sp123', direction: this.direction(), carId: id }, this.setup.levels(), this.run);
+    this.timeMs.set(0);
     this.roadHud.set(this.stage.route.telemetry(...route.start));
-    this.factory.createMesh(this.car, this.graphics.scene);
+    this.factory.createMesh(car, this.graphics.scene);
     this.graphics.resetCamera();
-    this.graphics.updateCamera(1, this.car.pos.x, this.car.pos.y, 0, 0, false, this.car.angle, this.car.roadY, this.car.roadY);
-    this.attempt = new Attempt(route);
-    this.controls = new DriveControls();
+    this.graphics.updateCamera(1, car.pos.x, car.pos.y, 0, 0, false, car.angle, car.roadY, car.roadY);
     this.accum = 0;
     this.countdown = 3;
     this.count.set(3);
@@ -136,8 +138,10 @@ export class ChallengeService {
     this.driftState.set('off');
     this.driftPoints.set(0);
     this.gear.set('D');
+    this.hp.set(car.hp);
+    this.maxHp.set(car.maxHp);
     this.speed.set(0);
-    this.boost.set(this.controls.boost);
+    this.boost.set(this.run.controls.boost);
     this.boostExhausted.set(false);
     this.gate = 0;
     this.result.set(null);
@@ -150,7 +154,7 @@ export class ChallengeService {
   private showGates(next: number): void {
     const gates = this.markers?.children;
     if (!gates) return;
-    const ahead = this.short() ? 2 : 20;
+    const ahead = 20;
     gates.forEach(gate => {
       const index = gate.userData['gate'] as number;
       gate.visible = index >= next && index <= next + ahead;
@@ -158,9 +162,11 @@ export class ChallengeService {
   }
 
   private clearCar(): void {
-    this.car?.dispose(this.graphics.scene);
+    this.run?.car.dispose(this.graphics.scene);
     if (this.markers) this.graphics.scene.remove(this.markers);
     if (this.stage) {
+      this.graphics.resetFx();
+      this.graphics.fxY = 0;
       this.graphics.setMountainCamera();
       this.graphics.setNitro(false);
       this.graphics.scene.remove(this.stage.mesh);
@@ -168,9 +174,8 @@ export class ChallengeService {
       this.mountainSky = undefined;
     }
     this.stage = undefined;
-    this.attempt = undefined;
+    this.run = undefined;
     this.markers = undefined;
-    this.car = undefined;
     this.clearKeys();
   }
 
@@ -202,6 +207,10 @@ export class ChallengeService {
 
   key(event: KeyboardEvent, pressed: boolean): void {
     if (this.screen() !== 'drive') return;
+    if (event.code === 'KeyN' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (pressed && !event.repeat && this.run) cycleNeon(this.run.car);
+      return;
+    }
     if (event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (pressed && !event.repeat) this.toggleCameraExperiment();
       return;
@@ -215,8 +224,9 @@ export class ChallengeService {
   }
 
   frame(dt: number): void {
-    const car = this.car, attempt = this.attempt;
-    if (!this.stage || !car || !attempt || this.screen() === 'paused') return;
+    const run = this.run;
+    if (!this.stage || !run || this.screen() === 'paused') return;
+    const { car, attempt, controls } = run;
     if (this.screen() === 'drive' && !document.hidden) {
       let distance = this.distance();
       this.accum += dt;
@@ -227,26 +237,24 @@ export class ChallengeService {
           this.count.set(Math.max(0, Math.ceil(this.countdown)));
           continue;
         }
-        this.controls.read(CONFIG.FIXED_DT, this.keys, false, this.settings, car);
-        car.speedMult = this.controls.speedMultiplier(car);
-        const oldX = car.pos.x, oldZ = car.pos.y, oldAngle = car.angle;
-        distance += car.step(CONFIG.FIXED_DT, this.controls.input, true, car.roadGrade);
+        const key = encodeKeys(this.keys);
+        distance += run.tick(key);
+        this.ranking.record(key, run);
         if (car.gutter?.impact) {
           this.audio.gutter(car.gutter.impact);
           this.graphics.addShake(.08 * car.gutter.impact);
         }
-        this.stage.route.collide(car, oldX, oldZ, oldAngle);
-        this.controls.advanceBoost(CONFIG.FIXED_DT, car);
-        this.stage.route.support(car, this.practice());
-        const road = this.stage.route.sample(car.pos.x, car.pos.y);
-        const onRoad = road.offset <= road.radius;
-        if (this.practice()) attempt.tickPractice(CONFIG.FIXED_DT, car, onRoad ? road.gate : null);
-        else attempt.tick(CONFIG.FIXED_DT, car, onRoad);
+        this.graphics.fxY = car.roadY;
+        this.graphics.driftMarks(car, this.wheelSurface);
+        car.drawEffects(this.graphics);
+        playerWallEffects(car, run.impact, this.graphics, this.audio);
       }
-      this.boost.set(this.controls.boost);
-      this.boostExhausted.set(this.controls.boostExhausted);
-      this.graphics.setNitro(this.controls.boosting && !attempt.result);
+      this.timeMs.set(run.timeMs);
+      this.boost.set(controls.boost);
+      this.boostExhausted.set(controls.boostExhausted);
+      this.graphics.setNitro(controls.boosting && !attempt.result);
       this.distance.set(distance);
+      this.hp.set(car.hp);
       this.speed.set(car.groundSpeed());
       this.gear.set(car.drifting ? 'DRIFT' : car.speed < -0.5 ? 'R' : 'D');
       this.driftState.set(car.driftSpinT > 0 ? 'spin' : car.drifting ? 'on' : 'off');
@@ -263,19 +271,20 @@ export class ChallengeService {
     }
     if (this.screen() === 'drive') {
       const state = this.audioState;
-      state.boosting = this.controls.boosting;
+      state.boosting = controls.boosting;
       state.speed = car.speed;
       state.skid = car.drifting;
-      state.throttle = this.controls.input.throttle;
+      state.throttle = controls.input.throttle;
       state.vType = car.type;
-      state.proceduralEngine = this.audio.vehicleTelemetry(car, this.controls.input, attempt.time);
+      state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.input, attempt.time);
       this.audio.update(dt, state);
     }
     car.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, dt);
+    updateNeon(car, dt, this.wheelSurface);
     this.roadHud.set(this.stage.route.telemetry(car.pos.x, car.pos.y, car));
     this.stage.update(car.pos.x, car.pos.y);
     this.graphics.updateFx(dt);
-    if (this.controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
+    if (controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
     this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, car.roadY);
     this.graphics.updatePlayerMarker(dt, true, car.pos.x, car.roadY + car.spec.hgt, car.pos.y);
     this.graphics.render(dt, car);

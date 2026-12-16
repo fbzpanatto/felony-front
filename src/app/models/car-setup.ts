@@ -1,7 +1,7 @@
 import type { PartMods } from './part';
 
 /**
- * ACERTO DO CARRO (setup) — os sliders de 5 paradas do TUNNING (P0.6 / §5.4)
+ * ACERTO DO CARRO (setup) — os eixos de acerto do TUNNING (P0.6 / §5.4)
  * e o DRAWER AVANÇADO da Fase 2 (§5.4.3): relação final, molas, altura,
  * barras, cambagem, balanço de freio e bloqueio do diferencial.
  *
@@ -170,10 +170,9 @@ export interface SetupPreset {
 }
 
 export const SETUP_PRESETS: readonly SetupPreset[] = [
-  { id: 'rua',   label: 'RUA',   setup: { marcha: 0,  curva: 0,  suspensao: -1 } },
-  { id: 'pista', label: 'PISTA', setup: { marcha: 1,  curva: -1, suspensao: 2 } },
-  { id: 'drift', label: 'DRIFT', setup: { marcha: -1, curva: 2,  suspensao: 1 } },
-  { id: 'fuga',  label: 'FUGA',  setup: { marcha: 2,  curva: -1, suspensao: 1 } },
+  { id: 'drift', label: 'DRIFT', setup: { marcha: -2, curva: 2, suspensao: 0 } },
+  { id: 'equilibrado', label: 'EQUILIBRADO', setup: { marcha: 0, curva: 0, suspensao: 0 } },
+  { id: 'grip', label: 'GRIP', setup: { marcha: 0, curva: -2, suspensao: 2 } },
 ];
 
 /**

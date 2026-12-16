@@ -1,16 +1,30 @@
+import type { RealRoad } from '../real-road/real-road';
 import * as THREE from 'three';
 import { railCellKey } from '../real-road/road-rails';
 
 const CELL = 16;
-interface Edge { x: number; z: number; dx: number; dz: number; inv: number; walkable: boolean }
+interface Edge { x: number; z: number; dx: number; dz: number; inv: number; walkable: boolean; top: number; endTop: number }
 
 export class TownBarriers {
   private readonly grid = new Map<number, Edge[]>();
 
-  add(x: number, z: number, u: number, w: number, walkable = false) {
+  static fromRoad(route: RealRoad, start = 0): TownBarriers {
+    const rails = new TownBarriers();
+    for (let i = start; i < route.rails.length; i++) {
+      const beam = route.sections[i].layout.structure === 'road';
+      for (const r of route.rails[i]) rails.add(r.x, r.z, r.x + r.dx, r.z + r.dz, beam);
+    }
+    return rails;
+  }
+
+  collide(pos: { x: number; y: number }, radius: number, out: THREE.Vector2): boolean {
+    return pushOut(pos, out, this.push(pos.x, pos.y, radius, out));
+  }
+
+  add(x: number, z: number, u: number, w: number, walkable = false, top = NaN, endTop = top) {
     const dx = u - x, dz = w - z;
     if (dx * dx + dz * dz < 1e-10) return;
-    const edge = { x, z, dx, dz, walkable, inv: 1 / (dx * dx + dz * dz) };
+    const edge = { x, z, dx, dz, walkable, top, endTop, inv: 1 / (dx * dx + dz * dz) };
     for (let i = Math.floor((Math.min(x, u) - 3) / CELL); i <= (Math.max(x, u) + 3) / CELL; i++) {
       for (let j = Math.floor((Math.min(z, w) - 3) / CELL); j <= (Math.max(z, w) + 3) / CELL; j++) {
         const k = railCellKey(i, j);
@@ -21,7 +35,7 @@ export class TownBarriers {
     }
   }
 
-  push(x: number, z: number, radius: number, out: THREE.Vector2, solidOnly = false): number {
+  push(x: number, z: number, radius: number, out: THREE.Vector2, solidOnly = false, hit?: { top: number }): number {
     const bucket = this.grid.get(railCellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!bucket) return 0;
     let best = radius * radius;
@@ -33,6 +47,7 @@ export class TownBarriers {
       const d = dx * dx + dz * dz;
       if (d >= best) continue;
       best = d;
+      if (hit) hit.top = THREE.MathUtils.lerp(e.top,e.endTop,t);
       if (d < 1e-12) out.set(-e.dz, e.dx);
       else out.set(dx, dz);
     }
@@ -40,4 +55,11 @@ export class TownBarriers {
     out.normalize();
     return radius - Math.sqrt(best);
   }
+}
+
+export function pushOut(pos: { x: number; y: number }, normal: THREE.Vector2, depth: number): boolean {
+  if (!depth) return false;
+  pos.x += normal.x * depth;
+  pos.y += normal.y * depth;
+  return true;
 }

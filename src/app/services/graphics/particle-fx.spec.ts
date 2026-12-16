@@ -43,3 +43,67 @@ describe('drift marks', () => {
     }
   });
 });
+
+describe('Vehicle effects on slopes', () => {
+  it('fits both edges of each skid to the cross-slope', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { quad: new THREE.PlaneGeometry() }, mat: { tireMark: tireMarkMaterial() } });
+    fx.setMarkCount(4);
+    const surface = (x: number, z: number) => ({ y: 12 + .21 * x - .14 * z, grass: false });
+    fx.wheelMarks(0, 0, 0, 2, 2, surface);
+    fx.wheelMarks(.4, 1, 0, 2, 2, surface);
+    const mesh = scene.children[0] as THREE.InstancedMesh;
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < 4; i++) {
+      mesh.getMatrixAt(i, m);
+      for (const x of [-.5,.5]) for (const y of [-.5,.5]) {
+        const point = new THREE.Vector3(x,y,0).applyMatrix4(m);
+        expect(point.y - surface(point.x,point.z).y).toBeCloseTo(.045, 4);
+      }
+    }
+  });
+
+  it('keeps engine smoke low, batches flames and clears the plume on reset', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { spark: new THREE.BoxGeometry() }, mat: {} });
+    fx.init();
+    fx.fxY = 120;
+    fx.engineSmoke(0, 1, 0);
+    fx.update(.45);
+    const mesh = scene.children[1] as THREE.InstancedMesh;
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(0, m);
+    expect(m.elements[13]).toBeGreaterThan(121);
+    expect(m.elements[13]).toBeLessThan(122);
+    fx.engineSmoke(0, 1, 0, true);
+    fx.update(.016);
+    expect(mesh.count).toBeGreaterThan(1);
+    fx.reset();
+    expect(mesh.count).toBe(0);
+  });
+});
+
+describe('Nitro smoke', () => {
+  it('starts behind the tilted tip, expands and dissipates without leaving solid particles', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { spark: new THREE.BoxGeometry() }, mat: {} });
+    fx.init();
+    spyOn(Math, 'random').and.returnValue(.5);
+    fx.fxY = 62;
+    fx.nitroSmoke(4, 61.9, 8, new THREE.Vector3(0,.1,-1).normalize(), 10);
+    fx.update(.016);
+    const mesh = scene.children[1] as THREE.InstancedMesh;
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(0, m);
+    expect(m.elements[13]).toBeGreaterThan(61.9);
+    expect(m.elements[13]).toBeLessThan(62.1);
+    expect(m.elements[14]).toBeLessThan(8);
+    const sizes = mesh.geometry.getAttribute('plume');
+    const width = sizes.getX(0);
+    fx.update(.2);
+    expect(sizes.getX(0)).toBeGreaterThan(width);
+    fx.update(.5);
+    expect(mesh.count).toBe(0);
+    expect((scene.children[0] as THREE.InstancedMesh).count).toBe(0);
+  });
+});

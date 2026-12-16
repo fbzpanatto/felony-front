@@ -17,7 +17,7 @@ export class DriveControls {
   }
 
   read(dt: number, keys: Readonly<Record<string, boolean>>, onFoot: boolean,
-    settings: Pick<GameStateService, 'keyboardThrottle'>, player: Pick<Vehicle, 'usesDriftBrake'>): void {
+    settings: { keyboardThrottle(): ReturnType<GameStateService['keyboardThrottle']> }, player: Pick<Vehicle, 'usesDriftBrake'>): void {
     this.input.steer = (keys['ArrowLeft'] || keys['KeyA'] ? 1 : 0) - (keys['ArrowRight'] || keys['KeyD'] ? 1 : 0);
     if (!onFoot && (keys['ArrowUp'] || keys['KeyW'])) {
       const { linearity, saturation } = settings.keyboardThrottle();

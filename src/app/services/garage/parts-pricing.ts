@@ -11,10 +11,7 @@ import type { PartMods, PartSlot, PartTier } from '../../models/part';
  *    menos glamouroso; peso é ouro (o carro empurra, não é empurrado). A soma
  *    ponderada vira um "poder" em % de aderência equivalente.
  *
- * 2. **Quanto custa esse poder?** A curva é a DOS PNEUS QUE JÁ EXISTEM:
- *    +15% de aderência = $500 (Sport), +30% = $1.500 (Semi-Slick), +45% =
- *    $3.000 (Slick). Interpolar essa reta é o que impede a peça nova de nascer
- *    mais cara por dólar que o pneu que o jogador já compra há meses.
+ * 2. A curva de preço das peças mecânicas mantém as âncoras originais.
  *
  * 3. **Quanto custa a RARIDADE?** Cada peça ocupa um slot e é uma instância
  *    única (motor, turbo, pneu...). O fator de slot e o de tier existem para um
@@ -64,11 +61,6 @@ const FATOR_DO_SLOT: Readonly<Record<PartSlot, number>> = {
 /** Engenharia de cada degrau: o tier 4 não custa 4× o tier 1 à toa. */
 const FATOR_DO_TIER: Readonly<Record<PartTier, number>> = { 1: 1.0, 2: 1.35, 3: 1.8, 4: 2.4 };
 
-/**
- * Âncoras da curva de preço (bonus de aderência em %, preço em reais).
- * Espelham `TIRE_CATALOG` do backend: Sport 15%/$500, Semi-Slick 30%/$1.500,
- * Slick 45%/$3.000. Mudou o pneu no seed? Mude aqui — e vice-versa.
- */
 const ANCORAS_DE_PODER: readonly (readonly [number, number])[] = [
   [0, 0], [15, 500], [30, 1500], [45, 3000],
 ];
@@ -113,7 +105,6 @@ export function poderDaPeca(mods: PartMods): number {
   return poder;
 }
 
-/** Trecho linear da curva dos pneus (extrapola 1%/ $100 depois do slick). */
 function precoDoPoder(poder: number): number {
   const p = Math.max(0, poder);
   for (let i = 1; i < ANCORAS_DE_PODER.length; i++) {

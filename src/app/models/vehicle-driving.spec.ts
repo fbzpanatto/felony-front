@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { attachTrailer, followTrailer, uncoupleTrailer } from '../services/traffic/trailer';
 import { CONFIG } from './constants';
+import { ORGANIC_FACTORY_SPECS } from './organic-vehicle-balance';
 import { Vehicle } from './vehicle';
 
 describe('Vehicle driving', () => {
@@ -247,10 +248,29 @@ describe('Vehicle driving', () => {
     expect(Math.abs(stock.slipAngle)).toBeLessThan(0.015);
   });
 
-  it('softens bus launches and lets the box truck climb off asphalt', () => {
-    const bus = new Vehicle('player', 'bus', 0xffffff);
+  for (const type of ['bus', 'truck', 'semi'] as const) {
+    it(`lets the player pull away uphill in an Organic City ${type}`, () => {
+      const customSpec = { ...CONFIG.VEHICLES[type], ...ORGANIC_FACTORY_SPECS[type] };
+      const car = new Vehicle('player', type, 0xffffff, { customSpec });
+      if (type === 'semi') attachTrailer(car);
+      for (let frame = 0; frame < 300; frame++) car.step(CONFIG.FIXED_DT, accelerate, true, 0.08);
+      expect(car.speed * 3.6).toBeGreaterThan(18);
+    });
+  }
+
+  it('keeps traffic launches and high-speed bus acceleration unchanged', () => {
+    const bus = new Vehicle('traffic', 'bus', 0xffffff);
     bus.step(CONFIG.FIXED_DT, accelerate, true);
     expect(bus.speed / CONFIG.FIXED_DT).toBeCloseTo(bus.spec.accel * 0.75, 8);
+    const player = new Vehicle('player', 'bus', 0xffffff);
+    for (const car of [bus, player]) {
+      car.speed = 15;
+      car.step(CONFIG.FIXED_DT, accelerate, true);
+    }
+    expect(player.speed).toBeCloseTo(bus.speed, 8);
+  });
+
+  it('lets the box truck climb off asphalt', () => {
     const truck = new Vehicle('player', 'truck', 0xffffff);
     for (let i = 0; i < 180; i++) truck.step(CONFIG.FIXED_DT, accelerate, false, 0.08);
     expect(truck.speed).toBeGreaterThan(3);

@@ -13,6 +13,7 @@
     "car:preview": "node tools/car-preview/shot.cjs",
     "car:blueprint": "node tools/car-preview/blueprint.cjs",
     "test:street-contract": "node tools/street-authority/test-contract.cjs",
+    "build:drift": "node tools/drift/build.cjs",
     "build:street-world": "node tools/street-authority/build-world.cjs"
   },
   "private": true,
