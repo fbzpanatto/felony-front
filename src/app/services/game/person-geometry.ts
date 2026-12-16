@@ -29,10 +29,6 @@ const COLOR_BACKPACK_PKT = 0x1a1d26;   // Bolso externo da mochila
 const COLOR_CAP_CROWN = 0x2c3748;      // Copa do boné streetwear
 const COLOR_CAP_VISOR = 0x202836;      // Aba do boné
 const COLOR_TIE_RED = 0xc82829;        // Elástico do rabo de cavalo
-const COLOR_SHOE_DARK = 0x2e3544;      // Cabedal do tênis urbano
-const COLOR_SHOE_WHITE = 0xebeef4;     // Cabedal do tênis branco (protagonista)
-const COLOR_SHOE_ACCENT = 0xcfd6e2;    // Detalhe cinza claro do tênis branco
-const COLOR_SOLE = 0xf2f4f8;           // Solado de borracha branca (< 0.95)
 const COLOR_DENIM_DEFAULT = 0x232936;  // Calça escura padrão
 
 // Cache de geometrias compartilhadas para evitar reconstrução e GC a cada partida

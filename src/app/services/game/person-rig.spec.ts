@@ -1,5 +1,4 @@
-import * as THREE from 'three';
-import { PERSON_THIGH, PERSON_SHIN, advancePersonPhase, personCycleDistance, personStride } from './person-rig';
+import { PERSON_THIGH, PERSON_SHIN, advancePersonPhase, personStride } from './person-rig';
 
 describe('person rig', () => {
   it('moves the lifted foot forward and the supporting foot backward', () => {

@@ -175,7 +175,7 @@ export function penthouse(job: Job): void {
 }
 
 export function buildShop(job: Job): void {
-  const { p, h, floors } = job;
+  const { p, floors } = job;
   const retail = retailGlazing(job);
   upperFaces({ ...job, exteriorWallOnly: true }, p.pick(job.style.faceWindows, 2), BAY_M);
   groundFaces(job);

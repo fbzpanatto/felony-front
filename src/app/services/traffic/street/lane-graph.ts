@@ -357,7 +357,7 @@ class Builder {
   private readonly flags: number[] = [];
   private readonly keys: string[] = [];
 
-  constructor(network: StreetNetwork, private readonly geometry: StreetGeometry, private readonly tile?: StreetTileLaneInput, private readonly spans: readonly RiverSpan[] = tile?.spans ?? [], private readonly flyover: StreetFlyover | undefined = tile?.flyover) {
+  constructor(network: StreetNetwork, geometry: StreetGeometry, private readonly tile?: StreetTileLaneInput, private readonly spans: readonly RiverSpan[] = tile?.spans ?? [], private readonly flyover: StreetFlyover | undefined = tile?.flyover) {
     this.network = tile ? this.withSeam(network, tile) : network;
     this.nodes = new Map(this.network.nodes.map(node => [node.id, node] as const));
     geometry.junctions.forEach(junction => this.registerJunction(junction));

@@ -7,8 +7,6 @@ import { VehicleType } from '../../src/app/models/types';
 import { createSceneLights } from '../../src/app/services/graphics/scene-rig';
 import { wheelSlotsFor } from '../../src/app/services/vehicles/factory/wheels';
 import { getStylizedRigModule } from '../../src/app/services/vehicles/stylized/registry';
-import { passengerRigModule } from '../../src/app/services/vehicles/stylized/passenger/rig';
-import { RONIN_A80_RIG } from '../../src/app/services/vehicles/stylized-ronin-a80-car';
 import { semiLiveryMaterial } from '../../src/app/services/vehicles/liveries/semi';
 import { SEMI_LIVERY_COLORS } from '../../src/app/models/vehicle-liveries';
 import { semiCabStripeGeometry, semiTrailerLiveryGeometry } from '../../src/app/services/vehicles/stylized/semi/rig';
@@ -28,9 +26,8 @@ const studio = query.get('studio') === 'on';
 const WIDTH = studio ? 1000 : 1100;
 const HEIGHT = studio ? 1000 : 600;
 
-const a80 = query.get('type') === 'ronin-a80';
-const semi = query.get('type') === 'semi';
-const type = (a80 ? 'ronin' : semi ? 'semi' : query.get('type') ?? 'kaido') as VehicleType;
+const type = (query.get('type') ?? 'kaido') as VehicleType;
+const semi = type === 'semi';
 const view = query.get('view') ?? 'front34';
 const lampsOn = query.get('lamps') === 'on';
 const livery = query.get('livery');
@@ -74,7 +71,7 @@ if (game) {
 if (!studio) scene.add(new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x555a60 })));
 
 const spec = semi ? { ...CONFIG.VEHICLES.semi, len: SEMI_TRAIN_LEN } : CONFIG.VEHICLES[type];
-const module = a80 ? passengerRigModule(['ronin'], RONIN_A80_RIG) : getStylizedRigModule(type);
+const module = getStylizedRigModule(type);
 if (!module) throw new Error(`no stylized rig registered for ${type}`);
 const lamp = (hex: number): THREE.Material => new THREE.MeshBasicMaterial({ color: hex });
 const semiRig = semi ? buildSemiRig({ head: new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: lampsOn ? 2.5 : 0 }), tail: lamp(0xff3030), blinker: lamp(0xffa000) }, color) : null;

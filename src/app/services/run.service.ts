@@ -4,7 +4,6 @@ import { finalize, firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from './auth.service';
 import { PlayerApiService } from './api/player-api.service';
 import { ApiRunEvent, ApiRunEndRequest, ApiRunEndResponse, ApiRunTickResponse } from './api/api.types';
-import { CONFIG } from '../models/constants';
 import { GameStateService } from './game-state.service';
 import { RUN_WORLD_SCHEMA_V1 } from '../models/run-world';
 import { ApiRunAdmissionIntent, ApiRunAdmissionResponse, RunAdmissionError } from './api/run-admission';

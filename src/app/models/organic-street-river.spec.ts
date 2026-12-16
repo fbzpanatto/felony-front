@@ -5,7 +5,7 @@ import { buildStreetStreamTile, streetTileContract, streetTileOrigin, type Stree
 import { buildStreetTileCity, newStreetTileCityMemo, type StreetNets, type StreetTileCity } from './organic-street-tile-city';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from './world-descriptor';
 import { BRIDGE_CREST_M, BRIDGE_MAX_GRADE, deckAt, spanHeight, type DeckSample, type RiverSpan } from './world-bridges';
-import { inRiverBed, inRiverCorridor, inRiverWater, riverBankOfRow, riverCentreZ } from './world-rivers';
+import { inRiverBed, inRiverCorridor, inRiverWater, riverBankOfRow } from './world-rivers';
 
 const SEEDS = ['deadbeefdeadbeefdeadbeefdeadbeef', '12345678901234567890123456789012', 'x1'];
 const INTRUSION_SEEDS = ['deadbeefdeadbeefdeadbeefdeadbeef', '12345678901234567890123456789012', '1234567890abcdef1234567890abcdef'];

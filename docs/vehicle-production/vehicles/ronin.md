@@ -2,6 +2,10 @@
 
 ## Current handoff
 
+The game and `npm run car:preview -- ronin` use the [installed GLB](../../../public/assets/cars/ronin/model.glb) through the [vehicle registry](../../../src/app/services/vehicles/stylized/registry.ts). The procedural A80 prototype was retired at the user's request on 2026-12-16. No prototype review is pending.
+
+## Archived prototype handoff (2026-11-17)
+
 - Updated 2026-11-17 on base `e0c9fd0` (dirty, unrelated paths exist). The user asked for a ronin built only with Three.js, the same way as the bus, then chose the untextured Tripo mesh `2000_cru.glb` as the form reference.
 - Live rig: `glbRigModule(ronin-demo, RONIN_GLB)`, the user's textured Tripo GLB installed the same day (`public/assets/cars/ronin/model.glb`, front-left wheel rebuilt, tires split). Unchanged by this work.
 - New bench prototype `RONIN_A80_RIG` (`stylized-ronin-a80-car.ts`, `stylized/ronin-a80/`): closed cross-section loft along the length through `loftClosedSections`, the bus helper. Sections come from monotone curves fitted to the mesh (`curves.ts`: centre top, underside, waist, crown) and a fixed section recipe (`surface.ts`: flank with rocker ledge between the arches, shoulder roll, leaning side glass, top surface, fillet at the junction). Arches are cut into the sections; the ends roll on quarter ellipses onto a flat end face, starting on the loft's own slope. The wing is one rounded section swept along an inverted U. Glass and its backing are patches conformed to the same surface functions.

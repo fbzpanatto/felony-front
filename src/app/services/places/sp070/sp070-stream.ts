@@ -7,7 +7,6 @@ import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cach
 import type { Buckets } from '../../city/buckets';
 import type { Chunk } from '../../city/chunk-mesh';
 import type { StreetTileLanes } from '../../traffic/street/lane-graph';
-import type { RealRoad } from '../real-road/real-road';
 import { disposeRoadTile, roadTileSteps } from '../real-road/road-mesh';
 import { sp070LanesSteps, type Sp070Lanes, type Sp070Port } from './sp070-lanes';
 import { sp070DevSpot, type Sp070DevSpotKind } from './sp070-dev-spots';
@@ -55,7 +54,6 @@ export class Sp070Stream {
   private phase: Phase = 'idle';
   private pack: Sp070Pack | null = null;
   private job: Generator<void, void, void> | null = null;
-  private west: RealRoad | null = null;
   private guardPost?: GuardPost;
   private forest?: ForestAssets | null;
   private tileJob: { readonly key: string; readonly steps: Generator<void, THREE.Group, void> } | null = null;
@@ -230,7 +228,6 @@ export class Sp070Stream {
   private *construct(): Generator<void, void, void> {
     const pack = this.pack!;
     const west = yield* buildCarriageway(pack, 'w', this.exitX, pack.heightAt);
-    this.west = west;
     const east = yield* buildCarriageway(pack, 'e', this.exitX, (x, z) => west.terrainHeight(x, z));
     this.road = yield* assembleSp070(pack, east, west, this.exitX);
     this.addUTurn(this.road);

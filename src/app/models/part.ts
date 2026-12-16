@@ -1,4 +1,4 @@
-import type { TireType, VehicleSpec } from './types';
+import type { VehicleSpec } from './types';
 
 /**
  * PEÇAS DE TUNING — o "equipamento" do carro.

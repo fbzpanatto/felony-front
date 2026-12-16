@@ -182,7 +182,7 @@ export function flatCap(
 
 /** Placa fechada de quatro cantos (parabrisas, lanternas, grelhas). */
 export function plate(corners: readonly Pt3[], thickness: number): THREE.BufferGeometry {
-  const [p0, p1, p2, p3] = corners;
+  const [p0, p1, , p3] = corners;
   const n = new THREE.Vector3(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
     .cross(new THREE.Vector3(p3[0] - p0[0], p3[1] - p0[1], p3[2] - p0[2]))
     .normalize()

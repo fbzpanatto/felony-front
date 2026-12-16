@@ -94,7 +94,7 @@ function buildSp070(): Highway {
 }
 
 function buildHighways(): readonly Highway[] {
-  const { minX, maxX, minZ, maxZ } = cityBoundsM();
+  const { minX, maxX, maxZ } = cityBoundsM();
   return [
     buildSp070(),
     buildHighway('highway-south', { x: 0, z: maxZ }, { x: 0, z: RING_HALF_M.z }),

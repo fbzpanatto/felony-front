@@ -19,7 +19,6 @@ import { VAN_GLB } from './van-glb';
 import { STYLIZED_SHOGUN_TYPES } from '../stylized-shogun-car';
 import { MOTO_KIT, motoGlbModule } from './moto/glb';
 import { glbKitModule } from './glb-kit';
-import { FACET_POLICE_RIG } from '../stylized-facet-police-car';
 import { KANJO_GLB } from './kanjo-glb';
 import { DMC_RIG, STYLIZED_DMC_TYPES } from '../stylized-dmc-car';
 import { passengerRigModule } from './passenger/rig';
@@ -117,7 +116,7 @@ const motoModule = motoGlbModule(MOTO_KIT);
 const patrolModule = glbRigModule(glbKitModule(['interceptor'], 0), {
   ...INTERCEPTOR_GLB, bodyOffsetY: -0.04, rim: 'ten', rimRatio: 0.77,
 });
-const POLICE_STYLES = { legacy: policeModule, facet: FACET_POLICE_RIG, glb: patrolModule };
+const POLICE_STYLES = { legacy: policeModule, glb: patrolModule };
 const POLICE_STYLE: keyof typeof POLICE_STYLES = 'glb';
 
 
