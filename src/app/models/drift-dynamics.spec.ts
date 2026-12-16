@@ -1,0 +1,82 @@
+import { factorySpec } from '../services/api/vehicle-spec';
+import { CONFIG } from './constants';
+import { DriftDynamics } from './drift-dynamics';
+import { Vehicle } from './vehicle';
+
+const dt = CONFIG.FIXED_DT;
+const gas = { throttle: 1, steer: 0, brake: 0, handbrake: false };
+
+function stock(type: 'sedan' | 'apex', degrees = 0): Vehicle {
+  const customSpec = factorySpec(type, CONFIG.VEHICLES[type]);
+  const car = new Vehicle('player', type, 0xffffff, { customSpec });
+  car.speed = 28 / 3.6;
+  car.vel.set(0, car.speed);
+  car.driftThrottle = 1;
+  if (degrees) {
+    car.angle = car.slipAngle = degrees * Math.PI / 180;
+    car.lateral = -car.speed * Math.sin(car.angle);
+    car.drifting = true;
+    car.driftCarry = car.driftSide = 1;
+  }
+  return car;
+}
+
+describe('Organic City stock drift', () => {
+  for (const type of ['sedan', 'apex'] as const) {
+    for (const side of [-1, 1]) {
+      it(`links a low-speed S in the ${type} starting on side ${side}`, () => {
+        const car = stock(type);
+        for (let i = 0; i <= 100; i++) {
+          const steer = i < 20 ? side : i < 63 ? -side : 0;
+          car.step(dt, { ...gas, steer, handbrake: i < 12 }, true);
+          expect(car.drifting).withContext(String(i)).toBeTrue();
+          if (i === 20) expect(side * car.slipAngle).toBeGreaterThan(0.35);
+        }
+        expect(side * car.slipAngle).toBeLessThan(-0.2);
+        expect(car.speed * 3.6).toBeGreaterThan(32);
+      });
+    }
+
+    it(`preserves angular velocity when the ${type} spins`, () => {
+      const car = stock(type, 24);
+      const lock = { ...gas, steer: 1 };
+      let delta = 0;
+      for (let i = 0; i < 120 && !car.driftSpinT; i++) {
+        const start = car.angle;
+        car.step(dt, lock, true);
+        delta = car.angle - start;
+      }
+      expect(car.driftSpinT).toBeGreaterThan(0);
+      expect(car.slipAngle).toBeGreaterThan(1);
+      const before = car.angle;
+      car.step(dt, lock, true);
+      expect(car.angle - before).toBeCloseTo(delta, 6);
+      for (let i = 0; i < 65; i++) car.step(dt, { ...gas, throttle: 0 }, true);
+      expect(car.driftSpinT).toBe(0);
+      expect(car.speed).toBeGreaterThanOrEqual(0);
+    });
+  }
+
+  it('recovers speed under power without giving the sedan free speed on lift', () => {
+    const sedan = stock('sedan', 24);
+    const apex = stock('apex', 24);
+    const coast = stock('sedan', 24);
+    for (let i = 0; i < 180; i++) {
+      sedan.step(dt, gas, true);
+      apex.step(dt, gas, true);
+      coast.step(dt, { ...gas, throttle: 0 }, true);
+    }
+    expect(sedan.drifting && apex.drifting).toBeTrue();
+    expect(sedan.speed * 3.6).toBeGreaterThan(35);
+    expect(apex.speed).toBeGreaterThan(sedan.speed);
+    expect(coast.speed * 3.6).toBeLessThan(28);
+  });
+
+  it('allows recovery at the same angle that triggers a fast opening spin', () => {
+    const dynamics = new DriftDynamics();
+    const limit = CONFIG.DRIFT_SPIN_SLIP;
+    const slip = limit - 0.1;
+    expect(dynamics.losesGrip(slip, limit, slip - 0.03, dt)).toBeTrue();
+    expect(dynamics.losesGrip(slip, limit, slip + 0.03, dt)).toBeFalse();
+  });
+});

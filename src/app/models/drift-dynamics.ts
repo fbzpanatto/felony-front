@@ -1,0 +1,39 @@
+import { CONFIG } from './constants';
+import { clamp } from './utils';
+
+export class DriftDynamics {
+  private swingTime = 0;
+  private spinRate = 0;
+
+  reset(): void {
+    this.swingTime = this.spinRate = 0;
+  }
+
+  crossing(dt: number, side: number, steer: number, slip: number): boolean {
+    if (side * steer < -0.25 && side * slip > CONFIG.DRIFT_EXIT_SLIP) {
+      this.swingTime = CONFIG.DRIFT_SWING_TIME;
+    } else {
+      this.swingTime = Math.max(0, this.swingTime - dt);
+    }
+    return this.swingTime > 0;
+  }
+
+  losesGrip(slip: number, limit: number, previous: number, dt: number): boolean {
+    const opening = (Math.abs(slip) - Math.abs(previous)) / dt;
+    const margin = clamp(opening * CONFIG.DRIFT_SPIN_LOOKAHEAD, 0, CONFIG.DRIFT_SPIN_MARGIN);
+    return opening > 0 && Math.abs(slip) >= limit - margin;
+  }
+
+  beginSpin(rate: number): void {
+    this.swingTime = 0;
+    this.spinRate = rate;
+  }
+
+  spinYaw(dt: number, remaining: number, yaw: number, grip: number): number {
+    const recovery = 1 - remaining / CONFIG.DRIFT_SPIN_TIME;
+    const blend = recovery * recovery * (3 - 2 * recovery);
+    const result = this.spinRate + (yaw - this.spinRate) * blend;
+    this.spinRate *= Math.exp(-grip * dt);
+    return result;
+  }
+}

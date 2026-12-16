@@ -256,7 +256,7 @@ export function linhasDyno(
     },
     {
       label: 'DRIFT · TOLERÂNCIA',
-      hint: 'Ângulo de drift a partir do qual o carro roda. Mais alto = mais margem para contra-esterçar.',
+      hint: 'Limite de ângulo do drift. Se a traseira abrir rápido, o carro pode rodar antes.',
       antes: `${Math.round(antes.driftTolerance)}°`,
       depois: `${Math.round(depois.driftTolerance)}°`,
       melhor: cmp(antes.driftTolerance, depois.driftTolerance, true, 0.002),
