@@ -1,5 +1,5 @@
 const { execFileSync } = require('node:child_process');
-const { mkdtempSync, rmSync } = require('node:fs');
+const { existsSync, mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { buildSync } = require('esbuild');
@@ -13,6 +13,11 @@ try {
     platform: 'node', bundle: true, outfile: payload,
   });
   execFileSync(process.execPath, [path.join(__dirname, 'build-world.cjs'), world], { stdio: 'inherit' });
+  const runtime = path.resolve(__dirname, '../../../felony-backend/runtime/street-world.cjs');
+  if (!existsSync(runtime)) console.warn('Street runtime missing. Checking the temporary worker only.');
+  else if (!readFileSync(world).equals(readFileSync(runtime))) {
+    throw new Error('Street runtime outdated. Run npm run build:street-world -- --local.');
+  }
   execFileSync(process.execPath, ['--test', payload, 'campos.test.cjs', 'highway.test.cjs'], {
     cwd: __dirname, stdio: 'inherit', env: { ...process.env, STREET_WORLD: world },
   });

@@ -9,6 +9,7 @@ import { streetPlaySchema } from '../../../felony-backend/src/interfaces/street-
 import { environment } from '../../src/environments/environment';
 import type { Vehicle } from '../../src/app/models/vehicle';
 import { PlayerApiService } from '../../src/app/services/api/player-api.service';
+import { STREET_VERSION } from '../../src/app/services/game/street-version';
 import { StreetWorldAuthority, type StreetRequest, type StreetResponse } from '../../src/app/services/game/street-world-authority';
 
 test('street HTTP payloads survive the backend schema unchanged', async () => {
@@ -45,6 +46,7 @@ test('street HTTP payloads survive the backend schema unchanged', async () => {
   ]);
   for (const { url, body } of calls) {
     assert.equal(url, environment.apiUrl + '/runs/' + runId + '/street');
+    assert.equal(body.streetVersion, STREET_VERSION);
     assert.deepEqual(streetPlaySchema.parse(body), body);
     assert.deepEqual(body.traffic, [car]);
     assert.deepEqual(body.events, ['pick', 'enter'].includes(body.action.kind) ? undefined : [{ type: 'drift', amount: 10 }]);

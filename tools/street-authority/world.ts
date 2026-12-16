@@ -3,7 +3,7 @@ import { truckStickerBrand } from '../../src/app/models/collectibles';
 import type { VehicleType } from '../../src/app/models/types';
 import { TILE_WIDTH_M, TILE_DEPTH_M } from '../../src/app/models/world-descriptor';
 import { DEFAULT_STREET_SEED } from '../../src/app/services/city/world-seed';
-import { GHOST, type StreetTileLanes } from '../../src/app/services/traffic/street/lane-graph';
+import { GHOST, nearestOnPaths, placePath, type StreetTileLanes } from '../../src/app/services/traffic/street/lane-graph';
 import { CAMPOS_HOME, camposRespawn } from '../../src/app/services/places/campos-town/town-services';
 import { CAMPOS_LANE_KEY, CAMPOS_TRAFFIC, townLanes } from '../../src/app/services/places/campos-town/town-lanes';
 import { loadTown } from '../../src/app/services/places/campos-town/town-loader';
@@ -14,7 +14,6 @@ import { sp070LanesSteps, type Sp070Lanes } from '../../src/app/services/places/
 import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX } from '../../src/app/services/places/sp070/sp070-road';
 
 import { firstTrafficStation, populationSpacing, trafficAppearance, type TrafficObservation } from '../../src/app/services/traffic/street/traffic-identity';
-import { nearestOnPaths, placePath } from '../../src/app/services/traffic/street/lane-graph';
 
 import { HITCH_LIMIT } from '../../src/app/services/traffic/trailer';
 import { SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_LEN } from '../../src/app/services/vehicles/stylized/semi/rig';
@@ -159,7 +158,7 @@ export function makeWorld(seed: string) {
         Math.sin(car.angle), Math.cos(car.angle), hit, car.y)) return 'RUA_CARRO_FORA_DA_VIA';
       const road = area.graph.paths[hit.path]!;
       if (urban && path.id !== road.id && !last && !path.succ.includes(road.id)) return 'RUA_CARRO_ROTA';
-      if (!urban && !nearby && (!placePath(path) || !placePath(road) || (!last && path.edgeId !== road.edgeId))) return 'RUA_CARRO_ROTA';
+      if (!urban && !nearby && (!placePath(road) || (!last && path.edgeId !== road.edgeId))) return 'RUA_CARRO_ROTA';
       const k = hit.seg, offset = hit.s - road.cum[k]!;
       const laneY = road.ys[k]! + (road.ys[k + 1]! - road.ys[k]!) * offset / (road.cum[k + 1]! - road.cum[k]! || 1);
       const grade = Math.abs(road.ys[k + 1]! - road.ys[k]!) / Math.max(0.01, road.cum[k + 1]! - road.cum[k]!);

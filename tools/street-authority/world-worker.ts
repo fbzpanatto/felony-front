@@ -3,7 +3,7 @@ import { DEFAULT_STREET_SEED, loadPlaces, makeWorld, stickerId } from './world';
 import { streetServiceAt } from '../../src/app/services/city/street-services';
 import { CAMPOS_SERVICES } from '../../src/app/services/places/campos-town/town-services';
 
-if (!parentPort) throw new Error('Organic City requires a worker thread');
+if (!parentPort) throw new Error('Street world requires a worker thread');
 const port = parentPort;
 declare const PLACE_PACKS: Record<string, unknown>;
 
@@ -13,7 +13,7 @@ globalThis.fetch = (async (url: string) => {
 }) as unknown as typeof fetch;
 
 const world = makeWorld(DEFAULT_STREET_SEED);
-const places = loadPlaces(DEFAULT_STREET_SEED).catch((error: unknown) => console.warn('SP-070 lanes unavailable', error));
+const places = loadPlaces(DEFAULT_STREET_SEED).catch((error: unknown) => console.warn('Street lane loading failed', error));
 const methods = {
   spawn: () => world.spawn,
   homes: world.garageHomes,

@@ -1,4 +1,4 @@
-import { pavement } from './road-mesh';
+import { pavement, pavementTones } from './road-mesh';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoad, roadBends, roadChunks, type RoadPoint } from './real-road';
 
 function straightRoad() {
@@ -13,6 +13,26 @@ function straightRoad() {
 }
 
 describe('realRoad on a straight 200 m axis', () => {
+  it('keeps white and yellow paint above the same grade on highways and town streets', () => {
+    const level = (x: number) => 982 + x * 0.08;
+    const sections = straightRoad().sections.slice(0, 2);
+    for (const { p } of sections) p.y = level(p.x);
+    const streets = { level, laneWidth: () => LANE_WIDTH, walkWidth: () => 0 };
+    for (const style of [undefined, streets]) {
+      const { geometry } = pavement({ sections }, [0], undefined, style);
+      const { position, color } = geometry.attributes;
+      for (const tone of [pavementTones.white, pavementTones.yellow]) {
+        const gaps: number[] = [];
+        for (let i = 0; i < position.count; i++) {
+          if (color.getX(i) === Math.fround(tone.r)) gaps.push(position.getY(i) - level(position.getX(i)));
+        }
+        expect(Math.min(...gaps)).toBeCloseTo(0.025, 3);
+        expect(Math.max(...gaps)).toBeCloseTo(0.025, 3);
+      }
+      geometry.dispose();
+    }
+  });
+
   it('clips four-metre dashes across tiles in the same draw as the deck', () => {
     const road = straightRoad();
     const spans = road.sections.map((_, i) => i).filter(i => {
