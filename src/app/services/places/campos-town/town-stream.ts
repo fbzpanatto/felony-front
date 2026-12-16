@@ -97,11 +97,9 @@ export class TownStream {
       townParks(group, tile, floor, this.world.water, edges);
       canPlant = plantingArea(pack, tile, overlay);
       verge = townVerge(pack, tile, canPlant, floor);
-      const streets = yield* townRoad(pack, tile, edges, route.sections[1]);
+      const streets = yield* townRoad(pack, tile, edges, route.sections[1], this.world.grade);
       const deck = new TownDeck();
       for (const index of streets.spans) deck.add(streets.sections[index], streets.sections[index+1]);
-      this.world.decks.set(tile, deck);
-      this.world.barriers.set(tile, edges);
       group.add(ground.mesh);
       roadView(group, ground.mesh);
       const water = yield* townWaterMesh(this.world.water, tile, ground.mesh.geometry);
@@ -110,7 +108,9 @@ export class TownStream {
         roadView(group, water);
       }
       forestTerrain(group, ground.mesh, this.assets);
-      townPavement(group, streets, deck, route.sections[1], access, this.materials['apron'] as THREE.MeshStandardMaterial);
+      yield* townPavement(group, streets, deck, route.sections[1], access, this.materials['apron'] as THREE.MeshStandardMaterial);
+      this.world.decks.set(tile, deck);
+      this.world.barriers.set(tile, edges);
       yield;
       group.userData['terrain'] = material;
       group.userData['overlay'] = overlay;

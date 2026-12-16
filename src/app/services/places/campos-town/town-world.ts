@@ -1,6 +1,7 @@
 import { TownWater } from './town-water';
 import { SummitBlend } from './summit-blend';
-import { DeckContact, TownDeck } from './town-deck';
+import { TownGrade } from './town-grade';
+import { TownDeck } from './town-deck';
 import { MathUtils, Vector2 } from 'three';
 import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 import type { GutterHit, GutterProbe } from '../../../models/gutter';
@@ -20,6 +21,7 @@ export class TownWorld implements PlaceRoad {
   readonly route = mountain();
   readonly blend: SummitBlend;
   readonly water: TownWater;
+  readonly grade: TownGrade;
   readonly chunks = roadChunks(this.route, (x, z) => halfKey(Math.floor(x / (W/2)), Math.floor(z / (D/2))));
   readonly floors = new Map<TownTile, (x: number, z: number) => number>();
   readonly decks = new Map<TownTile, TownDeck>();
@@ -35,6 +37,7 @@ export class TownWorld implements PlaceRoad {
       const i = Math.round(x/W), j = Math.round(z/D);
       for (let a = i-1; a <= i+1; a++) for (let b = j-1; b <= j+1 && b < 37; b++) this.corridor.add(key(a,b));
     }
+    this.grade = new TownGrade(pack);
     this.water = new TownWater(pack);
     this.blend = new SummitBlend(pack, (i,j) => this.has(i,j));
   }
@@ -66,28 +69,30 @@ export class TownWorld implements PlaceRoad {
     return carve === 1 ? mountain : MathUtils.lerp(urban, mountain, carve);
   }
 
-  private readonly contact = new DeckContact();
+  private readonly contact = { asphalt: false };
 
-  private deckHeight(x: number, z: number, shoulder: number, hit?: GutterHit, visual = false) {
-    this.contact.reset();
+  private deckHeight(x: number, z: number, shoulder: number, hit?: GutterHit) {
+    this.contact.asphalt = false;
+    let y = -Infinity, verge = false;
     for (let u = Math.round((x-REACH)/W); u <= Math.round((x+REACH)/W); u++) {
       for (let v = Math.round((z-REACH)/D); v <= Math.round((z+REACH)/D); v++) {
         const owner = this.pack.tile(u,v);
         if (!owner) continue;
         const deck = this.decks.get(owner);
         if (!deck) continue;
-        if (visual) {
-          this.contact.top = Math.max(this.contact.top, deck.pavementY(x,z));
+        if (hit) {
+          const level = deck.height(x,z,shoulder,hit,this.contact);
+          if (this.contact.asphalt) return level;
           continue;
         }
-        const level = deck.height(x,z,shoulder,hit,this.contact);
-        if (hit && this.contact.asphalt) return level;
+        y = Math.max(y,deck.pavementY(x,z));
+        if (!Number.isFinite(y) && !verge) verge = Number.isFinite(deck.height(x,z,shoulder));
       }
     }
-    return this.contact.height;
+    return !Number.isFinite(y) && verge ? this.grade.at(x,z) : y;
   }
 
-  groundY(worldX: number, worldZ: number, visual = false): number | null {
+  groundY(worldX: number, worldZ: number): number | null {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
     const i = Math.round(x/W), j = Math.round(z/D);
     if (!this.has(i,j)) return null;
@@ -95,13 +100,9 @@ export class TownWorld implements PlaceRoad {
     const near = this.route.sample(x,z);
     if (z >= 0 && near.offset <= near.radius + RAIL_OFFSET) return TOP.y + near.height;
     if (!tile) return TOP.y + this.route.terrainHeight(x,z,near);
-    if (visual) {
-      const pavement = this.deckHeight(x,z,RAIL_OFFSET,undefined,true);
-      if (Number.isFinite(pavement)) return TOP.y + pavement;
-    }
     const deck = this.deckHeight(x,z,RAIL_OFFSET);
     if (Number.isFinite(deck)) return TOP.y + deck;
-    if (this.pack.clearance(x,z) <= RAIL_OFFSET) return TOP.y + this.pack.height(tile,x,z);
+    if (this.pack.clearance(x,z) <= RAIL_OFFSET) return TOP.y + this.grade.at(x,z);
     return TOP.y + (this.floors.get(tile)?.(x,z) ?? this.water.shape(x,z,this.terrain(tile,x,z)));
   }
 

@@ -247,6 +247,26 @@ export class TownPack {
       MathUtils.lerp(h[n + COLS], h[n + COLS + 1], u - i), v - j) / 10;
   }
 
+  streetLevel(x: number, z: number): number {
+    const nearby = this.cells.get(key(Math.floor(x/CELL), Math.floor(z/CELL)));
+    let sum = 0, weight = 0;
+    if (nearby) for (const s of nearby) {
+      const rx = x - s.x, rz = z - s.z;
+      const projection = (rx*s.dx + rz*s.dz) * s.invLengthSq;
+      const t = MathUtils.clamp(projection,0,1);
+      const d2 = (rx-t*s.dx)**2 + (rz-t*s.dz)**2;
+      const radius = MathUtils.lerp(s.radius,s.endRadius,t);
+      const w = Math.max(0, 1 - d2 / (radius+6)**2)**3 / (4+d2);
+      if (!w) continue;
+      const extension = this.degree.get(t === 0 ? s.a : s.b) === 2 ? projection-t : 0;
+      sum += (s.y + (t+extension)*s.dy) * w;
+      weight += w;
+    }
+    if (weight) return sum/weight;
+    const tile = this.tile(Math.round(x/W),Math.round(z/D));
+    return tile ? this.height(tile,x,z) : 0;
+  }
+
   height(tile: TownTile, x: number, z: number, bed = 0): number {
     if (x === 0 && z === 0) return -bed;
     const raw = this.naturalHeight(tile, x, z);

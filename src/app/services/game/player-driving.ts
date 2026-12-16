@@ -131,7 +131,7 @@ export class PlayerDriving extends DriveControls {
     const player = this.host.player;
     if (player.deckLevel === 1) return { y: streetOverpassY(x, z) + TOP_LIFT, grass: false };
     if (player.onViaduct) return { y: viaductSurfaceY(player, x, z) + 0.08, grass: false };
-    const surface = this.city.wheelSurface(x, z, true);
+    const surface = this.city.wheelSurface(x, z);
     if (surface.absoluteY) return surface;
     const deck = streetDeckY(x, z);
     return { y: deck + (player.onPlaceRoad ? 0 : surface.y), grass: surface.grass };

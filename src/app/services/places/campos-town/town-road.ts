@@ -1,3 +1,4 @@
+import { TownGrade } from './town-grade';
 import { TownCorners } from './town-corners';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
 import { MathUtils, Vector2, Vector3 } from 'three';
@@ -83,6 +84,7 @@ function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>,
 }
 
 export interface TownRoad {
+  level: (x: number, z: number) => number;
   sections: RoadSection[];
   spans: number[];
   caps: Map<number, RoadSection>;
@@ -95,7 +97,7 @@ export interface TownRoad {
   skipEdge: (s: RoadSection, side: -1 | 1) => boolean;
 }
 
-export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers, summit?: RoadSection): Generator<void, TownRoad> {
+export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers, summit?: RoadSection, grade = new TownGrade(pack)): Generator<void, TownRoad> {
   const sections: RoadSection[] = [], spans: number[] = [];
   const forks: RoadSection[][] = [[], []];
   const widths = new Map<RoadSection, TownSpan>();
@@ -176,6 +178,6 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     const room = pack.clearance(s.p.x + s.tz*outer, s.p.z - s.tx*outer);
     return MathUtils.lerp(.25, 1.4, MathUtils.smoothstep(room,.1,1.9));
   }
-  return { sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
+  return { level: grade.at, sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
     laneCount: s => widths.get(s)!.road.lanes, laneWidth: s => widths.get(s)?.laneWidth ?? 0 };
 }

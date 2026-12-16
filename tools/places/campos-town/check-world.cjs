@@ -19,10 +19,13 @@ buildSync({
       export * from './src/app/services/places/campos-town/town-lots';
       export * from './src/app/services/graphics/chunk-view-cull';
       export { STATIC_SHADOW } from './src/app/services/graphics/shadow-cache';
+      export { drain } from './src/app/services/city/street-pacer';
       export * as THREE from 'three';
       export * from './src/app/services/places/real-road/road-mesh';
       export * from './src/app/services/places/campos-town/town-walls';
       export * from './src/app/services/places/campos-town/town-road';
+      export * from './src/app/services/places/campos-town/town-pavement';
+      export { Vehicle } from './src/app/models/vehicle';
       export * from './src/app/services/places/campos-town/town-deck';
       export * from './src/app/services/places/campos-town/town-services';
       export * from './src/app/services/places/campos-town/town-fork';
@@ -86,6 +89,7 @@ const markings = forkMarkings(streets.forks);
 assert(markings && markings.geometry.attributes.position.array.every(Number.isFinite));
 const deck = new TownDeck();
 for (const i of streets.spans) deck.add(streets.sections[i], streets.sections[i+1]);
+require(outfile).drain(require(outfile).townPavementMeshes(streets, deck));
 world.decks.set(tile, deck);
 world.barriers.set(tile,barriers);
 for (const side of [-1,1]) {

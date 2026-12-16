@@ -14,7 +14,9 @@ export class FlatPavement {
 
   constructor(private readonly vertices: number[], private readonly colors: number[], private readonly indices: number[], private readonly uv?: number[]) {}
 
-  finish(): void {
+  finish(): void { drain(this.finishSteps()); }
+
+  *finishSteps() {
     // Some junctions already end at the midpoint of another strip before clipping.
     for (const [y, faces] of this.levels) {
       if (faces.length <= 2) continue;
@@ -25,7 +27,7 @@ export class FlatPavement {
     if (!this.cuts.length) return;
     const { vertices, colors, indices } = this;
     for (let i = 1; i < vertices.length; i += 3) vertices[i] = Math.fround(vertices[i]);
-    drain(splitSurfaceEdges([{ vertices, colors, indices, uv: this.uv }], this.cuts));
+    yield* splitSurfaceEdges([{ vertices, colors, indices, uv: this.uv }], this.cuts);
   }
 
   add(a: number, b: number, c: number): void {

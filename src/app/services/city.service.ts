@@ -206,11 +206,11 @@ export class CityService {
     return (!!this.street && this.street.ground.sample(x, z) && this.street.ground.isRoad) || !!this.roadAt(x,z)?.onRoad(x, z);
   }
 
-  wheelSurface(x: number, z: number, visual = false): { y: number; absoluteY?: boolean; grass: boolean; finish: DistrictSurface['finish'] } {
+  wheelSurface(x: number, z: number): { y: number; absoluteY?: boolean; grass: boolean; finish: DistrictSurface['finish'] } {
     if (this.campos) {
       const road = this.roadAt(x,z);
       const paved = !!road?.onRoad(x,z);
-      return { y: road?.groundY(x,z,visual) ?? 0, absoluteY: true, grass: !paved, finish: paved ? 'asphalt' : 'grass' };
+      return { y: road?.groundY(x,z) ?? 0, absoluteY: true, grass: !paved, finish: paved ? 'asphalt' : 'grass' };
     }
     const cx = Math.round(x / CONFIG.CHUNK), cz = Math.round(z / CONFIG.CHUNK);
     const data = this.chunks.get(`${cx},${cz}`)?.group.userData;

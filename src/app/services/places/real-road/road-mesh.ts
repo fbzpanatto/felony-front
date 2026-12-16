@@ -1,3 +1,4 @@
+import { drain, pacer } from '../../city/street-pacer';
 import { GUTTER } from '../../../models/gutter';
 import { fanHeight, refineTerrain } from './terrain-detail';
 import { roadView, landscapeView } from './road-view';
@@ -23,10 +24,17 @@ const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness:
 export type EdgeSkip = (section: RoadSection, side: -1 | 1) => boolean;
 
 export function surface(vertices: number[], indices: number[], colors: number[], materials = material) {
+  return drain(surfaceSteps(vertices,indices,colors,materials));
+}
+
+function* surfaceSteps(vertices: number[], indices: number[], colors: number[], materials: THREE.MeshStandardMaterial) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  yield;
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  yield;
   geometry.setIndex(indices);
+  yield;
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, materials);
   mesh.receiveShadow = true;
@@ -109,14 +117,18 @@ function trimStrip(values: number[], stride: number, from: number, to: number): 
   }
 }
 
-export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip,
+export function pavement(...args: Parameters<typeof pavementSteps>) {
+  return drain(pavementSteps(...args));
+}
+
+export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip,
   streets?: {
     access?: WalkAccess;
     edgeLine?: (s: RoadSection, side: -1 | 1) => number;
     parapet?: (x: number, z: number) => number;
     laneWidth: (section: RoadSection) => number;
     walkWidth: (section: RoadSection, side: -1 | 1) => number;
-    paintLift?: (section: RoadSection, offset: number) => number;
+    level?: (x: number, z: number) => number;
   }) {
   const beam = new GuardBeam();
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
@@ -124,8 +136,11 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
   const uv: number[] | undefined = streets ? [] : undefined;
   const flat = streets ? new FlatPavement(vertices, colors, indices, uv) : undefined;
   function pair(s: RoadSection, left: number, right: number, color: THREE.Color, lift: number, top = lift) {
-    vertices.push(s.p.x + s.tz * left, s.p.y + lift, s.p.z - s.tx * left,
-      s.p.x + s.tz * right, s.p.y + top, s.p.z - s.tx * right);
+    const ax = s.p.x + s.tz * left, az = s.p.z - s.tx * left;
+    const bx = s.p.x + s.tz * right, bz = s.p.z - s.tx * right;
+    const ay = streets?.level && Math.abs(left) <= s.radius + RAIL_OFFSET + 1.5 ? streets.level(ax,az) : s.p.y;
+    const by = streets?.level && Math.abs(right) <= s.radius + RAIL_OFFSET + 1.5 ? streets.level(bx,bz) : s.p.y;
+    vertices.push(ax, ay + lift, az, bx, by + top, bz);
     color.toArray(colors, colors.length);
     color.toArray(colors, colors.length);
     const gutter = color === gutterBank || color === channel;
@@ -145,7 +160,9 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
     finish.push(left - s.divider, s.meters, paint ? -1 : left, layer,
       right - s.divider, s.meters, paint ? 1 : right, layer);
   }
+  const pause = streets?.level && pacer();
   for (const i of spans) {
+    if (pause?.()) yield;
     const a = road.sections[i], b = road.sections[i + 1];
     function strip(l0: number, r0: number, l1: number, r1: number, color: THREE.Color, lift = 0, top = lift, reverse = r0 < l0, endLift = lift, endTop = top,
                    endColor = color, cut?: StripCut) {
@@ -170,7 +187,7 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
           else indices.push(start,start+1,start+2,start+1,start+3,start+2);
         }
       }
-      if (flat && color === asphalt && Math.fround(a.p.y) === Math.fround(b.p.y)) {
+      if (flat && color === asphalt && vertices[k*3+1] === vertices[k*3+4] && vertices[k*3+1] === vertices[k*3+7] && vertices[k*3+1] === vertices[k*3+10]) {
         flat.add(k, k + 2, k + 1);
         flat.add(k + 1, k + 2, k + 3);
         return;
@@ -193,15 +210,18 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
       strip(x+edge-ramp,x+edge,z+edge-ramp,z+edge,gutterBank,y,0);
     }
     verge(-1);
-    strip(-a.radius, a.radius, -b.radius, b.radius, asphalt);
+    // Adjacent spans must share the same edge vertices through lane tapers.
+    const bands = streets?.level ? 6 : 1;
+    for (let n = 0; n < bands; n++) {
+      const left = 2*n/bands - 1, right = 2*(n+1)/bands - 1;
+      strip(left*a.radius, right*a.radius, left*b.radius, right*b.radius, asphalt);
+    }
     verge(1);
     for (const side of [-1, 1] as const) {
       if (streets && skipEdge?.(a, side)) continue;
       const p = streets?.edgeLine?.(a,side) ?? side * (a.radius - EDGE_INSET);
       const q = streets?.edgeLine?.(b,side) ?? side * (b.radius - EDGE_INSET);
-      const startLift = streets?.paintLift?.(a,p) ?? .025;
-      const endLift = streets?.paintLift?.(b,q) ?? .025;
-      strip(p - .07, p + .07, q - .07, q + .07, white, startLift, startLift, false, endLift, endLift);
+      strip(p - .07, p + .07, q - .07, q + .07, white, .025);
       if (!streets && skipEdge?.(a, side)) continue;
       const outerA = side * (a.radius + RAIL_OFFSET), outerB = side * (b.radius + RAIL_OFFSET);
       if (a.layout.structure === 'tunnel') {
@@ -249,8 +269,10 @@ export function pavement(road: Pick<RealRoad, 'sections'>, spans: readonly numbe
       }
     }
   }
-  flat?.finish();
-  const deck = surface(vertices, indices, colors, streets ? material : highway);
+  if (pause) yield;
+  if (flat) yield* flat.finishSteps();
+  const deck = yield* surfaceSteps(vertices, indices, colors, streets ? material : highway);
+  if (pause) yield;
   if (uv) deck.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   if (finish) deck.geometry.setAttribute('pavement', new THREE.Float32BufferAttribute(finish, 4));
   beam.attach(deck);

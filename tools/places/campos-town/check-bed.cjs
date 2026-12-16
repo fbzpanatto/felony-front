@@ -30,12 +30,15 @@ module.exports = function checkBed(world, tiles, api) {
       frontages.delete(spot.type);
       const deck = new api.TownDeck();
       for (const i of streets.spans) deck.add(streets.sections[i], streets.sections[i+1]);
+      finish(api.townPavementMeshes(streets,deck));
+      world.decks.set(tile,deck);
       const c = Math.cos(spot.yaw), s = Math.sin(spot.yaw);
       for (const u of [-4.5,0,4.5]) for (const v of [-4.5,0,4.5]) {
-        const road = deck.height(x+c*u+s*v, z-s*u+c*v);
-        const error = spot.y - api.CAMPOS_TOP.y + spot.grade*v - road;
+        const road = world.groundY(spot.x+c*u+s*v, spot.z-s*u+c*v);
+        const error = spot.y + spot.grade*v - road;
         assert(Math.abs(error) < .04, 'Misaligned service marker at ' + spot.type);
       }
+      world.decks.delete(tile);
     }
     require('./check-earthworks.cjs')(world,tile,ground,seams);
     checkWater(tile, ground, world.water);
@@ -47,7 +50,7 @@ module.exports = function checkBed(world, tiles, api) {
         if (streets.skipEdge(s,side)) continue;
         const x = s.p.x + side*s.tz*(s.radius+.7), z = s.p.z - side*s.tx*(s.radius+.7);
         if (x < tile.minX || x > tile.minX+480 || z < tile.minZ || z > tile.minZ+360) continue;
-        const drop = s.p.y-ground.floor(x,z);
+        const drop = streets.level(x,z)-ground.floor(x,z);
         assert(drop > 0 && drop < 1, 'Exposed or buried shoulder at ' + [x,z,drop]);
         maxDrop = Math.max(maxDrop,drop);
         shoulders++;
@@ -61,7 +64,7 @@ module.exports = function checkBed(world, tiles, api) {
         const x = s.p.x + ratio * s.tz * s.radius;
         const z = s.p.z - ratio * s.tx * s.radius;
         if (x < tile.minX || x > tile.minX + 480 || z < tile.minZ || z > tile.minZ + 360) continue;
-        assert(s.p.y > ground.floor(x,z), 'Terrain intersects pavement at ' + [x,z]);
+        assert(streets.level(x,z) > ground.floor(x,z), 'Terrain intersects pavement at ' + [x,z]);
         checked++;
       }
     }

@@ -2,7 +2,7 @@ import { Color, Vector3 } from 'three';
 import type { RoadSection } from '../real-road/real-road';
 import { pavementTones, surface } from '../real-road/road-mesh';
 
-export function forkMarkings(forks: RoadSection[][]) {
+export function forkMarkings(forks: RoadSection[][], level?: (x: number, z: number) => number) {
   if (!forks.every(leg => leg.length)) return;
   const vertices: number[] = [], indices: number[] = [], colors: number[] = [];
   const { asphalt, white, yellow } = pavementTones;
@@ -23,7 +23,9 @@ export function forkMarkings(forks: RoadSection[][]) {
     const a = leg[Math.max(0,i - 1)], b = leg[i];
     const t = a === b ? 0 : (d + a.p.z) / (a.p.z - b.p.z);
     const point = (s: RoadSection) => new Vector3(s.p.x + s.tz * offset, s.p.y + lift, s.p.z - s.tx * offset);
-    return point(a).lerp(point(b), t);
+    const p = point(a).lerp(point(b), t);
+    if (level) p.y = level(p.x,p.z) + lift;
+    return p;
   }
   for (const leg of forks) {
     leg.sort((a,b) => b.p.z - a.p.z);

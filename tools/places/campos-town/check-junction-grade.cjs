@@ -1,25 +1,55 @@
 const assert = require('node:assert/strict');
 
-module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, townRoad, pavement, THREE, CAMPOS_TOP }) {
+module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, townRoad, townPavementMeshes, drain, Vehicle, THREE, CAMPOS_TOP }) {
   const { pack } = world;
   for (const [i,j] of [[2,-6],[3,-6],[4,-7],[8,-3],[8,-2],[-4,-1],[-4,-2],[0,0],[0,-1]]) {
     const tile = pack.tile(i,j);
-    const steps = townRoad(pack,tile,new TownBarriers(),world.route.sections[1]);
-    let result = steps.next();
-    while (!result.done) result = steps.next();
-    const road = result.value, deck = new TownDeck();
+    const road = drain(townRoad(pack,tile,new TownBarriers(),world.route.sections[1],world.grade));
+    const deck = new TownDeck();
     for (const k of road.spans) deck.add(road.sections[k], road.sections[k+1]);
+    const meshes = drain(townPavementMeshes(road,deck));
     world.decks.set(tile, deck);
     if (i === 0 && j === 0) {
       const x = -118.28543, z = -146.75652;
-      const mesh = pavement(road, road.spans, road.skipEdge, road);
       const ray = new THREE.Raycaster(new THREE.Vector3(x,100,z), new THREE.Vector3(0,-1,0));
-      const asphalt = ray.intersectObject(mesh, false)[0].point.y;
-      const projected = world.groundY(CAMPOS_TOP.x+x, CAMPOS_TOP.z+z, true) - CAMPOS_TOP.y;
-      assert(Math.abs(projected-asphalt) < .001, 'Underglow misses roundabout asphalt ' + [projected,asphalt]);
-      mesh.geometry.dispose();
+      const asphalt = (x,z) => {
+        ray.ray.origin.set(x,100,z);
+        return ray.intersectObjects(meshes,false)[0].point.y;
+      };
+      const car = new Vehicle('player','delta',0x0088ff);
+      for (const angle of [0, Math.PI/2, Math.PI, -Math.PI/2]) {
+        const dx = Math.sin(angle), dz = Math.cos(angle);
+        const front = asphalt(x,z), rear = asphalt(x-dx*car.wheelbase,z-dz*car.wheelbase);
+        car.angle = angle;
+        let lastY, lastGrade;
+        for (let k = -200; k <= 200; k++) {
+          const distance = k*.05 - car.wheelbase/2;
+          car.pos.set(CAMPOS_TOP.x+x+dx*distance,CAMPOS_TOP.z+z+dz*distance);
+          world.support(car);
+          if (k === 0) {
+            assert(Math.abs(car.roadY-CAMPOS_TOP.y-(front+rear)/2) < .001, 'Delta misses roundabout asphalt');
+            assert(Math.abs(car.roadGrade-(front-rear)/car.wheelbase) < .001, 'Delta grade disagrees with mesh');
+          }
+          if (lastY !== undefined) {
+            assert(Math.abs(car.roadY-lastY) < .01, 'Roundabout height step at ' + [angle,k]);
+            assert(Math.abs(car.roadGrade-lastGrade) < .005, 'Roundabout pitch step at ' + [angle,k]);
+          }
+          lastY = car.roadY;
+          lastGrade = car.roadGrade;
+        }
+      }
     }
   }
+  const seam = pack.tile(0,0).minZ;
+  let crossings = 0;
+  for (let x = -200; x < 200; x += .5) {
+    if (pack.clearance(x,seam) > -1) continue;
+    const before = world.groundY(CAMPOS_TOP.x+x, CAMPOS_TOP.z+seam-.025);
+    const after = world.groundY(CAMPOS_TOP.x+x, CAMPOS_TOP.z+seam+.025);
+    assert(Number.isFinite(before) && Number.isFinite(after) && Math.abs(before-after) < .015, 'Tile seam at ' + x);
+    crossings++;
+  }
+  assert(crossings > 0, 'No driveable seam samples');
   for (const id of [593904382,2377098527,3875769784,3875770141]) {
     const arms = pack.connections.get(id);
     assert.equal(arms.length, 3);
