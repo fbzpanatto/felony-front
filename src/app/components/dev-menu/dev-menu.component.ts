@@ -43,6 +43,10 @@ export class DevMenuComponent implements OnDestroy {
   }
 
 
+  readonly policeModes = [
+    { id: 'solo', label: 'Solo' }, { id: 'solo-air', label: 'Solo + helicóptero' }, { id: 'team', label: 'Equipe' }
+  ] as const;
+
   readonly wantedLevel = () => this.gameState.isGameStarted() ? Math.floor(this.gameState.heat()) : this.gameLoop.devInitialWanted;
   readonly wantedLevels = Array.from({ length: POLICE_CONFIG.HEAT_MAX + 1 }, (_, level) => level);
 

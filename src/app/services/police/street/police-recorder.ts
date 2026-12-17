@@ -5,6 +5,10 @@ import type { StreetCop } from './street-cop';
 import type { StreetNavigation } from './street-navigation';
 import type { StreetSense } from './street-sense';
 import { CopTrace } from './cop-trace';
+import type { PilotRadio } from './pilot-radio';
+import type { StreetHeli } from './street-heli';
+
+export type PoliceMode = 'solo' | 'solo-air' | 'team';
 
 const INTERVAL = 0.25;
 const CAPACITY = 600 / INTERVAL;
@@ -67,6 +71,8 @@ function sample(sc: StreetCop, ctx: PoliceContext, nav: StreetNavigation, interc
 
 export type CopSample = ReturnType<typeof sample>;
 interface Frame {
+  mode: PoliceMode;
+  air?: ReturnType<PilotRadio['snapshot']>;
   solo: boolean; pursuit: number; wave: number; contraflow: boolean; interceptPath: number;
   trafficEnabled?: boolean; traffic: ReturnType<typeof trafficSample>[];
   playerId: string; playerType: string; heading: number; steer: number; drifting: boolean;
@@ -78,7 +84,8 @@ interface Frame {
 
 export class PoliceRecorder {
   constructor(public enabled = true) {}
-  solo = false;
+  mode: PoliceMode = 'team';
+  get solo(): boolean { return this.mode !== 'team'; }
   wave = 1;
   private pursuit = 0;
   private active = false;
@@ -124,7 +131,8 @@ export class PoliceRecorder {
   }
 
   capture(dt: number, ctx: PoliceContext, units: readonly StreetCop[], nav: StreetNavigation,
-          sense: StreetSense, heli: boolean, block: boolean, intercept?: StreetCop, front?: StreetCop): void {
+          sense: StreetSense, heli: boolean, block: boolean, intercept?: StreetCop, front?: StreetCop,
+          radio?: PilotRadio, air?: StreetHeli): void {
     if (!this.enabled) return;
     const active = ctx.heat > 0;
     const changed = active !== this.active;
@@ -137,6 +145,7 @@ export class PoliceRecorder {
     this.live = units;
     const field = nav.field;
     this.latest = {
+      mode: this.mode, air: radio?.snapshot(ctx.time, sense.trailCold(), air),
       solo: this.solo, pursuit: active || changed ? this.pursuit : 0, wave: this.wave, contraflow: sense.contraflow, interceptPath: nav.interceptPath,
       trafficEnabled: ctx.traffic?.enabled, traffic: active ? this.traffic(ctx, units) : [],
       playerId: ctx.player.id, playerType: ctx.player.type, heading: ctx.player.angle, steer: ctx.player.steer,

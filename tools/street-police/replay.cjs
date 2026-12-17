@@ -7,6 +7,8 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
   assert(start && start.paths === paths.length, 'Expected a Campos five-star recording on this graph');
   const run = frames.filter(f => f.pursuit === start.pursuit && f.time >= start.time);
   if (process.argv.includes('--solo-sight')) return require('./solo-sight.cjs')({api,setup},run);
+  const assisted = process.argv.includes('--solo-air');
+  const cooling = process.argv.includes('--cooling');
   const focused = process.argv.includes('--solo-cases');
   const recovery = process.argv.includes('--solo-recovery');
   if (recovery) assert(!focused && start.solo && run.at(-1).time - start.time >= 317, 'Expected the full solo replay');
@@ -20,7 +22,7 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
   ] : [{begin:0, end:Infinity}];
   // The original pursuit can go cold before junction 486. Also approach it from the same road with one fresh dispatch.
   if (recovery) windows.push({begin:177.98, end:214.48, junction:true});
-  const soloModes = evasion || contra || focused || recovery || process.argv.includes('--solo') ? [true] : process.argv.includes('--team') ? [false] : [false, true];
+  const soloModes = assisted || cooling || evasion || contra || focused || recovery || process.argv.includes('--solo') ? [true] : process.argv.includes('--team') ? [false] : [false, true];
   for (const {begin,end,expected,wrong,junction} of windows) for (const solo of soloModes) for (const traffic of [false, true]) {
     const samples = run.filter(f => f.time-run[0].time >= begin-0.01 && f.time-run[0].time <= end+0.01);
     const start = samples[0];
@@ -28,7 +30,8 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
     if (contra) assert(start.solo && samples.some(f=>f.contraflow && f.units[0]?.path===1262));
     const {ctx, police, player} = setup(0);
     const recorder = new api.PoliceRecorder();
-    recorder.solo = solo;
+    const flight = assisted ? require('./pilot-air.cjs')(api,police) : null;
+    recorder.mode = assisted ? 'solo-air' : solo ? 'solo' : 'team';
     police.setRecorder(recorder);
     if (solo && start.solo) {
       if (!begin || junction) police.report(start.player[0], start.player[1]);
@@ -84,7 +87,7 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
       c.speed = u.speed;
       c.vel.set(Math.sin(c.angle)*c.speed,Math.cos(c.angle)*c.speed);
     }
-    const waves = evasion ? new api.WaveHeat({player, state:'PLAYING', onFoot:false}, {}, {}, {}, {}, police, {}, {}) : null;
+    const waves = evasion || cooling ? new api.WaveHeat({player, state:'PLAYING', onFoot:false}, {}, {}, {}, {}, police, {}, {}) : null;
     waves?.devSetWanted(5,start.player[0],start.player[1]);
     let cold = false, escaped = false, lastSight = -1;
     const visited = new Set();
@@ -125,12 +128,17 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
         }
         place(v.car, v.lane, Math.min(v.s, v.lane.length), v.s < v.lane.length ? 8 : 0);
       }
+      if (flight && police.deps.esc().wave !== a.wave) {
+        const wave = api.escalationFor(a.wave);
+        police.deps.esc = () => wave;
+      }
       ctx.heat = solo ? waves?.heat ?? 5 : a.heat;
       if (!solo && a.heli) police.sense.observe(player,dt,false);
       const { anchor } = police.sense;
       const lastX = anchor.x, lastZ = anchor.y;
       police.update(dt,ctx);
-      if (solo && police.list[0]?.seenAge !== 0 && !ctx.onFoot) {
+      const sent = flight?.check(ctx,recorder,dt);
+      if (solo && !sent && police.list[0]?.seenAge !== 0 && !ctx.onFoot) {
         assert.equal(anchor.x,lastX,'Lost sight but the pursuit target moved');
         assert.equal(anchor.y,lastZ,'Lost sight but the pursuit target moved');
         assert(police.sense.anchorAge > 0);
@@ -190,12 +198,21 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
       }
     }
     assert(Number.isFinite(closest));
+    if (flight) {
+      const result = flight.summary();
+      console.log(JSON.stringify({begin,traffic,near,contact,...result}));
+      if (evasion) {
+        assert(result.count > 0 && result.exclusive > 0, 'Expected genuine aerial-only reports');
+        assert(recorder.snapshot().frames.some(f=>f.air?.report && f.air?.loss));
+      }
+    }
     if (solo) {
       ctx.heat = 0;
       police.update(dt,ctx);
       assert.equal(recorder.latest.heat,0);
       police.setRecorder(undefined);
       assert.equal(police.navigation.solo,false);
+      if (flight) assert.equal(police.deps.air.pos,null);
     }
     if (recovery && !junction) {
       assert(contact > 0 && cold, 'Expected visual pursuit followed by loss of the trail');
@@ -209,9 +226,11 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
       assert.equal(hits,0);
     }
     if (waves) {
-      console.log(JSON.stringify({traffic,lastSight,unseen:waves.unseen,escaped,hits,trafficSeen,lastGap}));
-      assert(lastSight > 0 && escaped && waves.unseen > 10);
-      assert.equal(hits,0);
+      console.log(JSON.stringify({traffic,near,contact,elapsed:ctx.time-start.time,lastSight,unseen:waves.unseen,escaped,hits,trafficSeen,lastGap}));
+      if (evasion) {
+        assert(lastSight > 0 && escaped && waves.unseen > 10);
+        assert.equal(hits,0);
+      }
       if (traffic) assert(trafficSeen > 0);
     } else if (contra) {
       console.log(JSON.stringify({begin,traffic,visits:[...visited],turns,hits,worstHit,lastGap,trafficSeen,slow,longest,opposite,rejoined}));

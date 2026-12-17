@@ -59,6 +59,7 @@ export class StreetSense {
   readonly observedVelocity = new THREE.Vector2();
   observedY?: number;
   contraflow = false;
+  airReport = false;
   turnRate = 0;
   anchorAge: number = Infinity;
   contactTimer = 0;
@@ -70,6 +71,7 @@ export class StreetSense {
   }
 
   reset(): void {
+    this.airReport = false;
     this.contraflow = false;
     this.turnRate = 0;
     this.observedVelocity.set(0, 0);
@@ -79,6 +81,7 @@ export class StreetSense {
   }
 
   report(x: number, z: number): void {
+    this.airReport = false;
     this.turnRate = 0;
     this.observedVelocity.set(0, 0);
     this.observedY = undefined;

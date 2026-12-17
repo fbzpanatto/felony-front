@@ -1,6 +1,6 @@
 import type { SightLines } from './graphics/sight-lines';
 import { environment } from '../../environments/environment';
-import { PoliceRecorder } from './police/street/police-recorder';
+import { PoliceRecorder, type PoliceMode } from './police/street/police-recorder';
 import { Injectable, isDevMode } from '@angular/core';
 import * as THREE from 'three';
 import { AssetsService } from './assets.service';
@@ -37,11 +37,11 @@ export class PoliceService {
   public enabled = true;
   readonly telemetry = !environment.production && isDevMode() ? new PoliceRecorder(false) : null;
 
-  startTelemetry(solo = false): void {
+  startTelemetry(mode: PoliceMode = 'team'): void {
     const recorder = this.telemetry;
     if (!recorder) return;
     recorder.clearLive();
-    recorder.solo = solo;
+    recorder.mode = mode;
     recorder.enabled = true;
     this.street?.setRecorder(recorder);
   }

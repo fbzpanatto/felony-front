@@ -68,7 +68,7 @@ describe('Organic City paint preview', () => {
 describe('Dev wanted level', () => {
   it('selects a starting level and closes the panel only when applied in game', () => {
     let playing = false;
-    const loop = { devTools: true, devSoloPilot: true, devInitialWanted: 0, devSetWanted: jasmine.createSpy(), roadRage: { level: () => 1 } };
+    const loop = { devTools: true, devPoliceMode: 'solo', devInitialWanted: 0, devSetWanted: jasmine.createSpy(), roadRage: { level: () => 1 } };
     TestBed.configureTestingModule({ imports: [DevMenuComponent], providers: [
       provideExperimentalZonelessChangeDetection(),
       { provide: GameLoopService, useValue: loop },
@@ -84,11 +84,15 @@ describe('Dev wanted level', () => {
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
     const buttons = root.querySelectorAll<HTMLButtonElement>('.wanted-levels button');
-    const mode = Array.from(root.querySelectorAll('button')).find(b => b.textContent?.includes('PILOTO SOLO'))!;
-    mode.click();
-    fixture.detectChanges();
-    expect(loop.devSoloPilot).toBeFalse();
-    expect(mode.textContent).toContain('EQUIPE');
+    const modes = root.querySelectorAll<HTMLButtonElement>('.police-modes button');
+    expect(modes.length).toBe(3);
+    expect(modes[0].getAttribute('aria-pressed')).toBe('true');
+    for (const [i, id] of ['solo','solo-air','team'].entries()) {
+      modes[i].click();
+      fixture.detectChanges();
+      expect(loop.devPoliceMode).toBe(id);
+      expect(modes[i].getAttribute('aria-pressed')).toBe('true');
+    }
     expect(loop.devSetWanted).not.toHaveBeenCalled();
     expect(buttons.length).toBe(6);
     buttons[5].click();

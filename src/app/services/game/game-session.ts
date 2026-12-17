@@ -11,6 +11,7 @@ import { Vehicle } from '../../models/vehicle';
 import { CONFIG } from '../../models/constants';
 import { loadingFrame } from './loading-frame';
 import { uncoupleTrailer } from '../traffic/trailer';
+import type { PoliceMode } from '../police/street/police-recorder';
 import { LoopRuntime } from './loop-runtime';
 
 const STREET_SPAWN_WAIT_MS = 60000;
@@ -91,7 +92,7 @@ export abstract class GameSession extends LoopRuntime {
   }
 
   devInitialWanted = 0;
-  devSoloPilot = true;
+  devPoliceMode: PoliceMode = 'solo';
   private recordInitialPursuit = false;
 
   devSetWanted(level: number, initial = false): void {
@@ -103,8 +104,8 @@ export abstract class GameSession extends LoopRuntime {
     }
     if (this.state !== 'PLAYING') return;
     if (level > 0) this.police.setEnabled(true);
-    if (level === 5 && (!initial || this.recordInitialPursuit)) this.police.startTelemetry(this.devSoloPilot);
-    if (level > 0 && level < 5 && this.police.telemetry?.solo) this.police.telemetry.solo = false;
+    if (level === 5 && (!initial || this.recordInitialPursuit)) this.police.startTelemetry(this.devPoliceMode);
+    if (level > 0 && level < 5 && this.police.telemetry?.solo) this.police.telemetry.mode = 'team';
     this.recordInitialPursuit = false;
     this.waves.devSetWanted(level, this.foot.actorX(), this.foot.actorZ());
   }

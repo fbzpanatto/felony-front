@@ -1,3 +1,5 @@
+import { airObstruction } from './air-sight';
+import type { PilotRadio } from './pilot-radio';
 import { lightSurfaceY } from '../../places/campos-town/town-light-surface';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
@@ -39,6 +41,7 @@ export class StreetHeli {
   ) {}
 
   get pos(): THREE.Vector2 | null { return this.heli?.pos ?? null; }
+  get altitude(): number | undefined { return this.heli?.group.position.y; }
   hasLock(): boolean { return this.heli?.lock === true; }
 
   // Campos sits near y=1000, so the flight height is over the ground, never an absolute y.
@@ -75,7 +78,7 @@ export class StreetHeli {
     this.cd = 0;
   }
 
-  tick(dt: number, ctx: PoliceContext, heat: number, sense: StreetSense, esc: WaveEscalation, groundSight = false): void {
+  tick(dt: number, ctx: PoliceContext, heat: number, sense: StreetSense, esc: WaveEscalation, groundSight = false, radio?: PilotRadio): void {
     if (this.cd > 0) this.cd -= dt;
     if (!this.heli && heat >= esc.heliHeat && this.cd <= 0 && sense.anchorAge <= CONFIG.HELI_RECALL_FRESH) {
       this.heli = this.make(sense.anchor.x, sense.anchor.y);
@@ -83,13 +86,19 @@ export class StreetHeli {
     const h = this.heli;
     if (!h) return;
     const p = ctx.player;
-    h.lock = heat >= 1 && ctx.hidden !== true && !underStreetFlyover(p) && this.sees(h, p.pos.x, p.pos.y);
+    if (radio) {
+      radio.obstruction = heat < 1 ? 'fim da perseguição' : airObstruction(this.city, h.pos, h.group.position.y, p, !!ctx.hidden);
+      h.lock = radio.obstruction === null;
+    } else {
+      h.lock = heat >= 1 && ctx.hidden !== true && !underStreetFlyover(p) && this.sees(h, p.pos.x, p.pos.y);
+    }
     if (h.lock) {
       h.hiddenT = 0;
-      if (!groundSight) sense.observe(p, dt, ctx.onFoot === true);
+      if (!radio && !groundSight) sense.observe(p, dt, ctx.onFoot === true);
     } else h.hiddenT += dt;
     h.airT += dt;
     if (h.hiddenT > esc.heliLose || h.airT > CONFIG.HELI_AIR_TIME || heat < 1) {
+      if (radio && h.airT > CONFIG.HELI_AIR_TIME) radio.obstruction = 'autonomia';
       this.remove();
       this.cd = CONFIG.HELI_RETURN_CD;
       return;

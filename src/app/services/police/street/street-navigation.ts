@@ -203,7 +203,7 @@ export class StreetNavigation {
 
   pickDirect(sc: StreetCop, dist: number, ctx: PoliceContext, dt = 0): void {
     const c = sc.car, city = this.deps.city, sense = this.sense;
-    sc.radioAim = sc.seenAge !== 0 && sense.observedY !== undefined && sense.anchorAge < CONFIG.COP_MEMORY
+    sc.radioAim = !sense.airReport && sc.seenAge !== 0 && sense.observedY !== undefined && sense.anchorAge < CONFIG.COP_MEMORY
       && Math.abs(c.roadY - sense.observedY) < VERT_GATE && !city.isOnRoad(sense.anchor.x, sense.anchor.y, 0);
     if (sc.radioAim) dist = c.pos.distanceTo(sense.anchor);
     if (sc.trackingRoad) {

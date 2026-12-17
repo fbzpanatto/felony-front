@@ -58,7 +58,7 @@ describe('GameLoopService dev pursuit', () => {
 
   it('records only the selected five-star start and explicit five-star clicks', () => {
     const startTelemetry = jasmine.createSpy();
-    const host = { devTools: true, devSoloPilot: true, state: 'MENU', police: { setEnabled: jasmine.createSpy(), startTelemetry, telemetry: { solo:true } },
+    const host = { devTools: true, devPoliceMode: 'solo-air', state: 'MENU', police: { setEnabled: jasmine.createSpy(), startTelemetry, telemetry: { solo:true, mode:'solo-air' } },
       waves: { devSetWanted: jasmine.createSpy() }, foot: { actorX: () => 0, actorZ: () => 0 } };
     const set = GameLoopService.prototype.devSetWanted.bind(host as unknown as GameLoopService);
     set(5);
@@ -68,12 +68,13 @@ describe('GameLoopService dev pursuit', () => {
     set(5, true);
     expect(host.police.telemetry.solo).toBeTrue();
     set(4);
-    expect(host.police.telemetry.solo).toBeFalse();
-    expect(startTelemetry).toHaveBeenCalledOnceWith(true);
-    host.devSoloPilot = false;
+    expect(host.police.telemetry.mode).toBe('team');
+    expect(startTelemetry).toHaveBeenCalledOnceWith('solo-air');
+    host.devPoliceMode = 'team';
     set(5);
-    expect(startTelemetry).toHaveBeenCalledTimes(2);
-    expect(startTelemetry.calls.mostRecent().args).toEqual([false]);
+    host.devPoliceMode = 'solo';
+    set(5);
+    expect(startTelemetry.calls.allArgs()).toEqual([['solo-air'], ['team'], ['solo']]);
   });
 
   it('guards production and applies a live level at the actor without overwriting the starting level', () => {

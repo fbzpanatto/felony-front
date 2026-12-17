@@ -1,3 +1,4 @@
+import { PilotRadio } from './pilot-radio';
 import { pilotStart } from './pursuit-pilot';
 import type { PoliceRecorder } from './police-recorder';
 import { approachSeconds, backupApproach, needsBackup, remoteBackup } from './pursuit-pressure';
@@ -52,6 +53,7 @@ export class StreetPolice {
   private readonly list: StreetCop[] = [];
   private recorder?: PoliceRecorder;
   private startPilot = false;
+  private radio?: PilotRadio;
   private readonly states = new Map<Vehicle, StreetCop>();
   private readonly free: StreetCop[] = [];
   private readonly queue = new Float64Array(QUEUE_CAP);
@@ -130,6 +132,8 @@ export class StreetPolice {
     return this.sense.witnessCrime(this.list, x, z, radius);
   }
   setRecorder(recorder?: PoliceRecorder): void {
+    if (this.radio) this.deps.air?.reset();
+    this.radio = recorder?.mode === 'solo-air' ? new PilotRadio() : undefined;
     this.recorder = recorder;
     this.startPilot = !!recorder?.solo && !this.navigation.solo;
     this.navigation.solo = !!recorder?.solo;
@@ -185,6 +189,8 @@ export class StreetPolice {
       this.queued = 0;
     }
     if (this.navigation.solo && this.recorder && !this.recorder.solo) {
+      if (this.radio) this.deps.air?.reset();
+      this.radio = undefined;
       this.navigation.solo = this.startPilot = false;
     }
     const solo = this.navigation.solo;
@@ -203,13 +209,17 @@ export class StreetPolice {
     const groundSight = this.sense.perceive(dt, this.list, ctx.player, heat, ctx.onFoot === true, ctx.hidden === true, solo);
     this.foot.update(dt, ctx, this.deps.cops, this.deps.scene);
     if (this.foot.seesPlayer && !groundSight) this.sense.observe(ctx.player, dt, ctx.onFoot === true);
-    if (!solo) this.deps.air?.tick(dt, ctx, heat, this.sense, this.deps.esc(), groundSight || this.foot.seesPlayer);
+    const ground = groundSight || this.foot.seesPlayer;
+    const air = this.deps.air;
+    if (!solo || this.radio) air?.tick(dt, ctx, heat, this.sense, this.deps.esc(), ground, this.radio);
+    this.radio?.update(ctx, this.sense, this.navigation.graph, ground, !!air?.hasLock());
     this.deps.pit?.tick(dt, ctx.player);
     this.navigation.route(dt, heat, ctx.frameTime);
     this.spawnTick(dt, ctx, heat);
     if (!solo) this.coordinate(dt, ctx, heat);
     this.stepAll(dt, ctx, heat);
-    this.recorder?.capture(dt, ctx, this.list, this.navigation, this.sense, !!this.deps.air?.hasLock(), this.roadblock.close, this.driver.interception.unit, this.containment.front);
+    this.recorder?.capture(dt, ctx, this.list, this.navigation, this.sense, !!air?.hasLock(),
+      this.roadblock.close, this.driver.interception.unit, this.containment.front, this.radio, air);
     if (heat < 1 || ctx.onFoot === true) return;
     for (const sc of this.list) if (sc.car.alive && isHeadOn(sc.car, ctx.player)) this.headOn.push(sc.car);
   }

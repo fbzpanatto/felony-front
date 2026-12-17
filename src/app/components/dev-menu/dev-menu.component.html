@@ -28,7 +28,7 @@
           <span>TELEMETRIA POLICIAL</span><b>{{rec.enabled ? 'GRAVANDO' : 'INICIAR COM 5★'}}</b>
         </div>
         @if (rec.enabled && rec.solo) {
-          <div class="dev-row-text"><span>PILOTO SOLO · VISÃO</span><b>0★ PARA ENCERRAR</b></div>
+          <div class="dev-row-text"><span>{{rec.mode === 'solo-air' ? 'SOLO + HELICÓPTERO' : 'PILOTO SOLO'}}</span><b>0★ PARA ENCERRAR</b></div>
         }
         <button type="button" class="dev-row" (click)="downloadPolice()" title="Todas as viaturas e motivos dos últimos 10 minutos de perseguição">
           <span>BAIXAR TUDO · JSON</span><span>10 MIN</span>
@@ -50,10 +50,15 @@
         </div>
       </div>
 
-      <button class="dev-row" [attr.aria-pressed]="gameLoop.devSoloPilot"
-              (click)="gameLoop.devSoloPilot = !gameLoop.devSoloPilot">
-        PRÓXIMO 5★ · {{ gameLoop.devSoloPilot ? 'PILOTO SOLO · VISÃO' : 'EQUIPE' }}
-      </button>
+      <div class="dev-slider">
+        <span>PRÓXIMO 5★</span>
+        <div class="police-modes" role="group" aria-label="Modo de perseguição">
+          @for (mode of policeModes; track mode.id) {
+            <button type="button" [attr.aria-pressed]="gameLoop.devPoliceMode === mode.id"
+                    (keydown)="$event.stopPropagation()" (click)="gameLoop.devPoliceMode = mode.id">{{mode.label}}</button>
+          }
+        </div>
+      </div>
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('summit')">{{ campos.busy() ? 'CARREGANDO CAMPOS…' : 'CAMPOS · SP-123 KM 46' }}</button>
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('capivari')">CAMPOS · CAPIVARI</button>
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('adhemar')">CAMPOS · ADHEMAR DE BARROS</button>

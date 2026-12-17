@@ -28,6 +28,9 @@ import { PoliceService } from '../../services/police.service';
       @for (u of frame()?.units; track u.id) {
         <button [class.selected]="unit()?.id === u.id" (click)="focus.set(u.id)">{{u.id}}</button>
       }
+      @if (frame()?.air; as air) {
+        <div>Águia · {{frame()?.heli ? 'visual' : (air.obstruction ?? 'aguardando')}} · Guia · {{air.source}}</div>
+      }
       @if (unit(); as u) {
         <div><b>#{{u.id}} {{u.role}}</b> · {{u.flags.join(' ')}} · {{u.seenAge === 0 ? 'visual' : u.radio ? 'rádio' : 'sem visual'}}</div>
         <div>Jogador {{u.gap}} m · Rota {{u.route.meters === null ? u.route.status : u.route.meters + ' m'}} @if(u.route.eta !== null){ · ETA ~{{u.route.eta}} s }</div>

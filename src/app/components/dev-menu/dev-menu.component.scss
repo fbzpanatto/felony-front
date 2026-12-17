@@ -76,7 +76,7 @@
   }
 }
 
-.wanted-levels {
+.wanted-levels, .police-modes {
   display: flex;
   gap: 4px;
 
@@ -97,6 +97,8 @@
     }
   }
 }
+
+.police-modes button { flex: auto; }
 
 .dev-row-text {
   display: flex;
