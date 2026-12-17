@@ -1,3 +1,4 @@
+@if (gameLoop.testDrive()) { <div class="test-badge">MODO TESTE</div> }
 <div id="hud" [attr.inert]="garage.isGarageAppOpen() ? '' : null" [style.display]="gameState.isGameOver() ? 'none' : 'block'">
   <div id="left-col">
     <section id="panel-tl" aria-label="Saldo">
@@ -156,7 +157,12 @@
   <app-dev-telemetry-dialog [gameOver]="gameState.isGameOver()"
     (download)="dev.downloadPolice()" (dismiss)="gameLoop.closeTelemetryPrompt()" />
 } @else if (gameState.isPaused() && !gameState.isShopOpen() && !mission.isPhoneOpen()) {
-  <app-pause-menu />
+  <app-pause-menu (mousedown)="gameLoop.testDrive() && $event.stopPropagation()">
+    @if (gameLoop.testDrive()) {
+      <app-test-drive />
+      <button class="go-btn" (click)="backToMenu()">Encerrar teste</button>
+    }
+  </app-pause-menu>
 }
 
 <app-mission-phone></app-mission-phone>

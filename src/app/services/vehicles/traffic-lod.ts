@@ -21,7 +21,7 @@ const geometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 const vehicles = new WeakMap<Vehicle, { parts: LodPart[]; distant: boolean }>();
 
 const wheelLodTypes = new Set<VehicleType>([
-  'shogun', 'dmc', 'kaido', 'apex', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
+  'shogun', 'dmc', 'kaido', 'apex', 'powerrage', 'ttrs', 'ttrscup', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
   'charger69', 'esprit', 'bavarian', 'escort', 'kanjo', 'delta',
   'fuoco', 'ronin', 'countach', 'kansainx', 'interceptor', 'interceptor-c5', 'swat',
 ]);

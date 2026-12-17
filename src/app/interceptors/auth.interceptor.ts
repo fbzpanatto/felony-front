@@ -27,6 +27,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     && (auth.usuario()?.id !== accountId || auth.sessaoAtual !== sessao);
   const authBase = `${environment.apiUrl}/auth/`;
   const ehRotaDeAuth = req.url.startsWith(authBase);
+  if (auth.testDrive?.() && !ehRotaDeAuth) return throwError(() => new Error('Modo teste sem progresso.'));
   const usaToken = !ehRotaDeAuth || req.url === `${authBase}me` || req.url === `${authBase}logout`;
 
   const comToken = auth.accessToken && usaToken

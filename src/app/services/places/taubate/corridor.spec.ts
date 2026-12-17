@@ -1,3 +1,5 @@
+import { destinations, prepareDestination } from '../../game/test-drive';
+import type { CityService } from '../../city.service';
 import { realRoad, type RoadPoint } from '../real-road/real-road';
 import type { Vehicle } from '../../../models/vehicle';
 import { Vector2 } from 'three';
@@ -47,6 +49,21 @@ describe('Taubaté corridor', () => {
     for (const [i,b] of lanes.tiles()) runToEnd(atlas.add(i+','+b, runToEnd(lanes.tile(i,b))!));
     town = await loadTown();
   }, 300000);
+
+  it('places every test drive on the paved route toward Campos', async () => {
+    const city = {
+      town: { at: () => town, prepare: async () => true },
+      placeRoadReady: async () => road,
+    } as unknown as CityService;
+    for (const { id } of destinations) {
+      const spot = await prepareDestination(city, id);
+      if (!spot) throw new Error(id);
+      const place = id === 'summit' || id === 'entrance' ? town : road;
+      expect(place.onRoad(spot.x, spot.z)).withContext(id).toBeTrue();
+      expect(Math.cos(spot.angle)).withContext(id).toBeLessThan(0);
+      if (id === 'toll') expect(spot.z).toBeCloseTo(-23035, -2);
+    }
+  });
 
   it('routes from every Campos service to the works and back without opening the traffic loop', () => {
     const active = new LaneAtlas();

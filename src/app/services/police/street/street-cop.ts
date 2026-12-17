@@ -1,3 +1,4 @@
+import type { SoloPass } from './solo-pass';
 import type { CopTrace } from './cop-trace';
 import { TrafficConflict } from './traffic-conflict';
 import type { PoliceState } from '../../../models/types';
@@ -49,6 +50,7 @@ export class StreetCop implements Watcher, PitCop {
   turnScan = 0;
   rebindT = 0;
   offset = 0;
+  passPlan?: SoloPass;
   passing = false;
   squeezing = false;
   // Keep the bypass line fixed while the car turns around the queue.

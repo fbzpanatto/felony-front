@@ -1,5 +1,6 @@
 import { Group, Mesh, MeshBasicMaterial } from 'three';
 import { Vehicle } from '../../../models/vehicle';
+import { factorySpec } from '../../api/vehicle-spec';
 import { buildCopClasses } from './street-cop-class';
 import { ThreePointTurn } from './street-turnaround';
 
@@ -9,7 +10,7 @@ describe('police wheel steering during a three-point turn', () => {
 
   for (const cls of Object.values(buildCopClasses())) for (const side of [-1, 1]) {
     it(`completes all legs with animated wheels for ${cls.type} on side ${side}`, () => {
-      const car = new Vehicle('police', cls.type, 0, { customSpec: cls.pursuitSpec, police: true });
+      const car = new Vehicle('police', cls.type, 0, { customSpec: factorySpec(cls.type, cls.pursuitSpec), police: true });
       car.mesh = new Group();
       const pivot = new Group(), wheel = new Mesh();
       pivot.add(wheel);

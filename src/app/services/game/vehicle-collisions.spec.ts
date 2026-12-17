@@ -99,7 +99,7 @@ describe('vehicle contact response', () => {
     }
   });
 
-  it('transfers a controlled police shove through contact without changing vehicle mass', () => {
+  for (const speed of [0, 8]) it(`transfers a controlled police shove at ${speed} m/s without damage`, () => {
     const player = new Vehicle('player', 'sedan', 0);
     player.pos.x = 60;
     const cop = new Vehicle('police', 'interceptor', 0);
@@ -107,8 +107,10 @@ describe('vehicle contact response', () => {
     const collisions = collisionsFor(player, other);
     collisions['police'].list = () => [cop];
     cop.pursuing = true;
-    cop.speed = 2;
-    cop.vel.set(0, 2);
+    cop.speed = speed + 2;
+    cop.vel.set(0, cop.speed);
+    other.speed = speed;
+    other.vel.set(0, speed);
     other.pos.y = cop.halfLen + other.halfLen - 0.05;
     const shove = new StreetShove();
     const walls = new StreetWallSight({ collideBuildings: () => null });
@@ -120,8 +122,8 @@ describe('vehicle contact response', () => {
     collisions.rebuildGrid();
     collisions.collideVehicles(CONFIG.FIXED_DT);
     expect(other.receivingShove).toBeTrue();
-    expect(other.vel.y).toBeGreaterThan(0);
-    expect(cop.vel.y).toBeLessThan(2);
+    expect(other.vel.y).toBeGreaterThan(speed);
+    expect(cop.vel.y).toBeLessThan(speed + 2);
     expect(cop.hp).toBe(cop.maxHp);
     expect(other.hp).toBe(other.maxHp);
   });

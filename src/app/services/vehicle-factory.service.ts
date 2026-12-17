@@ -47,8 +47,8 @@ export class VehicleFactoryService implements OnDestroy {
     this.dispose();
   }
 
-  randomTrafficType(): VehicleType {
-    return randomTrafficType();
+  randomTrafficType(hour?: number): VehicleType {
+    return randomTrafficType(Math.random(), hour);
   }
 
   public variantFor(type: VehicleType): number {
@@ -74,7 +74,7 @@ export class VehicleFactoryService implements OnDestroy {
     onProgresso?: (feito: number, total: number) => void,
     msPorQuadro = 12,
   ): Promise<void> {
-    const types: VehicleType[] = ['kanjo', 'bus', 'van', 'tofu86', 'sedan', 'taxi', 'pickup', 'hatch', 'escort', 'delta', 'bavarian', 'kaido', 'esprit'];
+    const types: VehicleType[] = ['kanjo', 'bus', 'van', 'tofu86', 'sedan', 'taxi', 'pickup', 'hatch', 'escort', 'delta', 'bavarian', 'kaido', 'ttrs', 'ttrscup', 'esprit'];
     await Promise.all([...types.map(type => getStylizedRigModule(type)?.ready?.()), preloadMotoGlb(), preloadTruckCab()]);
     const alvos = this.alvosDePrewarm();
     const warmGroup = new THREE.Group();

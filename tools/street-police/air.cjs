@@ -103,9 +103,15 @@ module.exports = function air({ api, paths, place, setup, dt }) {
       for(let i=0;i<1300;i++) {
         place(civilian,lane,Math.min(lane.length-1,40+i*dt*11),11);
         if(i===60 && reacquire) ctx.hidden = false;
-        if (!reacquire || i<60) place(player,lane,lane.length-1,0);
-        else place(player,lane,80,0);
+        place(player,lane,ctx.hidden ? lane.length - 40 : 80,0);
+        if (ctx.hidden) {
+          // Hide beside the road, outside point-blank detection and inside patrol range.
+          player.pos.x += 40 * Math.cos(player.angle);
+          player.pos.y -= 40 * Math.sin(player.angle);
+          api.updateVehicleSupport(player);
+        }
         ctx.time+=dt;
+        if (ctx.hidden) assert(unit.car.pos.distanceTo(player.pos) > api.CONFIG.COP_VIEW_POINTBLANK);
         police.update(dt,ctx);
         if (i===59) {
           assert(!heli.hasLock());

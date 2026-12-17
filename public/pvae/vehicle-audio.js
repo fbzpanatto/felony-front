@@ -267,6 +267,52 @@ export const vehicleAudio = /** @type {const} */ ({
       pulseBalance: 1, exhaustBalance: 0.97, turbo: 0.85, turbine: [2380, 0.35, 18], supercharger: 0, blowerCycles: 0,
     },
   },
+  ttrs: {
+    voice: 'i4-turbo',
+    transmission: {
+      idleRpm: 850, redlineRpm: 7000, gearRedlineSpeedsMps: [12, 18, 25, 32, 39, 46, 54],
+      reverseRedlineSpeedMps: 12, upshiftRpm: [3500, 6600], downshiftRpm: 2200, shiftSeconds: 0.09, shiftLoadCut: 0.62,
+    },
+    timbre: {
+      bass: 1.18, softWidth: 0.016, hardWidth: 0.008,
+      events: [[0, 0, 1], [144, 1, 0.98], [288, 0, 1], [432, 1, 1], [576, 0, 0.98]],
+      response: [4200, 1.2, 110], delays: [0.0015, 0.0018], pipes: [180, 225, 415], intake: [615, 2650],
+      pulseBalance: 1, exhaustBalance: 0.97, turbo: 1, turbine: [2380, 0.35, 18], supercharger: 0, blowerCycles: 0,
+    },
+  },
+  ttrscup: {
+    voice: 'i4-turbo',
+    transmission: {
+      idleRpm: 950, redlineRpm: 7600, gearRedlineSpeedsMps: [13, 20, 27, 35, 43, 51, 61],
+      reverseRedlineSpeedMps: 12, upshiftRpm: [3900, 7200], downshiftRpm: 2400, shiftSeconds: 0.07, shiftLoadCut: 0.62,
+    },
+    timbre: {
+      bass: 1.18, softWidth: 0.016, hardWidth: 0.008,
+      events: [[0, 0, 1], [144, 1, 0.98], [288, 0, 1], [432, 1, 1], [576, 0, 0.98]],
+      response: [4200, 1.2, 110], delays: [0.0015, 0.0018], pipes: [180, 225, 415], intake: [615, 2650],
+      pulseBalance: 1, exhaustBalance: 0.97, turbo: 1.15, turbine: [2380, 0.35, 18], supercharger: 0, blowerCycles: 0,
+    },
+  },
+  powerrage: {
+    voice: 'v6-modern',
+    transmission: {
+      idleRpm: 900,
+      redlineRpm: 8200,
+      gearRedlineSpeedsMps: [13, 20, 27, 34, 41, 49],
+      reverseRedlineSpeedMps: 14,
+      upshiftRpm: [4900, 7600],
+      downshiftRpm: 3200,
+      shiftSeconds: 0.12,
+      shiftLoadCut: 0.64,
+    },
+    timbre: {
+      overrunPop: { gain: 1.25, tail: [[0.047, 0.44], [0.113, 0.18]] },
+      bass: 1.18, softWidth: 0.015, hardWidth: 0.008,
+      events: evenSixEvents,
+      response: [4750, 1.25, 118], delays: [0.0015, 0.0018], pipes: [180, 225, 415], intake: [615, 2650],
+      pulseBalance: 1, exhaustBalance: 0.97, turbo: 0.85, turbine: [2380, 0.35, 18], supercharger: 0, blowerCycles: 0,
+    },
+  },
   kansainx: {
     voice: 'v6-modern',
     transmission: {

@@ -6,6 +6,9 @@ import {
   disposeStylizedPoliceAssets,
 } from '../stylized-police-car';
 import { GOL_GLB } from './gol-glb';
+import { POWERRAGE_GLB } from './powerrage-glb';
+import { TTRS_GLB } from './ttrs-glb';
+import { TTRS_CUP_GLB } from './ttrs-cup-glb';
 import { DELTA_GLB } from './delta-glb';
 import { BUS_GLB } from './bus-glb';
 import {
@@ -103,6 +106,9 @@ const roninModule = glbRigModule(glbKitModule(['ronin'], 0.17), RONIN_GLB);
 const tofuModule = glbRigModule(glbKitModule(['tofu86'], 0.205), TOFU_GLB);
 const shogunModule = glbRigModule(wheelsOnlyModule(STYLIZED_SHOGUN_TYPES, SHOGUN_MATERIALS, SHOGUN_TUCK), SHOGUN_GLB);
 const deltaModule = glbRigModule(glbKitModule(['delta'], 0), DELTA_GLB);
+const powerRageModule = glbRigModule(glbKitModule(['powerrage'], 0), POWERRAGE_GLB);
+const ttrsModule = glbRigModule(glbKitModule(['ttrs'], 0), TTRS_GLB);
+const ttrsCupModule = glbRigModule(glbKitModule(['ttrscup'], 0), TTRS_CUP_GLB);
 const golModule = glbRigModule(glbKitModule(['gol'], 0), GOL_GLB);
 const escortModule = glbRigModule(glbKitModule(['escort'], 0), ESCORT_GLB);
 const chargerModule = glbRigModule(glbKitModule(['charger69'], 0), CHARGER_GLB);
@@ -127,7 +133,7 @@ const swatModule = glbRigModule(glbKitModule(['swat'], 0), {
 });
 const c5Module = glbRigModule(glbKitModule(['interceptor-c5'], 0), C5_GLB);
 
-const RIG_MODULES: readonly StylizedRigModule[] = [POLICE_STYLES[POLICE_STYLE], c5Module, swatModule, pickupModule, fuocoModule, motoModule, busModule, truckModule, SEMI_MODULE, vanModule, kanjoModule, hatchModule, sedanModule, taxiModule, bavarianModule, apexModule, espritModule, kaidoModule, roninModule, tofuModule, shogunModule, chargerModule, countachModule, dmcModule, muscleModule, kansainxModule, escortModule, deltaModule, golModule];
+const RIG_MODULES: readonly StylizedRigModule[] = [POLICE_STYLES[POLICE_STYLE], c5Module, swatModule, pickupModule, fuocoModule, motoModule, busModule, truckModule, SEMI_MODULE, vanModule, kanjoModule, hatchModule, sedanModule, taxiModule, bavarianModule, apexModule, espritModule, kaidoModule, roninModule, tofuModule, shogunModule, chargerModule, countachModule, dmcModule, muscleModule, kansainxModule, escortModule, deltaModule, golModule, powerRageModule, ttrsModule, ttrsCupModule];
 
 const MODULES_BY_TYPE = new Map<VehicleType, StylizedRigModule>();
 for (const module of RIG_MODULES) {

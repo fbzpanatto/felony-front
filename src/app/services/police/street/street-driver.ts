@@ -75,6 +75,7 @@ export class StreetDriver {
   }
 
   private trail(sc: StreetCop, vPlayer: number): number {
+    if (this.navigation.solo) return HOLD_M;
     const base = lerp(sc.cls.trailMin, sc.cls.trailMax, 0.5 + 0.5 * Math.sin(sc.trailPhase));
     const scaled = HOLD_M + (base - HOLD_M) * clamp(vPlayer / CONFIG.COP_TRAIL_FULL_SPEED, 0, 1);
     return sc.close ? scaled : Math.max(scaled, CONFIG.COP_CLOSE_M + CONFIG.COP_CLOSE_PAD_M);
@@ -179,6 +180,7 @@ export class StreetDriver {
       return;
     }
     const braking = this.navigation.flank.unit !== sc && !this.hazardClose && this.interception.unit !== sc && this.returns.brakeForPass(sc, ctx);
+    const passLook = this.passing.observe(sc, ctx);
     if (braking && !sc.onRail) {
       const look = 8 + c.speed * c.speed / (2 * pursuitBrake(c, sc.grip));
       this.aim.x = c.pos.x + Math.sin(c.angle) * look;
@@ -215,9 +217,9 @@ export class StreetDriver {
       sc.cornering = this.navigation.cornering(sc, sc.want);
       const base = c.onPlaceRoad ? steeringLook(c) : LOOK_BASE + LOOK_PER_MPS * Math.abs(c.speed);
       const look = this.navigation.pilot?.look(sc, base) ?? base;
-      this.navigation.aimRail(sc, look);
+      this.navigation.aimRail(sc, look, this.passing.neighbors);
       if (!c.onViaduct && sc.next >= 0 && this.navigation.railAimDistance > this.navigation.paths[sc.path]!.length - sc.s &&
-        !this.walls.clearPath(c, this.aim.x, this.aim.z, c.spec.wid / 2, true)) this.navigation.aimRail(sc, Math.min(look, LOOK_BASE));
+        !this.walls.clearPath(c, this.aim.x, this.aim.z, c.spec.wid / 2, true)) this.navigation.aimRail(sc, Math.min(look, LOOK_BASE), this.passing.neighbors);
     } else {
       sc.predicting = false;
       if (this.navigation.pilot?.contraflow.plan(sc, this.navigation, ctx, dist, this.walls, this.deps.city)) {
@@ -238,7 +240,9 @@ export class StreetDriver {
     if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : REAR_TURN_SPEED - 1);
     sc.trace?.speed(sc.want, sc.rearTime > 0 ? 'recuo' : 'retorno');
     sc.desire = sc.want;
-    this.passing.limitByLeader(sc, dt, ctx);
+    const pursuing = sc.close && !braking && !this.hazardClose && this.interception.unit !== sc &&
+      this.containment.front !== sc && this.navigation.flank.unit !== sc;
+    this.passing.limitByLeader(sc, dt, ctx, passLook, pursuing);
     sc.trace?.speed(sc.want, 'veículo à frente');
     const leader = this.passing.scan.blocker;
     if (this.interception.unit === sc && (sc.passing || sc.squeezing || (leader && leader !== player))) {
@@ -246,8 +250,8 @@ export class StreetDriver {
     }
     if (leader && !sc.cornering && ctx.forEachVehicleInto && sc.mode === 'chase' && !sc.passing && !sc.squeezing && !sc.queueRecovery &&
       !sc.rearTime && !sc.escapeT && !ctx.hidden && !ctx.onFoot && sc.desire > SHOVE_SPEED && this.passing.scan.gap <= GAP_ENTRY_MIN &&
-      sc.shove?.tryPush(c, leader, this.passing.neighbors, this.walls, this.deps.city, dt)) {
-      sc.want = sc.desire = SHOVE_SPEED;
+      !sc.pitArmed && !sc.boxing && sc.shove?.tryPush(c, leader, this.passing.neighbors, this.walls, this.deps.city, dt, sc.desire)) {
+      sc.want = sc.desire = sc.shove.speed;
       sc.trace?.speed(sc.want, 'bulldozer');
       this.aim.x = c.pos.x + Math.sin(c.angle) * 5;
       this.aim.z = c.pos.y + Math.cos(c.angle) * 5;

@@ -9,6 +9,9 @@ const bodies = [
   ['taxi', 2.2506, 1.4095, 5.0323],
   ['kanjo', 2.2034, 1.3062, 4.6000],
   ['apex', 2.0610, 1.1482, 4.5912],
+  ['powerrage', 2.1595, 1.4420, 4.5780],
+  ['ttrs', 2.0922, 1.3262, 4.5003],
+  ['ttrscup', 2.241, 1.3291, 4.6891],
   ['bavarian', 2.2407, 1.2767, 4.8844],
   ['esprit', 2.0472, 1.2083, 4.6006],
 ] as const;
@@ -51,6 +54,16 @@ describe('Passenger GLB rigs', () => {
       });
       a.refs.frontWheelPivots[0].rotation.y = 0.3;
       expect(b.refs.frontWheelPivots[0].rotation.y).toBe(0);
+      if (type === 'powerrage') {
+        const glass = a.root.getObjectByName('glb_glass') as typeof body;
+        expect(glass.material.color.b).toBeGreaterThan(glass.material.color.r);
+        for (const wheel of a.refs.wheels) {
+          const colors = wheel.geometry.getAttribute('color');
+          const rim = wheel.geometry.groups[1];
+          expect(colors.getZ(rim.start)).toBeGreaterThan(colors.getX(rim.start));
+          expect(colors.getX(rim.start + rim.count - 1)).toBe(1);
+        }
+      }
       if (type === 'taxi') {
         expect(a.root.getObjectByName('taxi_sign')).toBeInstanceOf(THREE.Mesh);
         expect(a.root.getObjectByName('glb_glass')).toBeInstanceOf(THREE.Mesh);

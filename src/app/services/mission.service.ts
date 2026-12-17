@@ -83,7 +83,7 @@ export class MissionService {
   }
 
   public updateProgress(playerX: number, playerZ: number): void {
-    if (this.auth.autenticado()) return; // servidor-autoritativo (Fase 2)
+    if (this.auth.autenticado() || this.auth.testDrive?.()) return; // servidor-autoritativo (Fase 2)
     const homeX = this.gameState.homeChunkX() * 80;
     const homeY = this.gameState.homeChunkY() * 80;
     const distInKm = Math.floor(Math.hypot(playerX - homeX, playerZ - homeY) / 1000);

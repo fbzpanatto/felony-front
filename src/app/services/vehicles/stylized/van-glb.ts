@@ -17,6 +17,7 @@ export const VAN_GLB: GlbConfig = {
   paint: true,
   carFinish: true,
   shaderPaint: true,
+  paintMap: 'assets/cars/van/paint-mask.png',
   baseColor: 0xe74401,
   factoryPaint: VAN_PALETTE[0],
   variants: VAN_PALETTE,

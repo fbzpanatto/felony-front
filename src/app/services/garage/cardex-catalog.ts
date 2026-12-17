@@ -1,3 +1,4 @@
+import { FIXED_COLORS } from '../vehicles/factory/vehicle-mix';
 import type { VehicleType } from '../../models/types';
 
 export interface CardexEntry {
@@ -13,16 +14,16 @@ export interface CardexEntry {
  * do servidor (CatalogService) — este array só existe para o jogo continuar
  * jogável sem backend.
  */
-export const CARDEX_CATALOG: CardexEntry[] = [
+const entries: CardexEntry[] = [
   { num: '#001', id: 'sedan', name: 'Sedan Urbano', category: 'street' },
-  { num: '#002', id: 'shogun', name: 'Shogun AWD', category: 'sport', livery: 0x0634b4 },
-  { num: '#003', id: 'charger69', name: 'V8 Charger 69', category: 'sport', livery: 0xf05204 },
-  { num: '#004', id: 'tofu86', name: 'Tofu 86', category: 'sport', livery: 0xeeeeee },
-  { num: '#005', id: 'countach', name: 'Toro Countach', category: 'exotic', livery: 0xebd723 },
-  { num: '#007', id: 'dmc', name: 'DMC Time-Machine', category: 'exotic', livery: 0xa8b0b8 },
-  { num: '#008', id: 'ronin', name: 'Ronin MK4', category: 'sport', livery: 0xff5d00 },
-  { num: '#009', id: 'fuoco', name: 'Fuoco Turbo', category: 'sport', livery: 0xc2382f },
-  { num: '#011', id: 'kaido', name: 'Kaidō GT', category: 'sport', livery: 0xc4cbd6 },
+  { num: '#002', id: 'shogun', name: 'Shogun AWD', category: 'sport' },
+  { num: '#003', id: 'charger69', name: 'V8 Charger 69', category: 'sport' },
+  { num: '#004', id: 'tofu86', name: 'Tofu 86', category: 'sport' },
+  { num: '#005', id: 'countach', name: 'Toro Countach', category: 'exotic' },
+  { num: '#007', id: 'dmc', name: 'DMC Time-Machine', category: 'exotic' },
+  { num: '#008', id: 'ronin', name: 'Ronin MK4', category: 'sport' },
+  { num: '#009', id: 'fuoco', name: 'Fuoco Turbo', category: 'sport' },
+  { num: '#011', id: 'kaido', name: 'Kaidō GT', category: 'sport' },
   { num: '#013', id: 'muscle', name: 'Muscle V8', category: 'sport' },
   { num: '#014', id: 'hatch', name: 'Hatch Compacto', category: 'street' },
   { num: '#015', id: 'taxi', name: 'Táxi Urbano', category: 'utility' },
@@ -31,14 +32,21 @@ export const CARDEX_CATALOG: CardexEntry[] = [
   { num: '#019', id: 'truck', name: 'Caminhão Pesado', category: 'heavy' },
   { num: '#020', id: 'bus', name: 'Ônibus Coletivo', category: 'heavy' },
   { num: '#021', id: 'moto', name: 'Moto Esportiva', category: 'bike' },
-  { num: '#022', id: 'esprit', name: 'Flower Esprit', category: 'exotic', livery: 0x1537ab },
+  { num: '#022', id: 'esprit', name: 'Flower Esprit', category: 'exotic' },
   { num: '#024', id: 'interceptor', name: 'Patrol', category: 'police' },
   { num: '#025', id: 'swat', name: 'Blindado SWAT', category: 'police' },
-  { num: '#026', id: 'kanjo', name: 'Kanjo R', category: 'sport', livery: 0x62b123 },
-  { num: '#029', id: 'apex', name: 'Apex Rotary', category: 'sport', livery: 0xc2382f },
-  { num: '#030', id: 'bavarian', name: 'Bavarian M', category: 'sport', livery: 0xcccccc },
-  { num: '#031', id: 'kansainx', name: 'Kansai NX', category: 'sport', livery: 0xe6e6e8 },
-  { num: '#032', id: 'escort', name: 'Vau Rally RS', category: 'sport', livery: 0xd8dadd },
-  { num: '#033', id: 'delta', name: 'Lancia Delta Integrale', category: 'sport', livery: 0x21508f },
-  { num: '#034', id: 'gol', name: 'Gol Quadrado', category: 'street', livery: 0x255ac2 },
+  { num: '#026', id: 'kanjo', name: 'Kanjo R', category: 'sport' },
+  { num: '#029', id: 'apex', name: 'Apex Rotary', category: 'sport' },
+  { num: '#030', id: 'bavarian', name: 'Bavarian M', category: 'sport' },
+  { num: '#031', id: 'kansainx', name: 'Kansai NX', category: 'sport' },
+  { num: '#032', id: 'escort', name: 'Vau Rally RS', category: 'sport' },
+  { num: '#033', id: 'delta', name: 'Lancia Delta Integrale', category: 'sport' },
+  { num: '#034', id: 'gol', name: 'Gol Quadrado', category: 'street' },
+  { num: '#035', id: 'powerrage', name: 'Power Rage', category: 'sport' },
+  { num: '#036', id: 'ttrs', name: 'TT RS', category: 'sport' },
+  { num: '#037', id: 'ttrscup', name: 'TT RS Cup', category: 'sport' },
 ];
+
+export const CARDEX_CATALOG: CardexEntry[] = entries.map(entry => ({
+  ...entry, livery: FIXED_COLORS[entry.id]?.[0],
+}));

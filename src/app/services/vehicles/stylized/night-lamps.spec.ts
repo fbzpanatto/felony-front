@@ -17,7 +17,12 @@ describe('Night lamps', () => {
       await module.ready!();
       const front = root.getObjectByName('glb_lamp_head') as THREE.Mesh;
       const rear = root.getObjectByName('glb_lamp_tail') as THREE.Mesh;
-      for (const mesh of [front, rear]) expect(mesh.geometry.getIndex()!.count).toBeGreaterThan(0);
+      for (const mesh of [front, rear]) {
+        expect(mesh.geometry.getIndex()!.count).toBeGreaterThan(0);
+        const material = mesh.material as THREE.MeshBasicMaterial;
+        const image = (material.alphaMap ?? material.map)!.image as ImageData;
+        expect([image.width, image.height]).toEqual([1024, 1024]);
+      }
       if (type === 'moto') {
         const pivot = refs.frontWheelPivots[0];
         expect(pivot.getObjectById(front.id)).toBe(front);

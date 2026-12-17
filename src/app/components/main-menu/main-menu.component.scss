@@ -96,3 +96,9 @@ button {
   .vehicle-heading span { font-size: min(26px, 133cqi / var(--letters)); }
   .keyboard-hint { display: none; }
 }
+.pilot {
+  @include ui.surface;
+  margin: auto; width: min(420px, 92vw); padding: 20px 26px; font: 16px 'Chakra Petch', sans-serif;
+  &::backdrop { background: #04070dcc; }
+  > button { @include ui.button; width: 100%; }
+}

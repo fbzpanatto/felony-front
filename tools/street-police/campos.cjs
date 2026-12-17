@@ -5,6 +5,9 @@ const root = path.resolve(__dirname, '../..');
 const { outputFiles } = buildSync({
   stdin: { resolveDir: path.join(root, 'src/app/services'), contents: `
     import './challenges/mountain/campos-fixture';
+    export { CONFIG } from '../models/constants';
+    export { factorySpec } from './api/vehicle-spec';
+    export { TrafficForecast } from './traffic/street/traffic-forecast';
     export { loadCorridor } from './places/taubate/corridor';
     export { buildCarriageway, assembleSp070, sp070ExitX } from './places/sp070/sp070-road';
     export { sp070LanesSteps } from './places/sp070/sp070-lanes';
@@ -45,6 +48,9 @@ const { outputFiles } = buildSync({
 const mod = { exports: {} };
 new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, require);
 const api = mod.exports;
+for (const type of Object.keys(api.CONFIG.VEHICLES)) {
+  api.CONFIG.VEHICLES[type] = api.factorySpec(type, api.CONFIG.VEHICLES[type]);
+}
 if (process.argv.includes('--release')) {
   // Finish each route in the same tick regardless of build machine load.
   const build = api.StreetRouteField.prototype.build;
@@ -98,9 +104,9 @@ function place(v, lane, s, speed, tangent = false) {
   api.updateVehicleSupport(v);
   return i;
 }
-function setup(roll) {
+function setup(roll, playerType = 'sedan') {
   Math.random = api.mulberry32(0x5eed);
-  const player = new api.Vehicle('player', 'sedan', 0);
+  const player = new api.Vehicle('player', playerType, 0);
   const graphics = { sparks() {}, explosion() {}, engineSmoke() {}, addShake() {} };
   const police = new api.StreetPolice({
     graph, cops: [], pool: [], classRoll: () => roll, scene: new api.Scene(),

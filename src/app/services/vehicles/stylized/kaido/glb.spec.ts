@@ -49,7 +49,7 @@ describe('GLB car surfaces', () => {
     expect(body.material.map!.anisotropy).toBeGreaterThan(1);
     const livery = body.material.map!.image as HTMLImageElement;
     expect(livery.src).toMatch(/assets\/cars\/delta\/livery\.jpg$/);
-    expect([livery.width, livery.height]).toEqual([2048, 2048]);
+    expect([livery.width, livery.height]).toEqual([1024, 1024]);
     expect((body.material.roughnessMap!.image as ImageBitmap).width).toBe(1024);
     expect(glass.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
     scene.updateMatrixWorld(true);

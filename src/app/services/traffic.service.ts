@@ -79,8 +79,9 @@ export class TrafficService {
     });
   }
 
-  initialSpawn(player: Vehicle): void {
+  initialSpawn(player: Vehicle, hour: number = CONFIG.DAY_START): void {
     if (!this.enabled || !this.street) return;
+    this.street.hour = hour;
     if (this.graphics.spawnCamera) {
       this.street.initialSpawn(player, this.inTrafficView);
       return;
@@ -99,6 +100,7 @@ export class TrafficService {
 
   update(dt: number, ctx: TrafficContext): void {
     if (!this.street || !this.enabled) return;
+    this.street.hour = ctx.hour;
     const rush = rushFactor(ctx.hour);
     const carBudget = civilBudget(rush, ctx.policeCount);
     const spawnRate = CONFIG.TRAFFIC_SPAWN_RATE * lerp(CONFIG.RUSH_SPAWN_FLOOR, 1, rush);

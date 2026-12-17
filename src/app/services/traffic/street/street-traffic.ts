@@ -2,6 +2,7 @@ import { TrafficForecast } from './traffic-forecast';
 import { signalApproachBrake, STREET_STOP_MARGIN as STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
+import { trafficAvailable } from '../../../models/traffic-types';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { clamp, lerp, wrapAngle } from '../../../models/utils';
@@ -12,6 +13,7 @@ import type { GraphicsService } from '../../graphics.service';
 import type { VehicleFactoryService } from '../../vehicle-factory.service';
 import { steerViaduct, syncTrailerVisuals, syncVisuals, type AimPoint } from '../car-step-motion';
 import { rideStreetDeck } from '../../game/vehicle-support';
+import { MedianRecovery } from './median-recovery';
 import { driveTo, routeProgress, steeringLook } from './street-driver';
 import { onPlaceRoad, placeRoadCollide } from '../../game/place-support';
 import { stepSpin } from '../crash-react';
@@ -138,6 +140,7 @@ const LANE_PACE_JITTER = 0.06;
 export const YIELD_SIDE = -DRIVE_SIDE;
 
 class CarState {
+  readonly recovery = new MedianRecovery();
   forecast?: TrafficForecast;
   car!: Vehicle;
   population: PopulationCar | null = null;
@@ -204,7 +207,8 @@ export class StreetTraffic {
   private readonly population: StreetPopulation;
   private readonly candidates: PopulationCar[] = [];
   private switchAt = 0;
-  private readonly pickType = (): Vehicle['type'] => this.deps.vehicleFactory.randomTrafficType();
+  hour: number = CONFIG.DAY_START;
+  private readonly pickType = (): Vehicle['type'] => this.deps.vehicleFactory.randomTrafficType(this.hour);
   private readonly states = new Map<Vehicle, CarState>();
   private readonly list: CarState[] = [];
   private readonly byPath = new Map<number, Set<CarState>>();
@@ -424,6 +428,7 @@ export class StreetTraffic {
     }
     if (!state.knocked && this.shouldKnock(t, state)) state.knocked = true;
     if (state.knocked) {
+      state.recovery.reset();
       if (t.spinRate !== 0 || t.push.x * t.push.x + t.push.y * t.push.y >= KNOCK_SETTLE_SQ || t.receivingShove) return this.tumble(t, state, dt, ctx);
       if (!this.rebind(t, state)) return this.strand(t, dt, ctx);
     } else if (t.spinRate !== 0) {
@@ -439,8 +444,11 @@ export class StreetTraffic {
     this.curb(t, state, dt);
     if (physical) {
       const path = this.paths[state.path]!;
-      this.aimAt(path, state, steeringLook(t));
-      driveTo(t, this.aim, target, dt, this.controls, this.terrain);
+      const backing = state.recovery.step(t, path.fx[state.seg]!, path.fz[state.seg]!, dt, this.deps.sensors, ctx, this.terrain);
+      if (!backing) {
+        this.aimAt(path, state, steeringLook(t));
+        driveTo(t, this.aim, target, dt, this.controls, this.terrain);
+      }
       if (this.advance(t, state, routeProgress(t, path, state.seg, state.s, dt))) return true;
       const lane = this.paths[state.path]!;
       while (state.seg < lane.fx.length-1 && lane.cum[state.seg+1]! <= state.s) state.seg++;
@@ -984,7 +992,11 @@ export class StreetTraffic {
 
 
   private collide(t: Vehicle, state: CarState, dt: number, oldX: number, oldZ: number, oldAngle: number): void {
-    let impact = placeRoadCollide(t, this.normal, undefined, oldX, oldZ, oldAngle) ? t.resolveWorldCollision(this.normal, dt) : 0;
+    const wall = placeRoadCollide(t, this.normal, undefined, oldX, oldZ, oldAngle);
+    let impact = wall ? t.resolveWorldCollision(this.normal, dt) : 0;
+    if (!t.trailer && !state.knocked && this.paths[state.path]!.turnRadius !== undefined) {
+      state.recovery.observe(t, wall?.x ?? 0, wall?.y ?? 0, dt);
+    }
     if (this.hitSolids(t, state)) impact = Math.max(impact, t.resolveWorldCollision(this.normal, dt));
     if (impact > 2.0) {
       t.damage(impact * CONFIG.WALL_DAMAGE * 0.8);
@@ -1026,6 +1038,10 @@ export class StreetTraffic {
     const redStopped = state.red && t.stopped;
     if (redStopped && !state.redStopped) this.stats.redStops++;
     state.redStopped = redStopped;
+    if (state.recovery.active) {
+      t.stopT = state.boxT = 0;
+      return;
+    }
     t.stopT = t.stopped && !state.queued ? t.stopT + dt : 0;
     state.boxT = this.paths[state.path]!.kind !== 'lane' && t.speed < 1 && !state.yielding ? state.boxT + dt : 0;
     if (state.held >= 0 && state.path !== state.held && state.s - (this.deps.signals ? state.rear : t.halfLen + state.rear) > 0.5) state.held = -1;
@@ -1046,7 +1062,8 @@ export class StreetTraffic {
 
   private attach(t: Vehicle): CarState | null {
     const hit = this.hit;
-    if (!nearestOnPaths(this.deps.graph, t.pos.x, t.pos.y, false, ATTACH_M, Math.sin(t.angle), Math.cos(t.angle), hit, t.roadY)) return null;
+    const radius = t.wheelbase / Math.tan(t.spec.steerMax);
+    if (!nearestOnPaths(this.deps.graph, t.pos.x, t.pos.y, false, ATTACH_M, Math.sin(t.angle), Math.cos(t.angle), hit, t.roadY, radius)) return null;
     const state = this.register(t);
     this.bind(t, state, hit.path, hit.s, hit.seg);
     return state;
@@ -1081,7 +1098,8 @@ export class StreetTraffic {
 
   private rebind(t: Vehicle, state: CarState): boolean {
     const hit = this.hit;
-    if (!nearestOnPaths(this.deps.graph, t.pos.x, t.pos.y, false, ATTACH_M, Math.sin(t.angle), Math.cos(t.angle), hit, t.roadY)) return false;
+    const radius = t.wheelbase / Math.tan(t.spec.steerMax);
+    if (!nearestOnPaths(this.deps.graph, t.pos.x, t.pos.y, false, ATTACH_M, Math.sin(t.angle), Math.cos(t.angle), hit, t.roadY, radius)) return false;
     if (!state.knocked) {
       this.bind(t, state, hit.path, hit.s, hit.seg);
       return true;
@@ -1103,6 +1121,7 @@ export class StreetTraffic {
 
   private bind(t: Vehicle, state: CarState, path: number, s: number, seg: number, next?: number): void {
     const lane = this.paths[path]!;
+    state.recovery.reset();
     state.forecast?.invalidate();
     state.nextRoadScan = 0;
     state.frontBlocker = null;
@@ -1180,6 +1199,7 @@ export class StreetTraffic {
     candidates.length = 0;
     for (const c of this.population.cars) {
       if (c.car || !this.population.switchable(c)) continue;
+      if (c.identity && !trafficAvailable(c.type, c.identity.availabilityRoll, this.hour)) continue;
       const path = this.paths[c.path]!;
       if (path.kind !== 'lane' || path.terminal || path.portalBound && !placePath(path) || heavyBarred(path, c.type)) continue;
       const d2 = (c.x - player.pos.x) ** 2 + (c.z - player.pos.y) ** 2;

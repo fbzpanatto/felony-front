@@ -60,6 +60,8 @@
 .agents/skills/*
 !.agents/skills/rodar-deploy/
 !.agents/skills/car-rig/
+!.agents/skills/instalar-glb/
+!.agents/skills/vistas-tripo/
 !.agents/skills/sonorizacao/
 !.agents/skills/lugar-real/
 !.agents/skills/urbanismo/
@@ -133,6 +135,13 @@ Thumbs.db
 !/public/assets/cars/delta/model.glb
 !/public/assets/cars/gol/
 !/public/assets/cars/gol/model.glb
+!/public/assets/cars/powerrage/
+!/public/assets/cars/powerrage/model.glb
+!/public/assets/cars/powerrage/livery.jpg
+!/public/assets/cars/ttrs/
+!/public/assets/cars/ttrs/model.glb
+!/public/assets/cars/ttrscup/
+!/public/assets/cars/ttrscup/model.glb
 !/public/assets/cars/escort/
 !/public/assets/cars/escort/model.glb
 !/public/assets/cars/escort/livery.jpg

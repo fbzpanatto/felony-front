@@ -14,7 +14,7 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
   if (recovery) assert(!focused && start.solo && run.at(-1).time - start.time >= 317, 'Expected the full solo replay');
   const evasion = process.argv.includes('--solo-evasion');
   const contra = process.argv.includes('--solo-contraflow');
-  const windows = evasion ? [{begin:382.23,end:450}] : contra ? [378.23,382.23,384.73].map(begin => ({begin,end:402})) : focused ? [
+  const windows = evasion ? [{begin:382.23,end:Infinity}] : contra ? [378.23,382.23,384.73].map(begin => ({begin,end:402})) : focused ? [
     {begin:13.48, end:18.48, expected:1214, wrong:4850},
     {begin:13.98, end:18.48, expected:1214, wrong:4850},
     {begin:107.98, end:114.98, expected:1714, wrong:1712},
@@ -23,13 +23,18 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
   // The original pursuit can go cold before junction 486. Also approach it from the same road with one fresh dispatch.
   if (recovery) windows.push({begin:177.98, end:214.48, junction:true});
   const soloModes = assisted || cooling || evasion || contra || focused || recovery || process.argv.includes('--solo') ? [true] : process.argv.includes('--team') ? [false] : [false, true];
+  let relayed = false;
   for (const {begin,end,expected,wrong,junction} of windows) for (const solo of soloModes) for (const traffic of [false, true]) {
     const samples = run.filter(f => f.time-run[0].time >= begin-0.01 && f.time-run[0].time <= end+0.01);
     const start = samples[0];
     assert(samples.length > 1);
     if (contra) assert(start.solo && samples.some(f=>f.contraflow && f.units[0]?.path===1262));
-    const {ctx, police, player} = setup(0);
+    const playerType = Object.hasOwn(api.CONFIG.VEHICLES, start.playerType) ? start.playerType : 'sedan';
+    const {ctx, police, player} = setup(0, playerType);
     const recorder = new api.PoliceRecorder();
+    // Keep the pilot's reaction and following parameters identical when adding civilian meshes or air support.
+    const pilotRandom = Math.random;
+    Math.random = api.mulberry32(0xc17);
     const flight = assisted ? require('./pilot-air.cjs')(api,police) : null;
     recorder.mode = assisted ? 'solo-air' : solo ? 'solo' : 'team';
     police.setRecorder(recorder);
@@ -56,12 +61,24 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
         }
       }
     }
+    const routes = new Map(civilians.map(v => [v.car, v]));
+    ctx.traffic = {
+      enabled: traffic,
+      forecast(car,time) {
+        const v = routes.get(car);
+        if (!v) return;
+        v.forecast ??= new api.TrafficForecast();
+        v.forecast.update(car, v, paths, time);
+        return v.forecast;
+      }
+    };
     ctx.forEachVehicleInto = (x,z,out,r) => {
       const add = c => { const d=Math.hypot(c.pos.x-x,c.pos.y-z); if (d>0 && d<r) out.push(c); };
       add(player);
       for (const {car} of police.list) add(car);
       for (const {car} of civilians) add(car);
     };
+    Math.random = pilotRandom;
     let units = start.units;
     if (junction) {
       place(player,paths[1240],0,13,true);
@@ -74,6 +91,7 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
       police.makeCop(u.x,u.z,lane,u.station,k,5);
       const sc = police.list.at(-1);
       const c = sc.car;
+      assert.deepEqual(api.factorySpec(c.type,c.spec),c.spec,'Police replay must use the Organic City balance');
       if (solo && start.solo) {
         sc.next = u.next;
         sc.mode = u.mode;
@@ -126,9 +144,12 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
           v.s -= v.lane.length;
           v.lane = next;
         }
-        place(v.car, v.lane, Math.min(v.s, v.lane.length), v.s < v.lane.length ? 8 : 0);
+        v.path = v.lane.id;
+        v.next = v.lane.prefer[0] ?? v.lane.succ[0] ?? -1;
+        v.red = false;
+        v.seg = place(v.car, v.lane, Math.min(v.s, v.lane.length), v.s < v.lane.length ? 8 : 0);
       }
-      if (flight && police.deps.esc().wave !== a.wave) {
+      if (solo && police.deps.esc().wave !== a.wave) {
         const wave = api.escalationFor(a.wave);
         police.deps.esc = () => wave;
       }
@@ -202,8 +223,13 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
       const result = flight.summary();
       console.log(JSON.stringify({begin,traffic,near,contact,...result}));
       if (evasion) {
-        assert(result.count > 0 && result.exclusive > 0, 'Expected genuine aerial-only reports');
-        assert(recorder.snapshot().frames.some(f=>f.air?.report && f.air?.loss));
+        assert(result.locked > 0);
+        assert(recorder.snapshot().frames.some(f=>f.air?.loss));
+        if (result.exclusive === 0) assert.equal(result.count,0,'Ground vision takes priority');
+        else {
+          assert(result.count > 0 && recorder.snapshot().frames.some(f=>f.air?.report && f.air?.loss));
+          relayed = true;
+        }
       }
     }
     if (solo) {
@@ -253,4 +279,5 @@ module.exports = function replay({api, paths, place, setup, dt}, file) {
     }
     else console.log(JSON.stringify({solo,traffic,cars:civilians.length,maxUnits,closest,near,contact,hits,flank,trafficSeen}));
   }
+  if (assisted && evasion) assert(relayed, 'Expected genuine aerial-only reports');
 };

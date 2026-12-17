@@ -25,7 +25,9 @@ export class AuthService {
   public accessToken: string | null = null;
 
   public readonly usuario = signal<ApiUser | null>(null);
-  public readonly autenticado = computed(() => this.usuario() !== null);
+  readonly isTester = signal(false);
+  readonly testDrive = signal<import('./game/test-drive').TestDrive | null>(null);
+  public readonly autenticado = computed(() => this.usuario() !== null && !this.testDrive());
 
   private geracaoSessao = 0;
   private refreshEmAndamento: Promise<boolean> | null = null;
@@ -114,6 +116,7 @@ export class AuthService {
   }
 
   private avancarSessao(): void {
+    this.isTester.set(false);
     this.geracaoSessao++;
     this.refreshEmAndamento = null;
   }

@@ -183,6 +183,23 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
   } else if (type === 'sedan' || type === 'taxi') {
     addAxle(L * SEDAN_AXLE, W * SEDAN_TRACK, SEDAN_WHEEL_R, SEDAN_WHEEL_R, SEDAN_WHEEL_W, true);
     addAxle(-L * SEDAN_AXLE, W * SEDAN_TRACK, SEDAN_WHEEL_R, SEDAN_WHEEL_R, SEDAN_WHEEL_W, false);
+  } else if (type === 'ttrscup') {
+    for (const side of [1, -1]) {
+      addSlot(side * 0.954, 0.363, 1.35, 0.363, 0.315, true);
+      addSlot(side * 0.954, 0.363, -1.407, 0.363, 0.315, false);
+    }
+  } else if (type === 'ttrs') {
+    const radius = L * 0.0806;
+    for (const side of [1, -1]) {
+      const x = side * W * 0.433;
+      addSlot(x, radius, L * 0.3, radius, W * 0.13, true);
+      addSlot(x, radius, -L * 0.31265, radius, W * 0.13, false);
+    }
+  } else if (type === 'powerrage') {
+    for (const side of [1, -1]) {
+      addSlot(side * W * 0.414, L * 0.0877, L * 0.2794, L * 0.0877, W * 0.142, true);
+      addSlot(side * W * 0.423, L * 0.0919, -L * 0.2957, L * 0.0919, W * 0.154, false);
+    }
   } else if (type === 'apex') {
     addAxle(L * APEX_FRONT_AXLE, W * APEX_TRACK, APEX_WHEEL_R, APEX_WHEEL_R, APEX_WHEEL_W, true);
     addAxle(-L * APEX_REAR_AXLE, W * APEX_TRACK, APEX_WHEEL_R, APEX_WHEEL_R, APEX_WHEEL_W, false);

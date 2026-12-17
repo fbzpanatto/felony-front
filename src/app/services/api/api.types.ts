@@ -206,6 +206,7 @@ export interface ApiMission {
 }
 
 export interface ApiPlayerState {
+  isTester?: boolean;
   wallet: ApiWallet;
   garage: ApiGarage;
   missions: ApiMission[];

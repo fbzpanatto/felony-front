@@ -1,3 +1,5 @@
+import { AuthService } from '../../services/auth.service';
+import { TestDriveComponent } from '../test-drive/test-drive.component';
 import { ChangeDetectionStrategy, Component, inject, signal, computed, HostListener, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ChallengeService } from '../../services/challenges/challenge.service';
@@ -12,31 +14,30 @@ import { AuthPanelComponent } from '../auth-panel/auth-panel.component';
 import { SettingsComponent } from '../settings/settings.component';
 import { DevMenuComponent } from '../dev-menu/dev-menu.component';
 import { VehicleType } from '../../models/types';
-import { MUSCLE_COBRA_PAINT, SEDAN_PALETTE } from '../../services/vehicles/factory/vehicle-mix';
+import { FIXED_COLORS } from '../../services/vehicles/factory/vehicle-mix';
 
 interface CarOption {
   id: VehicleType;
   name: string;
-  /** Pintura de fábrica do modelo. Fixa: o jogador não escolhe mais a cor. */
-  livery?: number;
 }
 
 /** Pintura de fábrica dos modelos sem cor própria no CarDex. */
 const DEFAULT_LIVERY = 0xff2e88;
 
 function factoryLivery(car: CarOption): number {
-  return car.livery ?? DEFAULT_LIVERY;
+  return FIXED_COLORS[car.id]?.[0] ?? DEFAULT_LIVERY;
 }
 
 @Component({
   selector: 'app-main-menu',
   standalone: true,
-  imports: [CommonModule, CardexComponent, GarageAppComponent, WorkshopComponent, AuthPanelComponent, SettingsComponent, DevMenuComponent],
+  imports: [TestDriveComponent, CommonModule, CardexComponent, GarageAppComponent, WorkshopComponent, AuthPanelComponent, SettingsComponent, DevMenuComponent],
   templateUrl: './main-menu.component.html',
   styleUrl: './main-menu.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MainMenuComponent {
+  readonly auth = inject(AuthService);
   readonly challenges = inject(ChallengeService);
   private readonly audio = inject(AudioService);
   private readonly gameLoop = inject(GameLoopService);
@@ -61,23 +62,26 @@ export class MainMenuComponent {
   }
 
   readonly cars: CarOption[] = [
-    { id: 'kansainx', name: 'Kansai NX', livery: 0xe6e6e8 },
-    { id: 'bavarian', name: 'Bavarian M', livery: 0xcccccc },
-    { id: 'delta', name: 'Lancia Delta Integrale', livery: 0x21508f },
-    { id: 'gol', name: 'Gol Quadrado', livery: 0x255ac2 },
-    { id: 'escort', name: 'Vau Rally RS', livery: 0xd8dadd },
-    { id: 'apex', name: 'Apex Rotary', livery: 0xc2382f },
-    { id: 'kanjo', name: 'Kanjo R', livery: 0x62b123 },
-    { id: 'sedan', name: 'Sedan Urbano', livery: SEDAN_PALETTE[0] },
-    { id: 'shogun', name: 'Shogun AWD', livery: 0x0634b4 },
-    { id: 'charger69', name: 'V8 Charger 69', livery: 0xf05204 },
-    { id: 'tofu86', name: 'Tofu 86', livery: 0xeeeeee },
-    { id: 'countach', name: 'Toro Countach', livery: 0xebd723 },
-    { id: 'dmc', name: 'DMC Time-Machine', livery: 0xa8b0b8 },
-    { id: 'ronin', name: 'Ronin MK4', livery: 0xd84520 },
-    { id: 'fuoco', name: 'Fuoco Turbo', livery: 0xc2382f },
-    { id: 'kaido', name: 'Kaidō GT', livery: 0xc4cbd6 },
-    { id: 'muscle', name: 'Muscle Car', livery: MUSCLE_COBRA_PAINT },
+    { id: 'kansainx', name: 'Kansai NX' },
+    { id: 'bavarian', name: 'Bavarian M' },
+    { id: 'delta', name: 'Lancia Delta Integrale' },
+    { id: 'gol', name: 'Gol Quadrado' },
+    { id: 'escort', name: 'Vau Rally RS' },
+    { id: 'apex', name: 'Apex Rotary' },
+    { id: 'powerrage', name: 'Power Rage' },
+    { id: 'ttrs', name: 'TT RS' },
+    { id: 'ttrscup', name: 'TT RS Cup' },
+    { id: 'kanjo', name: 'Kanjo R' },
+    { id: 'sedan', name: 'Sedan Urbano' },
+    { id: 'shogun', name: 'Shogun AWD' },
+    { id: 'charger69', name: 'V8 Charger 69' },
+    { id: 'tofu86', name: 'Tofu 86' },
+    { id: 'countach', name: 'Toro Countach' },
+    { id: 'dmc', name: 'DMC Time-Machine' },
+    { id: 'ronin', name: 'Ronin MK4' },
+    { id: 'fuoco', name: 'Fuoco Turbo' },
+    { id: 'kaido', name: 'Kaidō GT' },
+    { id: 'muscle', name: 'Muscle Car' },
     { id: 'hatch', name: 'Hatchback' },
     { id: 'taxi', name: 'Táxi' },
     { id: 'pickup', name: 'Picape' },
@@ -85,7 +89,7 @@ export class MainMenuComponent {
     { id: 'truck', name: 'Caminhão' },
     { id: 'bus', name: 'Ônibus' },
     { id: 'moto', name: 'Moto' },
-    { id: 'esprit', name: 'Flower Esprit', livery: 0x1537ab }
+    { id: 'esprit', name: 'Flower Esprit' }
   ];
 
   currentCarIndex = signal<number>(0);

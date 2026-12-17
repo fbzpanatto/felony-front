@@ -86,9 +86,14 @@
                 }
                 <ul class="vehicle-grid" aria-label="Cartinhas de veículos desta página">
                   @for (slot of leaf ? slots.slice(split) : slots.slice(0, split); track slot.id) {
-                    <li class="vehicle-card" [class.locked]="slot.locked">
+                    <li class="vehicle-card" [class.locked]="slot.locked" [attr.data-rarity]="slot.discovery?.rarity">
                       <header>
-                        <span class="vehicle-number">{{ slot.number }}</span>
+                        <div class="vehicle-edition">
+                          <span class="vehicle-number">{{ slot.number }}</span>
+                          @if (slot.discovery; as discovery) {
+                            <strong class="vehicle-rarity">{{ discovery.rarity }}</strong>
+                          }
+                        </div>
                         <h3>{{ slot.locked ? 'Por descobrir' : slot.name }}</h3>
                       </header>
                       @if (slot.locked) {
@@ -98,6 +103,15 @@
                         <div class="vehicle-photo">
                           <img [src]="vehiclePhoto(slot.type, slot.livery)" alt="" loading="lazy" decoding="async">
                         </div>
+                        @if (slot.discovery; as discovery) {
+                          <div class="vehicle-hint">
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                              <circle cx="8" cy="8" r="6.5" />
+                              <path d="M8 4v4l3 1.5" />
+                            </svg>
+                            <span><span class="sr-only">Melhor oportunidade de encontrar </span>{{ discovery.hint }}</span>
+                          </div>
+                        }
                         @if (slot.stats; as stats) {
                           <dl class="vehicle-stats">
                             @for (row of stats; track row.label) {

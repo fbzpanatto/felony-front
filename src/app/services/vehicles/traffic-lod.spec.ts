@@ -61,7 +61,7 @@ describe('traffic LOD', () => {
     const chassis = new THREE.SphereGeometry(1, 48, 24);
     const tire = new THREE.TorusGeometry(0.75, 0.25, 16, 48);
     for (const type of [
-      'shogun', 'dmc', 'kaido', 'apex', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
+      'shogun', 'dmc', 'kaido', 'apex', 'powerrage', 'ttrs', 'ttrscup', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
       'charger69', 'esprit', 'bavarian', 'escort', 'kanjo', 'delta',
       'fuoco', 'ronin', 'countach', 'kansainx',
     ] as const) {

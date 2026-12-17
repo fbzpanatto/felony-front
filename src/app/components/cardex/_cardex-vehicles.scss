@@ -77,10 +77,10 @@
   font-size: 11px;
 }
 .collection-reward { margin: 0; }
-@media (max-width: 1040px) {
+@media (max-width: 1220px) {
   .vehicle-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 360px) {
+@media (max-width: 470px), (min-width: 761px) and (max-width: 880px) {
   .vehicle-grid { grid-template-columns: minmax(0, 185px); justify-content: center; }
 }
 .chapter .vehicle-view {
@@ -115,4 +115,56 @@
 
   .improved { color: #245536; }
   .worsened { color: #8d2931; }
+}
+
+.vehicle-edition, .vehicle-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.vehicle-edition {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.vehicle-card[data-rarity] {
+  --foil: #b8cee1;
+  --ink: #39516a;
+  &[data-rarity='Lendário'] { --foil: #ff8882; --ink: #ac1e33; }
+  &[data-rarity='Épico'] { --foil: #ffb355; --ink: #a64b0b; }
+  &[data-rarity='Muito raro'] { --foil: #d8acff; --ink: #7435a2; }
+  &[data-rarity='Raro'] { --foil: #83caff; --ink: #1759a7; }
+  &[data-rarity='Incomum'] { --foil: #86e3a4; --ink: #147351; }
+  &[data-rarity='Comum'] { --foil: #f3f4f5; --ink: #626d79; }
+  border-color: var(--foil);
+  border-radius: 4px;
+  background: linear-gradient(150deg, var(--ink), #121b29 76%);
+  box-shadow: 0 3px 5px #40271557, inset 0 0 0 1px #ffffff40;
+  color: white;
+  .vehicle-number { color: inherit; }
+  .vehicle-photo {
+    border-color: var(--foil);
+    background: radial-gradient(ellipse at 50% 45%, #fffcf4, var(--foil) 105%);
+  }
+}
+.vehicle-rarity {
+  padding: 3px 6px;
+  border-radius: 3px;
+  color: #141929;
+  background: var(--foil);
+  font: 400 10px/1.2 'Russo One', sans-serif;
+  text-transform: uppercase;
+}
+.vehicle-hint {
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  svg {
+    flex: none;
+    width: 14px;
+    fill: none;
+    stroke: var(--foil);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
 }

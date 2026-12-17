@@ -64,7 +64,7 @@ export abstract class GameSession extends LoopRuntime {
     const street = this.city.streetWorld;
     if (street) {
       if (!street.tiles) streetMapLayer(street, this.document);
-      this.traffic.initialSpawn(this.player);
+      this.traffic.initialSpawn(this.player, this.sky.gameTime);
     }
     this.playFrame(0);
     if (street && this.state === 'PLAYING') {
@@ -117,13 +117,14 @@ export abstract class GameSession extends LoopRuntime {
   }
 
   async restart(closeLegacyRun = false): Promise<void> {
+    if (this.teleporting()) return;
     const epoch = this.worldEpoch;
     const street = this.city.streetWorld !== null;
     if (closeLegacyRun || street) await sync.encerrarRunAtual(this.runs, this.heat);
     if (epoch !== this.worldEpoch) return;
     this.gameState.isGameOver.set(false);
     this.gameState.gameOverReason.set('');
-    if (!street) await this.playerSync.hidratar();
+    if (!street && !this.testDrive()) await this.playerSync.hidratar();
     if (epoch !== this.worldEpoch) return;
     try {
       const validVehicleId = this.lastType || this.garage.activeVehicleId() || '';
@@ -182,6 +183,7 @@ export abstract class GameSession extends LoopRuntime {
   protected async setStreetRespawn(): Promise<void> {
     const street = this.city.streetWorld;
     if (!street) return;
+    if (this.testDrive()) return this.gameState.toast('USE O TELEPORTE NO MENU DE PAUSA', '#ffd23f');
     if (!this.auth.autenticado()) return this.gameState.toast('ENTRE NA SUA CONTA PARA ESCOLHER ONDE RENASCER', '#ff8a3d');
     if (!this.onFoot && Math.abs(this.player.speed) > 2) return this.gameState.toast('PARE O CARRO PARA ESCOLHER ONDE RENASCER', '#ff8a3d');
     const x = this.foot.actorX(), z = this.foot.actorZ();
@@ -200,6 +202,10 @@ export abstract class GameSession extends LoopRuntime {
   }
 
   private async awaitStreetSpawn(epoch: number): Promise<void> {
+    const test = this.testDrive();
+    if (test && this.state === 'PLAYING' && !await this.teleportTest(test.destination)) {
+      throw new Error('Não foi possível carregar o ponto de teste.');
+    }
     const source = this.city.streetWorld!.source;
     const x = this.foot.actorX(), z = this.foot.actorZ();
     const cx = Math.round(x / CONFIG.CHUNK), cz = Math.round(z / CONFIG.CHUNK);
@@ -224,7 +230,11 @@ export abstract class GameSession extends LoopRuntime {
       if (initialEpoch !== this.worldEpoch) return;
       this.lastType = instanceId;
       this.lastColor = color;
-      if (onFoot) this.garage.activeVehicleId.set(null);
+      const test = this.testDrive();
+      if (test) {
+        this.traffic.setEnabled(test.traffic);
+        this.police.setEnabled(test.police);
+      } else if (onFoot) this.garage.activeVehicleId.set(null);
       else this.garage.setActiveVehicle(instanceId);
       if (this.city.streetWorld) await this.settleStreetRespawn();
       if (initialEpoch !== this.worldEpoch) return;
@@ -255,12 +265,12 @@ export abstract class GameSession extends LoopRuntime {
   }
 
   private iniciarRunServidor(vehicleId: string) {
-    if (this.city.guestRun || this.city.streetWorld) return;
+    if (this.testDrive() || this.city.guestRun || this.city.streetWorld) return;
     sync.abrirRun(this.depsSync(), vehicleId);
   }
 
   private async iniciarRunRua(vehicleId: string): Promise<void> {
-    if (!this.auth.autenticado()) return;
+    if (this.testDrive() || !this.auth.autenticado()) return;
     const storedId = this.garage.getStoredCar(vehicleId)?.id ?? null;
     if (this.city.streetWorld?.seed !== DEFAULT_STREET_SEED) {
       throw new Error('Use o mapa padrão para jogar com sua conta.');
@@ -307,6 +317,10 @@ export abstract class GameSession extends LoopRuntime {
   }
 
   backToMenu() {
+    if (this.testDrive()) {
+      this.document.location.reload();
+      return;
+    }
     const epoch = this.worldEpoch;
     this.collectibles.picking.set(false);
     this.collectibles.clearReward();
@@ -405,7 +419,10 @@ export abstract class GameSession extends LoopRuntime {
     const vehicleType = resolveStartVehicleType(this.garage, instanceOrEmpty);
     const ownedInstanceId = this.garage.getStoredCar(instanceOrEmpty) ? instanceOrEmpty : undefined;
 
-    this.player = createPlayerVehicle(this.garage, this.gameState, vehicleType, color, instanceOrEmpty, ownedInstanceId);
+    const test = !isDemo && this.testDrive();
+    this.player = test
+      ? new Vehicle('player', test.vehicle, color, { player: true, customSpec: { ...test.spec } })
+      : createPlayerVehicle(this.garage, this.gameState, vehicleType, color, instanceOrEmpty, ownedInstanceId);
     this.refreshPlayerBaseTop();
     this.vehicleFactory.createMesh(this.player, scene);
     this.placePlayer();
@@ -415,7 +432,7 @@ export abstract class GameSession extends LoopRuntime {
     this.foot.prepareForRun(scene);
 
     this.wallet.cash = 0;
-    this.wallet.banked = this.gameState.banked();
+    this.wallet.banked = test ? 0 : this.gameState.banked();
     this.gameState.cash.set(this.wallet.cash);
     this.waves.resetForNewRun();
     this.tolls.reset();

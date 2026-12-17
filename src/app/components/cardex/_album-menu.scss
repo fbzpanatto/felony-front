@@ -20,7 +20,7 @@
     &:focus-visible { outline-color: ui.$ice; }
   }
   .album-scroll .collection-note { color: ui.$muted; }
-  .vehicle-card:not(.locked) {
+  .vehicle-card:not(.locked):not([data-rarity]) {
     border-color: #364862;
     border-radius: 2px;
     background: linear-gradient(145deg,#273649,#0b111c 75%);

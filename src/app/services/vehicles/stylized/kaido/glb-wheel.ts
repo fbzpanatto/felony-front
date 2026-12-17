@@ -157,8 +157,8 @@ function spokes(style: RimStyle, face: number, rim: number): THREE.BufferGeometr
 
 // One geometry per style and side: the spoke face sits on the outer side (+X is the car's left).
 // Side 0 is a motorcycle wheel, seen from both sides: centred spokes, a lip on each face and no backing disc.
-export function proceduralWheel(style: RimStyle, side: number, widthScale: number, ri = RIM_RATIO): THREE.BufferGeometry {
-  const key = `${style}:${side}:${widthScale.toFixed(4)}:${ri}`;
+export function proceduralWheel(style: RimStyle, side: number, widthScale: number, ri = RIM_RATIO, lipColor?: number): THREE.BufferGeometry {
+  const key = `${style}:${side}:${widthScale.toFixed(4)}:${ri}:${lipColor}`;
   let geo = cache.get(key);
   if (geo) return geo;
   if (style === 'hubcap' || style === 'bolo' || style === 'rally') {
@@ -168,8 +168,9 @@ export function proceduralWheel(style: RimStyle, side: number, widthScale: numbe
     return geo;
   }
   const face = side * 0.3;
+  const lips = (side ? [side] : [1, -1]).map(s => disc(ri * 0.88, ri, s * 0.44, s));
   const rim = mergeGeometries([
-    ...(side ? [side] : [1, -1]).map(s => disc(ri * 0.88, ri, s * 0.44, s)),
+    ...lips,
     tube(ri * 0.99, -0.44, 0.44),
     ...(style === 'steel' ? [steelFace(ri, side)] : spokes(style, face, ri)),
     new THREE.CylinderGeometry(0.16, 0.18, 0.12, 16).rotateZ(Math.PI / 2).translate(face + side * 0.04, 0, 0),
@@ -177,6 +178,14 @@ export function proceduralWheel(style: RimStyle, side: number, widthScale: numbe
   const dark = mergeGeometries([...(side ? [disc(0, ri, side * 0.12, side)] : []),
     ...(style === 'steel' ? [disc(0, ri * 0.32, side * 0.42, side)] : []), tube(ri * 0.96, -0.4, 0.4)].map(g => g.toNonIndexed()))!;
   geo = mergeGeometries([tire(ri).toNonIndexed(), rim, dark], true)!.scale(widthScale, 1, 1);
+  if (lipColor !== undefined) {
+    const colors = new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 3).fill(1), 3);
+    const tint = new THREE.Color(lipColor);
+    const start = geo.groups[1].start;
+    const count = lips.reduce((sum, lip) => sum + lip.index!.count, 0);
+    for (let i = start; i < start + count; i++) colors.setXYZ(i, tint.r, tint.g, tint.b);
+    geo.setAttribute('color', colors);
+  }
   cache.set(key, geo);
   return geo;
 }

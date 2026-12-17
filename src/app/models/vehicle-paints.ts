@@ -19,6 +19,7 @@ export const VEHICLE_PAINTS = {
   sedan: [PAINT.black, PAINT.white, PAINT.silver, PAINT.red],
   hatch: [PAINT.silver, PAINT.red, PAINT.blue, PAINT.pink],
   gol: [PAINT.blue, PAINT.wine, PAINT.brown, PAINT.sky],
+  ttrs: [PAINT.blue, PAINT.red, PAINT.yellow, PAINT.graphite],
   moto: [PAINT.yellow, PAINT.lime, PAINT.red, PAINT.black],
   bus: [PAINT.blue, PAINT.gold, PAINT.graphite, PAINT.red],
   van: [PAINT.orange, PAINT.white, PAINT.blue, PAINT.graphite],

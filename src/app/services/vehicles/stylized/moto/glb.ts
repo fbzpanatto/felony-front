@@ -2,15 +2,22 @@ import { VEHICLE_PAINTS } from '../../../../models/vehicle-paints';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PAINT_FINISH } from '../finish';
-import { GlbConfig, islandsOf, paintMask, paintMaterial, registerRepaint } from '../kaido/glb';
+import { atlasMaterial, GlbConfig, islandsOf, registerRepaint } from '../kaido/glb';
 import { attachTextureLamps, buildTextureLamps, loadLampMask, type TextureLamps } from '../kaido/glb-texture-lamps';
+import { paintAtlas } from '../kaido/glb-paint-atlas';
 import { proceduralWheel, WHEEL_MATERIALS } from '../kaido/glb-wheel';
 import { makeMesh } from '../kit';
 import { StylizedRig, StylizedRigContext, StylizedRigModule } from '../types';
 import { motoLayout, steerPivot } from './layout';
 
 const URL = 'assets/cars/moto/model.glb';
-export const MOTO_GLB: GlbConfig = { url: URL, lenses: false, baseColor: 0xeca812, variants: VEHICLE_PAINTS.moto, shaderPaint: true };
+export const MOTO_GLB = {
+  url: URL, lenses: false, baseColor: 0xeca812,
+  variants: VEHICLE_PAINTS.moto,
+  factoryPaint: VEHICLE_PAINTS.moto[0],
+  shaderPaint: true,
+  paintMap: 'assets/cars/moto/paint-mask.png',
+} satisfies GlbConfig;
 export const MOTO_EXHAUST_NAME = 'exhaustOutlet';
 const PARTS = ['moto_body', 'moto_steer', 'moto_front', 'moto_rear'] as const;
 type Part = (typeof PARTS)[number];
@@ -39,7 +46,8 @@ function loadTemplate(): Promise<MotoTemplate> {
     new GLTFLoader().loadAsync(URL),
     loadLampMask('assets/cars/moto/head-lamp-mask.png'),
     loadLampMask('assets/cars/moto/tail-lamp-mask.png'),
-  ]).then(([gltf, headMask, tailMask]) => {
+    new THREE.TextureLoader().loadAsync(MOTO_GLB.paintMap),
+  ]).then(([gltf, headMask, tailMask, mask]) => {
     gltf.scene.updateMatrixWorld(true);
     const meshes = {} as Record<Part, THREE.Mesh>;
     for (const name of PARTS) {
@@ -52,6 +60,9 @@ function loadTemplate(): Promise<MotoTemplate> {
         if (mesh.material.metalnessMap) mesh.material.metalness = 1;
       }
       meshes[name] = mesh;
+    }
+    for (const material of new Set([meshes.moto_body.material, meshes.moto_steer.material])) {
+      if (material instanceof THREE.MeshStandardMaterial && material.map) material.map = paintAtlas(material.map, mask);
     }
     const head = buildTextureLamps(meshes.moto_steer.geometry, null, {}, { head: headMask });
     const tail = buildTextureLamps(meshes.moto_body.geometry, null, {}, { tail: tailMask });
@@ -118,7 +129,7 @@ function rootSpace(root: THREE.Object3D, o: THREE.Object3D): THREE.Matrix4 {
 
 function paint(src: THREE.Material | THREE.Material[], hex: number): THREE.Material | THREE.Material[] {
   if (!(src instanceof THREE.MeshStandardMaterial) || !src.map) return src;
-  return paintMaterial(src, paintMask(src, MOTO_GLB), MOTO_GLB, MOTO_GLB.variants!.includes(hex) ? hex : VEHICLE_PAINTS.moto[0]);
+  return atlasMaterial(src, src.map, MOTO_GLB, MOTO_GLB.variants.some(color => color === hex) ? hex : MOTO_GLB.factoryPaint);
 }
 
 function skinPart(t: MotoTemplate, part: Part, local: THREE.Matrix4, hex: number): THREE.Mesh {

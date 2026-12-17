@@ -10,6 +10,9 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | `hatch` | Finished vehicle | In progress | [Status](vehicles/hatch.md) |
 | `delta` | Installed GLB | Lancia Delta Integrale with fixed REPSOLTO rally livery and white procedural rally wheels, awaiting review | [Installed model](../../public/assets/cars/delta/model.glb) |
 | `gol` | Installed GLB | Blue two-door street hatch, awaiting review | [Installed model](../../public/assets/cars/gol/model.glb) |
+| `powerrage` | Installed GLB | White sports coupe with fixed gold, blue and black graphics, awaiting review | [Installed model](../../public/assets/cars/powerrage/model.glb) |
+| `ttrs` | Installed GLB | TT RS coupe with four factory finishes, awaiting review | [Installed model](../../public/assets/cars/ttrs/model.glb) |
+| `ttrscup` | Installed GLB | TT RS Cup with wide fenders, race aero and fixed #37 livery, awaiting review | [Installed model](../../public/assets/cars/ttrscup/model.glb) |
 | `escort` | Installed GLB | Vau Rally RS with fixed MARTINHO rally livery, awaiting review | [Installed model](../../public/assets/cars/escort/model.glb) |
 | `muscle` | — | Unassessed | — |
 | `taxi` | — | Unassessed | — |

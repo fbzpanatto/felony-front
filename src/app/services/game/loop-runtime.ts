@@ -1,5 +1,6 @@
+import { prepareDestination, type Destination } from './test-drive';
 import { BusDriver } from './bus-driver';
-import { effect, inject, isDevMode } from '@angular/core';
+import { effect, signal, inject, isDevMode } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { environment } from '../../../environments/environment';
 import * as THREE from 'three';
@@ -109,7 +110,29 @@ export abstract class LoopRuntime {
   }
 
   devTeleport(x: number, z: number, angle?: number): boolean {
-    if (!this.devTools || !this.player || this.onFoot) return false;
+    return this.devTools && LoopRuntime.moveTo.call(this, x, z, angle);
+  }
+
+  readonly teleporting = signal(false);
+
+  async teleportTest(id: Destination): Promise<boolean> {
+    if (!this.testDrive() || this.onFoot || this.teleporting()) return false;
+    this.teleporting.set(true);
+    try {
+      const at = await prepareDestination(this.city, id);
+      if (!at || !LoopRuntime.moveTo.call(this, at.x, at.z, at.angle)) return false;
+      this.city.update(at.x, at.z);
+      if (this.clock.paused && !this.document.hidden) this.clock.resume();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      this.teleporting.set(false);
+    }
+  }
+
+  private static moveTo(this: LoopRuntime, x: number, z: number, angle?: number): boolean {
+    if (!this.player || this.onFoot) return false;
     const road = this.city.roadAt(x,z);
     const placeRoad = road?.covers(x, z) ? road : null;
     if (!placeRoad && !this.city.isOpenLand(x, z)) return false;
@@ -164,6 +187,7 @@ export abstract class LoopRuntime {
   protected readonly garage = inject(GarageService);
   private readonly mission = inject(MissionService);
   protected readonly auth = inject(AuthService);
+  readonly testDrive = this.auth.testDrive;
   protected readonly api = inject(PlayerApiService);
   protected readonly runs = inject(RunService);
   protected readonly streetAuthority = new StreetWorldAuthority(this.api, () => ({
@@ -340,6 +364,7 @@ export abstract class LoopRuntime {
   }
 
   private handleMenuKeys(event: KeyboardEvent): boolean {
+    if (this.teleporting() && event.code !== 'Escape') return true;
     if (this.challenges.screen() !== 'closed') {
       return !(this.challenges.screen() === 'drive' && ['Digit1', 'Digit2', 'Digit3'].includes(event.code));
     }

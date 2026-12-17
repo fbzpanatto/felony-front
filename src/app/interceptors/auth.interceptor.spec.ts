@@ -32,6 +32,12 @@ describe('authInterceptor request ownership', () => {
     return firstValueFrom(TestBed.runInInjectionContext(() => authInterceptor(request, handle)));
   }
 
+  it('blocks gameplay requests before sending any test drive data', async () => {
+    Object.assign(auth, { testDrive: () => ({}) });
+    await expectAsync(send()).toBeRejected();
+    expect(handle).not.toHaveBeenCalled();
+  });
+
   it('sends the access token on logout without attempting to refresh', async () => {
     const logout = new HttpRequest('POST', `${environment.apiUrl}/auth/logout`, {});
     const result = firstValueFrom(TestBed.runInInjectionContext(() => authInterceptor(logout, handle)));

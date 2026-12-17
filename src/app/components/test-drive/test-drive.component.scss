@@ -1,0 +1,10 @@
+@use '../../styles/menu-ui' as ui;
+fieldset { display:grid; gap:16px; padding:0; margin:18px 0; border:0; min-width:0; text-align:left; }
+h2 { @include ui.title; margin:0; font-size:26px; }
+p { margin:0; color:ui.$muted; line-height:1.4; }
+label { color:ui.$ice; font-weight:700; }
+select { display:block; margin-top:6px; width:100%; color:ui.$text; background:ui.$raised; padding:11px; border:1px solid ui.$line; font:inherit; }
+.switches { display:flex; gap:24px; }
+input { accent-color:ui.$lime; width:18px; height:18px; vertical-align:middle; }
+button { @include ui.button(true); }
+[role=alert] { color:ui.$gold; }

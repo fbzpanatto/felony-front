@@ -37,6 +37,8 @@ export const FIXED_COLORS: Readonly<Partial<Record<VehicleType, readonly number[
   kanjo:     [0x62b123],
   kaido:     [0xc4cbd6],
   apex:      [0xc2382f],
+  powerrage: [0xe3e8f0],
+  ttrscup:   [0xffdf12],
   bavarian:  [0xb8bcc4],
   delta:     [0x21508f],
   escort:    [0xd8dadd],

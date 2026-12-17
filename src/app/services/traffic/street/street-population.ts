@@ -10,7 +10,7 @@ import { placePath, type StreetPath } from './lane-graph';
 
 import { firstTrafficStation, populationSpacing, trafficAppearance } from './traffic-identity';
 
-interface Identity { source: string; type: VehicleType; livery?: number }
+interface Identity { source: string; availabilityRoll: number; type: VehicleType; livery?: number }
 // Route odds per road rank; independent of populationSpacing (id density).
 const ROUTE_SPACING = [180, 100, 50, 30] as const;
 const GROUPS = 4;

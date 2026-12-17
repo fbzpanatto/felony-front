@@ -10,6 +10,7 @@ import { CollectiblesService } from '../../services/collectibles.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { ALBUM_CURL_DURATION, ALBUM_CURL_STRIPS, albumCurlFrame, albumDragProgress } from './album-page-curl';
 import { vehicleCardStats } from './cardex-vehicle-stats';
+import { cardDiscovery } from './cardex-rarity';
 
 const ITEMS_PER_PAGE = 9;
 const VEHICLES_PER_PAGE = 6;
@@ -156,6 +157,7 @@ export class CardexComponent {
         return {
           id: car.id, type: car.type, name: entry?.name ?? car.type.toUpperCase(),
           number: `Vaga ${start + index + 1}`, livery: car.paint ?? entry?.livery,
+          discovery: this.garage.isUnlocked(car.type) ? cardDiscovery(car.type) : null,
           locked: false, stats: spec ? vehicleCardStats(spec, this.garage.getBaseVehicleSpec(car.type)) : null,
         };
       });
@@ -164,6 +166,7 @@ export class CardexComponent {
       const locked = !this.garage.isUnlocked(entry.id);
       return {
         id: entry.id, type: entry.id, name: entry.name, number: entry.num, livery: entry.livery, locked,
+        discovery: locked ? null : cardDiscovery(entry.id),
         stats: locked ? null : vehicleCardStats(this.garage.getBaseVehicleSpec(entry.id)),
       };
     });

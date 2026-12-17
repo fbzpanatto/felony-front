@@ -32,6 +32,10 @@ export class PlayerApiService {
 
   // ── Agregado de boot ───────────────────────────────────────────────────────
 
+  startTestDrive(settings: import('../game/test-drive').DriveSettings) {
+    return this.http.post<import('../game/test-drive').TestDrive>(`${this.base}/player/test-drive`, settings);
+  }
+
   getPlayerState(): Observable<ApiPlayerState> {
     return this.http.get<ApiPlayerState>(`${this.base}/player/state`);
   }

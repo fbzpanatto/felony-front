@@ -5,7 +5,7 @@ export type DistrictProgram = 'residencial' | 'comercial' | 'civil';
 
 export type VehicleType =
   | 'sedan' | 'hatch' | 'muscle' | 'taxi' | 'pickup' | 'kaido' | 'fuoco' | 'ronin'
-  | 'shogun' | 'charger69' | 'tofu86' | 'countach' | 'dmc' | 'esprit' | 'kanjo' | 'apex' | 'bavarian' | 'kansainx' | 'gol' | 'escort' | 'delta'
+  | 'shogun' | 'charger69' | 'tofu86' | 'countach' | 'dmc' | 'esprit' | 'kanjo' | 'apex' | 'powerrage' | 'ttrs' | 'ttrscup' | 'bavarian' | 'kansainx' | 'gol' | 'escort' | 'delta'
   | 'van' | 'truck' | 'semi' | 'bus'
   | 'interceptor' | 'interceptor-c5' | 'swat'
   | 'moto';

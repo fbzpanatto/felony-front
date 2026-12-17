@@ -21,7 +21,10 @@ function lane(): StreetPath {
 describe('StreetTraffic promotion on a raised road', () => {
   afterEach(() => setPlaceRoad(null));
 
-  function promote() {
+  function promote(pickup = false) {
+    const path = lane();
+    if (pickup) path.turnRadius = Infinity;
+    const neighbors: Vehicle[] = [];
     spyOn(Math, 'random').and.returnValue(0.5);
     setPlaceRoad({ covers: () => true, support: (v: Vehicle) => { v.roadY = ROAD_Y; }, collide: () => false, groundY: () => ROAD_Y } as never);
     const cars: Vehicle[] = [];
@@ -34,17 +37,18 @@ describe('StreetTraffic promotion on a raised road', () => {
     };
     const factory = { randomTrafficType: () => 'sedan', createMesh: (t: Vehicle) => { t.mesh = new THREE.Group(); }, lampMatTail: null, lampMatBrake: null };
     const traffic = new StreetTraffic({
-      graph: { paths: [lane()], buckets: new Map(), junctions: [] }, cars, scene: new THREE.Scene(), inView: (x: number, z: number): boolean => inView(x, z, 12),
+      graph: { paths: [path], buckets: new Map(), junctions: [] }, cars, scene: new THREE.Scene(), inView: (x: number, z: number): boolean => inView(x, z, 12),
       graphics: { spawnCamera: true, inView, sparks: () => undefined }, vehicleFactory: factory,
       city: { collideBuildings: () => null },
-      sensors: { neighbors: [], fillNeighbors: () => undefined },
+      sensors: { neighbors, fillNeighbors: () => undefined },
       spawner: {
         makeCar: (x: number, z: number, _dir: number[], _visible: unknown, angle: number) => {
-          const car = new Vehicle('traffic', 'sedan', 0);
+          const car = new Vehicle('traffic', pickup ? 'pickup' : 'sedan', 0);
           car.mesh = new THREE.Group();
           car.pos.set(x, z);
           car.angle = angle;
           car.cruise = 20;
+          car.accelCap = 3;
           car.roadY = 0;
           cars.push(car);
           return car;
@@ -53,8 +57,43 @@ describe('StreetTraffic promotion on a raised road', () => {
     } as unknown as StreetTrafficDeps);
     traffic.update(0.01, ctx, 1, 20);
     expect(cars.length).toBe(1);
-    return { traffic, cars, ctx };
+    return { traffic, cars, ctx, neighbors };
   }
+
+  it('backs a pickup off a median and resumes the lane once the rear clears', () => {
+    const { traffic, cars, ctx, neighbors } = promote(true);
+    const car = cars[0]!;
+    const rails = new TownBarriers();
+    rails.add(0, 2.6, 450, 2.6);
+    setPlaceRoad({
+      covers: () => true, support: v => { v.roadY = ROAD_Y; }, groundY: () => ROAD_Y,
+      collide: (p,r,n) => rails.collide(p,r,n),
+    });
+    car.angle = .45;
+    car.speed = 0;
+    car.vel.set(0, 0);
+    const start = car.pos.x;
+    const behind = new Vehicle('traffic', 'sedan', 0);
+    behind.pos.set(start - 2.5, -4.8);
+    behind.angle = car.angle;
+    behind.roadY = ROAD_Y;
+    neighbors.push(behind);
+    let minSpeed = 0;
+    let front = 0;
+    for (let i = 0; i < 480; i++) {
+      if (i === 90) neighbors.pop();
+      traffic.update(1/60, ctx, 1, 20);
+      const half = car.spec.wid / 2;
+      front = Math.max(front, car.pos.y + Math.abs(Math.cos(car.angle)) * (car.halfLen - half) + half);
+      minSpeed = Math.min(minSpeed, car.speed);
+      if (i === 89) expect(minSpeed).toBeGreaterThan(-.5);
+    }
+    expect(front).toBeCloseTo(2.6, 5);
+    expect(minSpeed).toBeLessThan(-.5);
+    expect(car.pos.x).toBeGreaterThan(start + 12);
+    expect(Math.abs(car.pos.y)).toBeLessThan(.6);
+    expect(traffic.stats.evicted).toBe(0);
+  });
 
   it('keeps a spinning car on the road after a lateral impact', () => {
     const { traffic, cars, ctx } = promote();

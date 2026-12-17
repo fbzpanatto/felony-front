@@ -106,7 +106,7 @@ export class GameLoopService extends GameSession {
   }
 
   protected loop(now: number) {
-    if (!this.running) return;
+    if (!this.running || this.teleporting()) return;
     perfFrameStart();
     let dt = (now - this.clock.lastNow) / 1000;
     this.clock.lastNow = now;

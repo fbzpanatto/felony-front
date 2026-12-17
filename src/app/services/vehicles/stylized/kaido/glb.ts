@@ -60,6 +60,7 @@ export interface GlbConfig {
   /** Single-mesh models: lift dark texels above the beltline into their own glossy glass mesh. */
   glass?: boolean;
   /** Glass texel brightness limit (0-255, default 40) and the z range (model units, +z front) where glass may sit. */
+  glassColor?: number;
   glassLuma?: number;
   glassZ?: readonly [number, number];
   glassRegion?: (x: number, y: number, z: number) => boolean;
@@ -99,6 +100,7 @@ export interface GlbConfig {
   rim?: RimStyle;
   rimMaterials?: THREE.Material[];
   // Rim radius over tire radius for `rim` (default RIM_RATIO); bigger reads as a larger rim on a lower-profile tire.
+  rimLipColor?: number;
   rimRatio?: number;
   apexTails?: boolean;
   // textureLamps limited to these spheres per role; `reverse` makes those tail lenses light white.
@@ -219,6 +221,7 @@ export const CHARGER_GLB: GlbConfig = {
   glassLuma: 90,
   baseColor: 0xf05204,
   paintMap: 'assets/cars/charger/paint-mask.png',
+  factoryPaint: FIXED_COLORS.charger69![0],
   variants: FIXED_COLORS.charger69,
   keepZones: [...CHARGER_TAILS, ...chargerBlinkers(1), ...chargerBlinkers(-1)],
   variantSpan: 20,
@@ -241,6 +244,7 @@ export const FUOCO_GLB: GlbConfig = {
   },
   paint: true,
   baseColor: 0xe80810,
+  factoryPaint: FIXED_COLORS.fuoco![0],
   variants: FIXED_COLORS.fuoco,
   paintMap: 'assets/cars/fuoco/paint-mask.png',
   shaderPaint: true,
@@ -505,6 +509,7 @@ export const HATCH_GLB: GlbConfig = {
   baseColor: 0xcbcbce,
   neutralPaint: 0xcbcbce,
   paintIslands: 1,
+  factoryPaint: FIXED_COLORS.hatch![0],
   variants: FIXED_COLORS.hatch,
   keepZones: HATCH_HEADS,
   paintMap: 'assets/cars/hatch/paint-mask.png',
@@ -589,6 +594,8 @@ export const TOFU_GLB: GlbConfig = {
   baseColor: 0xf2f4f7,
   neutralPaint: 0xccc7c1,
   paintIslands: 1,
+  paintMap: 'assets/cars/tofu86/paint-mask.png',
+  factoryPaint: FIXED_COLORS.tofu86![0],
   variants: FIXED_COLORS.tofu86,
   keepZones: [...TOFU_HEADS, [0.132, 0.074, 0.46, 0.03], [-0.132, 0.074, 0.46, 0.03]],
   rim: 'eight',
@@ -819,7 +826,7 @@ function paneMaterial(src: THREE.MeshStandardMaterial, cfg: GlbConfig): THREE.Me
     ...GLASS_FINISH,
     side: src.side,
     map: cfg.glassTexture ? src.map : null,
-    color: cfg.glassFlatten ? 0xffffff : cfg.glassTexture ? GLASS_TEXTURE_TINT : GLASS_COLOR,
+    color: cfg.glassFlatten ? 0xffffff : cfg.glassTexture ? GLASS_TEXTURE_TINT : cfg.glassColor ?? GLASS_COLOR,
   };
   return cfg.carFinish
     ? new THREE.MeshPhysicalMaterial({ ...finish, specularIntensity: 0.32, roughness: 0.34 })
@@ -1285,7 +1292,7 @@ export function paintMaterial(src: THREE.MeshStandardMaterial, mask: THREE.Textu
   return atlasMaterial(src, paintAtlas(src.map!, mask), cfg, hex);
 }
 
-function atlasMaterial(src: THREE.MeshStandardMaterial, atlas: THREE.Texture, cfg: GlbConfig, hex?: number): THREE.MeshStandardMaterial {
+export function atlasMaterial(src: THREE.MeshStandardMaterial, atlas: THREE.Texture, cfg: GlbConfig, hex?: number): THREE.MeshStandardMaterial {
   const key = `${src.uuid}:${hex}`;
   let mat = paintMaterials.get(key);
   if (mat) return mat;
@@ -1703,7 +1710,7 @@ function dressProceduralWheels(rig: LiveRig, t: GlbTemplate, style: RimStyle): v
     const tire = t.tires.find(tr => Math.sign(tr.center.x) === side && tr.center.z > 0 === front);
     const glbWidth = tire && (tire.geometry.boundingBox ?? (tire.geometry.computeBoundingBox(), tire.geometry.boundingBox!));
     const width = glbWidth ? ((glbWidth.max.x - glbWidth.min.x) * rig.skin!.scale.x) / mesh.scale.x : 1;
-    mesh.geometry = proceduralWheel(style, side, width, rig.cfg.rimRatio);
+    mesh.geometry = proceduralWheel(style, side, width, rig.cfg.rimRatio, rig.cfg.rimLipColor);
     mesh.material = rig.cfg.rimMaterials ?? WHEEL_MATERIALS;
   }
 }

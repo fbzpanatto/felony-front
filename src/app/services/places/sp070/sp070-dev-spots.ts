@@ -3,7 +3,7 @@ import type { Sp070Carriageway } from './sp070-pack';
 import type { Sp070Road } from './sp070-road';
 import { sectionAt } from './sp070-sites';
 
-export type Sp070DevSpotKind = 'exit' | 'toll' | 'station' | 'uturn' | 'junction';
+export type Sp070DevSpotKind = 'start' | 'cacapava' | 'sp123' | 'exit' | 'toll' | 'station' | 'uturn' | 'junction';
 
 const APPROACH_M = 150;
 
@@ -20,6 +20,9 @@ function target(road: Sp070Road, kind: Sp070DevSpotKind): { c: Sp070Carriageway;
   const { plazas, station } = road.sites;
   const east = road.frames.e.road.sections;
   switch (kind) {
+    case 'start': return { c: 'e', meters: east[0]!.meters + 92 };
+    case 'sp123': return { c: 'e', meters: east.at(-1)!.meters - 100 };
+    case 'cacapava': return { c: 'e', meters: plazas.find(p => p.id === 'cacapava-e')!.meters - APPROACH_M };
     case 'exit': return road.reverseTurn
       ? { c: 'w', meters: road.frames.w.road.sections.at(-1)!.meters - 92 }
       : { c: 'e', meters: east[0]!.meters };

@@ -20,6 +20,7 @@ export const GOL_GLB: GlbConfig = {
   factoryPaint: FIXED_COLORS.gol![0],
   variants: FIXED_COLORS.gol,
   shaderPaint: true,
+  paintMap: 'assets/cars/gol/paint-mask.png',
   glass: true,
   glassLuma: 105,
   glassZ: [-0.465, 0.28],

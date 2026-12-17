@@ -6,6 +6,13 @@
     </header>
     <nav class="main-navigation" aria-label="Jogar e explorar">
       <button class="start-game-btn" (click)="startGame()"><span>{{ selectedCar() ? 'INICIAR JOGO' : 'INICIAR A PÉ' }}</span><kbd aria-hidden="true">ENTER</kbd></button>
+      @if (auth.isTester()) {
+        <button class="menu-link" (click)="pilot.showModal()"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M2 10h7m6 0h7M12 15v7"/></svg><span>PILOTO DE TESTES</span></button>
+        <dialog #pilot (cancel)="panel.busy() && $event.preventDefault()" class="pilot" aria-label="Piloto de testes">
+          <app-test-drive #panel [cars]="cars" />
+          <button type="button" [disabled]="panel.busy()" (click)="pilot.close()">VOLTAR</button>
+        </dialog>
+      }
       <button class="menu-link" (click)="challenges.open()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 22V3h18l-4 6 4 6H3M9 3v12M15 3v12M3 9h14"/></svg><span>DESAFIOS DRIFT</span></button>
       <button class="menu-link" (click)="openGarage()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21V8l10-6 10 6v13m-17 0V10h14v11M5 14h14M5 18h14"/></svg><span>GARAGEM</span></button>
       <button class="menu-link" (click)="openCardex()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h8l2 2 2-2h8v15h-8l-2 2-2-2H2ZM12 6v15"/></svg><span>ÁLBUM</span></button>

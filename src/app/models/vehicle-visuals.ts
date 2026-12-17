@@ -224,8 +224,8 @@ export class VehicleVisuals {
 
     // Animação de Giro das Rodas 3D e Esterçamento (Steering) em Tempo Real
     if (vehicle.wheels && vehicle.wheels.length > 0) {
-      // Se for um veículo NPC, calcula o esterçamento (steer) em tempo real a partir da variação do seu ângulo de curvatura (Ackermann)
-      if (vehicle.role !== 'player') {
+      // Estimating police steering from yaw would center the wheels during a stopped K-turn.
+      if (vehicle.role === 'traffic') {
         const prevA = this.prevAngle !== undefined ? this.prevAngle : vehicle.angle;
         let da = vehicle.angle - prevA;
         while (da < -Math.PI) da += Math.PI * 2;

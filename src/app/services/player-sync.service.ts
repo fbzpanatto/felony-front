@@ -39,6 +39,7 @@ export class PlayerSyncService {
       if (this.auth.sessaoAtual !== session || this.auth.usuario()?.id !== accountId ||
           (stillCurrent && !stillCurrent())) return undefined;
 
+      this.auth.isTester.set(state.isTester === true);
       // Carteira (servidor é a fonte da verdade do dinheiro).
       this.gameState.cash.set(state.wallet.cash);
       this.gameState.banked.set(state.wallet.banked);

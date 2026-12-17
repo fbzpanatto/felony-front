@@ -94,7 +94,7 @@ export class GarageService {
    * é só para a oficina mostrar o cadeado antes do clique.
    */
   public fronteiraMaxKm = computed(() =>
-    this.storedCars().reduce((max, c) => Math.max(max, c.upgrades?.maxDistanceIndex ?? 0), 0),
+    this.auth.testDrive?.() ? this.maxPfPerVehicle : this.storedCars().reduce((max, c) => Math.max(max, c.upgrades?.maxDistanceIndex ?? 0), 0),
   );
 
   constructor() {

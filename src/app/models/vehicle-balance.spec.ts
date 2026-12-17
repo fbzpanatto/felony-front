@@ -1,3 +1,5 @@
+import { factorySpec } from '../services/api/vehicle-spec';
+import { realTopSpeed } from './vehicle-physics';
 import { CONFIG } from './constants';
 import { applyPartMods } from './part';
 import type { VehicleSpec, VehicleType } from './types';
@@ -43,10 +45,17 @@ describe('Vehicle handling balance', () => {
     expect(tofu.spec.maxLateralG).toBe(heavier.spec.maxLateralG);
   });
 
+  it('keeps the stock Power Rage at its Organic City targets', () => {
+    const spec = factorySpec('powerrage', CONFIG.VEHICLES.powerrage);
+    expect(spec.mass).toBe(1.28);
+    expect(spec.maxLateralG).toBe(1.02);
+    expect(realTopSpeed(spec) * 3.6).toBeCloseTo(178, 1);
+  });
+
   it('matches the stock 0–100 km/h targets on level asphalt', () => {
     const targets = [
       ['kaido', 5], ['kanjo', 5.9], ['esprit', 6], ['tofu86', 8.2],
-      ['fuoco', 4.1], ['countach', 4.5], ['sedan', 8], ['apex', 5.3],
+      ['fuoco', 4.1], ['countach', 4.5], ['sedan', 8], ['apex', 5.3], ['powerrage', 4.8], ['ttrscup', 3.55],
       ['ronin', 4.6], ['kansainx', 6.7], ['moto', 3.5], ['muscle', 6.6],
       ['charger69', 6.5], ['bavarian', 4.7], ['escort', 5.7], ['gol', 10.3], ['delta', 5.85], ['dmc', 10.5],
       ['shogun', 4.9], ['interceptor', 5.5]
@@ -67,7 +76,7 @@ describe('Vehicle handling balance', () => {
     const targets = [
       ['kaido', mph70, 48.46], ['kanjo', mph70, 49.99], ['esprit', mph70, 52.12],
       ['tofu86', kmh100, 44.8], ['fuoco', mph70, 66.45], ['countach', mph70, 59.74],
-      ['sedan', mph70, 58.83], ['apex', mph70, 47.55], ['ronin', mph70, 48.77],
+      ['sedan', mph70, 58.83], ['apex', mph70, 47.55], ['powerrage', kmh100, 36], ['ttrscup', kmh100, 31], ['ronin', mph70, 48.77],
       ['kansainx', mph70, 49.99], ['moto', kmh100, 40.1], ['muscle', mph60, 49.07],
       ['charger69', mph60, 43.59], ['bavarian', kmh100, 34], ['escort', mph70, 49.38], ['gol', kmh100, 44.6], ['delta', kmh100, 40.67],
       ['dmc', mph70, 62.79], ['shogun', mph70, 49.99], ['interceptor', mph70, 49.68],

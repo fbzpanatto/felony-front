@@ -1,14 +1,22 @@
 ---
 name: car-rig
 description: >-
-  Create, refactor, or visually polish procedural Three.js vehicle rigs for Felony Grid: trucks, buses, ambulances and vans (passenger cars are Tripo GLBs, see instalar-glb). The construction reference is the Porto Norte pilot reference car (`.phase-notes/pilot-src/reference-car.js`): a body section table, surface functions (`crown`, `flank`, `sideOffset`) sampled into welded face grids with analytic flank normals, fascias joined to the flanks, recessed lamps, its own wheels, flat-shaded double-sided materials. No GLB. Use for new heavy vehicles or vans, rebuilding an old rig to the pilot look, and fixes to existing procedural rigs.
+  Create, revise and review Felony Grid vehicle rigs. Use for art direction, sports liveries, materials, wheel fit, glass, spoilers, procedural geometry and integration with the GLB installation and Tripo view skills.
 ---
 
-# Car rig — built like the pilot reference car
+# Car rig
 
-The Porto Norte pilot is the art direction of the game ([Art direction](../../../docs/art-direction.md)); the pilot reference car (a 90s rally hatch) is the construction model. Source: `.phase-notes/pilot-src/reference-car.js` (pilot module `createEscort`); its game port was deleted on 2026-11-23 when the escort type moved to a GLB (recover `stylized/escort/pilot-geometry.ts` from git history if needed; it ran at scale 1.28). When an older rule in this skill, in `references/` or in a memory disagrees with how the reference car is built or looks, follow the reference car and fix the rule.
+Use the [Porto Norte art direction](../../../docs/art-direction.md) for proportions and visual detail. Start with the vehicle’s registered rig in `stylized/registry.ts`. Keep its construction method unless the user requests a conversion.
 
-Scope (user, 2026-11-23): passenger cars and the motorcycle are Tripo GLBs installed with [instalar-glb](../instalar-glb/SKILL.md). Trucks, buses, the ambulance and vans stay procedural, because liveries are code on a procedural body and need a texture bake on a GLB. Inside this scope: no GLB skins, no Tripo meshes, no GLB section overlays. The game has only the isometric camera (third-person and hood views were removed, user 2026-11-23); judge vehicles from it, driving and on foot.
+For new GLB vehicles, prepare [Tripo views](../vistas-tripo/SKILL.md) and follow [the installation and texture standard](../instalar-glb/SKILL.md#mandatory-car-texture-standard). This also applies to GLB vans, buses and motorcycles. The procedural construction sections below apply only to geometry generated in code.
+
+## Vehicle art direction
+
+- Use **Lancia Delta, Escort, Bavarian, Kaido, Nissan 350Z and Flower Esprit** as the sports livery references. Compare the closest installed examples at driving distance and from both sides. Use the target car’s own wheel centers, beltline, panel breaks and rear arches to place original graphics. Keep the main color blocks readable in traffic. Check that stripes meet across doors and bumpers and that any lettering reads correctly on both sides.
+- Keep manufacturer badges, real sponsor names, external model names and copied logos off the paint. Use original markings when the design calls for them. Preserve existing fleet identities during unrelated repairs.
+- Match Bavarian and Kaido for body sheen, smoked glass and wheel finish. Use neutral metallic rims and lips by default. **Add colored rim lips only when explicitly requested by the user**, even if a reference has them. Keep existing approved details on revisions. A contrasting hood or custom glass tint belongs to the individual design.
+- Choose one fixed finish (Bavarian) or four selectable paints (Sedan Urbano). A multicolor graphic can be one fixed finish. Ship 1024 × 1024 maps and share the atlas across selectable colors. Verify that switching paint keeps draw calls and triangle counts unchanged.
+- Review the rear deck under the wing, both window seals at the doors and the bumper returns at the arches. Follow the [surface repair checks](../instalar-glb/SKILL.md#surface-repair-checks) for defects.
 
 For each repaintable GLB install or revision, apply a contrasting workshop color to the loaded car, inspect seams and lamp, glass and decal edges from the front, rear and side, then restore the factory finish. Trace residual pigment to the albedo and mask before changing coverage. Use the [GLB repaint acceptance check](../instalar-glb/SKILL.md#repaint-acceptance-for-new-and-revised-cars) for the full procedure.
 
@@ -24,9 +32,9 @@ When a record exists:
 
 This directory is authoritative. Claude entry points are relative symbolic links to these files. Edit only this source and run `node tools/vehicle-production/validate.cjs` after changing it.
 
-## The construction model
+## Procedural construction
 
-Read `reference-car.js` before building; reuse its functions in the new rig's own module (`stylized/<type>/`), adapted to the vehicle's dimensions.
+For procedural rigs, use the pilot rally hatch in `.phase-notes/pilot-src/reference-car.js` as the construction example. Adapt its surface functions to the vehicle dimensions in `stylized/<type>/`.
 
 | Reference car piece | What it does | Copy for a new car |
 |---|---|---|
@@ -51,8 +59,6 @@ Order of work:
 4. **Cabin, fascias, lamps, details.**
 5. **Test and render** (see **Verify**).
 
-Existing rigs built another way (bus/van/truck lofts, `cruiser`, `compact89`, `passenger/`, `loft/`, `facet/`, GLB skins) are old constructions. Rebuild a car to the Escort construction when the user asks for that car; do not start new work from them.
-
 ### Body volume — no shoebox
 
 A car body is never a set of flat sheets. The hood, the doors and the flanks have real curvature and real creases, built as small terms in the surface functions. They add volume without changing the silhouette or the proportions: the end profiles and `halfWidth` envelope stay the identity, and every volume term is a few centimeters. Adding rows, columns and faces for this is expected; spend them where the surface bends and keep flat areas coarse, then report the measured triangle count.
@@ -74,10 +80,9 @@ A car body is never a set of flat sheets. The hood, the doors and the flanks hav
 
 - Reference research beyond one quick lookup of the real car's length, wheelbase and tire size (see **Which source decides**).
 - The eight-view blueprint, IoU, `prep-refs.py` ([blueprint](references/blueprint.md)).
-- Stage records and evidence folders for a vehicle without a record.
+- New LOD implementations and migrations. Always verify existing near and distant rendering after a GLB revision.
 - LOD and migrations ([migration](references/migration.md)).
 - The long close-range polish list ([finish details](references/finish-details.md)); use it when the user asks for detail work or reports one of those defects.
-- GLB skins and Tripo meshes are not used at all ([GLB skin](references/glb-skin.md) is history only).
 
 ## Input
 
@@ -92,14 +97,15 @@ A car body is never a set of flat sheets. The hood, the doors and the flanks hav
 |---|---|
 | Existing vehicle dimensions, collision, wheel slots | `CONFIG.VEHICLES`, the rig and its spec |
 | New real car: wheelbase, tire size | Published data for that version, scaled to the game length |
-| Shape, lamps, paint | User photos, then common photos of the car |
-| Finish and material response | The pilot reference car (`reference-car.js` materials), then [Art direction](../../../docs/art-direction.md) |
+| Shape and lamp layout | User references and the target vehicle’s proportions |
+| Paint and graphics | User brief and the [sports livery references](#vehicle-art-direction) |
+| Finish and material response | Bavarian and Kaido for GLBs, pilot materials for procedural surfaces |
 
 Axle positions: `spare = 1 - wheelbase / real length`, `front share = front overhang / (front + rear overhang)`, `FRONT_AXLE = 0.5 - spare * front share`, `REAR_AXLE = 0.5 - spare * (1 - front share)`. Mirror every `CONFIG.VEHICLES` change in `felony-backend/src/seed/catalog.data.ts`.
 
 ## Finish floor
 
-Short list, applied to every vehicle:
+Use these construction details for procedural vehicles. For GLBs, inspect the same visible transitions with the installed materials and lamp overlays.
 - **Character lines are geometry.** A crease is a step or bevel in a surface function, not a drawn black line. Shut lines are real grooves about 4 mm wide in low-contrast graphite, closed around each panel; from the iso camera they must vanish, never read as black lines.
 - **Bumpers are volumes** that wrap the corner and stand proud of the end face; the lamp face sits a few centimeters behind them.
 - **Lamps sit in openings** with walls, a floor and glass set behind the face. A lens laid on the face reads as glued on.
@@ -107,7 +113,7 @@ Short list, applied to every vehicle:
 - **Arches frame the wheel**: concentric, even gap, tire outer face inside the body width.
 - **Nothing floats, nothing is open** from a low angle.
 - **No real brands** on cars: no emblems, model names or badge shapes. Fleet liveries already in the game (van brands) stay. Change two or three visible details from the real car (wheel face, lamp graphic, grille pattern) and say which.
-- **Every car is its own.** Do not reuse another rig's lamps, grilles, wheels or bumpers; heavy vehicles reuse the bus wheel.
+- **Model-specific shapes.** Adapt the lamps, grille, spokes and bumpers to the vehicle while reusing the shared wheel kit, materials and caches.
 
 ## Technical traps
 
@@ -138,6 +144,10 @@ Short list, applied to every vehicle:
 - In Organic City, compare the same car on level pavement, the SP-123 and Campos after teleporting. Check each tire mark against the road slope and smoke against the wheel contact. Verify that the dynamic shadow follows the occupied car at altitude through quality changes and that the contact returns on exit. Preserve the current particle and shadow budgets. See [elevated roads](../lugar-real/SKILL.md#effects-on-elevated-roads).
 
 ## Verify
+
+For GLBs, use the [loaded rig checks](../instalar-glb/SKILL.md#9-check) and inspect the car in Organic City. Confirm the GLB has loaded before judging the body or counting calls. Check the fixed design in traffic, the garage and CarDex. Test all four paints on selectable models.
+
+For procedural rigs, use the following previews.
 
 ```bash
 npm run car:preview -- <type> --views flat,photo34,rear,third,thirdNear,around1,around3,around5,around7

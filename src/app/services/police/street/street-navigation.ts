@@ -1,3 +1,6 @@
+import type { Vehicle } from '../../../models/vehicle';
+import { curveLookahead } from '../../../models/curve-lookahead';
+import { openRacingLine } from './bend-pass';
 import { SoloTrail } from './solo-trail';
 import { CONVOY_APPROACH, convoyExit } from './pursuit-convoy';
 import { PursuitFlank, straightExit } from './pursuit-flank';
@@ -459,8 +462,15 @@ export class StreetNavigation {
     this.aim.z = c.pos.y + Math.cos(c.angle) * OFFRAIL_LOOK;
   }
 
-  aimRail(sc: StreetCop, look: number): void {
+  aimRail(sc: StreetCop, look: number, neighbors?: readonly Vehicle[]): void {
     const path = this.paths[sc.path]!;
+    if (sc.mode === 'chase' && sc.car.onPlaceRoad && sc.bend && sc.bendDistance < look) {
+      if (path.kind === 'lane' && (!this.solo || (sc.seenAge < CONFIG.COP_MEMORY || this.sense.airReport) && openRacingLine(sc, neighbors, look))) {
+        look = curveLookahead(look, sc.bend, sc.car.spec.wid / 8);
+      } else if (this.solo && path.kind === 'connector' && sc.car.pos.distanceToSquared(this.sense.anchor) > DIRECT_EXIT ** 2) {
+        look = curveLookahead(look, sc.bend, sc.car.spec.wid / 4);
+      }
+    }
     let target = path, at = sc.s + look, k = sc.seg;
     if (at > path.length && sc.next >= 0) {
       at -= path.length;
