@@ -1,3 +1,4 @@
+import { currentAt } from './town-current';
 import '../../challenges/mountain/campos-fixture';
 import * as THREE from 'three';
 import { TownWorld } from './town-world';
@@ -27,6 +28,21 @@ function finish<T>(steps: Generator<void,T,void>) {
 }
 
 describe('Campos water levels', () => {
+  it('follows the downhill tangent through reversed segments, a bend and a tile seam', () => {
+    const water = valley([
+      { kind:'river', name:null, p:[24000,8000,10000,8000] },
+      { kind:'river', name:null, p:[30000,-8000,30000,8000,24000,8000] },
+    ]);
+    for (const x of [180,239.99,240.01,270]) {
+      const [u,v] = currentAt(water,x,80);
+      expect(u).toBeGreaterThan(0);
+      expect(v).toBeCloseTo(0,6);
+    }
+    const [u,v] = currentAt(water,300,0);
+    expect(u).toBeCloseTo(0,6);
+    expect(v).toBeLessThan(0);
+  });
+
   it('keeps a narrow diagonal stream above the bed across the tile seam in one draw per tile', () => {
     const pack = valleyPack([{ kind: 'stream', name: null, p: [20000,-10200,28000,-9000] }]);
     const world = new TownWorld(pack);
@@ -85,6 +101,7 @@ describe('Campos water levels', () => {
 
   it('cuts a level lake across the hillside and leaves distant ground alone', () => {
     const water = valley([{ kind: 'water', name: null, p: [20000,-3000,28000,-3000,28000,3000,20000,3000,20000,-3000] }]);
+    expect(currentAt(water,240,0)).toEqual([0,0]);
     const level = water.sample(205,-22)!.level;
     expect(water.sample(270,23)!.level).toBe(level);
     expect(water.shape(240,0,level+3)).toBeLessThan(level);

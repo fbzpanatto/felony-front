@@ -1,12 +1,11 @@
 import { compactLevels } from './town-geometry';
 import { customers } from './town-customers';
-import { parkedCars, parkingPlan } from './town-forecourts';
 import { paintAccess, paintSquare } from './town-access';
 import { gardenBeds } from './park-gardens';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { parkBatch, parkLevels } from './park-lod';
-import { buildings, type Lot } from './town-lots';
+import type { Lot } from './town-lots';
 import { furniturePlan, furniture, type Item } from './furniture-plan';
 import type { TownPack, TownTile } from './town-pack';
 import { domingosTile, chavesTile, gazeboTile, capivariTile } from './park-surfaces';
@@ -71,12 +70,6 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
     spots.push([x,base-.025,z,yaw]);
     batches.set(item,spots);
   }
-  const stalls = parkingPlan(pack,tile,lots,sites,floor);
-  for (const { lot,side,x,y,z } of stalls) {
-    paintAccess(ctx,tile,lot,pack,side,lot.size*buildings[lot.type].front+6.2);
-    fence(edges,[x,y,z,lot.yaw],.94,2.1);
-  }
-  parkedCars(root,stalls);
   customers(root,pack,placed,floor);
   if (!plaza && !capivariTile(tile) && !batches.size) return;
   let retired = false;
