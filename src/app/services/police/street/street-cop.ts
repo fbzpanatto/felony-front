@@ -20,6 +20,9 @@ export class StreetCop implements Watcher, PitCop {
   next = -1;
   borrowed = false;
   onRail = false;
+  trackingRoad = false;
+  shortcutWait = 0;
+  cornering = false;
   bendScan = 0;
   direct = false;
   radioAim = false;

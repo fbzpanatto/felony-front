@@ -33,6 +33,8 @@ export class TownPlace {
     return world?.covers(x,z) ? world : null;
   }
 
+  get pursuit() { return this.stream?.pursuit; }
+
   pursuitAt(x: number, z: number) {
     // Hand over within the shared stretch of SP-123, away from the interchange.
     if (z > TOP.z + 12000 || !this.stream?.world.covers(x,z)) return;

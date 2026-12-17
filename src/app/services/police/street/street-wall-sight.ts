@@ -23,6 +23,16 @@ export class StreetWallSight {
       : this.city.collideBuildings(this.probe, radius, this.normal, lots) !== null;
   }
 
+  roadClear(car: Vehicle, x: number, z: number, city: Pick<CityService, 'isOnRoad'>, steps: number): boolean {
+    const dx = (x - car.pos.x) / steps, dz = (z - car.pos.y) / steps;
+    const radius = car.spec.wid / 2;
+    for (let i = 1; i <= steps; i++) {
+      const px = car.pos.x + dx * i, pz = car.pos.y + dz * i;
+      if (!city.isOnRoad(px, pz, 0) || this.blocked(car, px, pz, radius, true)) return false;
+    }
+    return true;
+  }
+
   clearPath(car: Vehicle, toX: number, toZ: number, radius: number, lots = false, railSteps = 1): boolean {
     const x = car.pos.x, z = car.pos.y;
     const dx = toX - x, dz = toZ - z;
@@ -60,7 +70,9 @@ export class StreetWallSight {
       if (this.blocked(car, x + fx * ahead, z + fz * ahead, radius + margin)) {
         const closing = -(fx * this.normal.x + fz * this.normal.y);
         if (closing > 0) this.steering = fz * this.normal.x - fx * this.normal.y;
-        if (closing * speed > WALL_IMPACT_MIN) return Math.sqrt(2 * brake * (ahead - reach));
+        if (closing * speed > WALL_IMPACT_MIN || closing > 0.6) {
+          return Math.sqrt(2 * brake * Math.max(0, ahead - reach - reaction - radius));
+        }
       }
     } else {
       const drift = Math.hypot(car.push.x, car.push.y);
@@ -69,12 +81,15 @@ export class StreetWallSight {
     }
     const stride = car.onPlaceRoad ? radius : Math.min(2 * radius, speed * 0.1);
     const dt = stride / speed;
+    const lateralG = car.onPlaceRoad
+      ? Math.min(car.spec.maxLateralG * grip, speed * speed * Math.tan(car.spec.steerMax) / (9.81 * car.wheelbase))
+      : car.spec.maxLateralG * grip;
     let push = 1;
     const decay = Math.exp(-car.spec.grip * grip * 0.55 * dt);
     for (let d = 0; d < horizon; d += stride) {
       const desired = Math.atan2(aim.x - x, aim.z - z);
       const previousAngle = angle;
-      angle = steeredHeading(angle, desired, speed, car.spec.maxLateralG * grip, dt);
+      angle = steeredHeading(angle, desired, speed, lateralG, dt);
       const fx = Math.sin(angle), fz = Math.cos(angle);
       push *= decay;
       const vx = fx * speed + car.push.x * push, vz = fz * speed + car.push.y * push;

@@ -1,0 +1,198 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { buildSync } = require('esbuild');
+const root = path.resolve(__dirname, '../..');
+const { outputFiles } = buildSync({
+  stdin: { resolveDir: path.join(root, 'src/app/services'), contents: `
+    import './challenges/mountain/campos-fixture';
+    export { loadCorridor } from './places/taubate/corridor';
+    export { buildCarriageway, assembleSp070, sp070ExitX } from './places/sp070/sp070-road';
+    export { sp070LanesSteps } from './places/sp070/sp070-lanes';
+    export { LaneAtlas } from './traffic/street/lane-atlas';
+    export { townLanes, CAMPOS_LANE_KEY } from './places/campos-town/town-lanes';
+    export { DEFAULT_STREET_SEED } from './city/world-seed';
+    export { GHOST } from './traffic/street/lane-graph';
+    export { TownPack } from './places/campos-town/town-pack';
+    export { TownWorld } from './places/campos-town/town-world';
+    export { TownDeck } from './places/campos-town/town-deck';
+    export { TownBarriers } from './places/campos-town/town-walls';
+    export { townRoad } from './places/campos-town/town-road';
+    export { pursuitSteps } from './places/campos-town/town-pursuit';
+    export { StreetRouteField } from './police/street/street-route';
+    export { driveTo } from './traffic/street/street-driver';
+    export { WorldHit } from './game/world-hit';
+    export { nearestOnPaths } from './traffic/street/lane-graph';
+    export { CAMPOS_HOME } from './places/campos-town/town-services';
+    export { camposNavigation, pursuitNetwork } from './police/street/campos-navigation';
+    export { StreetPolice } from './police/street/street-police';
+    export { StreetWallSight } from './police/street/street-wall-sight';
+    export { StreetPit } from './police/street/street-pit';
+    export { drain } from './city/street-pacer';
+    export { mulberry32 } from '../models/utils';
+    export { Vehicle } from '../models/vehicle';
+    export { escalationFor } from '../models/escalation';
+    export { setPlaceRoad } from './game/place-support';
+    export { updateVehicleSupport } from './game/vehicle-support';
+    export { Group, Scene } from 'three';
+  ` },
+  platform: 'node', bundle: true, format: 'cjs', write: false, tsconfig: path.join(root, 'tsconfig.app.json'),
+});
+const mod = { exports: {} };
+new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, require);
+const api = mod.exports;
+const assets = path.join(root, 'public/assets/places/campos-town/v1');
+const manifest = require(path.join(assets, 'manifest.json'));
+const tiles = manifest.tiles.map(({ i, j }) => require(path.join(assets, 't_' + i + '_' + j + '.json')));
+const pack = new api.TownPack(manifest, tiles);
+const world = new api.TownWorld(pack);
+for (const tile of tiles) {
+  const walls = new api.TownBarriers(), deck = new api.TownDeck();
+  const road = api.drain(api.townRoad(pack, tile, walls, world.route.sections[1], world.grade));
+  for (const i of road.spans) deck.add(road.sections[i], road.sections[i + 1]);
+  world.decks.set(tile, deck);
+  world.barriers.set(tile, walls);
+}
+api.setPlaceRoad(world);
+const town = api.drain(api.pursuitSteps(world));
+if (process.argv.includes('--world')) {
+  require('./corridor.cjs')(api, town, world).catch(e => { console.error(e); process.exitCode = 1; });
+  return;
+}
+const graph = api.camposNavigation(town);
+const { paths } = graph;
+assert.equal(api.camposNavigation(town), graph);
+assert.equal(graph.junctions, town.traffic.junctions);
+const mountain = town.traffic.paths.length;
+assert(paths.some(p => p.id < mountain && p.succ.includes(mountain)));
+assert(paths[mountain + 1].succ.some(id => id < mountain));
+for (const p of paths) for (const id of p.succ) assert(paths[id]?.id === id);
+const downhill = paths.find(p => p.id < mountain && p.succ.includes(mountain));
+const uphill = paths.find(p => p.id >= mountain && p.succ.includes(mountain + 1));
+const dt = 1 / 60;
+function place(v, lane, s, speed) {
+  let i = 0;
+  while (i < lane.fx.length - 1 && lane.cum[i + 1] < s) i++;
+  v.pos.set(lane.xs[i] + lane.fx[i] * (s - lane.cum[i]), lane.zs[i] + lane.fz[i] * (s - lane.cum[i]));
+  v.angle = Math.atan2(lane.fx[i], lane.fz[i]);
+  v.speed = speed;
+  v.vel.set(speed * lane.fx[i], speed * lane.fz[i]);
+  api.updateVehicleSupport(v);
+  return i;
+}
+function drive(lane, turn, exit, roll, speed = 20, distance = 55, traffic = false) {
+  Math.random = api.mulberry32(0x5eed);
+  const player = new api.Vehicle('player', 'sedan', 0);
+  const graphics = { sparks() {}, explosion() {}, engineSmoke() {}, addShake() {} };
+  const police = new api.StreetPolice({
+    graph, cops: [], pool: [], classRoll: () => roll, scene: new api.Scene(),
+    city: { isOnRoad: (x,z) => world.onRoad(x,z), collideBuildings: (p,r,n) => world.collide(p,r,n) ? n : null,
+      wheelSurface: (x,z) => ({ y: world.groundY(x,z), grass: !world.onRoad(x,z), finish: 'asphalt' }),
+      collideSignals: () => null, smashProps: () => 0 },
+    graphics, audio: { explosion() {} }, pit: new api.StreetPit(graphics, () => 0),
+    vehicleFactory: { createMesh(v) { v.mesh = new api.Group(); } },
+    hidden: () => false, esc: () => api.escalationFor(1),
+  });
+  const ctx = { player, heat: 3, time: 0, playerBaseTop: 38 };
+  const start = Math.max(2, lane.length - distance);
+  const k = place(player, lane, start, 0);
+  police.makeCop(player.pos.x, player.pos.y, lane, start, k, 3);
+  police.spawnTimer = 100;
+  const unit = police.list[0], c = unit.car;
+  place(c, lane, start, speed);
+  const goal = Math.min(35, exit.length - 3);
+  const civilian = new api.Vehicle('traffic', 'sedan', 0);
+  let blocked = false, clearAt = 0;
+  ctx.forEachVehicleInto = (x, z, out) => {
+    out.push(player);
+    if (ctx.time < clearAt) out.push(civilian);
+  };
+  const field = police.navigation.field;
+  let hits = 0, off = 0, conflict = 0, min = Infinity, brake = false, entered = false, impactMax = 0;
+  const hit = police.driver.hitWorld;
+  const resolve = hit.resolve.bind(hit);
+  hit.resolve = (...args) => {
+    const impact = resolve(...args);
+    if (impact > 0) hits++;
+    impactMax = Math.max(impactMax, impact);
+    return impact;
+  };
+  for (let i = 0; i < (turn.length / 9 + 9) / dt; i++) {
+    const s = i * dt * 9;
+    if (s < turn.length) place(player, turn, s, 9);
+    else place(player, exit, Math.min(goal,s-turn.length), s < turn.length + goal ? 9 : 0);
+    if (traffic && unit.cornering && !clearAt) {
+      place(civilian, lane, Math.min(lane.length, unit.s + 8), 0);
+      clearAt = ctx.time + 0.35;
+    }
+    ctx.time += dt;
+    police.update(dt, ctx);
+    blocked ||= unit.cornering && police.driver.passing.scan.blocker === civilian;
+    field.pump(Infinity);
+    assert(Number.isFinite(c.pos.x+c.pos.y+c.speed));
+    entered ||= unit.path === turn.id && (unit.onRail || unit.trackingRoad);
+    if (unit.cornering && (unit.squeezing || unit.passing || unit.pitArmed || unit.boxing || police.driver.interception.unit)) conflict++;
+    if (unit.path === lane.id && police.driver.controls.brake > 0) brake = true;
+    if (!world.onRoad(c.pos.x,c.pos.y)) off++;
+    if (s > turn.length) min = Math.min(min, c.pos.distanceTo(player.pos));
+    if (min < 10) break;
+  }
+  return { lane:lane.id, turn:turn.id, exit:exit.id, type:c.type, speed, blocked, hits, impactMax, off, conflict, brake, entered, min };
+}
+const cases = [];
+for (const lane of paths) {
+  if (lane.kind !== 'lane' || lane.length < 55) continue;
+  for (const id of lane.succ) {
+    const turn = paths[id], exit = paths[turn.succ[0]];
+    if (turn.kind !== 'connector' || exit.length < 45 || turn.turnRadius < 6) continue;
+    const dot = lane.fx.at(-1)*exit.fx[0] + lane.fz.at(-1)*exit.fz[0];
+    if (Math.abs(dot) > 0.45) continue;
+    cases.push([lane,turn,exit]);
+  }
+}
+function checkShortcuts() {
+  const car = new api.Vehicle('police', 'interceptor', 0);
+  const target = new api.Vehicle('player', 'sedan', 0);
+  const city = { isOnRoad: (x, z) => world.onRoad(x, z) };
+  const walls = new api.StreetWallSight(city);
+  let rejected = 0, clear = 0;
+  for (const [lane, , exit] of cases) {
+    place(car, lane, lane.length - 24, 0);
+    place(target, exit, 6, 0);
+    const { x, y: z } = target.pos;
+    if (!world.onRoad((car.pos.x + x) / 2, (car.pos.y + z) / 2)) continue;
+    const steps = Math.ceil(car.pos.distanceTo(target.pos) / 2);
+    const free = walls.roadClear(car, x, z, city, steps);
+    if (free) clear++;
+    else if (!walls.clearPath(car, x, z, car.spec.wid / 2, true, steps)) rejected++;
+  }
+  console.log('shortcuts', { rejected, clear });
+  assert(rejected > 0 && clear > 0);
+}
+checkShortcuts();
+const samples = [...cases.slice(0,12), ...cases.filter((_, i) => i > 12 && i % 32 === 0)];
+const results = samples.map(args => drive(...args, 0));
+for (const args of samples.slice(0,6)) {
+  results.push(drive(...args, 0.6, 16), drive(...args, 0.999, 16));
+}
+const traffic = samples.slice(0, 6).map(args => drive(...args, 0, 16, 55, true));
+const stress = samples.map(args => drive(...args, 0, 20, 42));
+const portal = [downhill, uphill].map(lane => {
+  const middle = paths[lane.id === downhill.id ? mountain : mountain + 1];
+  const exit = paths[middle.succ[0]];
+  return drive(lane, middle, exit, 0, 14);
+});
+const passed = r => r.entered && !r.off && !r.conflict && r.min <= 12;
+console.log({ tiles: tiles.length, junctions: graph.junctions.length });
+for (const [name, runs] of Object.entries({ results, traffic, portal, stress })) {
+  for (const r of runs) if (r.hits || !passed(r)) console.log(name, JSON.stringify(r));
+  console.log(name, { runs: runs.length, braking: runs.filter(r => r.brake).length,
+    reached: runs.filter(passed).length, impacts: runs.filter(r => r.hits).length,
+    blocked: runs.filter(r => r.blocked).length });
+}
+assert(samples.length > 0);
+assert(results.every(r => passed(r) && r.brake && !r.hits));
+assert(traffic.some(r => r.blocked));
+assert(traffic.every(r => passed(r) && !r.hits));
+assert(portal.every(r => passed(r) && !r.hits));
+assert(stress.every(r => passed(r) && r.brake));
+assert(stress.reduce((total, r) => total + r.hits, 0) <= 1);

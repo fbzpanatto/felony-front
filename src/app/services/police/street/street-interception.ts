@@ -60,7 +60,7 @@ export class StreetInterception {
 
   private candidate(sc: StreetCop, ctx: PoliceContext): Maneuver | undefined {
     const c = sc.car, p = ctx.player;
-    if (!c.alive || sc.seenAge !== 0 || sc.mode !== 'chase' || sc.borrowed || sc.turnSide || c.flatTires ||
+    if (!c.alive || sc.seenAge !== 0 || sc.mode !== 'chase' || sc.borrowed || sc.turnSide || sc.cornering || c.flatTires ||
       sc.escapeT > 0 || sc.queueRecovery || sc.passing || sc.squeezing || sc.boxing || sc.pitArmed ||
       c.stun > 0 || c.speed < 7 || c.drifting || c.driftSpinT > 0 || Math.abs(c.steer) > 0.15 || Math.abs(c.roadCurv) > 0.025 ||
       Math.abs(c.roadY - p.roadY) > VERT_GATE || flyoverLevelCut(c, p)) return;

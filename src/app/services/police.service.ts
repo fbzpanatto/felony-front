@@ -12,6 +12,7 @@ import { WaveEscalation, escalationFor } from '../models/escalation';
 import { PoliceState } from '../models/types';
 import { PoliceContext } from './police/model';
 import { SpawnView } from './police/spawn-view';
+import { pursuitNetwork } from './police/street/campos-navigation';
 import { StreetPolice } from './police/street/street-police';
 import { StreetHeli } from './police/street/street-heli';
 import { StreetPit } from './police/street/street-pit';
@@ -100,7 +101,9 @@ export class PoliceService {
 
   update(dt: number, ctx: PoliceContext) {
     if (!this.enabled || !this.street) return;
-    this.street.useGraph(this.city.town?.pursuitAt(ctx.player.pos.x, ctx.player.pos.y));
+    const town = this.city.town?.pursuit;
+    const lanes = this.city.streetWorld?.lanes;
+    if (town && lanes) this.street.useGraph(pursuitNetwork(town, lanes), true);
     this.street.update(dt, ctx);
   }
 

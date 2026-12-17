@@ -35,6 +35,22 @@ describe('police obstacle prediction', () => {
     });
   }
 
+  it('holds the brake when the front bumper is already against a barrier', () => {
+    const car = new Vehicle('police', 'interceptor', 0);
+    const rails = new TownBarriers();
+    rails.add(-10, car.halfLen + 0.1, 10, car.halfLen + 0.1);
+    setPlaceRoad({
+      covers: () => true, support: () => undefined, groundY: () => 0,
+      collide: (pos, radius, out) => rails.push(pos.x, pos.y, radius, out) > 0,
+    });
+    ridePlaceRoad(car);
+    car.angle = 0;
+    car.speed = 0;
+    const walls = new StreetWallSight({ collideBuildings: () => null });
+    expect(walls.speedLimit(car, { x: 0, z: 10 }, 6, 1)).toBe(0);
+    expect(walls.speedLimit(car, { x: 0, z: -5 }, -3, 1)).toBe(Infinity);
+  });
+
   it('brakes for a wall beyond the near probe and releases on a clear exit', () => {
     const rails = new TownBarriers();
     rails.add(-30, 24, 30, 24);

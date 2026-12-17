@@ -79,7 +79,7 @@ export class StreetPassing {
         ? Math.min(scan.reach, look + PASS_ALIGNMENT_S * Math.max(0, v - along))
         : look;
       const slowed = blocker !== null && !ignored && scan.gap < passLook && along < sc.want - OVERTAKE_SLOWER;
-      const canPass = sc.mode === 'chase' || sc.mode === 'search';
+      const canPass = !sc.cornering && (sc.mode === 'chase' || sc.mode === 'search');
       const teammate = sc.mode === 'chase' && blocker?.role === 'police' ? this.states.get(blocker) : undefined;
       const heldUp = teammate && (teammate.jamT > 0.3 || (!sc.support && teammate.want < 2 && sc.want > 8 && scan.gap > 4));
       const bypass = teammate && along < 5 && (heldUp || (sc.direct && sc.wing)) &&

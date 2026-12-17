@@ -12,6 +12,7 @@ interface Links {
 }
 
 const cache = new WeakMap<StreetLaneGraph, Links>();
+const pendingCurves = new WeakMap<StreetPath, Float64Array>();
 const LINK_SLICE = 128;
 const POP_SLICE = 128;
 
@@ -52,7 +53,7 @@ function* linkSteps(graph: StreetLaneGraph): Generator<void, Links, void> {
   const segCurv = new Float64Array(segStart[n]!);
   for (let i = 0; i < n; i++) {
     const path = paths[i]!;
-    segCurv.set(path.curv ?? pathCurvature(path), segStart[path.id]!);
+    segCurv.set(path.curv ?? pendingCurves.get(path) ?? pathCurvature(path), segStart[path.id]!);
     if (i % LINK_SLICE === LINK_SLICE - 1) yield;
   }
   const built: Links = { version: graph.version ?? 0, start, from, segStart, segCurv };
@@ -93,8 +94,15 @@ export class StreetRouteField {
   curvature(path: number, seg: number): number {
     const curv = this.graph.paths[path]!.curv;
     if (curv) return curv[seg]!;
-    const links = linksOf(this.graph);
-    return links.segCurv[links.segStart[path]! + seg]!;
+    const links = cache.get(this.graph);
+    if (links && links.version === (this.graph.version ?? 0)) return links.segCurv[links.segStart[path]! + seg]!;
+    const lane = this.graph.paths[path]!;
+    let pending = pendingCurves.get(lane);
+    if (!pending) {
+      pending = pathCurvature(lane);
+      pendingCurves.set(lane, pending);
+    }
+    return pending[seg]!;
   }
 
   pursuitCurvature(path: StreetPath, k: number): number {

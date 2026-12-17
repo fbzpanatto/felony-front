@@ -9,6 +9,7 @@ import { updateVehicleSupport } from '../../game/vehicle-support';
 import { WorldHit } from '../../game/world-hit';
 import type { AimPoint } from '../../traffic/car-step-motion';
 import { stepSpin } from '../../traffic/crash-react';
+import { steeringLook } from '../../traffic/street/street-driver';
 import { scanVehicleGaps, VERT_GATE } from '../../traffic/scan-passes';
 import { clearVehiclePath } from '../clear-vehicle-path';
 import { flashSiren } from '../siren';
@@ -94,6 +95,7 @@ export class StreetDriver {
       this.returns.pickTurnaround(sc, dt, ctx);
     }
     this.navigation.pickDirect(sc, dist, ctx, dt);
+    sc.cornering = false;
     if (this.interception.unit === sc && !sc.direct) this.interception.cancel();
     if (!sc.turnSide && !sc.onRail && !sc.direct && !sc.queueRecovery && sc.mode !== 'reverse' && sc.escapeT <= 0) this.navigation.rebind(sc, dt);
     else if (sc.onRail && this.navigation.rerouteDue(sc)) this.navigation.chooseNext(sc);
@@ -111,7 +113,8 @@ export class StreetDriver {
     this.move(sc, dt);
     this.deps.pit?.step(sc, dt, ctx.player, heat, this.deps.esc(), sc.mode === 'chase' && sc.pitReady);
     this.finish(sc, dt, ctx, heat, dist);
-    if (sc.onRail) this.navigation.follow(sc, dt);
+    if (sc.mode === 'reverse' || sc.turnSide || sc.queueRecovery) sc.trackingRoad = false;
+    if (sc.onRail || sc.trackingRoad) this.navigation.follow(sc, dt);
     return recycle;
   }
 
@@ -176,14 +179,15 @@ export class StreetDriver {
       sc.predicting = sc.mode === 'chase' && this.navigation.field.valid && this.navigation.field.target === this.navigation.interceptPath
         && Number.isFinite(this.navigation.field.cost[sc.path]) && this.sense.observedVelocity.lengthSq() > 0 && this.sense.anchorAge < 1;
       sc.want = this.navigation.railSpeed(sc);
-      const look = LOOK_BASE + LOOK_PER_MPS * Math.abs(c.speed);
+      sc.cornering = this.navigation.cornering(sc, sc.want);
+      const look = c.onPlaceRoad ? steeringLook(c) : LOOK_BASE + LOOK_PER_MPS * Math.abs(c.speed);
       this.navigation.aimRail(sc, look);
       if (!c.onViaduct && sc.next >= 0 && this.navigation.railAimDistance > this.navigation.paths[sc.path]!.length - sc.s &&
         !this.walls.clearPath(c, this.aim.x, this.aim.z, c.spec.wid / 2, true)) this.navigation.aimRail(sc, Math.min(look, LOOK_BASE));
     } else {
       sc.predicting = false;
       this.navigation.offRailAim(sc);
-      sc.want = OFFRAIL_SPEED;
+      sc.want = c.onPlaceRoad ? TURNAROUND_SPEED : OFFRAIL_SPEED;
     }
     if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : REAR_TURN_SPEED - 1);
     sc.desire = sc.want;
@@ -192,7 +196,7 @@ export class StreetDriver {
     if (this.interception.unit === sc && (sc.passing || sc.squeezing || (leader && leader !== player))) {
       this.interception.cancel();
     }
-    if (leader && ctx.forEachVehicleInto && sc.mode === 'chase' && !sc.passing && !sc.squeezing && !sc.queueRecovery &&
+    if (leader && !sc.cornering && ctx.forEachVehicleInto && sc.mode === 'chase' && !sc.passing && !sc.squeezing && !sc.queueRecovery &&
       !sc.rearTime && !sc.escapeT && !ctx.hidden && !ctx.onFoot && sc.desire > SHOVE_SPEED && this.passing.scan.gap <= GAP_ENTRY_MIN &&
       sc.shove?.tryPush(c, leader, this.passing.neighbors, this.walls, this.deps.city, dt)) {
       sc.want = sc.desire = SHOVE_SPEED;

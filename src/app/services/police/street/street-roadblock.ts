@@ -4,6 +4,7 @@ import type { Vehicle } from '../../../models/vehicle';
 import { streetDeckY } from '../../game/vehicle-support';
 import { nearestOnPaths, type PathHit, type StreetLaneGraph } from '../../traffic/street/lane-graph';
 import type { PoliceContext } from '../model';
+import { blockAhead } from './pursuit-road';
 import { PANEL, RoadblockView } from './roadblock-view';
 import type { StreetPoliceDeps } from './street-police-deps';
 import type { StreetWallSight } from './street-wall-sight';
@@ -88,7 +89,9 @@ export class StreetRoadblock {
     const car = ctx.player;
     const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
     const tx = car.pos.x + fx * distance, tz = car.pos.y + fz * distance;
-    if (!nearestOnPaths(graph, tx, tz, true, 5, 0, 0, this.hit)) return false;
+    const found = car.onPlaceRoad ? blockAhead(graph, car, distance, this.hit)
+      : nearestOnPaths(graph, tx, tz, true, 5, 0, 0, this.hit);
+    if (!found) return false;
     const lane = graph.paths[this.hit.path]!, k = this.hit.seg;
     if (lane.level || lane.ring || this.hit.s < 10 || this.hit.s > lane.length - 10) return false;
     const dot = fx * lane.fx[k]! + fz * lane.fz[k]!;

@@ -73,14 +73,15 @@ export class StreetPolice {
     this.driver = new StreetDriver(deps, this.navigation, this.passing, this.containment, this.sense, walls, this.stats, aim);
   }
 
-  useGraph(graph = this.deps.graph): void {
-    if (graph !== this.navigation.graph) {
+  useGraph(graph = this.deps.graph, sameWorld = false): void {
+    if (graph === this.navigation.graph) return;
+    if (!sameWorld) {
       this.roadblock.reset();
       this.driver.interception.reset();
       this.driver.hazardClose = false;
       this.containment.reset();
     }
-    this.navigation.useGraph(graph);
+    this.navigation.useGraph(graph, sameWorld);
   }
 
   get leadState(): PoliceState | null {
@@ -271,6 +272,8 @@ export class StreetPolice {
     sc.conflict.reset();
     sc.car = car;
     sc.shove.reset(car);
+    sc.shortcutWait = 0;
+    sc.cornering = sc.trackingRoad = false;
     sc.bendScan = 0;
     sc.tacticT = 0;
     sc.pitReady = false;
@@ -364,6 +367,8 @@ export class StreetPolice {
     ride.vel.set(0, 0);
     ride.stopped = false;
     ride.justStolen = false;
+    sc.shortcutWait = 0;
+    sc.cornering = sc.trackingRoad = false;
     sc.bendScan = 0;
     sc.tacticT = 0;
     sc.pitReady = false;
@@ -424,7 +429,8 @@ export class StreetPolice {
       const d2 = dx * dx + dz * dz;
       const cull = over > 0 && d2 > CONFIG.RUSH_CULL_DIST * CONFIG.RUSH_CULL_DIST;
       if (cull) over--;
-      if (cull || d2 > CONFIG.DESPAWN * CONFIG.DESPAWN) {
+      const pursuing = heat > 0 && c.onPlaceRoad && !this.sense.trailCold() && !this.foot.parked.has(c);
+      if (cull || (!pursuing && d2 > CONFIG.DESPAWN * CONFIG.DESPAWN)) {
         this.stats.despawned++;
         this.stow(sc);
         continue;
