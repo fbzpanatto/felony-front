@@ -17,6 +17,8 @@ buildSync({
       export * from './src/app/services/places/campos-town/town-houses';
       export * from './src/app/services/places/campos-town/town-access';
       export * from './src/app/services/places/campos-town/town-lots';
+      export * from './src/app/services/places/campos-town/town-forecourts';
+      export * from './src/app/services/places/campos-town/furniture-plan';
       export * from './src/app/services/graphics/chunk-view-cull';
       export { STATIC_SHADOW } from './src/app/services/graphics/shadow-cache';
       export { drain } from './src/app/services/city/street-pacer';

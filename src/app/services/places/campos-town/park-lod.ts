@@ -1,3 +1,4 @@
+import { batchTown } from './town-batches';
 import * as T from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { onChunkView } from '../../graphics/chunk-view-cull';
@@ -73,14 +74,14 @@ export function parkBatch(root: T.Group, name: string, levels: T.BufferGeometry[
                           transforms: T.Matrix4[], near: number, colors?: number[]) {
   if (!transforms.length) return;
   const main = drawList(root,name,levels[0],material,transforms,colors);
-  const far = colors ? drawList(root,name,levels[1],material,transforms,colors) : undefined;
+  const far = colors && levels.length > 1 ? drawList(root,name,levels[1],material,transforms,colors) : undefined;
   const bounds = main.mesh.boundingSphere!;
   const sphere = new T.Sphere(), eye = new T.Vector3();
   const local = levels[0].boundingSphere!;
   const spots = transforms.map(matrix => local.clone().applyMatrix4(matrix));
   const detail = new Uint8Array(spots.length);
   let level = 0;
-  onChunkView(root,(camera,frustum,offset,focus) => {
+  onChunkView(root,(camera,frustum,offset,focus,_frame,scene) => {
     const iso = camera instanceof T.OrthographicCamera;
     if (iso && focus) eye.copy(focus);
     else eye.copy(camera.position).sub(offset);
@@ -114,5 +115,7 @@ export function parkBatch(root: T.Group, name: string, levels: T.BufferGeometry[
     }
     main.flush();
     far?.flush();
+    batchTown(scene,main.mesh);
+    if (far) batchTown(scene,far.mesh);
   });
 }

@@ -1,5 +1,5 @@
 import { squareAt, squarePoint } from './neighborhood-squares';
-import type { Lot } from './town-lots';
+import { COURTYARD_REACH, type Lot } from './town-lots';
 import { girardiTrees, parkTrees } from './park-gardens';
 import { chavesTile, capivariTile, gazeboTile } from './park-surfaces';
 import { townParks } from './town-parks';
@@ -145,6 +145,13 @@ export class TownStream {
           landscapeView(group, landscape);
           if (plants && this.assets) {
             plants.thicken(rect,canPlant,floor);
+            for (const site of tile?.terraces ?? []) {
+              if (site[6] !== COURTYARD_REACH) continue;
+              const x = site[0]/100-site[4]*.016, z = site[2]/100-site[5]*.016;
+              if (Math.floor(x/rect.sizeX) !== ix || Math.floor(z/rect.sizeZ) !== iz || !canPlant(x,z,10)) continue;
+              if (Math.abs(floor(x+1,z)-floor(x-1,z))+Math.abs(floor(x,z+1)-floor(x,z-1)) > 1.3) continue;
+              plants.treeAt(site[0] & 1 ? 1 : 0,x,floor(x,z)-.17,z,x,6);
+            }
             const square = tile && squareAt(tile);
             if (square) for (const u of [-8,8]) {
               const { x,z } = squarePoint(square.site,u,1);
