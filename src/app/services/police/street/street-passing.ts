@@ -74,14 +74,29 @@ export class StreetPassing {
       scanVehicleGaps(this.neighbors, c, scan, Math.sin(c.angle), Math.cos(c.angle));
       const blocker = this.scan.blocker;
       const ignored = blocker !== null && sc.direct && blocker === ctx.player;
+      if (sc.trace && blocker && !ignored) sc.trace.leader = { id: blocker.id, role: blocker.role, gap: scan.gap };
       const along = blocker ? blocker.vel.x * Math.sin(c.angle) + blocker.vel.y * Math.cos(c.angle) : 0;
       const passLook = sc.mode === 'chase'
         ? Math.min(scan.reach, look + PASS_ALIGNMENT_S * Math.max(0, v - along))
         : look;
       const slowed = blocker !== null && !ignored && scan.gap < passLook && along < sc.want - OVERTAKE_SLOWER;
-      const canPass = !sc.cornering && (sc.mode === 'chase' || sc.mode === 'search');
       const teammate = sc.mode === 'chase' && blocker?.role === 'police' ? this.states.get(blocker) : undefined;
       const heldUp = teammate && (teammate.jamT > 0.3 || (!sc.support && teammate.want < 2 && sc.want > 8 && scan.gap > 4));
+      const followTurn = teammate && !heldUp && !sc.queueRecovery && !sc.passing && !sc.pitArmed && !sc.boxing &&
+        along > 1 && scan.gap < passLook && Math.cos(c.angle - teammate.car.angle) > 0.55 &&
+        (sc.cornering || teammate.cornering || Math.abs(teammate.car.steer) > 0.18 ||
+          (sc.onRail && sc.bendDistance < Math.max(10, v * 1.2)));
+      const convoy = teammate && sc.onRail && teammate.onRail && !sc.close && sc.path === teammate.path &&
+        sc.next === teammate.next && teammate.s > sc.s && !sc.passing && !sc.queueRecovery && !heldUp &&
+        along > 5 && scan.gap < passLook && !sc.pitArmed && !sc.boxing;
+      const queuedTurn = slowed && sc.support > 0 && c.onPlaceRoad && !sc.queueRecovery && !sc.passing && along > 2 &&
+        (sc.onRail || sc.trackingRoad) && this.navigation.paths[sc.path]!.length - sc.s <
+          Math.min(65, v * (1 + (scan.gap + 4 * c.halfLen) / Math.max(1, v - along)));
+      const canPass = !queuedTurn && !followTurn && !sc.cornering && (sc.mode === 'chase' || sc.mode === 'search');
+      if (followTurn || convoy) {
+        const spacing = convoy ? Math.min(16, 2 + v * 0.65) : Math.min(9, 2 + v * 0.42);
+        sc.want = Math.min(sc.want, Math.max(1, along + (scan.gap - spacing) * 0.9));
+      }
       const bypass = teammate && along < 5 && (heldUp || (sc.direct && sc.wing)) &&
         !teammate.passing && !teammate.turnSide && teammate.mode !== 'reverse' && !teammate.boxing;
       if (canPass && (sc.queueRecovery || (slowed && (blocker?.role !== 'police' || bypass)) || sc.passing)) {

@@ -38,6 +38,9 @@ phase='Build do frontend'
 npm --prefix "$frontend" run build -- --configuration production --output-path "$stage/site"
 test -s "$site/index.html"
 
+phase='Validação da malha, física e perseguições'
+npm --prefix "$frontend" run test:street-release
+
 if [[ ${1:-} == --check ]]; then
   phase='Verificação local do pacote da API'
   FELONY_FRONTEND_DIR="$frontend" npm --prefix "$backend" run deploy:oracle -- --check

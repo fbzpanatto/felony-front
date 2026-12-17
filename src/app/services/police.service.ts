@@ -1,5 +1,7 @@
 import type { SightLines } from './graphics/sight-lines';
-import { Injectable } from '@angular/core';
+import { environment } from '../../environments/environment';
+import { PoliceRecorder } from './police/street/police-recorder';
+import { Injectable, isDevMode } from '@angular/core';
 import * as THREE from 'three';
 import { AssetsService } from './assets.service';
 import { GraphicsService } from './graphics.service';
@@ -33,6 +35,25 @@ export class PoliceService {
   private streetAir: StreetHeli | null = null;
   private esc: WaveEscalation = escalationFor(1);
   public enabled = true;
+  readonly telemetry = !environment.production && isDevMode() ? new PoliceRecorder(false) : null;
+
+  startTelemetry(solo = false): void {
+    const recorder = this.telemetry;
+    if (!recorder) return;
+    recorder.clearLive();
+    recorder.solo = solo;
+    recorder.enabled = true;
+    this.street?.setRecorder(recorder);
+  }
+
+  stopTelemetry(): boolean {
+    if (!this.telemetry?.enabled) return false;
+    const recorded = !!this.telemetry.latest?.pursuit;
+    this.telemetry.enabled = false;
+    this.telemetry.clearLive();
+    this.street?.setRecorder(undefined);
+    return recorded;
+  }
 
   constructor(
     private readonly graphics: GraphicsService,
@@ -59,14 +80,19 @@ export class PoliceService {
       vehicleFactory: this.vehicleFactory, hidden: this.spawnView.hidden, scene: sc, esc: () => this.esc,
       pit: this.streetPit ?? undefined, air: this.streetAir ?? undefined,
     }) : null;
+    if (this.telemetry?.enabled) this.street?.setRecorder(this.telemetry);
   }
 
   reset() {
+    this.stopTelemetry();
     this.street?.clear();
     this.setWave(1);
   }
 
-  setWave(w: number) { this.esc = escalationFor(w); }
+  setWave(w: number) {
+    this.esc = escalationFor(w);
+    if (this.telemetry) this.telemetry.wave = this.esc.wave;
+  }
 
   get escalation(): WaveEscalation { return this.esc; }
 
@@ -96,14 +122,24 @@ export class PoliceService {
 
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (!on) this.street?.clear();
+    if (!on) {
+      this.stopTelemetry();
+      this.street?.clear();
+    }
   }
 
   update(dt: number, ctx: PoliceContext) {
     if (!this.enabled || !this.street) return;
     const town = this.city.town?.pursuit;
     const lanes = this.city.streetWorld?.lanes;
-    if (town && lanes) this.street.useGraph(pursuitNetwork(town, lanes), true);
+    if (town && lanes) {
+      const graph = pursuitNetwork(town, lanes);
+      if (this.telemetry?.enabled) {
+        this.telemetry.network = graph.version === undefined ? 'campos-serra' : 'atlas';
+        this.telemetry.atlasVersion = lanes.version;
+      }
+      this.street.useGraph(graph, true);
+    }
     this.street.update(dt, ctx);
   }
 

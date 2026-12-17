@@ -37,3 +37,13 @@ export function corridorOffset(left: number, right: number, preferred: number, i
   const margin = Math.min((right - left) * 0.5, Math.max(inset, 1.2));
   return preferred === 0 ? mid : clamp(preferred, left + margin, right - margin);
 }
+
+export function pressureSpeed(c: Vehicle, player: Vehicle, distance: number, grip: number, cap: number): number {
+  const along = Math.max(0, player.vel.x * Math.sin(c.angle) + player.vel.y * Math.cos(c.angle));
+  const gap = distance - c.halfLen - player.halfLen;
+  const closing = Math.max(0, c.speed - along);
+  const buffer = 0.85 + along * 0.18 + closing * 0.16;
+  const brake = pursuitBrake(c, grip);
+  const safe = Math.sqrt(along * along + 2 * brake * Math.max(0, gap - 0.6 - closing * 0.15));
+  return clamp(along + (gap - buffer) * 1.15, 0, Math.min(safe, cap));
+}

@@ -16,7 +16,11 @@ Keep SP-123 attribution in the public GeoJSON files. Exclude it and the correspo
 
 Campos do Jordão, SP-070 and SP-123 use surveyed layouts. Verify them against their place packs and route coordinates. Changing the procedural city seed is not a map validation step. While Organic City remains connected, verify the SP-070 transition at `sp070ExitX`. When retiring it, replace the connector on the client and server together and check both carriageways. Keep local vegetation and texture variation independent of map selection.
 
+For new places, road removals and geometry edits, follow [police connectivity checks](../urbanismo/SKILL.md#verify-police-connectivity-separately). Define directed access points in shared surveyed data and check reachability across region boundaries as sectors load. Inspect endpoint headings, height, width and physical clearance even when road IDs survive. The current Campos join uses road IDs and summit proximity. Verify the actual pursuit graph before assuming a new city joined automatically. Keep civilian restrictions distinct from physical barriers. Check worker parity independently and add a targeted cross-region replay for new access points.
+
 ## Rules
+
+Include new surveyed regions in the build-time checks behind `npm run test:street-release`. Extend the atlas assembly and directed access tests in `tools/street-police/corridor.cjs`, the relevant physical probes and the pursuit replays. Test a broken join and both valid travel directions where allowed. The existing suite loads Campos, SP-123, Taubaté and SP-070 explicitly. A pack alone does not register a new region. See [urbanismo](../urbanismo/SKILL.md#verify-police-connectivity-separately).
 
 - **Interpreted map:** the landmark stretch (serra, characteristic highway curves, town centre) is 1:1 real scale. Connectors between places are shortened to about 10–20 km and keep their character (carriageways, curves, tolls, services, landscape).
 - **Sources:** OpenStreetMap (ODbL), Mapzen Terrain Tiles / AWS Open Data (Terrarium), DER-SP road layer (CC BY 4.0), IGC-SP orthophotos (DataGEO) for checks. **Never Google Maps data**, not even to look up a coordinate.

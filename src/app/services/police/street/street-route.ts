@@ -108,7 +108,15 @@ export class StreetRouteField {
   pursuitCurvature(path: StreetPath, k: number): number {
     const span = path.cum[k + 1]! - path.cum[k]!;
     const bend = this.curvature(path.id, k);
-    if (span <= 0 || path.kind !== 'lane') return bend;
+    if (span <= 0) return bend;
+    if (path.kind !== 'lane') {
+      if (path.kind !== 'connector' || path.ring || path.cum[k]! < path.length * 0.7) return bend;
+      const remaining = path.length - path.cum[k]!;
+      const heading = Math.abs(path.angle[path.angle.length - 1]! - path.angle[k]!);
+      if (heading > 0.12 || remaining > 7) return bend;
+      const local = Math.abs(path.angle[k + 1]! - path.angle[k]!) / span;
+      return Math.min(bend, Math.max(local, heading / remaining, bend * 0.8));
+    }
     // A bend elsewhere on a long lane must not cap an already straight exit.
     const local = Math.abs(path.angle[k + 1]! - path.angle[k]!) / span;
     return Math.min(bend, local);

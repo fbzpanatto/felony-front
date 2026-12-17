@@ -1,6 +1,7 @@
 import { buildStreetWorld, DEFAULT_STREET_SEED } from '../../city/street-world';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
+import { setPlaceRoad } from '../../game/place-support';
 import { Vehicle } from '../../../models/vehicle';
 import { CityService } from '../../city.service';
 import type { GameStateService } from '../../game-state.service';
@@ -58,6 +59,53 @@ function car(x: number, z: number, angle = Math.PI / 2): Vehicle {
 function watcher(c: Vehicle): Watcher { return { car: c, seenAge: Infinity }; }
 
 describe('street sense', () => {
+  it('keeps the last visible pose behind a crest and reacquires only in clear sight', () => {
+    const sense = new StreetSense(stubCity()), w = watcher(car(0,0)), player = car(60,0);
+    player.onPlaceRoad = w.car.onPlaceRoad = true;
+    w.car.roadY = 1000;
+    player.roadY = 1006;
+    player.vel.set(12,0);
+    let crest = 3;
+    setPlaceRoad({ covers: () => true, support: () => undefined, collide: () => false,
+      groundY: x => 1000 + x / 10 + (Math.abs(x - 30) < 2 ? crest : 0) });
+    const scan = (dt = 0.1) => sense.perceive(dt,[w],player,5,false,false,true);
+    try {
+      expect(scan()).toBeFalse();
+      expect(sense.trailCold()).toBeTrue();
+      expect(sense.hasContact()).toBeFalse();
+      expect(new StreetSense(stubCity()).perceive(0.1,[watcher(w.car)],player,5,false,false)).toBeTrue();
+      crest = 0;
+      expect(scan()).toBeTrue();
+      player.pos.x = 80;
+      player.roadY = 1008;
+      player.vel.set(-15,0);
+      crest = 3;
+      expect(scan(CONFIG.COP_CONTACT_TIME + 0.1)).toBeFalse();
+      expect(sense.hasContact()).toBeFalse();
+      expect(sense.anchor.x).toBe(60);
+      expect(sense.observedY).toBe(1006);
+      expect(sense.observedVelocity.x).toBe(12);
+      expect(scan(CONFIG.COP_MEMORY + CONFIG.COP_SEARCH_TIME)).toBeFalse();
+      expect(sense.trailCold()).toBeTrue();
+      crest = 0;
+      expect(scan()).toBeTrue();
+      expect(sense.anchor.x).toBe(80);
+      expect(sense.observedVelocity.x).toBe(-15);
+    } finally {
+      setPlaceRoad(null);
+    }
+  });
+
+  it('keeps the last sighting until a real reacquisition below one star', () => {
+    const sense = new StreetSense(stubCity()), w = watcher(car(0, 0)), player = car(20, 0);
+    sense.report(10, 0);
+    expect(sense.perceive(0.1, [w], player, 0.4, false, true)).toBeFalse();
+    expect(sense.anchor.x).toBe(10);
+    expect(sense.perceive(0.1, [w], player, 0.4, false, false)).toBeTrue();
+    expect(sense.anchor.x).toBe(20);
+    expect(sense.perceive(0.1, [w], player, 0, false, false)).toBeFalse();
+  });
+
   it('sees along the road', () => {
     expect(losClear(stubCity(), 0, 0, 100, 0)).toBeTrue();
   });
@@ -68,6 +116,24 @@ describe('street sense', () => {
 
   it('is clear off the road when no solid is in the way', () => {
     expect(losClear(stubCity(), 0, 30, 30, 30)).toBeTrue();
+  });
+
+  it('tracks the slide through countersteer and drops prediction on spin', () => {
+    const player = car(30, 0, 0), watchers = [watcher(car(10, 0))];
+    const sense = new StreetSense(stubCity());
+    player.onPlaceRoad = player.drifting = true;
+    player.speed = 12;
+    player.vel.set(12, 0);
+    sense.perceive(0.1, watchers, player, 3, false, false);
+    player.steer = -0.2;
+    player.vel.set(12, -1);
+    sense.perceive(0.1, watchers, player, 3, false, false);
+    expect(sense.turnRate).toBeGreaterThan(0);
+    expect(sense.observedVelocity.equals(player.vel)).toBeTrue();
+    player.driftSpinT = 1;
+    sense.perceive(0.1, watchers, player, 3, false, false);
+    expect(sense.turnRate).toBe(0);
+    expect(sense.observedVelocity.lengthSq()).toBe(0);
   });
 
   it('never hands a car position to the collision probe', () => {

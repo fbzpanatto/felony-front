@@ -25,8 +25,9 @@ export class StreetInterception {
     this.locked = false;
   }
 
-  cancel(): void {
+  cancel(reason = 'reinício'): void {
     if (!this.unit) return;
+    this.unit.trace?.cancel('interceptação · ' + reason);
     this.reset();
     this.cooldown = 6;
   }
@@ -36,11 +37,11 @@ export class StreetInterception {
     this.scan -= dt;
     const p = ctx.player;
     if (busy || ctx.hidden || ctx.onFoot || ctx.heat < CONFIG.ROADBLOCK_HEAT || p.drifting ||
-      p.driftSpinT > 0 || p.flatTires || p.speed < 12 || !p.alive || Math.abs(p.steer) > 0.15 || Math.abs(p.roadCurv) > 0.025) return this.cancel();
+      p.driftSpinT > 0 || p.flatTires || p.speed < 12 || !p.alive || Math.abs(p.steer) > 0.15 || Math.abs(p.roadCurv) > 0.025) return this.cancel(busy ? 'outra tática' : 'condição do alvo');
     if (this.unit) {
       this.elapsed += dt;
-      if (this.elapsed > (this.maneuver === 'brake' ? 1.05 : 1.9) ||
-        this.candidate(this.unit, ctx) !== this.maneuver) this.cancel();
+      if (this.elapsed > (this.maneuver === 'brake' ? 1.05 : 1.9)) this.cancel('tempo');
+      else if (this.candidate(this.unit, ctx) !== this.maneuver) this.cancel('posição ou manobra');
       return;
     }
     if (this.cooldown > 0 || this.scan > 0) return;

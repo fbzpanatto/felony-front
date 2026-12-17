@@ -18,7 +18,7 @@
       </section>
     }
   </div>
-  <app-dev-menu />
+  <app-dev-menu #dev />
   @if (gameState.debugPos(); as pos) { <div id="hud-debug-pos">{{ pos }}</div> }
   <div id="hud-toast" [style.color]="gameState.toastColor()" [style.opacity]="gameState.toastOpacity()">{{ gameState.toastText() }}</div>
 
@@ -141,6 +141,9 @@
       </div>
 
       <div class="go-actions">
+        @if (gameLoop.devTools && dev.police.telemetry?.hasFrames) {
+          <button type="button" (click)="dev.police.telemetry?.download()">Baixar telemetria policial</button>
+        }
         <button type="button" class="go-btn primary" (click)="restart()">Jogar novamente</button>
         <button type="button" class="go-btn" (click)="backToMenu()">Menu principal</button>
       </div>
@@ -149,7 +152,10 @@
   </div>
 }
 
-@if (gameState.isPaused() && !gameState.isShopOpen() && !mission.isPhoneOpen()) {
+@if (gameLoop.devTools && gameLoop.telemetryPromptOpen) {
+  <app-dev-telemetry-dialog [gameOver]="gameState.isGameOver()"
+    (download)="dev.downloadPolice()" (dismiss)="gameLoop.closeTelemetryPrompt()" />
+} @else if (gameState.isPaused() && !gameState.isShopOpen() && !mission.isPhoneOpen()) {
   <app-pause-menu />
 }
 

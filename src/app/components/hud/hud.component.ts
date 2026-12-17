@@ -14,6 +14,7 @@ import { MissionService } from '../../services/mission.service';
 import { MissionPhoneComponent } from '../mission-phone/mission-phone.component';
 import { WorkshopComponent } from '../workshop/workshop.component';
 import { SpeedometerComponent } from './speedometer/speedometer.component';
+import { DevTelemetryDialogComponent } from '../dev-menu/dev-telemetry-dialog.component';
 import { DevMenuComponent } from '../dev-menu/dev-menu.component';
 import { PoliceInstrumentsComponent } from './police-instruments/police-instruments.component';
 import { MINIMAP_PX, MINIMAP_ZOOM } from '../../services/game/hud';
@@ -28,7 +29,7 @@ const MAPA_RAIO = 250;
 @Component({
   selector: 'app-hud',
   standalone: true,
-  imports: [DriftMeterComponent, PauseMenuComponent, PoliceInstrumentsComponent, SpeedometerComponent, CommonModule, DecimalPipe, MissionPhoneComponent, WorkshopComponent, GarageManagerComponent, GarageAppComponent, CardexComponent, StickerRewardComponent, DevMenuComponent, StreetMapComponent],
+  imports: [DriftMeterComponent, PauseMenuComponent, PoliceInstrumentsComponent, SpeedometerComponent, CommonModule, DecimalPipe, MissionPhoneComponent, WorkshopComponent, GarageManagerComponent, GarageAppComponent, CardexComponent, StickerRewardComponent, DevMenuComponent, DevTelemetryDialogComponent, StreetMapComponent],
   templateUrl: './hud.component.html',
   styleUrls: ['./hud.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush

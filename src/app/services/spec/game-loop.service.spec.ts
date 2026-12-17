@@ -31,6 +31,71 @@ describe('GameLoopService session', () => {
   });
 });
 
+describe('GameLoopService dev pursuit', () => {
+  it('pauses once for a recorded pursuit and ignores old frames on an empty run', () => {
+    TestBed.configureTestingModule({ providers: [
+      provideExperimentalZonelessChangeDetection(), provideHttpClient(),
+      { provide: VehicleFactoryService, useValue: {} },
+    ] });
+    spyOn(KeyBindings.prototype, 'install');
+    const loop = TestBed.inject(GameLoopService);
+    const police = loop['police'];
+    const recorder = police.telemetry!;
+    police.startTelemetry();
+    recorder.latest = { pursuit: 1 } as NonNullable<typeof recorder.latest>;
+    loop['finishDevPursuit']();
+    expect(recorder.enabled).toBeFalse();
+    expect(loop.telemetryPromptOpen).toBeTrue();
+    expect(loop['clock'].paused).toBeTrue();
+    expect(loop['gameState'].isPaused()).toBeTrue();
+    loop.closeTelemetryPrompt();
+    expect(loop['clock'].paused).toBeFalse();
+    expect(loop['gameState'].isPaused()).toBeFalse();
+    police.startTelemetry();
+    loop['finishDevPursuit']();
+    expect(loop.telemetryPromptOpen).toBeFalse();
+  });
+
+  it('records only the selected five-star start and explicit five-star clicks', () => {
+    const startTelemetry = jasmine.createSpy();
+    const host = { devTools: true, devSoloPilot: true, state: 'MENU', police: { setEnabled: jasmine.createSpy(), startTelemetry, telemetry: { solo:true } },
+      waves: { devSetWanted: jasmine.createSpy() }, foot: { actorX: () => 0, actorZ: () => 0 } };
+    const set = GameLoopService.prototype.devSetWanted.bind(host as unknown as GameLoopService);
+    set(5);
+    expect(startTelemetry).not.toHaveBeenCalled();
+    host.state = 'PLAYING';
+    set(5, true);
+    set(5, true);
+    expect(host.police.telemetry.solo).toBeTrue();
+    set(4);
+    expect(host.police.telemetry.solo).toBeFalse();
+    expect(startTelemetry).toHaveBeenCalledOnceWith(true);
+    host.devSoloPilot = false;
+    set(5);
+    expect(startTelemetry).toHaveBeenCalledTimes(2);
+    expect(startTelemetry.calls.mostRecent().args).toEqual([false]);
+  });
+
+  it('guards production and applies a live level at the actor without overwriting the starting level', () => {
+    const setEnabled = jasmine.createSpy(), devSetWanted = jasmine.createSpy();
+    const host = { devTools: false, devInitialWanted: 0, state: 'MENU', police: { setEnabled },
+      waves: { devSetWanted }, foot: { actorX: () => 17, actorZ: () => 24 } };
+    const set = GameLoopService.prototype.devSetWanted.bind(host as unknown as GameLoopService);
+    set(5);
+    expect(host.devInitialWanted).toBe(0);
+    host.devTools = true;
+    set(4);
+    expect(host.devInitialWanted).toBe(4);
+    expect(devSetWanted).not.toHaveBeenCalled();
+    host.state = 'PLAYING';
+    for (const invalid of [-1, 6, 2.5, NaN]) set(invalid);
+    set(2);
+    expect(setEnabled).toHaveBeenCalledOnceWith(true);
+    expect(devSetWanted).toHaveBeenCalledOnceWith(2, 17, 24);
+    expect(host.devInitialWanted).toBe(4);
+  });
+});
+
 describe('GameLoopService dev teleport', () => {
   const host = { devTools: false } as unknown as GameLoopService;
 

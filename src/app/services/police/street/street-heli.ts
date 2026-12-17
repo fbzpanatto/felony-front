@@ -75,7 +75,7 @@ export class StreetHeli {
     this.cd = 0;
   }
 
-  tick(dt: number, ctx: PoliceContext, heat: number, sense: StreetSense, esc: WaveEscalation): void {
+  tick(dt: number, ctx: PoliceContext, heat: number, sense: StreetSense, esc: WaveEscalation, groundSight = false): void {
     if (this.cd > 0) this.cd -= dt;
     if (!this.heli && heat >= esc.heliHeat && this.cd <= 0 && sense.anchorAge <= CONFIG.HELI_RECALL_FRESH) {
       this.heli = this.make(sense.anchor.x, sense.anchor.y);
@@ -86,8 +86,7 @@ export class StreetHeli {
     h.lock = heat >= 1 && ctx.hidden !== true && !underStreetFlyover(p) && this.sees(h, p.pos.x, p.pos.y);
     if (h.lock) {
       h.hiddenT = 0;
-      sense.report(p.pos.x, p.pos.y);
-      sense.contactTimer = CONFIG.COP_CONTACT_TIME;
+      if (!groundSight) sense.observe(p, dt, ctx.onFoot === true);
     } else h.hiddenT += dt;
     h.airT += dt;
     if (h.hiddenT > esc.heliLose || h.airT > CONFIG.HELI_AIR_TIME || heat < 1) {

@@ -1,3 +1,4 @@
+import { followingReturn } from './pursuit-junction';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import { REAR_TURN_SPEED, StreetReturnPlanner } from './street-return-planner';
@@ -16,12 +17,12 @@ import { flashSiren } from '../siren';
 import type { PoliceContext } from '../model';
 import type { StreetSense } from './street-sense';
 import { boxSpacing, StreetContainment, TACTIC_PERIOD } from './street-containment';
-import { flankAim, teamSpeed } from './street-team';
+import { canOverlap, coverTurn, flankAim, teamSpeed } from './street-team';
 import { isHeadOn } from './street-head-on';
 import { StreetInterception } from './street-interception';
 import { SHOVE_SPEED } from './street-shove';
 import { StreetTurnaround, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
-import { slideRecovery } from './pursuit-driving';
+import { pressureSpeed, pursuitBrake, slideRecovery } from './pursuit-driving';
 import { StreetWallSight, WALL_SCAN_PERIOD } from './street-wall-sight';
 import type { StreetCop } from './street-cop';
 import type { StreetPoliceStats, StreetPoliceDeps } from './street-police-deps';
@@ -83,33 +84,51 @@ export class StreetDriver {
     const c = sc.car;
     sc.trailPhase += dt * sc.trailRate;
     if (c.stun > 0) c.stun -= dt;
+    sc.trace?.begin();
     this.pickMode(sc, dt, heat);
     if (!sc.borrowed) c.spec = sc.mode === 'patrol' ? sc.cls.patrolSpec : sc.cls.pursuitSpec;
     sc.escapeT = Math.max(0, sc.escapeT - dt);
     c.pursuing = sc.mode === 'chase';
-    if (this.interception.unit === sc) {
+    this.navigation.pilot?.update(sc, this.navigation, ctx, this.walls, this.deps.city, dist);
+    const alongside = this.navigation.pilot?.alongside(sc, ctx, dist, this.walls, this.deps.city, this.navigation.field.target);
+    let followRoute = coverTurn(sc, this.navigation) || followingReturn(sc, this.navigation);
+    if (alongside && (ctx.player.pos.x - c.pos.x) * Math.sin(c.angle) +
+        (ctx.player.pos.y - c.pos.y) * Math.cos(c.angle) < 0) {
+      sc.onRail = true;
+      sc.trackingRoad = false;
+      followRoute = true;
+    }
+    if (alongside || followRoute || this.interception.unit === sc || this.navigation.flank.unit === sc) {
       sc.rearTime = 0;
       sc.rearYield = false;
     } else {
       this.returns.trackRearContact(sc, dt, ctx);
-      this.returns.pickTurnaround(sc, dt, ctx);
+      if (this.returns.fasterByRoad(sc, this.navigation)) {
+        sc.rearTime = 0;
+        followRoute = true;
+      } else this.returns.pickTurnaround(sc, dt, ctx, this.navigation);
     }
-    this.navigation.pickDirect(sc, dist, ctx, dt);
+    if (followRoute) sc.direct = sc.radioAim = false;
+    else this.navigation.pickDirect(sc, dist, ctx, dt);
     sc.cornering = false;
-    if (this.interception.unit === sc && !sc.direct) this.interception.cancel();
+    if (this.interception.unit === sc && !sc.direct) this.interception.cancel('perda de perseguição direta');
     if (!sc.turnSide && !sc.onRail && !sc.direct && !sc.queueRecovery && sc.mode !== 'reverse' && sc.escapeT <= 0) this.navigation.rebind(sc, dt);
     else if (sc.onRail && this.navigation.rerouteDue(sc)) this.navigation.chooseNext(sc);
-    this.plan(sc, dt, ctx, dist);
+    this.plan(sc, dt, ctx, dist, alongside);
     if (sc.mode === 'chase' && !sc.turnSide && ctx.forEachVehicleInto && sc.want > 0) {
       sc.want = Math.min(sc.want, sc.conflict.speedLimit(c, this.passing.neighbors, ctx, sc.want));
     } else sc.conflict.reset();
+    sc.trace?.speed(sc.want, 'conflito de tráfego');
     sc.aimX = this.aim.x;
     sc.aimZ = this.aim.z;
     const stop = this.navigation.patrolStop(sc);
     if (stop < Infinity) sc.want = Math.min(sc.want, stopProfile(stop - 0.1, c.spec.brake));
+    sc.trace?.speed(sc.want, 'parada de patrulha');
     if (c.stun > 0) sc.want = 0;
+    sc.trace?.speed(sc.want, 'atordoamento');
     const recycle = !sc.turnSide && this.track(sc, dt);
     if (sc.mode === 'reverse' && sc.desire > 0) this.planReverse(sc, ctx);
+    sc.trace?.speed(sc.want, 'ré');
     this.move(sc, dt);
     this.deps.pit?.step(sc, dt, ctx.player, heat, this.deps.esc(), sc.mode === 'chase' && sc.pitReady);
     this.finish(sc, dt, ctx, heat, dist);
@@ -127,12 +146,13 @@ export class StreetDriver {
       sc.wallScan = 0;
       if (!sc.queueRecovery) sc.escapeT = ESCAPE_S;
     }
-    if (heat < 1) { sc.mode = 'patrol'; return; }
+    if (heat <= 0) { sc.mode = 'patrol'; return; }
+    if (heat < 1 && this.sense.anchorAge > 0 && !this.sense.trailCold()) { sc.mode = 'search'; return; }
     const sense = this.sense;
     sc.mode = sc.seenAge < SEEN_AGE || sense.anchorAge < CONFIG.COP_MEMORY ? 'chase' : sense.trailCold() ? 'patrol' : 'search';
   }
 
-  private plan(sc: StreetCop, dt: number, ctx: PoliceContext, dist: number): void {
+  private plan(sc: StreetCop, dt: number, ctx: PoliceContext, dist: number, alongside = false): void {
     const c = sc.car;
     const player = ctx.player;
     sc.shove?.beginFrame(c, dt);
@@ -143,6 +163,7 @@ export class StreetDriver {
     sc.pitReady = false;
     if (sc.mode === 'reverse') {
       this.planReverse(sc, ctx);
+      sc.trace?.speed(sc.want, 'ré');
       return;
     }
     if (sc.turnSide) {
@@ -154,9 +175,17 @@ export class StreetDriver {
       sc.offset = 0;
       sc.want = sc.desire = sc.threePoint.active ? sc.threePoint.speed : TURNAROUND_SPEED;
       this.passing.scan.blocker = null;
+      sc.trace?.speed(sc.want, 'retorno');
       return;
     }
-    if (sc.escapeT > 0 || (sc.rearYield && !sc.onRail)) {
+    const braking = this.navigation.flank.unit !== sc && !this.hazardClose && this.interception.unit !== sc && this.returns.brakeForPass(sc, ctx);
+    if (braking && !sc.onRail) {
+      const look = 8 + c.speed * c.speed / (2 * pursuitBrake(c, sc.grip));
+      this.aim.x = c.pos.x + Math.sin(c.angle) * look;
+      this.aim.z = c.pos.y + Math.cos(c.angle) * look;
+      sc.predicting = false;
+      sc.want = TURNAROUND_SPEED;
+    } else if (sc.escapeT > 0 || (sc.rearYield && !sc.onRail)) {
       sc.predicting = false;
       sc.want = sc.rearYield ? REAR_YIELD_SPEED : REVERSE_SPEED;
       this.aim.x = c.pos.x + Math.sin(c.angle) * 8;
@@ -167,10 +196,14 @@ export class StreetDriver {
       const cap = this.navigation.chaseCap(sc);
       if (this.interception.unit === sc) {
         sc.want = c.type === 'swat' ? cap : Math.min(cap, c.speed);
-      } else if (sc.support && !sc.radioAim && sc.seenAge === 0 && !sc.grassPursuit && !sc.queueRecovery) {
+      } else if (sc.support && !(sc.support === 1 && c.onPlaceRoad && sc.close) && !sc.radioAim && sc.seenAge === 0 && !sc.grassPursuit && !sc.queueRecovery) {
         sc.want = teamSpeed(sc, dist, player.groundSpeed(), cap, dt);
+        sc.trace?.speed(sc.want, 'formação');
       } else if (c.type === 'swat' && !ctx.onFoot && !ctx.hidden && !sc.radioAim) {
         sc.want = isHeadOn(c, player) ? Math.min(cap, REAR_TURN_SPEED) : cap;
+      } else if ((c.onPlaceRoad || this.navigation.solo) && sc.close && !sc.radioAim && !ctx.onFoot && !ctx.hidden && !sc.queueRecovery &&
+        !sc.passing && !sc.squeezing && (player.pos.x - c.pos.x) * Math.sin(c.angle) + (player.pos.y - c.pos.y) * Math.cos(c.angle) > dist * 0.7) {
+        sc.want = pressureSpeed(c, player, dist, sc.grip, cap);
       } else {
         const vPlayer = (sc.radioAim ? this.sense.observedVelocity : player.vel).length();
         sc.want = ctx.onFoot && dist < HOLD_M ? 0 : clamp(vPlayer + (dist - this.trail(sc, vPlayer)) * HOLD_GAIN, 0, cap);
@@ -180,26 +213,42 @@ export class StreetDriver {
         && Number.isFinite(this.navigation.field.cost[sc.path]) && this.sense.observedVelocity.lengthSq() > 0 && this.sense.anchorAge < 1;
       sc.want = this.navigation.railSpeed(sc);
       sc.cornering = this.navigation.cornering(sc, sc.want);
-      const look = c.onPlaceRoad ? steeringLook(c) : LOOK_BASE + LOOK_PER_MPS * Math.abs(c.speed);
+      const base = c.onPlaceRoad ? steeringLook(c) : LOOK_BASE + LOOK_PER_MPS * Math.abs(c.speed);
+      const look = this.navigation.pilot?.look(sc, base) ?? base;
       this.navigation.aimRail(sc, look);
       if (!c.onViaduct && sc.next >= 0 && this.navigation.railAimDistance > this.navigation.paths[sc.path]!.length - sc.s &&
         !this.walls.clearPath(c, this.aim.x, this.aim.z, c.spec.wid / 2, true)) this.navigation.aimRail(sc, Math.min(look, LOOK_BASE));
     } else {
       sc.predicting = false;
-      this.navigation.offRailAim(sc);
-      sc.want = c.onPlaceRoad ? TURNAROUND_SPEED : OFFRAIL_SPEED;
+      if (this.navigation.pilot?.contraflow.plan(sc, this.navigation, ctx, dist, this.walls, this.deps.city)) {
+        sc.trace?.speed(sc.want, 'contramão');
+      } else {
+        this.navigation.offRailAim(sc);
+        sc.want = c.onPlaceRoad ? TURNAROUND_SPEED : OFFRAIL_SPEED;
+      }
     }
+    sc.trace?.speed(sc.want, sc.cornering ? 'curva' : braking ? 'retorno' : sc.direct ? 'aproximação' : 'navegação');
+    if (alongside && !sc.direct) {
+      const ahead = (player.pos.x - c.pos.x) * Math.sin(c.angle) + (player.pos.y - c.pos.y) * Math.cos(c.angle);
+      const pace = ahead > 0 ? pressureSpeed(c, player, dist, sc.grip, sc.want) : Math.max(0, player.speed - 4);
+      sc.want = Math.min(sc.want, pace);
+      sc.trace?.speed(sc.want, 'acompanhar');
+    }
+    if (braking && !sc.cornering) sc.want = Math.min(sc.want, TURNAROUND_SPEED);
     if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : REAR_TURN_SPEED - 1);
+    sc.trace?.speed(sc.want, sc.rearTime > 0 ? 'recuo' : 'retorno');
     sc.desire = sc.want;
     this.passing.limitByLeader(sc, dt, ctx);
+    sc.trace?.speed(sc.want, 'veículo à frente');
     const leader = this.passing.scan.blocker;
     if (this.interception.unit === sc && (sc.passing || sc.squeezing || (leader && leader !== player))) {
-      this.interception.cancel();
+      this.interception.cancel('veículo ou ultrapassagem');
     }
     if (leader && !sc.cornering && ctx.forEachVehicleInto && sc.mode === 'chase' && !sc.passing && !sc.squeezing && !sc.queueRecovery &&
       !sc.rearTime && !sc.escapeT && !ctx.hidden && !ctx.onFoot && sc.desire > SHOVE_SPEED && this.passing.scan.gap <= GAP_ENTRY_MIN &&
       sc.shove?.tryPush(c, leader, this.passing.neighbors, this.walls, this.deps.city, dt)) {
       sc.want = sc.desire = SHOVE_SPEED;
+      sc.trace?.speed(sc.want, 'bulldozer');
       this.aim.x = c.pos.x + Math.sin(c.angle) * 5;
       this.aim.z = c.pos.y + Math.cos(c.angle) * 5;
       return;
@@ -213,7 +262,7 @@ export class StreetDriver {
     } else if (!sc.queueRecovery) {
       sc.passAngle = NaN;
     }
-    if (sc.direct && !sc.radioAim && !sc.passing && !sc.squeezing && !sc.queueRecovery && !ctx.onFoot && !ctx.hidden && c.stun <= 0) {
+    if (!this.navigation.solo && !braking && sc.direct && !sc.radioAim && !sc.passing && !sc.squeezing && !sc.queueRecovery && !ctx.onFoot && !ctx.hidden && c.stun <= 0) {
       if (this.interception.unit === sc) {
         const prior = sc.want;
         this.interception.plan(sc, player, this.tacticAim);
@@ -223,17 +272,22 @@ export class StreetDriver {
           sc.predicting = false;
         } else {
           sc.want = prior;
-          this.interception.cancel();
+          this.interception.cancel('trajeto obstruído');
         }
       } else if (!this.hazardClose && !this.interception.unit && (this.containment.front === sc || pursuingPit || !sc.tacticT)) {
         this.planTactic(sc, ctx, wasBoxing);
         if (!sc.pitReady) sc.tacticT = TACTIC_PERIOD;
       }
     }
-    if (flankAim(sc, player, this.tacticAim) && this.tacticPathClear(c, this.tacticAim)) {
+    if (!braking && !this.hazardClose && !this.interception.unit && !this.containment.front && !sc.cornering && !sc.pitArmed &&
+      flankAim(sc, player, this.tacticAim, this.navigation) && this.tacticPathClear(c, this.tacticAim)) {
       this.aim.x = this.tacticAim.x;
       this.aim.z = this.tacticAim.z;
+      if (!leader && canOverlap(sc, player)) {
+        sc.want = Math.min(this.navigation.chaseCap(sc), Math.max(sc.want, player.speed + 2));
+      }
     }
+    sc.trace?.speed(sc.want, sc.boxing ? 'cerco' : this.interception.unit === sc ? 'interceptação' : 'tática');
     const blocker = this.passing.scan.blocker;
     const roomToTurn = !blocker || this.passing.scan.gap > 1 ||
       Math.abs((blocker.pos.x - c.pos.x) * Math.cos(c.angle) - (blocker.pos.y - c.pos.y) * Math.sin(c.angle))
@@ -245,6 +299,7 @@ export class StreetDriver {
       const behind = x * Math.sin(c.angle) + z * Math.cos(c.angle) < 0;
       const curvature = behind ? Math.tan(c.spec.steerMax) / c.wheelbase : 2 * lateral / Math.max(1, x * x + z * z);
       sc.want = Math.min(clearPass ? sc.desire : sc.want, turnSpeedFor(1 / Math.max(MIN_CURV, curvature), c.spec.maxLateralG));
+      sc.trace?.speed(sc.want, clearPass && sc.want === sc.desire ? 'passagem livre' : 'raio de curva');
     }
     if (ctx.forEachVehicleInto && sc.mode === 'chase' && Math.abs(c.speed) < STUCK_WANT) {
       const lead = 1 + c.speed * c.speed / (2 * c.spec.brake);
@@ -257,6 +312,7 @@ export class StreetDriver {
           other.pos, other.halfLen, other.spec.wid / 2, other.angle).collide) continue;
         this.passing.scan.blocker = other;
         sc.want = 0;
+        sc.trace?.speed(0, 'obstáculo');
         break;
       }
     }
@@ -273,6 +329,7 @@ export class StreetDriver {
       aim.x = player.pos.x + fx * lead;
       aim.z = player.pos.y + fz * lead;
       if (!this.tacticPathClear(c, aim)) {
+        sc.trace?.cancel('cerco · trajeto obstruído');
         this.containment.front = undefined;
         return;
       }
@@ -353,11 +410,14 @@ export class StreetDriver {
     sc.stuckT = blocked ? sc.stuckT + dt : 0;
     if (blocked || reversing) sc.jamT += dt;
     else if (c.speed > FOLLOW_SPEED) { sc.jamT = 0; sc.escapeSide = 0; }
-    const noseBlocked = blocked && sc.stuckT >= 0.35 && (wallStop || (!c.onViaduct &&
+    const wedged = sc.wallContact >= 0.18 && sc.mode === 'chase' && !sc.boxing && !sc.pitArmed &&
+      this.interception.unit !== sc && c.stun <= 0 && c.groundSpeed() < FOLLOW_SPEED;
+    const noseBlocked = wedged || blocked && sc.stuckT >= 0.35 && (wallStop || (!c.onViaduct &&
       this.walls.blocked(c, c.pos.x + Math.sin(c.angle) * c.halfLen,
         c.pos.y + Math.cos(c.angle) * c.halfLen, c.spec.wid / 2)));
     const queueBlocked = blocked && sc.stuckT >= 0.65 && !!this.passing.scan.blocker && this.passing.scan.blocker.groundSpeed() < STUCK_SPEED;
     if ((noseBlocked || queueBlocked || sc.stuckT > STUCK_S) && this.passing.scan.rearGap > 0.3) {
+      sc.wallContact = 0;
       const lastSide = sc.escapeSide;
       sc.escapeSide = 0;
       if (noseBlocked) {
@@ -389,7 +449,7 @@ export class StreetDriver {
     sc.lostT = lost ? sc.lostT + dt : 0;
     if (!lost) sc.roadOk = false;
     const lostDue = sc.lostT > LOST_RECYCLE_S;
-    if (sc.jamT <= RECYCLE_S && !lostDue) return false;
+    if (this.navigation.solo || sc.jamT <= RECYCLE_S && !lostDue) return false;
     if (!this.deps.hidden(c.pos.x, c.pos.y, HIDDEN_R)) {
       if (lostDue) sc.lostT = LOST_RECYCLE_S - REBIND_EVERY;
       return false;
@@ -406,7 +466,7 @@ export class StreetDriver {
     const grip = terrainGrip(offroad);
     sc.grip = grip;
     if (sc.want < 0 || !(sc.wallScan > 0)) {
-      sc.wallLimit = this.walls.speedLimit(c, this.aim, sc.want, grip);
+      sc.wallLimit = this.walls.speedLimit(c, this.aim, sc.want, grip, this.navigation.solo && sc.onRail && !sc.passing);
       sc.wallSteer = this.walls.steering;
       sc.wallScan = WALL_SCAN_PERIOD;
     }
@@ -426,6 +486,7 @@ export class StreetDriver {
       ? 1 + 0.22 * clamp((0.85 - Math.abs(c.speed) / c.spec.maxSpeed) / 0.3, 0, 1) * (1 - offroad) : 1;
     this.controls.throttle = clamp((target - c.speed) / (c.spec.accel * dt), 0, launch * (1 - Math.abs(recovery)));
     this.controls.brake = clamp((c.speed - target) / ((c.spec.brake || CONFIG.BRAKE_DECEL) * grip * dt), 0, 1);
+    sc.trace?.finish(target, sc.wallLimit, this.controls);
     // Vehicle.step already integrates the impact velocity stored by applyImpulse.
     c.push.set(0, 0);
     this.terrain.offroad = offroad;
@@ -442,6 +503,8 @@ export class StreetDriver {
     const { audio, graphics, vehicleFactory } = this.deps;
     updateVehicleSupport(c);
     const impact = this.hitWorld.resolve(c, dt);
+    if (sc.mode !== 'chase' || sc.turnSide || c.groundSpeed() >= FOLLOW_SPEED) sc.wallContact = 0;
+    else sc.wallContact = Math.max(0, sc.wallContact + (impact > 0 ? dt : -dt * 0.25));
     if (impact > 0 && dist < EFFECT_M) graphics.sparks(c.pos.x, c.pos.y, 0xffffff, clamp(Math.ceil(impact), 1, 10));
     if (c.fireTimer > 0) {
       c.fireTimer -= dt;

@@ -26,7 +26,13 @@ module.exports = async function(api, town, world) {
   const urban = town.traffic.paths.length;
   const incoming = paths.find(p=>p.id>=urban && p.succ.some(id=>id<urban));
   const outgoing = paths.find(p=>p.id<urban && p.succ.some(id=>id>=urban));
-  assert(incoming && outgoing);
+  assert(incoming && outgoing, 'Missing Campos / SP-123 link');
+  assert.equal(atlas.stats.unstitchedPorts, 0);
+  assert.equal(atlas.stats.stitchMisses, 0, "Mismatched atlas ports");
+  const active = new Set();
+  for (const ids of town.traffic.buckets.values()) for (const id of ids) active.add(id);
+  for (let id = urban; id < paths.length; id++) if (!(atlas.flags[id] & api.GHOST)) active.add(id);
+  require('./check-network.cjs')(paths, urban, active, incoming.id, api.LANE_WIDTH);
   assert(!atlas.paths[incoming.id].succ.some(id => id < urban));
   assert(!atlas.paths[outgoing.id].succ.some(id => id >= urban));
   const roadAt = (x,z) => world.covers(x,z) ? world : road;
@@ -198,12 +204,20 @@ module.exports = async function(api, town, world) {
     }
     console.log({begin,end,s,hits,playerHits,maxImpact,maxGap,off,seen,final:cop.pos.distanceTo(player.pos),mode:unit.mode});
     assert(!reverse || reversed);
+    if (process.argv.includes('--release')) assert.equal(hits, 0, 'Police collision near ' + begin);
+    if (process.argv.includes('--trip')) assert(!hits && maxGap < 60);
     assert(s>=end && seen>0 && !playerHits && !off && unit.mode==='chase' && cop.pos.distanceTo(player.pos)<50);
     assert.equal(police.stats.despawned+police.stats.recycled+police.stats.destroyed,0);
   }
   checkBlock();
   if(process.argv.includes('--city')) drive(seams[1]-100,seams[2]+100);
-  else if(process.argv.includes('--trip')) drive(65,total-50);
+  else if(process.argv.includes('--trip')) {
+    drive(65,total-50);
+    const fork = points.find(({s,p})=>s>seams[3] && p.succ.some(id=>paths[id].edgeId.endsWith('taubate')));
+    assert(fork);
+    const at = fork.s + fork.p.length;
+    drive(at-860,at+1000);
+  }
   else if (turning) drive(seams[0]-150,seams[0]+350);
   else {
     for(const s of seams) drive(s-65,s+160);

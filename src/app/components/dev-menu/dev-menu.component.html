@@ -7,6 +7,7 @@
     ⚒ DEV
   </button>
 
+  @if (showPolice() && police.telemetry?.enabled && gameState.isGameStarted()) { <app-dev-police /> }
   @if (open()) {
     <div class="dev-panel">
       <h2 class="dev-title">DESENVOLVIMENTO</h2>
@@ -22,6 +23,37 @@
         <span>{{ police.enabled ? 'LIGADA' : 'DESLIGADA' }}</span>
       </button>
 
+      @if (police.telemetry; as rec) {
+        <div class="dev-row-text">
+          <span>TELEMETRIA POLICIAL</span><b>{{rec.enabled ? 'GRAVANDO' : 'INICIAR COM 5★'}}</b>
+        </div>
+        @if (rec.enabled && rec.solo) {
+          <div class="dev-row-text"><span>PILOTO SOLO · VISÃO</span><b>0★ PARA ENCERRAR</b></div>
+        }
+        <button type="button" class="dev-row" (click)="downloadPolice()" title="Todas as viaturas e motivos dos últimos 10 minutos de perseguição">
+          <span>BAIXAR TUDO · JSON</span><span>10 MIN</span>
+        </button>
+        @if (rec.enabled) {
+          <button type="button" class="dev-row" [attr.aria-pressed]="showPolice()" (click)="showPolice.set(!showPolice())">
+            <span>PAINEL DAS VIATURAS</span><span>{{showPolice() ? 'VISÍVEL' : 'OCULTO'}}</span>
+          </button>
+        }
+      }
+      <div class="dev-slider">
+        <span>{{ gameState.isGameStarted() ? 'PROCURADO AGORA' : 'PROCURADO INICIAL' }}</span>
+        <div class="wanted-levels" role="group" aria-label="Nível de procurado">
+          @for (level of wantedLevels; track level) {
+            <button type="button" [attr.aria-pressed]="level === wantedLevel()"
+                    [title]="level ? 'Procurado · ' + level + ' ★' : 'Sem perseguição'"
+                    (keydown)="$event.stopPropagation()" (click)="setWanted(level)">{{ level }}★</button>
+          }
+        </div>
+      </div>
+
+      <button class="dev-row" [attr.aria-pressed]="gameLoop.devSoloPilot"
+              (click)="gameLoop.devSoloPilot = !gameLoop.devSoloPilot">
+        PRÓXIMO 5★ · {{ gameLoop.devSoloPilot ? 'PILOTO SOLO · VISÃO' : 'EQUIPE' }}
+      </button>
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('summit')">{{ campos.busy() ? 'CARREGANDO CAMPOS…' : 'CAMPOS · SP-123 KM 46' }}</button>
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('capivari')">CAMPOS · CAPIVARI</button>
       <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('adhemar')">CAMPOS · ADHEMAR DE BARROS</button>

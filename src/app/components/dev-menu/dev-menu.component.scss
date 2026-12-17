@@ -76,6 +76,28 @@
   }
 }
 
+.wanted-levels {
+  display: flex;
+  gap: 4px;
+
+  button {
+    flex: 1;
+    padding: 6px 0;
+    background: transparent;
+    border: 1px solid #ffffff40;
+    border-radius: 4px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover, &[aria-pressed="true"] {
+      color: ui.$ice;
+      border-color: currentColor;
+      background: #ffffff12;
+    }
+  }
+}
+
 .dev-row-text {
   display: flex;
   justify-content: space-between;

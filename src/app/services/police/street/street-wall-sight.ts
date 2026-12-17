@@ -52,7 +52,7 @@ export class StreetWallSight {
     return true;
   }
 
-  speedLimit(car: Vehicle, aim: AimPoint, want: number, grip: number): number {
+  speedLimit(car: Vehicle, aim: AimPoint, want: number, grip: number, followLane = false): number {
     this.steering = 0;
     if (want < 0 || car.onViaduct) return Infinity;
     const speed = Math.max(1, car.speed, Math.min(want, car.speed + car.spec.accel * (WALL_SCAN_PERIOD + Math.abs(car.speed) / car.spec.brake)));
@@ -87,7 +87,9 @@ export class StreetWallSight {
     let push = 1;
     const decay = Math.exp(-car.spec.grip * grip * 0.55 * dt);
     for (let d = 0; d < horizon; d += stride) {
-      const desired = Math.atan2(aim.x - x, aim.z - z);
+      const dx = aim.x - x, dz = aim.z - z;
+      const passed = followLane && dx * Math.sin(angle) + dz * Math.cos(angle) <= 0;
+      const desired = passed ? angle : Math.atan2(dx, dz);
       const previousAngle = angle;
       angle = steeredHeading(angle, desired, speed, lateralG, dt);
       const fx = Math.sin(angle), fz = Math.cos(angle);

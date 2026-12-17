@@ -34,6 +34,7 @@ export class WaveHeat {
   // Esconderijo estilo Most Wanted: parado sob cobertura acelera o cooldown; sobre uma
   // zona de cobertura a prisão só vale se você for encurralado (não só por estar parado).
   wasHiding = false;    // estava no esconderijo no quadro anterior (para o aviso ao ser avistado)
+  private devPursuit = false;
   private calm = true;
   private provokePaidAt = -Infinity;
   private redLightViolations = 0;
@@ -41,6 +42,7 @@ export class WaveHeat {
 
   resetForNewRun(): void {
     // A onda NÃO volta — só uma run nova a zera.
+    this.devPursuit = false;
     this.wave = 1;
     this.waveProgress = 0;
     this.heat = 0;
@@ -76,7 +78,7 @@ export class WaveHeat {
    */
   completeEvasion(reason: EvasionReason): void {
     const mult = ESCAPE_BOUNTY_REASON_MULT[reason];
-    if (mult > 0 && !this.host.player.temporaryPolice) {
+    if (!this.devPursuit && mult > 0 && !this.host.player.temporaryPolice) {
       const px = this.host.player.pos.x, pz = this.host.player.pos.y;
       const raw = this.pursuitTime * CONFIG.ESCAPE_BOUNTY_PER_SEC * this.wave * primeMultiplierAt(this.gameState, px, pz) * 0.01;
       const bounty = Math.min(CONFIG.ESCAPE_BOUNTY_MAX, raw) * mult;
@@ -88,6 +90,7 @@ export class WaveHeat {
         this.runs.enfileirar({type: 'escape', amount: bounty});
       }
     }
+    this.devPursuit = false;
     this.pursuitTime = 0;
     this.heat = 0;
     this.heatWhenSeen = 0;
@@ -109,6 +112,15 @@ export class WaveHeat {
       // O piso sobe com a onda: quem estava parado no piso antigo não esfria até 0 por ter subido de onda.
       this.heat = Math.max(this.heat, this.police.escalation.heatFloor);
     }
+  }
+
+  devSetWanted(level: number, x: number, z: number): void {
+    this.devPursuit = level > 0;
+    this.heat = this.heatWhenSeen = level;
+    this.calm = this.floorSuspended = level === 0;
+    this.unseen = this.evasionProgress = this.pursuitTime = this.busted = 0;
+    this.searchLeft = -1;
+    if (level > 0) this.police.report(x, z);
   }
 
   patrolWitness(px: number, pz: number): void {
@@ -160,10 +172,12 @@ export class WaveHeat {
       if (this.comboTimer <= 0) this.combo = 1;
     }
 
-    const seen = this.police.seesPlayer() || this.police.hasContact();
+    const visible = this.police.seesPlayer();
+    const seen = visible || this.police.hasContact();
 
     // --- LÓGICA DE EVASÃO E PROGRESSO ---
     if (seen) {
+      if (this.heat > 0 && this.heat < 1 && visible) this.heat = 1;
       this.unseen = 0;
       this.heatWhenSeen = this.heat; // Grava o pico de heat no momento em que te viram
       this.floorSuspended = false;   // avistado: a caçada voltou e o piso da onda volta a valer

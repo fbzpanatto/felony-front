@@ -53,6 +53,17 @@ describe('street route field', () => {
     expect(field.cost[0]).toBeCloseTo(before * 2);
   });
 
+  it('eases braking only after the tight part of a connector', () => {
+    const graph = graphOf(MAIN_SEEDS[0]!);
+    const lane = { ...graph.paths[0]!, id: 0, kind: 'connector' as const, ring: null, length: 20,
+      cum: Float64Array.of(0, 15, 20), angle: Float64Array.of(0, 1.5, 1.55), curv: Float64Array.of(0.1, 0.1) };
+    const field = new StreetRouteField({ ...graph, paths: [lane] }, CONFIG.VEHICLES.interceptor);
+    expect(field.pursuitCurvature(lane, 0)).toBeCloseTo(0.1);
+    expect(field.pursuitCurvature(lane, 1)).toBeCloseTo(0.08);
+    lane.angle[2] = 2;
+    expect(field.pursuitCurvature(lane, 1)).toBeCloseTo(0.1);
+  });
+
   it('releases the bend limit on the straight portion of a lane', () => {
     const graph = graphOf(MAIN_SEEDS[0]!);
     const lane = { ...graph.paths[0]!, id: 0, kind: 'lane' as const,

@@ -88,6 +88,37 @@ describe('street helicopter', () => {
     expect(s.sense.anchorAge).toBe(0);
   });
 
+  it('keeps ground motion, tracks an aerial-only pass and freezes the last sighting on loss', () => {
+    const s = setup(), { sense, player, heli, ctx } = s;
+    run(s, 6);
+    expect(heli.hasLock()).toBeTrue();
+    player.onPlaceRoad = true;
+    player.roadY = 10;
+    player.speed = 25;
+    player.vel.set(0, 25);
+    player.steer = 0.1;
+    sense.observe(player, DT, false);
+    const rate = sense.turnRate;
+    heli.tick(DT, ctx, 5, sense, escalationFor(1), true);
+    expect(sense.turnRate).toBe(rate);
+    expect(rate).toBeGreaterThan(0);
+    expect(sense.observedVelocity.y).toBe(25);
+    player.vel.set(-21, 0);
+    player.pos.x = -1;
+    player.roadY = 11;
+    sense.perceive(DT, [], player, 5, false, false);
+    run(s, DT);
+    expect(sense.observedVelocity.x).toBe(-21);
+    expect(sense.observedY).toBe(11);
+    ctx.hidden = true;
+    player.pos.x = -2;
+    sense.perceive(DT, [], player, 5, false, true);
+    run(s, DT);
+    expect(heli.hasLock()).toBeFalse();
+    expect(sense.anchor.x).toBe(-1);
+    expect(sense.anchorAge).toBeGreaterThan(0);
+  });
+
   it('gives up after the player hides for the lose time, then waits out its cooldown', () => {
     const s = setup();
     run(s, 6);

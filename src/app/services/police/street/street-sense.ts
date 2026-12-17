@@ -4,6 +4,8 @@ import { clamp } from '../../../models/utils';
 import type { Vehicle } from '../../../models/vehicle';
 import type { CityService } from '../../city.service';
 import type { HeatProfile } from '../model';
+import { onPlaceRoad, placeBarrier, placeGroundY } from '../../game/place-support';
+import { driftRate } from './pursuit-junction';
 import { flyoverLevelCut } from '../../game/street-overpass-support';
 
 export type SenseCity = Pick<CityService, 'isOnRoad' | 'collideBuildings' | 'wheelSurface'>;
@@ -37,10 +39,27 @@ export function losClear(city: SenseCity, ax: number, az: number, bx: number, bz
   return true;
 }
 
+const SIGHT_HEIGHT_M = 1.5;
+const TERRAIN_STEP_M = 2;
+
+function terrainClear(car: Vehicle, player: Vehicle): boolean {
+  if (!car.onPlaceRoad && !player.onPlaceRoad) return true;
+  const dx = player.pos.x - car.pos.x, dz = player.pos.y - car.pos.y;
+  const steps = Math.ceil(Math.hypot(dx, dz) / TERRAIN_STEP_M);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const ground = placeGroundY(car.pos.x + dx * t, car.pos.y + dz * t);
+    if (ground !== null && ground >= car.roadY + SIGHT_HEIGHT_M + (player.roadY - car.roadY) * t) return false;
+  }
+  return true;
+}
+
 export class StreetSense {
   readonly anchor = new THREE.Vector2();
   readonly observedVelocity = new THREE.Vector2();
   observedY?: number;
+  contraflow = false;
+  turnRate = 0;
   anchorAge: number = Infinity;
   contactTimer = 0;
 
@@ -51,6 +70,8 @@ export class StreetSense {
   }
 
   reset(): void {
+    this.contraflow = false;
+    this.turnRate = 0;
     this.observedVelocity.set(0, 0);
     this.observedY = undefined;
     this.anchorAge = Infinity;
@@ -58,10 +79,26 @@ export class StreetSense {
   }
 
   report(x: number, z: number): void {
+    this.turnRate = 0;
     this.observedVelocity.set(0, 0);
     this.observedY = undefined;
     this.anchor.set(x, z);
     this.anchorAge = 0;
+  }
+
+  sharedPavement(x: number, z: number): boolean {
+    if (this.observedY === undefined || !onPlaceRoad(this.anchor.x, this.anchor.y)) return false;
+    const dx = x - this.anchor.x, dz = z - this.anchor.y;
+    const steps = Math.ceil(Math.hypot(dx, dz));
+    if (steps > 10) return false;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / Math.max(1, steps);
+      const px = this.anchor.x + dx * t, pz = this.anchor.y + dz * t;
+      const surface = this.city.wheelSurface(px, pz);
+      if (surface.grass || Math.abs(surface.y - this.observedY) > 1.5 ||
+        placeBarrier(probe.set(px, pz), 1, probeNormal)) return false;
+    }
+    return true;
   }
 
   hasContact(): boolean { return this.contactTimer > 0; }
@@ -73,11 +110,11 @@ export class StreetSense {
     return false;
   }
 
-  perceive(dt: number, cops: readonly Watcher[], player: Vehicle, heat: number, onFoot: boolean, hidden: boolean): boolean {
+  perceive(dt: number, cops: readonly Watcher[], player: Vehicle, heat: number, onFoot: boolean, hidden: boolean, solo = false): boolean {
     this.anchorAge += dt;
     if (heat <= 0) this.anchor.set(player.pos.x, player.pos.y);
-    else if (!isFinite(this.anchorAge)) this.report(player.pos.x, player.pos.y);
-    if (heat < 1) {
+    else if (!solo && !isFinite(this.anchorAge)) this.report(player.pos.x, player.pos.y);
+    if (heat <= 0) {
       for (const w of cops) w.seenAge = Infinity;
       this.contactTimer = 0;
       return false;
@@ -85,7 +122,8 @@ export class StreetSense {
     const view = CONFIG.COP_VIEW * this.heatProfile(heat).view * (onFoot ? CONFIG.COP_VIEW_ON_FOOT : 1);
     let anySees = false;
     for (const w of cops) {
-      if (!flyoverLevelCut(w.car, player) && this.copSees(w.car, player.pos.x, player.pos.y, view, hidden, w.seenAge < 1)) {
+      if (!flyoverLevelCut(w.car, player) && this.copSees(w.car, player.pos.x, player.pos.y, view, hidden, w.seenAge < 1) &&
+          (!solo || terrainClear(w.car, player))) {
         w.seenAge = 0;
         anySees = true;
       } else if (isFinite(w.seenAge)) {
@@ -93,13 +131,30 @@ export class StreetSense {
         if (w.seenAge > FORGET_S) w.seenAge = Infinity;
       }
     }
-    if (anySees) {
-      this.report(player.pos.x, player.pos.y);
-      this.observedY = player.roadY;
-      if (!onFoot && !player.drifting && player.driftSpinT <= 0) this.observedVelocity.copy(player.vel);
-      this.contactTimer = CONFIG.COP_CONTACT_TIME;
-    } else if (this.contactTimer > 0) this.contactTimer -= dt;
+    if (anySees) this.observe(player, dt, onFoot);
+    else if (this.contactTimer > 0) this.contactTimer -= dt;
     return anySees;
+  }
+
+  observe(player: Vehicle, dt: number, onFoot: boolean): void {
+    const continuous = this.anchorAge <= dt * 2;
+    const previous = continuous ? this.turnRate : 0;
+    const vx = this.observedVelocity.x, vz = this.observedVelocity.y;
+    this.report(player.pos.x, player.pos.y);
+    this.observedY = player.roadY;
+    if (!onFoot && player.driftSpinT <= 0 && (!player.drifting || player.onPlaceRoad)) {
+      this.observedVelocity.copy(player.vel);
+      if (player.onPlaceRoad && player.speed > 4) {
+        const steering = player.speed * Math.tan(player.steer) / player.wheelbase;
+        let yaw = steering;
+        if (player.drifting) {
+          yaw = continuous ? driftRate(player.vel.x, player.vel.y, vx, vz, dt) : 0;
+          if (Math.abs(yaw) < 0.1 && previous * steering > 0) yaw = Math.sign(previous) * Math.min(Math.abs(previous), Math.abs(steering));
+        }
+        this.turnRate = previous + (clamp(yaw, -1.2, 1.2) - previous) * Math.min(1, dt * 9);
+      }
+    }
+    this.contactTimer = CONFIG.COP_CONTACT_TIME;
   }
 
   bustPressure(cops: readonly Watcher[], x: number, z: number, radius: number): number {

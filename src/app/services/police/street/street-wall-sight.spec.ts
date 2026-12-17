@@ -65,6 +65,7 @@ describe('police obstacle prediction', () => {
     const walls = new StreetWallSight({ collideBuildings: () => null });
     const exit = { x: 40, z: 12 };
     expect(walls.speedLimit(car, exit, 36, 1)).toBeLessThan(car.speed);
+    expect(walls.speedLimit(car, { x: 0, z: 8 }, 36, 1, true)).toBeLessThan(car.speed);
     car.angle = Math.PI / 2;
     car.pos.set(0, 12);
     expect(walls.speedLimit(car, exit, 36, 1)).toBe(Infinity);

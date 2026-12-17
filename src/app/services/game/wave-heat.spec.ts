@@ -25,6 +25,38 @@ describe('red-light pursuit', () => {
     return { player, waves, state, wallet, crossedRed, report, enqueue, cross };
   }
 
+  it('resumes pursuit below one star only on sight', () => {
+    const { waves } = setup();
+    const police = waves['police'];
+    police.seesPlayer = () => false;
+    police.hasContact = () => true;
+    waves.heat = 0.4;
+    waves.updateEvasion(0.1, 0, 0, false);
+    expect(waves.heat).toBe(0.4);
+    police.seesPlayer = () => true;
+    waves.updateEvasion(0.1, 0, 0, false);
+    expect(waves.heat).toBe(1);
+  });
+
+  it('reports dev pursuits without paying for activation or escape', () => {
+    const { waves, wallet, report, enqueue } = setup();
+    waves.unseen = 10;
+    waves.busted = 90;
+    waves.devSetWanted(5, 12, 34);
+    expect(report).toHaveBeenCalledOnceWith(12, 34);
+    expect(waves.heat).toBe(5);
+    expect(waves.unseen).toBe(0);
+    expect(waves.busted).toBe(0);
+    waves.updateCooling(5, true);
+    waves.completeEvasion('escape');
+    expect(wallet.cash).toBe(0);
+    expect(enqueue).not.toHaveBeenCalled();
+    waves.devSetWanted(3, 1, 2);
+    waves.devSetWanted(0, 1, 2);
+    expect(waves.heat).toBe(0);
+    expect(report).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps wanted consequences but awards nothing in a stolen cruiser', () => {
     const { player, waves, wallet, enqueue, cross } = setup();
     player.temporaryPolice = true;

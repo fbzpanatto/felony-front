@@ -1,3 +1,5 @@
+import { approachSeconds } from './pursuit-pressure';
+import type { StreetNavigation } from './street-navigation';
 import { CONFIG } from '../../../models/constants';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import type { Vehicle } from '../../../models/vehicle';
@@ -7,7 +9,7 @@ import type { StreetContainment } from './street-containment';
 import type { StreetCop } from './street-cop';
 import { DIRECT_EXIT } from './street-driving-limits';
 import type { StreetSense } from './street-sense';
-import { type StreetTurnaround, TURNAROUND_SCAN_M } from './street-turnaround';
+import { type StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED } from './street-turnaround';
 import type { StreetWallSight } from './street-wall-sight';
 
 const REAR_REPORT_S = 1.2;
@@ -45,7 +47,40 @@ export class StreetReturnPlanner {
       (speed > 5 || (!seen && sense.observedY === undefined));
   }
 
-  pickTurnaround(sc: StreetCop, dt: number, ctx: PoliceContext): void {
+  brakeForPass(sc: StreetCop, ctx: PoliceContext): boolean {
+    const c = sc.car;
+    if (sc.mode !== 'chase' || c.speed < 0 || sc.turnSide || sc.rearYield || sc.escapeT > 0 ||
+      sc.queueRecovery || sc.passing || sc.squeezing || sc.boxing || sc.pitArmed || c.onViaduct ||
+      c.stun > 0 || c.drifting || ctx.onFoot || ctx.hidden || this.containment.front) return false;
+    const seen = sc.seenAge === 0;
+    if (!seen && (!sc.rearTime || this.sense.anchorAge > REAR_REPORT_S)) return false;
+    if (seen && Math.abs(c.roadY - ctx.player.roadY) > VERT_GATE) return false;
+    const target = seen ? ctx.player.pos : this.sense.anchor;
+    const velocity = seen ? ctx.player.vel : this.sense.observedVelocity;
+    const fx = Math.sin(c.angle), fz = Math.cos(c.angle);
+    const approach = -(velocity.x * fx + velocity.y * fz);
+    if (approach < 5 || Math.abs(velocity.x * fz - velocity.y * fx) > approach * 0.3) return false;
+    const dx = target.x - c.pos.x, dz = target.y - c.pos.y;
+    const along = dx * fx + dz * fz;
+    const side = Math.abs(dx * fz - dz * fx);
+    if (side > 7 || along > (c.speed + approach) * 0.8 || (along < -4 && c.speed <= REAR_TURN_SPEED)) return false;
+    if (along > 0 && side < (c.spec.wid + ctx.player.spec.wid) / 2 + 0.5) return false;
+    return along >= -4 || sc.rearTime > 0;
+  }
+
+  fasterByRoad(sc: StreetCop, nav: StreetNavigation, threePoint = false): boolean {
+    if (!sc.onRail || !sc.rearTime || sc.turnSide || sc.rearYield || sc.jamT > 0 || sc.passing ||
+        sc.queueRecovery || sc.pitArmed || sc.boxing || nav.field.target !== nav.interceptPath) return false;
+    const c = sc.car;
+    const speed = Math.min(nav.chaseCap(sc), Math.max(8, c.speed + 5));
+    const route = approachSeconds(nav, sc.path, sc.s, speed);
+    const radius = c.wheelbase / Math.tan(c.spec.steerMax);
+    const local = Math.max(0, c.speed - TURNAROUND_SPEED) / c.spec.brake +
+      Math.PI * radius / TURNAROUND_SPEED + (threePoint ? 2 : 0) + c.pos.distanceTo(this.sense.anchor) / speed;
+    return route + 0.6 < local;
+  }
+
+  pickTurnaround(sc: StreetCop, dt: number, ctx: PoliceContext, nav?: StreetNavigation): void {
     const c = sc.car;
     this.turnaround.context = ctx;
     sc.turnScan -= dt;
@@ -54,11 +89,16 @@ export class StreetReturnPlanner {
       if (sc.turnSide) this.endTurn(sc);
       return;
     }
+    if (sc.turnSide && nav?.cancelSoloTurn(sc, ctx)) {
+      this.endTurn(sc);
+      sc.trace?.cancel('retorno cancelado · mesmo sentido');
+      return;
+    }
     if (sc.turnSide && sc.threePoint.active && !sc.threePoint.update(c, sc.turnSide, remaining, dt)) {
       this.endTurn(sc);
       return;
     }
-    if (sc.turnScan > 0 || (!sc.turnSide && (sc.rearYield || sc.rearTime <= 0 || c.speed < -1 || c.speed > REAR_TURN_SPEED))) return;
+    if (sc.turnScan > 0 || (!sc.turnSide && (sc.pitArmed || sc.passing || sc.squeezing || sc.rearYield || sc.rearTime <= 0 || c.speed < -1 || c.speed > REAR_TURN_SPEED))) return;
     sc.turnScan = TURNAROUND_SCAN_S;
     this.neighbors.length = 0;
     ctx.forEachVehicleInto?.(c.pos.x, c.pos.y, this.neighbors, TURNAROUND_SCAN_M);
@@ -83,6 +123,10 @@ export class StreetReturnPlanner {
       const opposing = velocity.x * Math.sin(c.angle) + velocity.y * Math.cos(c.angle) < -2;
       if (!opposing || Math.abs(lateral) > 8 || Math.abs(c.roadGrade) > 0.12 || c.onViaduct ||
         !this.walls.clearPath(c, target.x, target.y, c.spec.wid / 2, false, Math.ceil(c.pos.distanceTo(target) / 2))) return;
+      if (nav && this.fasterByRoad(sc, nav, true)) {
+        sc.rearTime = 0;
+        return;
+      }
       for (const phase of ['center', 'offset'] as const) {
         if (this.turnaround.threePointClear(c, this.neighbors, side, phase)) sc.turnSide = side;
         else if (this.turnaround.threePointClear(c, this.neighbors, -side, phase)) sc.turnSide = -side;

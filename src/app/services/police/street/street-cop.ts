@@ -1,3 +1,4 @@
+import type { CopTrace } from './cop-trace';
 import { TrafficConflict } from './traffic-conflict';
 import type { PoliceState } from '../../../models/types';
 import type { Vehicle } from '../../../models/vehicle';
@@ -12,6 +13,7 @@ type CopMode = Extract<PoliceState, 'patrol' | 'chase' | 'search' | 'reverse'>;
 export class StreetCop implements Watcher, PitCop {
   readonly conflict = new TrafficConflict();
   car!: Vehicle;
+  trace?: CopTrace;
   slot = 0;
   mode: CopMode = 'patrol';
   path = 0;
@@ -59,6 +61,7 @@ export class StreetCop implements Watcher, PitCop {
   want = 0;
   desire = 0;
   wallScan = 0;
+  wallContact = 0;
   wallLimit = Infinity;
   wallSteer = 0;
   grip = 1;
@@ -80,6 +83,7 @@ export class StreetCop implements Watcher, PitCop {
   trailRate = 0;
   close = true;
   rankD = 0;
+  coverExit = -1;
   support = 0;
   wing = 0;
   reactionT = 0;

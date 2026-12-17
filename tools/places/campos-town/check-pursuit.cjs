@@ -7,6 +7,9 @@ module.exports = function checkPursuit(world, { pursuitSteps, nearestOnPaths, CA
   const graph = step.value;
   for (const path of graph.traffic.paths) {
     for (let k = 0; k < path.xs.length; k++) {
+      if (path.kind === 'connector' && path.turnRadius > 0) {
+        assert(world.onRoad(path.xs[k], path.zs[k]), 'Connector outside pavement at ' + [path.id,k]);
+      }
       const level = top.y + world.grade.at(path.xs[k]-top.x, path.zs[k]-top.z);
       assert(Math.abs(path.ys[k]-level) < .001, 'Traffic above or below pavement at ' + [path.id,k]);
     }

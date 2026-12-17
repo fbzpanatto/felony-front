@@ -375,9 +375,24 @@ export abstract class LoopRuntime {
     return this.city.guestRun !== null && this.auth.autenticado();
   }
 
+  get telemetryPromptOpen(): boolean {
+    return this.clock.telemetryPrompt();
+  }
+
+  protected finishDevPursuit(): void {
+    if (this.devTools && this.police.stopTelemetry()) this.clock.showTelemetry();
+  }
+
+  closeTelemetryPrompt(): void {
+    if (!this.telemetryPromptOpen) return;
+    this.clock.clear();
+    this.clock.resync();
+  }
+
   protected gameOver(reason: string) {
     if (this.state !== 'PLAYING') return;
     this.state = 'BUSTED';
+    this.finishDevPursuit();
     this.audio.silencePursuit();
     this.gameOverFlow.run(reason);
   }

@@ -1,0 +1,18 @@
+@use '../../styles/menu-ui' as ui;
+
+dialog {
+  @include ui.surface;
+  margin: auto;
+  width: min(420px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 26px;
+  pointer-events: auto;
+  font-family: 'Chakra Petch', Arial, sans-serif;
+}
+dialog::backdrop { background: #040916bf; }
+small { color: ui.$gold; letter-spacing: .12em; font-weight: 700; }
+h2 { @include ui.title; margin-top: 10px; }
+p { color: ui.$muted; margin: 12px 0 24px; }
+footer { display: flex; gap: 10px; flex-wrap: wrap; }
+button { @include ui.button; flex: auto; }
+.primary { @include ui.button(true); }

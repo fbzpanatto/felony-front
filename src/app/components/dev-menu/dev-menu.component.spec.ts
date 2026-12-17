@@ -27,7 +27,7 @@ describe('Organic City paint preview', () => {
       provideExperimentalZonelessChangeDetection(),
       { provide: GameLoopService, useValue: { devTools: true, devPaintPreviewSpot: () => ({ x: 3, y: 0.2, z: 8, angle: 0 }), roadRage: { level: () => 1 }, hour: 12 } },
       { provide: GraphicsService, useValue: { scene } },
-      { provide: GameStateService, useValue: { clock: () => '12:00' } },
+      { provide: GameStateService, useValue: { clock: () => '12:00', isGameStarted: () => false } },
       { provide: VehicleFactoryService, useValue: { createMesh } },
       { provide: PoliceService, useValue: {} },
       { provide: TrafficService, useValue: {} },
@@ -62,5 +62,78 @@ describe('Organic City paint preview', () => {
     expect(first.parent).toBeNull();
     fixture.destroy();
     expect(scene.children.length).toBe(0);
+  });
+});
+
+describe('Dev wanted level', () => {
+  it('selects a starting level and closes the panel only when applied in game', () => {
+    let playing = false;
+    const loop = { devTools: true, devSoloPilot: true, devInitialWanted: 0, devSetWanted: jasmine.createSpy(), roadRage: { level: () => 1 } };
+    TestBed.configureTestingModule({ imports: [DevMenuComponent], providers: [
+      provideExperimentalZonelessChangeDetection(),
+      { provide: GameLoopService, useValue: loop },
+      { provide: GraphicsService, useValue: {} },
+      { provide: VehicleFactoryService, useValue: {} },
+      { provide: GameStateService, useValue: { clock: () => '12:00', isGameStarted: () => playing, heat: () => 2.7 } },
+      { provide: PoliceService, useValue: {} },
+      { provide: TrafficService, useValue: {} },
+    ] });
+    const fixture = TestBed.createComponent(DevMenuComponent);
+    const menu = fixture.componentInstance;
+    menu.open.set(true);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const buttons = root.querySelectorAll<HTMLButtonElement>('.wanted-levels button');
+    const mode = Array.from(root.querySelectorAll('button')).find(b => b.textContent?.includes('PILOTO SOLO'))!;
+    mode.click();
+    fixture.detectChanges();
+    expect(loop.devSoloPilot).toBeFalse();
+    expect(mode.textContent).toContain('EQUIPE');
+    expect(loop.devSetWanted).not.toHaveBeenCalled();
+    expect(buttons.length).toBe(6);
+    buttons[5].click();
+    expect(loop.devSetWanted).toHaveBeenCalledWith(5);
+    expect(menu.open()).toBeTrue();
+    playing = true;
+    fixture.detectChanges();
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+    buttons[0].click();
+    expect(loop.devSetWanted).toHaveBeenCalledWith(0);
+    expect(menu.open()).toBeFalse();
+  });
+});
+
+describe('Police telemetry controls', () => {
+  it('downloads all units in one click without opening the optional overlay', () => {
+    const telemetry = { enabled: true, live: [], hasFrames: true, download: jasmine.createSpy('download') };
+    const loop = { devTools: true, roadRage: { level: () => 1 } };
+    TestBed.configureTestingModule({ imports: [DevMenuComponent], providers: [
+      provideExperimentalZonelessChangeDetection(),
+      { provide: GameLoopService, useValue: loop },
+      { provide: GraphicsService, useValue: {} },
+      { provide: VehicleFactoryService, useValue: {} },
+      { provide: GameStateService, useValue: { clock: () => '12:00', isGameStarted: () => true, heat: () => 5 } },
+      { provide: PoliceService, useValue: { telemetry } },
+      { provide: TrafficService, useValue: {} },
+    ] });
+    const fixture = TestBed.createComponent(DevMenuComponent);
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const click = (text: string) => Array.from(root.querySelectorAll('button')).find(b => b.textContent?.includes(text))!.click();
+    expect(root.querySelector('app-dev-police')).toBeNull();
+    click('BAIXAR TUDO');
+    expect(telemetry.download).toHaveBeenCalledTimes(1);
+    expect(telemetry.enabled).toBeTrue();
+    click('PAINEL DAS VIATURAS');
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    expect(root.querySelector('app-dev-police')).toBeTruthy();
+    fixture.destroy();
+    loop.devTools = false;
+    const production = TestBed.createComponent(DevMenuComponent);
+    production.componentInstance.showPolice.set(true);
+    production.detectChanges();
+    expect(production.nativeElement.querySelector('app-dev-police')).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { DevPoliceComponent } from './dev-police.component';
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { PoliceService } from '../../services/police.service';
@@ -5,6 +6,7 @@ import { TrafficService } from '../../services/traffic.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
 import type { Sp070DevSpotKind } from '../../services/places/sp070/sp070-dev-spots';
+import { POLICE_CONFIG } from '../../models/police-constants';
 import { Vehicle } from '../../models/vehicle';
 import { CARDEX_CATALOG } from '../../services/garage/cardex-catalog';
 import { GraphicsService } from '../../services/graphics.service';
@@ -16,6 +18,7 @@ import { repaintRig } from '../../services/vehicles/stylized/kaido/glb';
 @Component({
   selector: 'app-dev-menu',
   standalone: true,
+  imports: [DevPoliceComponent],
   templateUrl: './dev-menu.component.html',
   styleUrls: ['./dev-menu.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -28,7 +31,25 @@ export class DevMenuComponent implements OnDestroy {
   readonly police = inject(PoliceService);
   readonly campos = inject(TownTeleportService);
   public readonly open = signal(false);
+  readonly showPolice = signal(false);
 
+  downloadPolice(): void {
+    const recorder = this.police.telemetry;
+    if (!recorder?.hasFrames) {
+      this.gameState.toast('Clique em 5★ no menu DEV para gravar a perseguição.', '#ffd23f');
+      return;
+    }
+    recorder.download();
+  }
+
+
+  readonly wantedLevel = () => this.gameState.isGameStarted() ? Math.floor(this.gameState.heat()) : this.gameLoop.devInitialWanted;
+  readonly wantedLevels = Array.from({ length: POLICE_CONFIG.HEAT_MAX + 1 }, (_, level) => level);
+
+  setWanted(level: number): void {
+    this.gameLoop.devSetWanted(level);
+    if (this.gameState.isGameStarted()) this.open.set(false);
+  }
 
   private readonly factory = inject(VehicleFactoryService);
   private readonly graphics = inject(GraphicsService);

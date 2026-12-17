@@ -1,5 +1,5 @@
 import { Vehicle } from '../../../models/vehicle';
-import { leadTurn, pursuitBrake, racingLine, slideRecovery } from './pursuit-driving';
+import { leadTurn, pressureSpeed, pursuitBrake, racingLine, slideRecovery } from './pursuit-driving';
 
 describe('pursuit driving', () => {
   const car = () => new Vehicle('police', 'interceptor', 0);
@@ -12,6 +12,17 @@ describe('pursuit driving', () => {
     expect(pursuitBrake(c, 0.8)).toBeLessThan(pursuitBrake(c, 1));
     c.roadGrade = 0.1;
     expect(pursuitBrake(c, 1)).toBe(flat);
+  });
+
+  it('closes on a stopped target within the available braking distance', () => {
+    const c = car(), player = new Vehicle('player', 'sedan', 0);
+    c.speed = 14;
+    const contact = c.halfLen + player.halfLen;
+    const dry = pressureSpeed(c, player, contact + 25, 1, 40);
+    expect(dry).toBeGreaterThan(c.speed);
+    expect(pressureSpeed(c, player, contact + 25, 0.5, 40)).toBeLessThan(dry);
+    expect(pressureSpeed(c, player, contact + 25, 1, 8)).toBe(8);
+    expect(pressureSpeed(c, player, contact + 1, 1, 40)).toBe(0);
   });
 
   it('opens the entry, clips the apex and unwinds on exit in both directions', () => {

@@ -17,7 +17,7 @@ export interface PoliceContext {
   frameTime?: number;
   onFoot?: boolean;
   readonly entryTarget?: Vehicle | null;
-  traffic?: Pick<TrafficService, 'list' | 'extractCar'> & Partial<Pick<TrafficService, 'forecast'>>;
+  traffic?: Pick<TrafficService, 'list' | 'extractCar'> & Partial<Pick<TrafficService, 'forecast' | 'enabled'>>;
   onFootHit?: () => void;
   forEachVehicle?: (x: number, z: number, cb: (v: Vehicle) => void, radius?: number) => void;
   forEachVehicleInto?: SensorContext['forEachVehicleInto'];

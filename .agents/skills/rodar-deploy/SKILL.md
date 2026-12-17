@@ -17,6 +17,8 @@ Treat an explicit request to run this full workflow as a request to commit, merg
 
 ## Street version parity
 
+Both `npm run deploy:production -- --check` and the publish command run `npm run test:street-release` after building the frontend and before Oracle packaging. The release stops on a failed contract, topology, physics or pursuit check. Diagnose with the standalone suite, then repeat the packaging check on the corrected sources. A plain build or direct backend command does not exercise the combined release checks. Keep the existing MySQL and live verification steps.
+
 For road or shared simulation changes, apply the [street synchronization checks](../urbanismo/SKILL.md#synchronize-the-street-network-in-felony-grid) before staging the frontend version and repeat them on the final release sources before publishing. Package the client and backend worker from the same frontend revision even when backend source is unchanged. If regeneration changes a tracked version, reconcile it with the release revision before publishing. After deployment, verify the running backend has reloaded the matching worker and check the affected route for `RUA_MAPA_INCOMPATIVEL`. A successful local build alone does not verify the live worker.
 
 ## Required MySQL integration tests

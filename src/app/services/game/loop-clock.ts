@@ -1,9 +1,17 @@
+import { signal } from '@angular/core';
 import { GameStateService } from '../game-state.service';
 
 export class LoopClock {
   lastNow = 0;
   accum = 0;
   paused = false;
+  readonly telemetryPrompt = signal(false);
+
+  showTelemetry(): void {
+    this.paused = true;
+    this.gameState.isPaused.set(true);
+    this.telemetryPrompt.set(true);
+  }
 
   constructor(private readonly gameState: Pick<GameStateService, 'isPaused' | 'toast'>) {}
 
@@ -34,6 +42,7 @@ export class LoopClock {
   }
 
   clear(): void {
+    this.telemetryPrompt.set(false);
     this.paused = false;
     this.gameState.isPaused.set(false);
   }

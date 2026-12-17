@@ -1,3 +1,6 @@
+import { pilotStart } from './pursuit-pilot';
+import type { PoliceRecorder } from './police-recorder';
+import { approachSeconds, backupApproach, needsBackup, remoteBackup } from './pursuit-pressure';
 import { FootPursuit } from '../foot-pursuit';
 import type { SightLines } from '../../graphics/sight-lines';
 import { CONFIG } from '../../../models/constants';
@@ -24,7 +27,6 @@ import { StreetDriver } from './street-driver';
 import { HIDDEN_R, ROUTE_HEADING_SPEED } from './street-driving-limits';
 
 export type { StreetPoliceStats, StreetPoliceDeps } from './street-police-deps';
-
 const SPAWN_SNAP_M = 18;
 const SPAWN_CLEAR_M = 7;
 const SPAWN_BASE_S = 2.6;
@@ -32,6 +34,7 @@ const SPAWN_PER_HEAT_S = 0.35;
 const SPAWN_MIN_S = 0.7;
 const HEAT_UNITS_GAIN = 1.9;
 const MIN_WANTED = 2;
+const BACKUP_DELAY_S = 2, BACKUP_COOLDOWN_S = 6;
 const QUEUE_CAP = 32;
 const COP_COLOR = 0x161b2e;
 const EXPLOSION_COLOR = 0x3d6bff;
@@ -47,12 +50,15 @@ export class StreetPolice {
   private readonly team = new StreetTeam();
   private readonly containment = new StreetContainment();
   private readonly list: StreetCop[] = [];
+  private recorder?: PoliceRecorder;
+  private startPilot = false;
   private readonly states = new Map<Vehicle, StreetCop>();
   private readonly free: StreetCop[] = [];
   private readonly queue = new Float64Array(QUEUE_CAP);
   private queued = 0;
   private spawnTimer = 0;
   private reinforcementCd = 0;
+  private unopposedTime = 0;
   private hot = false;
   private readonly hit: PathHit = { path: 0, s: 0, dist: 0, seg: 0 };
   private readonly navigation: StreetNavigation;
@@ -75,6 +81,7 @@ export class StreetPolice {
 
   useGraph(graph = this.deps.graph, sameWorld = false): void {
     if (graph === this.navigation.graph) return;
+    this.unopposedTime = 0;
     if (!sameWorld) {
       this.roadblock.reset();
       this.driver.interception.reset();
@@ -110,14 +117,38 @@ export class StreetPolice {
   hasContact(): boolean { return this.foot.seesPlayer || this.sense.hasContact(); }
   trailCold(): boolean { return this.sense.trailCold(); }
   trailProgress(): number { return this.sense.trailProgress(); }
-  report(x: number, z: number): void { this.sense.report(x, z); }
-  bustPressure(x: number, z: number, radius: number): number { return this.sense.bustPressure(this.list, x, z, radius); }
-
-  witnessCrime(x: number, z: number, radius: number = CONFIG.COP_PATROL_DETECT): boolean {
-    return this.sense.witnessCrime(this.list, x, z, radius);
+  report(x: number, z: number): void {
+    if (!this.recorder?.solo || this.startPilot) this.sense.report(x, z);
+  }
+  bustPressure(x: number, z: number, radius: number): number {
+    if (this.navigation.solo && this.list[0]?.seenAge !== 0) return 0;
+    return this.sense.bustPressure(this.list, x, z, radius);
   }
 
+  witnessCrime(x: number, z: number, radius: number = CONFIG.COP_PATROL_DETECT): boolean {
+    if (this.navigation.solo && this.list[0]?.seenAge !== 0) return false;
+    return this.sense.witnessCrime(this.list, x, z, radius);
+  }
+  setRecorder(recorder?: PoliceRecorder): void {
+    this.recorder = recorder;
+    this.startPilot = !!recorder?.solo && !this.navigation.solo;
+    this.navigation.solo = !!recorder?.solo;
+    if (this.navigation.solo) {
+      this.foot.clear(this.deps.scene);
+      this.roadblock.reset();
+      this.containment.reset();
+      this.driver.interception.reset();
+      this.driver.hazardClose = false;
+      this.navigation.flank.reset();
+      this.navigation.searchSplit = null;
+      this.deps.air?.reset();
+      this.deps.pit?.reset();
+      this.queued = this.spawnTimer = this.unopposedTime = 0;
+    }
+    for (const sc of this.list) sc.trace = recorder?.create();
+  }
   clear(): void {
+    this.recorder?.clearLive();
     this.foot.clear(this.deps.scene);
     for (const sc of this.list) {
       sc.car.dispose(this.deps.scene);
@@ -127,7 +158,7 @@ export class StreetPolice {
     this.states.clear();
     this.deps.cops.length = 0;
     this.queued = 0;
-    this.spawnTimer = this.reinforcementCd = 0;
+    this.spawnTimer = this.reinforcementCd = this.unopposedTime = 0;
     this.hot = false;
     this.navigation.reset();
     this.roadblock.reset();
@@ -139,7 +170,6 @@ export class StreetPolice {
     this.deps.pit?.reset();
     this.deps.air?.reset();
   }
-
   update(dt: number, ctx: PoliceContext): void {
     const heat = ctx.heat;
     this.headOn.length = 0;
@@ -154,13 +184,37 @@ export class StreetPolice {
       this.sense.anchorAge = Infinity;
       this.queued = 0;
     }
-    this.sense.perceive(dt, this.list, ctx.player, heat, ctx.onFoot === true, ctx.hidden === true);
+    if (this.navigation.solo && this.recorder && !this.recorder.solo) {
+      this.navigation.solo = this.startPilot = false;
+    }
+    const solo = this.navigation.solo;
+    if (this.startPilot && heat > 0) {
+      this.startPilot = false;
+      const start = !ctx.onFoot && pilotStart(this.navigation.graph, ctx.player, this.deps.city, (x, z) => this.crowded(ctx, x, z));
+      if (start) {
+        for (const sc of this.list.slice()) this.stow(sc);
+        this.makeCop(start.x, start.z, start.lane, start.s, start.k, heat);
+      }
+    }
+    if (solo && this.list.length > 1) {
+      const keep = this.list.reduce((a, b) => a.car.pos.distanceToSquared(ctx.player.pos) <= b.car.pos.distanceToSquared(ctx.player.pos) ? a : b);
+      for (const sc of this.list.slice()) if (sc !== keep) this.stow(sc);
+    }
+    const groundSight = this.sense.perceive(dt, this.list, ctx.player, heat, ctx.onFoot === true, ctx.hidden === true, solo);
     this.foot.update(dt, ctx, this.deps.cops, this.deps.scene);
-    if (this.foot.seesPlayer) this.sense.report(ctx.player.pos.x, ctx.player.pos.y);
-    this.deps.air?.tick(dt, ctx, heat, this.sense, this.deps.esc());
+    if (this.foot.seesPlayer && !groundSight) this.sense.observe(ctx.player, dt, ctx.onFoot === true);
+    if (!solo) this.deps.air?.tick(dt, ctx, heat, this.sense, this.deps.esc(), groundSight || this.foot.seesPlayer);
     this.deps.pit?.tick(dt, ctx.player);
     this.navigation.route(dt, heat, ctx.frameTime);
     this.spawnTick(dt, ctx, heat);
+    if (!solo) this.coordinate(dt, ctx, heat);
+    this.stepAll(dt, ctx, heat);
+    this.recorder?.capture(dt, ctx, this.list, this.navigation, this.sense, !!this.deps.air?.hasLock(), this.roadblock.close, this.driver.interception.unit, this.containment.front);
+    if (heat < 1 || ctx.onFoot === true) return;
+    for (const sc of this.list) if (sc.car.alive && isHeadOn(sc.car, ctx.player)) this.headOn.push(sc.car);
+  }
+
+  private coordinate(dt: number, ctx: PoliceContext, heat: number): void {
     const pit = this.list.some(unit => unit.pitArmed) || (this.deps.pit?.pinT ?? 0) > 0;
     const interception = this.driver.interception;
     this.roadblock.update(dt, ctx, this.navigation.graph, this.sense.anchorAge === 0,
@@ -169,23 +223,33 @@ export class StreetPolice {
     if (this.roadblock.close || pit || interception.unit) this.containment.reset();
     else this.containment.update(this.list, ctx, this.deps.esc(), dt);
     interception.update(dt, this.list, ctx, this.roadblock.close || pit || !!this.containment.front);
-    this.team.update(this.list, ctx, dt, this.roadblock.close || pit || !!interception.unit);
+    this.team.update(this.list, ctx, dt, this.roadblock.close || pit || !!interception.unit || (heat >= 5 && !!this.containment.front),
+      this.navigation.flank.unit, this.navigation.field.pending);
     this.navigation.splitSearch(heat);
-    this.stepAll(dt, ctx, heat);
-    if (heat < 1 || ctx.onFoot === true) return;
-    for (const sc of this.list) if (sc.car.alive && isHeadOn(sc.car, ctx.player)) this.headOn.push(sc.car);
+    this.navigation.flank.update(dt, this.navigation, this.sense, this.list, heat < 3 || !!ctx.hidden || !!ctx.onFoot ||
+      this.roadblock.close || pit || !!interception.unit || !!this.containment.front);
   }
 
   private spawnTick(dt: number, ctx: PoliceContext, heat: number): void {
+    if (heat > 0 && heat < 1 && !this.sense.trailCold()) { this.unopposedTime = 0; return; }
     const esc = this.deps.esc();
     const trailHot = !this.sense.trailCold();
     const extra = trailHot ? Math.floor(esc.extraUnits * clamp((heat - 1) / (CONFIG.COP_EXTRA_FULL_HEAT - 1), 0, 1)) : 0;
     const reserved = this.foot.withoutCar;
-    const wanted = heat < 1 ? CONFIG.COP_PATROL_UNITS : clamp(Math.floor(heat * HEAT_UNITS_GAIN) + extra, MIN_WANTED, esc.units);
+    const reserve = !this.navigation.solo && heat >= CONFIG.UNLOCK.swat && !ctx.onFoot ? 1 : 0;
+    const wanted = this.navigation.solo ? 1 : heat < 1 ? CONFIG.COP_PATROL_UNITS : clamp(Math.floor(heat * HEAT_UNITS_GAIN) + extra, MIN_WANTED, esc.units - reserve);
+    const occupied = this.list.length + reserved;
+    const remote = reserve && occupied >= wanted &&
+      !ctx.hidden && this.sense.anchorAge === 0 && this.sense.observedVelocity.lengthSq() >= 14 ** 2 &&
+      needsBackup(this.list, this.navigation, this.sense, heat);
+    this.unopposedTime = remote || this.unopposedTime < 0 ? this.unopposedTime + dt : 0;
     this.reinforcementCd -= dt;
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.list.length + reserved < wanted) {
-      this.spawnNear(ctx, heat);
+    if (this.spawnTimer <= 0 && (occupied < wanted || this.unopposedTime >= BACKUP_DELAY_S)) {
+      const full = occupied >= Math.min(esc.units, wanted + 1);
+      const late = full && this.unopposedTime >= 4 && this.navigation.field.valid && !this.navigation.field.pending
+        ? remoteBackup(this.list, this.navigation, this.sense) : undefined;
+      if ((!full || late) && this.spawnNear(ctx, heat, late)) this.unopposedTime = remote ? -BACKUP_COOLDOWN_S : 0;
       this.spawnTimer = Math.max(SPAWN_MIN_S, SPAWN_BASE_S - heat * SPAWN_PER_HEAT_S);
     }
     for (let i = this.queued - 1; i >= 0; i--) {
@@ -196,8 +260,9 @@ export class StreetPolice {
     }
   }
 
-  private spawnNear(ctx: PoliceContext, heat: number): boolean {
-    if (this.list.length >= this.deps.esc().units) return false;
+  private spawnNear(ctx: PoliceContext, heat: number, late?: StreetCop): boolean {
+    if (!late && this.list.length >= this.deps.esc().units) return false;
+    if (late && !this.deps.hidden(late.car.pos.x, late.car.pos.y, HIDDEN_R, late.car.roadY)) return false;
     const { anchor } = this.sense;
     const player = ctx.player;
     const far = CONFIG.DESPAWN - CONFIG.COP_SPAWN_MARGIN;
@@ -209,14 +274,19 @@ export class StreetPolice {
     const ahead = heat >= CONFIG.UNLOCK.swat && this.reinforcementCd <= 0 && this.list.length >= 2 &&
       !ctx.onFoot && !ctx.hidden && !player.onViaduct && !player.flatTires && this.sense.anchorAge === 0 &&
       this.sense.observedVelocity.lengthSq() >= 14 ** 2 && Math.abs(player.steer) < 0.15;
+    const rank = heat >= 1 && this.navigation.field.valid && !this.navigation.field.pending;
+    let best: { x: number; z: number; lane: StreetPath; s: number; k: number; reinforcement: boolean; eta: number } | undefined;
     for (let attempt = ahead ? -1 : 0; attempt < CONFIG.COP_SPAWN_TRIES; attempt++) {
       const reinforcement = attempt < 0;
       const ang = heat >= 1 ? behind + Math.random() * arc : Math.random() * TAU;
       const dist = lerp(CONFIG.SPAWN_MIN, CONFIG.SPAWN_MAX, Math.random());
       const lead = CONFIG.COP_SPAWN_AHEAD_FAR + clamp(hl, 14, 40);
-      const rx = anchor.x + (reinforcement ? hx / hl * lead : Math.cos(ang) * dist);
-      const rz = anchor.y + (reinforcement ? hz / hl * lead : Math.sin(ang) * dist);
-      if (!nearestOnPaths(this.navigation.graph, rx, rz, true, SPAWN_SNAP_M, reinforcement ? -hx : 0, reinforcement ? -hz : 0, this.hit)) continue;
+      const approach = reinforcement && player.onPlaceRoad ? backupApproach(this.navigation, this.sense, lead) : undefined;
+      const rx = approach?.x ?? anchor.x + (reinforcement ? hx / hl * lead : Math.cos(ang) * dist);
+      const rz = approach?.z ?? anchor.y + (reinforcement ? hz / hl * lead : Math.sin(ang) * dist);
+      const fx = approach?.fx ?? hx / hl, fz = approach?.fz ?? hz / hl;
+      if (!nearestOnPaths(this.navigation.graph, rx, rz, true, approach ? 6 : SPAWN_SNAP_M,
+        reinforcement ? -fx : 0, reinforcement ? -fz : 0, this.hit, approach?.y)) continue;
       const lane = this.navigation.paths[this.hit.path]!;
       if (lane.terminal || lane.portalBound) continue;
       const k = this.hit.seg, span = lane.cum[k + 1]! - lane.cum[k]!;
@@ -224,16 +294,24 @@ export class StreetPolice {
       const x = lane.xs[k]! + (lane.xs[k + 1]! - lane.xs[k]!) * u, z = lane.zs[k]! + (lane.zs[k + 1]! - lane.zs[k]!) * u;
       const dpc = Math.hypot(x - player.pos.x, z - player.pos.y);
       if (reinforcement && (lane.level || lane.ring || dpc < CONFIG.COP_SPAWN_AHEAD_FAR ||
-        lane.fx[k]! * hx + lane.fz[k]! * hz > -0.9 * hl)) continue;
+        lane.fx[k]! * fx + lane.fz[k]! * fz > -0.9)) continue;
       if (dpc > far || dpc < CONFIG.SPAWN_MIN) continue;
       if (heat >= 1 && dpc < CONFIG.COP_SPAWN_AHEAD_FAR && inSpawnCone(x, z, player.pos.x, player.pos.y, hx / hl, hz / hl)) continue;
       const y = lerp(lane.ys[k]!, lane.ys[k + 1]!, u);
       if (!this.deps.hidden(x, z, HIDDEN_R, y) || this.crowded(ctx, x, z)) continue;
-      this.makeCop(x, z, lane, this.hit.s, k, heat, reinforcement);
-      if (reinforcement) this.reinforcementCd = 22;
-      return true;
+      const eta = rank ? approachSeconds(this.navigation, lane.id, this.hit.s, 24) : dpc / 24;
+      if (!Number.isFinite(eta) || (best && best.eta <= eta)) continue;
+      best = { x, z, lane, s: this.hit.s, k, reinforcement, eta };
+      if (!rank || eta < 5) break;
     }
-    return false;
+    if (!best || (late && best.eta >= 18)) return false;
+    if (late) {
+      this.stats.despawned++;
+      this.stow(late);
+    }
+    this.makeCop(best.x, best.z, best.lane, best.s, best.k, heat, best.reinforcement);
+    if (best.reinforcement) this.reinforcementCd = 22;
+    return true;
   }
 
   private crowded(ctx: PoliceContext, x: number, z: number): boolean {
@@ -245,7 +323,7 @@ export class StreetPolice {
 
   private makeCop(x: number, z: number, lane: StreetPath, s: number, seg: number, heat: number, reinforcement = false): void {
     const { pool, scene, vehicleFactory } = this.deps;
-    const cls = reinforcement ? this.classes.heavy : heat >= 1 ? pickCopClass(this.classes, (this.deps.classRoll ?? Math.random)(), this.navigation.playerTop, heat) : this.classes.medium;
+    const cls = this.navigation.solo ? this.classes.medium : reinforcement ? this.classes.heavy : heat >= 1 ? pickCopClass(this.classes, (this.deps.classRoll ?? Math.random)(), this.navigation.playerTop, heat) : this.classes.medium;
     const spec = heat >= 1 ? cls.pursuitSpec : cls.patrolSpec;
     let car: Vehicle;
     let at = pool.length - 1;
@@ -270,12 +348,13 @@ export class StreetPolice {
     car.fireTimer = -1;
     const sc = this.free.pop() ?? new StreetCop();
     sc.conflict.reset();
+    sc.trace = this.recorder?.create();
     sc.car = car;
     sc.shove.reset(car);
+    sc.coverExit = -1;
     sc.shortcutWait = 0;
     sc.cornering = sc.trackingRoad = false;
-    sc.bendScan = 0;
-    sc.tacticT = 0;
+    sc.bendScan = sc.tacticT = 0;
     sc.pitReady = false;
     sc.borrowed = false;
     sc.queueRecovery = false;
@@ -287,7 +366,7 @@ export class StreetPolice {
     sc.turnScan = 0;
     sc.boxing = false;
     sc.escapeSide = 0;
-    sc.wallScan = 0;
+    sc.wallScan = sc.wallContact = 0;
     sc.grassPursuit = false;
     sc.lostT = 0;
     sc.roadOk = false;
@@ -367,13 +446,14 @@ export class StreetPolice {
     ride.vel.set(0, 0);
     ride.stopped = false;
     ride.justStolen = false;
+    sc.coverExit = -1;
     sc.shortcutWait = 0;
     sc.cornering = sc.trackingRoad = false;
-    sc.bendScan = 0;
-    sc.tacticT = 0;
+    sc.bendScan = sc.tacticT = 0;
     sc.pitReady = false;
     this.states.set(ride, sc);
     sc.conflict.reset();
+    sc.trace = this.recorder?.create();
     sc.car = ride;
     sc.borrowed = true;
     sc.onRail = false;
@@ -384,6 +464,7 @@ export class StreetPolice {
   }
 
   private unlist(sc: StreetCop, recycle = true): void {
+    if (this.navigation.flank.unit === sc) this.navigation.flank.reset();
     if (this.driver.interception.unit === sc) this.driver.interception.cancel();
     if (this.navigation.searchSplit?.unit === sc) this.navigation.searchSplit = null;
     const last = this.list.pop()!;
@@ -419,8 +500,15 @@ export class StreetPolice {
   private stepAll(dt: number, ctx: PoliceContext, heat: number): void {
     const player = ctx.player;
     let over = 0;
-    if (heat < 1) over = this.list.length - CONFIG.COP_PATROL_UNITS;
+    if (heat <= 0 || (heat < 1 && this.sense.trailCold())) over = this.list.length - CONFIG.COP_PATROL_UNITS;
     this.assignClose(heat, player);
+    if (this.navigation.solo && this.list.length) {
+      const sc = this.list[0]!;
+      sc.support = sc.wing = sc.reactionT = 0;
+      sc.coverExit = -1;
+      sc.boxing = sc.pitArmed = sc.pitReady = false;
+      sc.close = true;
+    }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const sc = this.list[i]!;
       const c = sc.car;
@@ -429,7 +517,7 @@ export class StreetPolice {
       const d2 = dx * dx + dz * dz;
       const cull = over > 0 && d2 > CONFIG.RUSH_CULL_DIST * CONFIG.RUSH_CULL_DIST;
       if (cull) over--;
-      const pursuing = heat > 0 && c.onPlaceRoad && !this.sense.trailCold() && !this.foot.parked.has(c);
+      const pursuing = heat > 0 && (this.navigation.solo || (c.onPlaceRoad || heat < 1) && !this.sense.trailCold()) && !this.foot.parked.has(c);
       if (cull || (!pursuing && d2 > CONFIG.DESPAWN * CONFIG.DESPAWN)) {
         this.stats.despawned++;
         this.stow(sc);
@@ -453,13 +541,14 @@ export class StreetPolice {
     const front = this.containment.front;
     for (const sc of list) {
       const c = sc.car;
-      if (!c.alive || sc.mode !== 'chase' || sc === front) { sc.rankD = Infinity; continue; }
-      sc.rankD = Math.hypot(c.pos.x - player.pos.x, c.pos.y - player.pos.y) - (sc.close ? CONFIG.COP_CLOSE_STICKY_M : 0);
+      if (!c.alive || sc.mode !== 'chase' || sc === front || sc === this.navigation.flank.unit ||
+        c.stun > 0 || sc.jamT > 0.5 || sc.turnSide || sc.queueRecovery) { sc.rankD = Infinity; continue; }
+      sc.rankD = c.pos.distanceTo(player.pos) - (sc.close ? CONFIG.COP_CLOSE_STICKY_M : 0);
     }
     for (const sc of list) {
       let nearer = 0;
       for (const other of list) if (other.rankD < sc.rankD) nearer++;
-      sc.close = nearer < CONFIG.COP_CLOSE_UNITS;
+      sc.close = Number.isFinite(sc.rankD) && nearer < CONFIG.COP_CLOSE_UNITS;
     }
   }
 

@@ -90,6 +90,25 @@ export abstract class GameSession extends LoopRuntime {
     this.graphics.setAnimationLoop(null);
   }
 
+  devInitialWanted = 0;
+  devSoloPilot = true;
+  private recordInitialPursuit = false;
+
+  devSetWanted(level: number, initial = false): void {
+    if (!this.devTools || !Number.isInteger(level) || level < 0 || level > CONFIG.HEAT_MAX) return;
+    if (this.state === 'MENU') {
+      this.devInitialWanted = level;
+      this.recordInitialPursuit = level === 5;
+      return;
+    }
+    if (this.state !== 'PLAYING') return;
+    if (level > 0) this.police.setEnabled(true);
+    if (level === 5 && (!initial || this.recordInitialPursuit)) this.police.startTelemetry(this.devSoloPilot);
+    if (level > 0 && level < 5 && this.police.telemetry?.solo) this.police.telemetry.solo = false;
+    this.recordInitialPursuit = false;
+    this.waves.devSetWanted(level, this.foot.actorX(), this.foot.actorZ());
+  }
+
   async startGame(instanceId: string, color: number): Promise<void> {
     if (!this.gameState.loadingDone()) return;
     const validVehicleId = instanceId || this.garage.activeVehicleId() || '';
@@ -116,6 +135,7 @@ export abstract class GameSession extends LoopRuntime {
       this.resetGame(this.scene, validVehicleId, this.lastColor, false);
       this.gameState.isGameStarted.set(true);
       if (!validVehicleId) this.comecarAPe();
+      if (this.devInitialWanted) this.devSetWanted(this.devInitialWanted, true);
       if (street) {
         const revealEpoch = this.worldEpoch;
         await this.awaitStreetSpawn(revealEpoch);
@@ -209,6 +229,7 @@ export abstract class GameSession extends LoopRuntime {
       if (initialEpoch !== this.worldEpoch) return;
       this.resetGame(this.scene, instanceId, color, false, false);
       if (onFoot) this.comecarAPe();
+      if (this.devInitialWanted) this.devSetWanted(this.devInitialWanted, true);
       this.gameState.isGameStarted.set(true);
       revealEpoch = this.worldEpoch;
       if (this.city.streetWorld) {

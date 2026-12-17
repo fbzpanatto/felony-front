@@ -11,6 +11,7 @@ const { outputFiles } = buildSync({
     export { LaneAtlas } from './traffic/street/lane-atlas';
     export { townLanes, CAMPOS_LANE_KEY } from './places/campos-town/town-lanes';
     export { DEFAULT_STREET_SEED } from './city/world-seed';
+    export { LANE_WIDTH } from './places/real-road/real-road';
     export { GHOST } from './traffic/street/lane-graph';
     export { TownPack } from './places/campos-town/town-pack';
     export { TownWorld } from './places/campos-town/town-world';
@@ -24,22 +25,33 @@ const { outputFiles } = buildSync({
     export { nearestOnPaths } from './traffic/street/lane-graph';
     export { CAMPOS_HOME } from './places/campos-town/town-services';
     export { camposNavigation, pursuitNetwork } from './police/street/campos-navigation';
+    export { StreetHeli } from './police/street/street-heli';
+    export { BoxGeometry, MeshBasicMaterial, Texture } from 'three';
     export { StreetPolice } from './police/street/street-police';
+    export { PoliceRecorder } from './police/street/police-recorder';
     export { StreetWallSight } from './police/street/street-wall-sight';
     export { StreetPit } from './police/street/street-pit';
     export { drain } from './city/street-pacer';
     export { mulberry32 } from '../models/utils';
     export { Vehicle } from '../models/vehicle';
     export { escalationFor } from '../models/escalation';
+    export { WaveHeat } from './game/wave-heat';
     export { setPlaceRoad } from './game/place-support';
     export { updateVehicleSupport } from './game/vehicle-support';
-    export { Group, Scene } from 'three';
+    export { Group, Mesh, Scene } from 'three';
   ` },
   platform: 'node', bundle: true, format: 'cjs', write: false, tsconfig: path.join(root, 'tsconfig.app.json'),
 });
 const mod = { exports: {} };
 new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, require);
 const api = mod.exports;
+if (process.argv.includes('--release')) {
+  // Finish each route in the same tick regardless of build machine load.
+  const build = api.StreetRouteField.prototype.build;
+  api.StreetRouteField.prototype.build = function(target, station) {
+    return build.call(this, target, station, Infinity);
+  };
+}
 const assets = path.join(root, 'public/assets/places/campos-town/v1');
 const manifest = require(path.join(assets, 'manifest.json'));
 const tiles = manifest.tiles.map(({ i, j }) => require(path.join(assets, 't_' + i + '_' + j + '.json')));
@@ -69,17 +81,24 @@ for (const p of paths) for (const id of p.succ) assert(paths[id]?.id === id);
 const downhill = paths.find(p => p.id < mountain && p.succ.includes(mountain));
 const uphill = paths.find(p => p.id >= mountain && p.succ.includes(mountain + 1));
 const dt = 1 / 60;
-function place(v, lane, s, speed) {
+function place(v, lane, s, speed, tangent = false) {
   let i = 0;
   while (i < lane.fx.length - 1 && lane.cum[i + 1] < s) i++;
   v.pos.set(lane.xs[i] + lane.fx[i] * (s - lane.cum[i]), lane.zs[i] + lane.fz[i] * (s - lane.cum[i]));
-  v.angle = Math.atan2(lane.fx[i], lane.fz[i]);
+  let dx = lane.fx[i], dz = lane.fz[i];
+  if (tangent) {
+    const u = (s - lane.cum[i]) / (lane.cum[i+1] - lane.cum[i]);
+    const angle = lane.angle[i] + u * (lane.angle[i+1] - lane.angle[i]);
+    dx = Math.sin(angle);
+    dz = Math.cos(angle);
+  }
+  v.angle = Math.atan2(dx, dz);
   v.speed = speed;
-  v.vel.set(speed * lane.fx[i], speed * lane.fz[i]);
+  v.vel.set(speed * dx, speed * dz);
   api.updateVehicleSupport(v);
   return i;
 }
-function drive(lane, turn, exit, roll, speed = 20, distance = 55, traffic = false) {
+function setup(roll) {
   Math.random = api.mulberry32(0x5eed);
   const player = new api.Vehicle('player', 'sedan', 0);
   const graphics = { sparks() {}, explosion() {}, engineSmoke() {}, addShake() {} };
@@ -89,16 +108,21 @@ function drive(lane, turn, exit, roll, speed = 20, distance = 55, traffic = fals
       wheelSurface: (x,z) => ({ y: world.groundY(x,z), grass: !world.onRoad(x,z), finish: 'asphalt' }),
       collideSignals: () => null, smashProps: () => 0 },
     graphics, audio: { explosion() {} }, pit: new api.StreetPit(graphics, () => 0),
-    vehicleFactory: { createMesh(v) { v.mesh = new api.Group(); } },
+    vehicleFactory: { createMesh(v) { v.mesh = new api.Group(); v.wheels.push(new api.Mesh()); v.frontWheelPivots.push(new api.Group()); } },
     hidden: () => false, esc: () => api.escalationFor(1),
   });
   const ctx = { player, heat: 3, time: 0, playerBaseTop: 38 };
+  return { ctx, police, player };
+}
+function drive(lane, turn, exit, roll, speed = 20, distance = 55, traffic = false, recovery = false) {
+  const { ctx, police, player } = setup(roll);
   const start = Math.max(2, lane.length - distance);
   const k = place(player, lane, start, 0);
   police.makeCop(player.pos.x, player.pos.y, lane, start, k, 3);
   police.spawnTimer = 100;
   const unit = police.list[0], c = unit.car;
-  place(c, lane, start, speed);
+  // Only recovery starts the cruiser with the original segment heading.
+  place(c, lane, start, speed, !recovery);
   const goal = Math.min(35, exit.length - 3);
   const civilian = new api.Vehicle('traffic', 'sedan', 0);
   let blocked = false, clearAt = 0;
@@ -112,7 +136,13 @@ function drive(lane, turn, exit, roll, speed = 20, distance = 55, traffic = fals
   const resolve = hit.resolve.bind(hit);
   hit.resolve = (...args) => {
     const impact = resolve(...args);
-    if (impact > 0) hits++;
+    if (impact > 0) {
+      hits++;
+      if (recovery) {
+        entered = false;
+        min = Infinity;
+      }
+    }
     impactMax = Math.max(impactMax, impact);
     return impact;
   };
@@ -168,6 +198,28 @@ function checkShortcuts() {
   console.log('shortcuts', { rejected, clear });
   assert(rejected > 0 && clear > 0);
 }
+if (process.argv.includes("--replay")) {
+  require("./replay.cjs")({ api, paths, place, setup, dt }, process.argv[process.argv.indexOf("--replay") + 1]);
+  return;
+}
+if (process.argv.includes('--parallel')) {
+  require('./contraflow.cjs')({ api, paths, setup, place, dt });
+  require('./coverage.cjs')({ api, paths, setup, place, dt });
+  require('./parallel.cjs')({ api, paths, setup, place, dt });
+  return;
+}
+if (process.argv.includes('--convoy')) {
+  require('./convoy.cjs')({ api, paths, cases, setup, place, dt });
+  return;
+}
+if (process.argv.includes('--air')) {
+  require('./air.cjs')({ api, paths, place, setup, dt });
+  return;
+}
+if (process.argv.includes('--video')) {
+  require('./video.cjs')({ api, cases, paths, place, setup, dt, world });
+  return;
+}
 checkShortcuts();
 const samples = [...cases.slice(0,12), ...cases.filter((_, i) => i > 12 && i % 32 === 0)];
 const results = samples.map(args => drive(...args, 0));
@@ -176,6 +228,12 @@ for (const args of samples.slice(0,6)) {
 }
 const traffic = samples.slice(0, 6).map(args => drive(...args, 0, 16, 55, true));
 const stress = samples.map(args => drive(...args, 0, 20, 42));
+// Locate the Campos loop by its approach, since generated lane IDs can shift.
+const loop = cases.find(([lane, turn, exit]) => lane === exit &&
+  Math.hypot(turn.xs[0] - 2445.677, turn.zs[0] + 48030.005) < 1);
+assert(loop, 'Missing Campos recovery approach near 2445.677, -48030.005');
+if (!samples.includes(loop)) stress.push(drive(...loop, 0, 20, 42));
+const recovery = [drive(...loop, 0, 20, 42, false, true)];
 const portal = [downhill, uphill].map(lane => {
   const middle = paths[lane.id === downhill.id ? mountain : mountain + 1];
   const exit = paths[middle.succ[0]];
@@ -183,7 +241,7 @@ const portal = [downhill, uphill].map(lane => {
 });
 const passed = r => r.entered && !r.off && !r.conflict && r.min <= 12;
 console.log({ tiles: tiles.length, junctions: graph.junctions.length });
-for (const [name, runs] of Object.entries({ results, traffic, portal, stress })) {
+for (const [name, runs] of Object.entries({ results, traffic, portal, stress, recovery })) {
   for (const r of runs) if (r.hits || !passed(r)) console.log(name, JSON.stringify(r));
   console.log(name, { runs: runs.length, braking: runs.filter(r => r.brake).length,
     reached: runs.filter(passed).length, impacts: runs.filter(r => r.hits).length,
@@ -194,5 +252,5 @@ assert(results.every(r => passed(r) && r.brake && !r.hits));
 assert(traffic.some(r => r.blocked));
 assert(traffic.every(r => passed(r) && !r.hits));
 assert(portal.every(r => passed(r) && !r.hits));
-assert(stress.every(r => passed(r) && r.brake));
-assert(stress.reduce((total, r) => total + r.hits, 0) <= 1);
+assert(stress.every(r => passed(r) && r.brake && !r.hits));
+assert(recovery.every(r => passed(r) && r.brake && r.hits <= 1 && r.impactMax <= 3));

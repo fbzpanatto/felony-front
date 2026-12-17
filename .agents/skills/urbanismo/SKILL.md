@@ -44,6 +44,18 @@ Read this file directly from any agent or editor. No agent API, chat history or 
 
 ## Synchronize the street network in Felony Grid
 
+### Verify police connectivity separately
+
+Run `npm run test:street-release` for the deployment checks alone. The combined deploy and its local check run this automatically after the production build. It runs the street contract, directed atlas checks, corridor pursuits, physical world and surface checks, then sampled Campos pursuits with and without traffic. A regular Angular build does not run this suite.
+
+In `tools/street-police/check-network.cjs`, check active lanes in both directions relative to the summit. Use indexed town paths and real atlas paths. Preserve internal junction exclusions and ghost handling. An outer widening can start without an incoming edge only beside a reachable parallel lane at the same level. Check the specific join before changing tolerances. Add a failing fixture for broken access and a drive case for affected intersections outside the existing sample.
+
+Check each changed approach and exit in both the streamed atlas and the pursuit graph. Trace `pursuitNetwork` in `police/street/campos-navigation.ts` and the summit links in `places/campos-town/town-gps.ts`. A matching street worker can coexist with a missing client link. Preserve intentional differences between civilian and pursuit access. Verify both directions where allowed, vertical separation, turn radius, barriers and reachability after loading adjacent sectors. Compare a new graph revision with the active graph, since a previous graph can remain in use while ports are open.
+
+Run `node tools/street-police/campos.cjs --world` and `node tools/street-police/campos.cjs --convoy --telemetry` for Campos changes. Add targeted coverage for any changed approach these probes miss. Match DEV unit IDs and times with exported JSON. Check available exits, selected successor, steering and brake limits before blaming tactics or geometry. Partial previews and direct pursuit do not establish a broken link.
+
+### Verify server parity
+
 Treat every map edit in either repository as a paired frontend and backend review. Map changes are welcome. Keep the same world references on both sides in the same task. Start from the current working trees so earlier changes are included. Check the actual generated worker against `../felony-backend/runtime/street-world.cjs` and its version against `src/app/services/game/street-version.ts`. Run `npm run test:street-contract` even for visual changes. Never copy a version string by hand or relax server validation to hide a mismatch.
 
 When adding bus stops or passengers, separate the gameplay stop and lane anchors from the shelter mesh, queue and GLB playback. Check slope filtering at every stop, including Galerias. A missing shelter can leave a valid service target invisible. Before restoring one, check whether placement also registers a fence, paints access or changes traffic ordering. Keep visual batches outside the worker dependency graph. Verify waiting and boarding draw calls, distance culling and tile removal.

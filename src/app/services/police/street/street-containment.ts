@@ -33,6 +33,7 @@ export class StreetContainment {
   private decisionT = 0;
 
   reset(): void {
+    this.front?.trace?.cancel('cerco · reinício ou prioridade');
     this.front = undefined;
     this.decisionT = 0;
   }
@@ -47,7 +48,10 @@ export class StreetContainment {
     const player = ctx.player;
     const limit = previous ? wave.boxHold : wave.boxTrigger;
     if (ctx.heat < CONFIG.ROADBLOCK_HEAT || ctx.onFoot || ctx.hidden || player.drifting || player.driftSpinT > 0 ||
-      player.speed < -1 || player.groundSpeed() > limit) return;
+      player.speed < -1 || player.groundSpeed() > limit) {
+      previous?.trace?.cancel('cerco · condição do alvo');
+      return;
+    }
 
     const fx = Math.sin(player.angle), fz = Math.cos(player.angle);
     let rear = false, nearest = Infinity;
@@ -68,5 +72,6 @@ export class StreetContainment {
       this.front = unit;
     }
     if (!rear) this.front = undefined;
+    if (previous && previous !== this.front) previous.trace?.cancel(rear ? 'cerco · posição' : 'cerco · sem retaguarda');
   }
 }

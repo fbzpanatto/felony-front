@@ -84,11 +84,12 @@ export class KeyBindings {
       if (this.host.state === 'PLAYING') this.clock.resync();
     });
     win?.addEventListener('mousedown', () => {
-      if (this.host.state === 'PLAYING' && this.clock.paused) this.clock.resume();
+      if (this.host.state === 'PLAYING' && this.clock.paused && !this.clock.telemetryPrompt()) this.clock.resume();
     });
   }
 
   private onKeyDown(e: KeyboardEvent): void {
+    if (this.clock.telemetryPrompt()) return;
     if (!this.gameState.loadingDone() || this.gameState.isSettingsOpen()) return;
     if (this.actions.handleMenuKeys(e)) return;
     this.keys[e.code] = true;

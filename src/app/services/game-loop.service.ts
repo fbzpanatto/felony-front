@@ -273,6 +273,7 @@ export class GameLoopService extends GameSession {
       this.fixedUpdate(CONFIG.FIXED_DT);
       this.clock.accum -= CONFIG.FIXED_DT;
       steps++;
+      if (this.clock.paused) break;
     }
     if (steps >= CONFIG.MAX_SUBSTEPS) {
       this.clock.accum = this.clock.accum % CONFIG.FIXED_DT;
@@ -341,6 +342,7 @@ export class GameLoopService extends GameSession {
     ctx.frameTime = this.clock.lastNow;
     this.police.update(dt, ctx);
     perfEnd('police.update', _pp);
+    if (ctx.heat <= 0 && this.police.telemetry?.enabled) this.finishDevPursuit();
     const _pt = perfBegin();
     this.traffic.update(dt, ctx);
     perfEnd('traffic.update', _pt);
