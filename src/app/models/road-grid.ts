@@ -1,8 +1,8 @@
-import { CONFIG } from './constants';
+import { STREET_CONFIG } from './street-config';
 import { hash3, nearestRoad } from './utils';
 
 /** Espaçamento das linhas da grade, em metros: o centro do chunk (node.i continua sendo índice de chunk). */
-export const ROAD_LINE = CONFIG.CHUNK;
+export const ROAD_LINE = STREET_CONFIG.CHUNK;
 /** Semente do padrão de ruas. Único lugar onde ela existe — a semente por partida entrará aqui. */
 export const ROAD_SEED = 0x9E3779B1;
 
@@ -434,8 +434,8 @@ function searchStreets(x: number, z: number): void {
 
 function lineStreetPoint(x: number, z: number, out: StreetPoint2D): StreetPoint2D {
   // reached only for non-finite input (searchStreets always finds a segment otherwise); uniform rounding == old 1D answer there
-  const lx = nearestRoad(x, CONFIG.CHUNK);
-  const lz = nearestRoad(z, CONFIG.CHUNK);
+  const lx = nearestRoad(x, STREET_CONFIG.CHUNK);
+  const lz = nearestRoad(z, STREET_CONFIG.CHUNK);
   if (Math.abs(z - lz) < Math.abs(x - lx)) {
     out.x = x; out.z = lz; out.alongX = true;
   } else {
@@ -481,8 +481,8 @@ export function nearestStreetPoint2D(x: number, z: number, out: StreetPoint2D): 
 
 export function streetLine(x: number, z: number, alongX: boolean): number {
   searchStreets(x, z);
-  if (alongX) return bzD === Infinity ? nearestRoad(z, CONFIG.CHUNK) : bzJ * ROAD_LINE;
-  return bxD === Infinity ? nearestRoad(x, CONFIG.CHUNK) : bxI * ROAD_LINE;
+  if (alongX) return bzD === Infinity ? nearestRoad(z, STREET_CONFIG.CHUNK) : bzJ * ROAD_LINE;
+  return bxD === Infinity ? nearestRoad(x, STREET_CONFIG.CHUNK) : bxI * ROAD_LINE;
 }
 
 export interface RoadCellsCatalogForTests {

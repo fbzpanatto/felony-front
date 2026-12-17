@@ -1,6 +1,6 @@
 import { parentPort } from 'node:worker_threads';
 import { DEFAULT_STREET_SEED, loadPlaces, makeWorld, stickerId } from './world';
-import { streetServiceAt } from '../../src/app/services/city/street-services';
+import { streetServiceAt } from '../../src/app/services/city/street-service-zone';
 import { CAMPOS_SERVICES } from '../../src/app/services/places/campos-town/town-services';
 
 if (!parentPort) throw new Error('Street world requires a worker thread');

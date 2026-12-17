@@ -1,22 +1,10 @@
 import { streetEdgeSamples, type StreetNetwork } from '../../models/organic-street-network';
 import { flyoverReaches, type StreetFlyover } from '../../models/world-overpasses';
-import type { ServiceZone } from '../city.service';
 import { StreetRouteField } from '../police/street/street-route';
 import { nearestOnPaths, type PathHit, type StreetLaneGraph, type StreetPath } from '../traffic/street/lane-graph';
-import { SERVICE_ZONE_R } from './service-markers';
+import { SERVICE_ZONE_R, type StreetServiceSpot } from './street-service-zone';
 
-export interface StreetServiceSpot {
-  readonly type: ServiceZone['type'];
-  readonly y?: number;
-  x: number;
-  z: number;
-  yaw: number;
-  readonly chunk?: { readonly cx: number; readonly cy: number };
-}
-
-export function streetServiceAt(spots: readonly StreetServiceSpot[], x: number, z: number, height: number) {
-  return spots.find(s => Math.abs((s.y ?? 0) - height) <= 1.5 && Math.hypot(s.x - x, s.z - z) < SERVICE_ZONE_R);
-}
+export { streetServiceAt, type StreetServiceSpot } from './street-service-zone';
 
 export const STREET_SERVICE_MIN_LANE_M = 30;
 export const STREET_SERVICE_SPACING_M = 400;

@@ -104,6 +104,7 @@ export interface GlbConfig {
   // textureLamps limited to these spheres per role; `reverse` makes those tail lenses light white.
   lampZones?: LampZones;
   lampMaps?: LampMaps<string>;
+  lampMaskGain?: LampMaps<number>;
   lampMapZones?: LampZones;
   rearPanelZ?: number;
   distantLamp?: 'head' | 'rearBlink';
@@ -325,6 +326,9 @@ export const COUNTACH_GLB: GlbConfig = {
 };
 const EARL_LIVERY = 'assets/cars/shogun/earl-livery.jpg';
 export const SHOGUN_GLB: GlbConfig = { url: 'assets/cars/shogun/model.glb', rim: 'ten', rimRatio: 0.74, lenses: false, paint: true, glass: true, glassLuma: 90, saturation: 0.75,
+  textureLamps: true,
+  lampMaps: { head: 'assets/cars/shogun/head-lamp-mask.png', tail: 'assets/cars/shogun/tail-lamp-mask.png' },
+  lampZones: { blinkL: [], blinkR: [] },
   baseColor: 0x0634b4, liveries: { 0x0634b4: EARL_LIVERY }, variants: [0x0b8a9e, 0x4a2bb8, 0x7a1fa8] };
 // Light grey lenses read as white paint to the lamp test: a lens-sized sphere grid keeps the glow off the white nose
 // and off the light recess wall just outside the lens (x > 0.197), which lit as a separate sliver.
@@ -472,6 +476,7 @@ export const KANSAINX_GLB: GlbConfig = {
   lenses: false,
   textureLamps: true,
   lampMapZones: LAMP_MAP_ZONES.kansainx,
+  lampMaskGain: { head: 1.8, tail: 2 },
   lampMaps: {
     head: 'assets/cars/kansainx/head-lamp-mask.png',
     tail: 'assets/cars/kansainx/tail-lamp-mask.png',
@@ -1507,7 +1512,10 @@ export function loadTemplate(cfg: GlbConfig): Promise<GlbTemplate> {
   }
   let template = templates.get(cfg.url);
   if (template) return template;
-  const lampMasks = Promise.all(Object.entries(cfg.lampMaps ?? {}).map(async ([role, url]) => [role, await loadLampMask(url, cfg.carFinish ? CAR_DETAIL_SIZE : undefined)] as const));
+  const lampMasks = Promise.all(Object.entries(cfg.lampMaps ?? {}).map(async ([role, url]) => {
+    const gain = cfg.lampMaskGain?.[role as keyof LampMaps<number>];
+    return [role, await loadLampMask(url, cfg.carFinish ? CAR_DETAIL_SIZE : undefined, gain)] as const;
+  }));
   const liveries = Promise.all(Array.from(new Set(Object.values(cfg.liveries ?? {})), loadLivery));
   template = Promise.all([new GLTFLoader().loadAsync(cfg.url), cfg.paintMap ? loadPaintMap(cfg.paintMap) : null, lampMasks, liveries]).then(([gltf, , entries]) => {
     const masks: LampMaps<THREE.DataTexture> = Object.fromEntries(entries);

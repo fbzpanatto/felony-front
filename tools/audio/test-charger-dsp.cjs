@@ -216,6 +216,7 @@ async function main() {
     assert.equal(stats(release.subarray(Math.ceil(sampleRate * 0.025))).peak, 0);
 
     for (const [vehicle, idle, redline, turbo, pulseHz] of [
+      ['gol', 850, 6300, 0, 100], ['interceptor-c5', 800, 6400, 0, 200], ['escort', 900, 6900, 0.98, 100],
       ['tofu86', 1250, 11000, 0, 100], ['bavarian', 1050, 8200, 0, 200], ['apex', 950, 8000, 0.88, 100], ['kanjo', 700, 6600, 0, 150],
       ['esprit', 900, 8100, 0.96, 150], ['kansainx', 800, 8000, 0, 150],
     ]) {
@@ -237,6 +238,40 @@ async function main() {
 
     for (const [vehicle, entry] of Object.entries(vehicleAudio)) {
       const engine = new ChargerDsp(sampleRate, vehicle);
+      assert.equal(!!engine.turbine, entry.timbre.turbo > 0, vehicle);
+      if (engine.turbine) {
+        const boosted = new ChargerDsp(sampleRate, vehicle);
+        const baseline = new ChargerDsp(sampleRate, vehicle);
+        baseline.turbine = undefined;
+        const actual = new Float32Array(Math.floor(sampleRate * 0.4));
+        const dry = new Float32Array(actual.length);
+        const difference = (load, rpm = entry.transmission.redlineRpm) => {
+          const controls = { ...defaults, rpm, load };
+          feed(boosted, actual, controls, blockSizes);
+          feed(baseline, dry, controls, blockSizes);
+          return stats(actual.map((x, i) => x - dry[i])).rms;
+        };
+        assert.equal(difference(1, entry.transmission.idleRpm), 0, vehicle + ' idle boost');
+        assert.equal(difference(0), 0, vehicle + ' unpressurized lift');
+        assert.ok(difference(1) > 0.004, vehicle + ' spool');
+        difference(0.4);
+        assert.equal(boosted.turbine.vent, 0, vehicle + ' shift cut');
+        difference(1);
+        const relief = difference(0);
+        if (entry.voice === 'diesel') assert.ok(relief < 0.001, vehicle + ' diesel lift');
+        else assert.ok(relief > 0.008, vehicle + ' vent');
+        difference(0);
+        assert.ok(difference(0) < 0.0001, vehicle + ' vent decay');
+      }
+      if (entry.voice === 'diesel') {
+        const { idleRpm, upshiftRpm } = entry.transmission;
+        feed(engine, inlineSix, { ...defaults, rpm: idleRpm, load: 1 }, blockSizes);
+        assert.equal(engine.spool, 0, vehicle);
+        feed(engine, inlineSix, { ...defaults, rpm: upshiftRpm[1], load: 1 }, blockSizes);
+        assert.ok(Math.abs(engine.spool - entry.timbre.turbo) < 0.001, vehicle);
+        feed(engine, inlineSix, { ...defaults, rpm: upshiftRpm[1], load: 0 }, blockSizes);
+        assert.ok(engine.spool < 0.01, vehicle);
+      }
       if (!entry.timbre?.overrunPop) {
         assert.equal(engine.overrunPop, undefined, vehicle);
         continue;

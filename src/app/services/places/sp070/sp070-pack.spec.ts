@@ -1,3 +1,4 @@
+import { kilometerSigns } from '../real-road/kilometer-signs';
 import '../../challenges/mountain/campos-fixture';
 import * as THREE from 'three';
 import { camposStage } from '../../challenges/mountain/campos-scene';
@@ -94,7 +95,7 @@ describe('SP-070 pack and road', () => {
       const marks = r.kilometerMarks;
       expect(marks.length).toBeGreaterThanOrEqual(2);
       marks.forEach((mark, i) => { if (i) expect(mark[0]).toBeGreaterThan(marks[i - 1]![0]!); });
-      const signs = [...road.chunks.signs.values()].flat().filter(sign => r.sections.includes(sign.section));
+      const signs = [...kilometerSigns(road.chunks).values()].flat().filter(sign => r.sections.includes(sign.section));
       expect(signs.length).withContext(name).toBeGreaterThan(10);
       const ordered = [...signs].sort((a, b) => a.section.meters - b.section.meters).map(sign => sign.km);
       ordered.forEach((km, i) => { if (i) expect((km - ordered[i - 1]!) * direction).toBeGreaterThan(0); });

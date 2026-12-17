@@ -41,6 +41,18 @@ Read this file directly from any agent or editor. No agent API, chat history or 
 - Pave full contact footprints for shelters, newsstands, market stalls, carts, bins, pumps and public services. Connect pads to paths. Check gate posts, maps, fountains, drinking stations, pergolas and tables beneath them. Preserve intentional lawn or play surfacing under standalone picnic tables and slides.
 - Audit every instance of the affected class. Sample rotated interiors, edges and corners. Check canopy clearance separately. Extend paving only for accepted placements on the occupied side. Preserve opposite lawns, door access and gaps in hedges.
 
+## Synchronize the street network in Felony Grid
+
+For every road edit, trace the affected geometry into the client and the authoritative worker in `tools/street-authority/world.ts`. Rounding a corner, changing a grade, moving a physical guardrail or changing lane links, spawn keys, access points or collision bounds requires matching data on both sides. Check the actual generated paths and collision inputs. A rebuild alone cannot fix a change implemented only in the client. Keep paint, lights, mesh detailing and camera settings outside the worker. For visual-only edits, compare the generated street version before and after and investigate any difference.
+
+For a version audit, build a baseline with `node tools/street-authority/build-world.cjs <temporary-output.cjs>` in an isolated copy. Compare it with the local runtime, vary one input per build, then restore it and verify byte equality. Inspect the emitted worker for client-only methods retained on shared classes. The import guard alone cannot detect those. Move those calculations into client helpers and guard their imports in `tools/street-authority/build-world.cjs`. Cache visual indexes by the shared data they describe so tile reloads reuse them. Include a physical control such as lane width. Keep temporary probes outside the project.
+
+Plan for retirement of Organic City and map seed switching. Treat surveyed routes as fixed geography. During migration, trace the SP-070 connector, collision bounds and traffic identity separately. Preserve client and server agreement on initial traffic stations, vehicle types and sticker IDs. Check the target route directly and avoid adding seed selection to surveyed places.
+
+For decorative geometry, test both the drawing settings and the data that drives them. A color change can leave the version stable while editing the polygon used to fill it changes the worker. Trace every consumer before classifying a boundary as decorative. Preserve collision, terrain and access geometry.
+
+After physical changes, run `npm run build:street-world -- --local` from the frontend, then `npm run test:street-contract`. Verify that `../felony-backend/runtime/street-world.cjs` exists. The test can pass against a temporary worker when the sibling is missing. Reload the local backend worker before live checks. Exercise the edited segment and its approaches, including vehicle entry and truck sticker collection where relevant. Check the actual refusal code before changing any validation. Report local and deployed status separately. Release both artifacts together only on an authorized deploy.
+
 ## Verify and hand off
 
 Compare the same route, camera, lighting, traffic and warm-up before and after. Include dense and peripheral blocks, tile reloads and alternate cameras. Check stable vegetation, traffic spawning, shadows on moving vehicles, frame time and draw calls. Reuse batches and cached resources.

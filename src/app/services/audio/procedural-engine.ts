@@ -1,7 +1,6 @@
 import { vehicleAudio, hasProceduralAudio, type ProceduralVehicle } from '../../../../public/pvae/vehicle-audio.js';
-import { clamp } from '../../models/utils';
 import type { VehicleType } from '../../models/types';
-import { VirtualTransmission, type VirtualTransmissionProfile } from './virtual-transmission';
+import type { VirtualTransmissionProfile } from './virtual-transmission';
 
 export function supportsProceduralEngine(type: VehicleType): type is ProceduralVehicle {
   return hasProceduralAudio(type);
@@ -11,6 +10,8 @@ export interface ProceduralEngineTelemetry {
   id: string;
   vehicle: ProceduralVehicle;
   speed: number;
+  rpm: number;
+  load: number;
   forwardSpeedScale: number;
   simulationSeconds: number;
   throttle: number;
@@ -21,7 +22,6 @@ export interface ProceduralEngineTelemetry {
 const FADE = 0.025;
 const STALE = 0.25;
 const RECLAIM_AFTER = 0.5;
-const UPDATE_INTERVAL = 1 / 30;
 export const CHARGER_TRANSMISSION: VirtualTransmissionProfile = vehicleAudio.charger69.transmission;
 export const KAIDO_TRANSMISSION: VirtualTransmissionProfile = vehicleAudio.kaido.transmission;
 export const RONIN_TRANSMISSION: VirtualTransmissionProfile = vehicleAudio.ronin.transmission;
@@ -42,8 +42,6 @@ interface PreviewVoice {
   rpm: AudioParam;
   load: AudioParam;
   gate: AudioParam;
-  transmission: VirtualTransmission;
-  nextUpdate: number;
   lastUpdate: number;
   lastSimulationSeconds: number;
   releaseAt: number | null;
@@ -61,9 +59,7 @@ export class ProceduralEngine {
   ) {}
 
   update(sample: ProceduralEngineTelemetry | null, time: number): boolean {
-    if (sample && (!Number.isFinite(sample.speed) || !Number.isFinite(sample.simulationSeconds)
-      || !Number.isFinite(sample.throttle) || !Number.isFinite(sample.brake)
-      || !Number.isFinite(sample.forwardSpeedScale) || sample.forwardSpeedScale <= 0)) sample = null;
+    if (sample && sample.rpm <= 0) sample = null;
     const current = this.voice;
     if (current && (!sample || sample.id !== current.id || sample.vehicle !== current.vehicle || this.module === 'failed'
       || sample.simulationSeconds < current.lastSimulationSeconds || time - current.lastUpdate > RECLAIM_AFTER)) {
@@ -80,20 +76,12 @@ export class ProceduralEngine {
 
     const voice = this.voice ?? this.start(sample, time);
     if (!voice) return false;
-    if (time < voice.nextUpdate) return true;
 
-    const throttle = clamp(sample.throttle, 0, 1);
-    const reverse = sample.braking ? 0 : clamp(sample.brake, 0, 1);
-    const load = Math.max(throttle, reverse);
-    const transmission = voice.transmission;
-    transmission.update(sample.speed, throttle, load, reverse > 0, time - voice.lastUpdate, sample.forwardSpeedScale);
-
-    voice.rpm.setValueAtTime(transmission.rpm, time);
-    voice.load.setValueAtTime(transmission.load, time);
+    voice.rpm.setValueAtTime(sample.rpm, time);
+    voice.load.setValueAtTime(sample.load, time);
     voice.gate.cancelScheduledValues(time);
     voice.gate.setValueAtTime(1, time);
     voice.gate.setValueAtTime(0, time + STALE);
-    voice.nextUpdate = time + UPDATE_INTERVAL;
     voice.lastUpdate = time;
     voice.lastSimulationSeconds = sample.simulationSeconds;
     return true;
@@ -157,8 +145,7 @@ export class ProceduralEngine {
 
     const voice: PreviewVoice = {
       id: sample.id, vehicle: sample.vehicle, node, output, rpm, load, gate,
-      transmission: new VirtualTransmission(vehicleAudio[sample.vehicle].transmission),
-      nextUpdate: time, lastUpdate: time,
+      lastUpdate: time,
       lastSimulationSeconds: sample.simulationSeconds, releaseAt: null,
     };
     this.voice = voice;

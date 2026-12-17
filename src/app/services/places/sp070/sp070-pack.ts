@@ -15,7 +15,7 @@ export interface Sp070Section {
   readonly maxspeed: number;
 }
 
-export type Sp070KmMark = readonly [meters: number, km: number, quality: string];
+export type Sp070KmMark = readonly [meters: number, km: number, quality?: string];
 
 export interface Sp070Poi {
   readonly c: Sp070Carriageway;

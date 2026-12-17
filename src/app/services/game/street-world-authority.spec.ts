@@ -21,6 +21,20 @@ describe('StreetWorldAuthority', () => {
     };
   }
 
+  it('enters a cruiser without a civilian id or garage receipt and resumes civil entry', async () => {
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    api.playStreet.and.returnValue(of(ok));
+    const position = { x: 1, y: 0, z: 2 };
+    const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: true }), () => [], () => {}, idle);
+    authority.start('run', performance.now());
+    const car = { role: 'police', pos: { x: 1, y: 2 }, roadY: 0 } as Vehicle;
+    expect(await authority.enter(car)).toBeTrue();
+    expect(api.playStreet.calls.mostRecent().args[1].action).toEqual({ kind: 'temporaryPolice', position });
+    expect(authority.garageReceipt('run', car)).toBeNull();
+    expect(await authority.enter({ streetId: '1:1:1:1' } as Vehicle)).toBeTrue();
+    expect(api.playStreet.calls.mostRecent().args[1].action).toEqual({ kind: 'enter', source: '1:1:1:1' });
+  });
+
   it('syncs a fresh position and excludes the player and coupled trailer from collection', async () => {
     const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
     api.playStreet.and.returnValue(of(ok));
@@ -101,17 +115,92 @@ describe('StreetWorldAuthority', () => {
       const retry = ['RUA_CARRO_EM_CONFIRMACAO', 'RUA_ATRASO', 'HTTP_0'].includes(code);
       const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
       const failure = new HttpErrorResponse(code === 'HTTP_0' ? { status: 0 } : { status: 409, error: { codigo: code } });
-      api.playStreet.and.returnValues(of(ok), throwError(() => failure), of(ok), of(ok));
+      const seen = { ...ok, trafficIds: [target.id] };
+      api.playStreet.and.returnValues(of(seen), throwError(() => failure), of(seen), of(ok));
       const authority = new StreetWorldAuthority(api, () => ({ position: target, onFoot: true }), () => [target], () => {}, idle);
       authority.start('run', performance.now());
       const refused = jasmine.createSpy('refused');
       expect(await authority.enter(car, refused)).toBe(retry);
       const actions = api.playStreet.calls.allArgs().map(([, request]) => request.action.kind);
       expect(actions).toEqual(retry ? ['progress', 'enter', 'progress', 'enter'] : ['progress', 'enter']);
-      if (retry) expect(refused).not.toHaveBeenCalled();
+      if (retry) {
+        const times = api.playStreet.calls.allArgs().map(([, request]) => request.trail.at(-1)![3]);
+        expect(times[3] - times[2]).toBeGreaterThanOrEqual(300);
+        expect(refused).not.toHaveBeenCalled();
+      }
       else expect(refused).toHaveBeenCalledOnceWith(code);
     });
   }
+
+  it('requests confirmation when the server omits the submitted traffic IDs', async () => {
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    api.playStreet.and.returnValues(of(ok), of({ ...ok, trafficIds: [target.id] }), of(ok));
+    const authority = new StreetWorldAuthority(api, () => ({ position: target, onFoot: true }), () => [target], () => {}, idle);
+    authority.start('run', performance.now());
+    await settle();
+    expect(await authority.enter(car)).toBeTrue();
+    const requests = api.playStreet.calls.allArgs().map(([, request]) => request);
+    expect(requests[0].traffic).toEqual([target]);
+    expect(requests.map(request => request.action.kind)).toEqual(['progress', 'progress', 'enter']);
+  });
+
+  it('recovers a delayed start using the server clock without rewriting pending samples', async () => {
+    let now = 1000;
+    spyOn(performance, 'now').and.callFake(() => now);
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    const late = new HttpErrorResponse({ status: 409, error: { codigo: 'RUA_ATRASO', streetElapsedMs: 3200 } });
+    api.playStreet.and.returnValues(throwError(() => late), of({ ...ok, trafficIds: [target.id] }), of(ok));
+    const authority = new StreetWorldAuthority(api, () => ({ position: target, onFoot: true }), () => [target], () => {}, idle);
+    authority.start('run', now);
+    await settle();
+    now += 200;
+    authority.observeEntry(car);
+    await settle();
+    now += 1200;
+    expect(await authority.enter(car)).toBeTrue();
+    const requests = api.playStreet.calls.allArgs().map(([, request]) => request);
+    expect(requests[1].trail.map(sample => sample[3])).toEqual([0, 3400]);
+    expect(requests[2].trail.at(-1)![3]).toBe(4600);
+  });
+
+  it('keeps observing moving traffic while the player stands still in sticker mode', async () => {
+    let now = 1000;
+    spyOn(performance, 'now').and.callFake(() => now);
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    api.playStreet.and.returnValue(of({ ...ok, trafficIds: [target.id] }));
+    const authority = new StreetWorldAuthority(api, () => ({ position: target, onFoot: true }),
+      () => [target], () => {}, idle);
+    authority.start('run', now);
+    await settle();
+    now += 2100;
+    authority.update(true);
+    await settle();
+    expect(api.playStreet).toHaveBeenCalledTimes(2);
+    now += 10;
+    const pick = authority.collect(target, { x: 0, y: -1, z: 0 }, target.id);
+    await settle();
+    expect(api.playStreet.calls.mostRecent().args[1].action.kind).toBe('pick');
+    await pick;
+  });
+
+  it('confirms a newly arrived truck before testing the sticker ray', async () => {
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    const truck = { ...target, id: '13:-133:48:2' };
+    api.playStreet.and.returnValues(of({ ...ok, trafficIds: [] }), of({ ...ok, trafficIds: [truck.id], trafficMs: 1000 }), of(ok));
+    const authority = new StreetWorldAuthority(api, () => ({ position: target, onFoot: true }),
+      () => [{ ...truck }], () => {}, idle);
+    authority.start('run', performance.now());
+    await settle();
+    const pending = authority.collect(target, { x: 0, y: -1, z: 0 }, truck.id);
+    truck.z += 4.8;
+    await pending;
+    const requests = api.playStreet.calls.allArgs().map(([, request]) => request);
+    expect(requests.map(request => request.action.kind)).toEqual(['progress', 'progress', 'pick']);
+    expect(requests[1].traffic?.[0].z).toBe(target.z);
+    expect(requests[2].traffic?.[0].z).toBe(truck.z);
+    expect(requests[2].action).toEqual(jasmine.objectContaining({ clickMs: 1000 }));
+    expect(requests[2].trail.at(-1)![3] - requests[1].trail.at(-1)![3]).toBeGreaterThanOrEqual(300);
+  });
 
   it('reports a newly arrived highway car before requesting entry', async () => {
     const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
@@ -124,7 +213,7 @@ describe('StreetWorldAuthority', () => {
     await settle();
     present = true;
     const truck = { streetId: car.id } as Vehicle;
-    api.playStreet.and.returnValues(of(ok), of({ ...ok, receipt: { runId: 'run', eventId: 'event' } }));
+    api.playStreet.and.returnValues(of({ ...ok, trafficIds: [car.id] }), of({ ...ok, receipt: { runId: 'run', eventId: 'event' } }));
     expect(await authority.enter(truck)).toBeTrue();
     expect(authority.canPickSticker(truck, {} as Vehicle)).toBeFalse();
     const requests = api.playStreet.calls.allArgs().map(([, request]) => request);

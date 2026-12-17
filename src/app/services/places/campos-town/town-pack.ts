@@ -1,10 +1,8 @@
-import { squareAt } from './neighborhood-squares';
-import { capivariGateMargin } from './park-surfaces';
+import { capivariGateMargin, squareSiteAt } from './square-sites';
 import { openCorners } from './town-junctions';
 import { smoothAlignment } from './town-alignment';
 import { taperSplits, widenTurns } from './town-turns';
 import { BANK_REACH, bankHeight, TERRACE_REACH, terraceHeight, type Terrace } from './town-earthworks';
-import { markingGaps } from './town-markings';
 import { entranceLane } from './town-entrance';
 import { avenueSections, type AvenueSection } from './town-avenues';
 import { MathUtils } from 'three';
@@ -25,7 +23,7 @@ export const TOWN_WIDTHS = {
 
 export interface TownFeature {
   readonly kind: string;
-  readonly name: string | null;
+  readonly name?: string | null;
   readonly p: readonly number[];
 }
 
@@ -92,7 +90,6 @@ export class TownPack {
   private readonly tiles = new Map<number, TownTile>();
   private readonly circles = new Set<number>();
   readonly connections = new Map<number, TownSpan[]>();
-  readonly markingGaps: ReadonlyMap<number, number>;
   readonly degree = new Map<number, number>();
 
   constructor(readonly manifest: TownManifest, tiles: readonly TownTile[], readonly widths: Readonly<typeof TOWN_WIDTHS> = TOWN_WIDTHS) {
@@ -103,9 +100,9 @@ export class TownPack {
       if (tile.h.length !== COLS * (D / STEP + 1) || tile.minX !== tile.i * W - W / 2 || tile.minZ !== tile.j * D - D / 2) {
         throw new Error('Invalid Campos terrain grid');
       }
-      const square = squareAt(tile);
+      const square = squareSiteAt(tile);
       const terraces = tile.terraces ?? [];
-      for (const site of square ? [...terraces,square.site] : terraces) {
+      for (const site of square ? [...terraces,square] : terraces) {
         const x = site[0] / 100, z = site[2] / 100;
         const reach = site[6] ?? TERRACE_REACH;
         for (let i = Math.floor((x-reach)/CELL); i <= (x+reach)/CELL; i++) {
@@ -125,7 +122,6 @@ export class TownPack {
     widenTurns(this.connections, widths.avenueEdge);
     taperSplits(this.connections,manifest.roads);
     for (const span of spans) this.indexCells(span);
-    this.markingGaps = markingGaps(this.connections, ENTRANCE_SPLIT);
     if (this.tiles.size !== manifest.tiles.length || manifest.tiles.some(t => !this.tile(t.i, t.j))) {
       throw new Error('Incomplete Campos pack');
     }

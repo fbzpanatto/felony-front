@@ -1,4 +1,4 @@
-import { CONFIG } from './constants';
+import { STREET_CONFIG } from './street-config';
 import { lateralRoadOffset } from './road-profile';
 import type { RegionCoord } from './regional-plan';
 
@@ -37,16 +37,16 @@ export function intersects(a: DistrictBounds, b: DistrictBounds): boolean {
 }
 
 export function districtCellAt({ x, z }: DistrictPoint): RegionCoord {
-  return { i: Math.round(x / CONFIG.CHUNK) || 0, j: Math.round(z / CONFIG.CHUNK) || 0 };
+  return { i: Math.round(x / STREET_CONFIG.CHUNK) || 0, j: Math.round(z / STREET_CONFIG.CHUNK) || 0 };
 }
 
 export function districtCellBounds({ i, j }: RegionCoord): DistrictBounds {
-  const step = CONFIG.CHUNK;
+  const step = STREET_CONFIG.CHUNK;
   return { minX: (i - 0.5) * step, maxX: (i + 0.5) * step, minZ: (j - 0.5) * step, maxZ: (j + 0.5) * step };
 }
 
 export function districtCellsFor(bounds: DistrictBounds): readonly RegionCoord[] {
-  const step = CONFIG.CHUNK;
+  const step = STREET_CONFIG.CHUNK;
   const min = districtCellAt({ x: bounds.minX, z: bounds.minZ });
   const maxI = Math.ceil(bounds.maxX / step - 0.5) || 0;
   const maxJ = Math.ceil(bounds.maxZ / step - 0.5) || 0;

@@ -1,3 +1,4 @@
+import { markingGaps } from './town-markings';
 import { hash2, hash3 } from '../../../models/utils';
 import type { RoadRect, RoadVerge } from '../real-road/road-landscape';
 import type { TownPack, TownSpan, TownTile } from './town-pack';
@@ -40,7 +41,7 @@ export function townVerge(pack: TownPack, tile: TownTile, allow: ReturnType<type
     }
 
     for (const s of spans) {
-      if (s.z > -60 || pack.markingGaps.has(s.a) || pack.markingGaps.has(s.b)) continue;
+      if (s.z > -60 || markingGaps(pack).has(s.a) || markingGaps(pack).has(s.b)) continue;
       if (s.x < left-32 || s.x > left+sizeX+32 || s.z < top-32 || s.z > top+sizeZ+32) continue;
       cluster(s, -1);
       cluster(s, 1);

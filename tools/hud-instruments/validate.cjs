@@ -122,9 +122,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         await check('equal instrument width '+w+'/'+third,`Math.abs(document.querySelector('app-speedometer').getBoundingClientRect().width-document.querySelector('app-police-instruments').getBoundingClientRect().width)<1`);
         await check('identical minimap and speedometer dimensions '+w+'/'+third,`(()=>{const a=document.querySelector('#map-cluster').getBoundingClientRect(),b=document.querySelector('.instrument').getBoundingClientRect();return Math.abs(a.width-b.width)<1&&Math.abs(a.height-b.height)<1&&Math.abs(a.bottom-b.bottom)<1})()`);
         await check('unified palette '+w,`['.instrument','.console','#map-cluster','.cash-row'].every(q=>getComputedStyle(document.querySelector(q)).backgroundColor==='rgba(16, 21, 30, 0.95)')`);
-        for (const [speed,gear] of [[0,'D'],[83.333333,'DRIFT'],[7,'R'],[1,'PÉ']]) {
+        for (const [speed,gear] of [[0,'D'],[40,'N2O'],[83.333333,'DRIFT'],[7,'R'],[1,'PÉ']]) {
           await set(`s.speed.set(${speed});s.gear.set('${gear}')`);
-          await check('speed and gear '+w+'/'+gear,`document.querySelector('#hud-speed').textContent==s.displaySpeed() && document.querySelector('#hud-gear').textContent==='${gear}' && document.querySelector('.readout').scrollWidth<=document.querySelector('.readout').clientWidth+1`);
+          await check('speed and gear '+w+'/'+gear,`document.querySelector('#hud-speed').textContent==s.displaySpeed() && document.querySelector('#hud-gear').textContent===('${gear}'==='D' ? String(ng.getComponent(document.querySelector('app-speedometer')).engine.gear()) : '${gear}') && document.querySelector('.readout').scrollWidth<=document.querySelector('.readout').clientWidth+1`);
         }
         await check('speedometer text rows stay separate '+w+'/'+third,`(()=>{const g=document.querySelector('.gear-reading').getBoundingClientRect(),o=document.querySelector('.odometer').getBoundingClientRect(),a=document.querySelector('.aux-meters').getBoundingClientRect();return g.bottom<=o.top+1&&o.bottom<=a.top+1})()`);
         for (const wave of [1,27,1000]) {

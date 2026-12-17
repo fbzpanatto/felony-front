@@ -1,4 +1,4 @@
-import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
+import { lookoutSite, picnicSite, squareSiteAt, stops } from './square-sites';
 import type { TownTile } from './town-pack';
 import type { Terrace } from './town-earthworks';
 import type { Item } from './furniture-plan';
@@ -8,13 +8,6 @@ interface Square {
   fixtures: readonly (readonly [Item, number, number, number])[];
 }
 
-const stops = [
-  [200600,262,-132200,0,-992,-123],
-  [487300,-995,-442600,0,-999,36],
-  [183500,-138,-247600,0,28,-1000],
-  [-135800,14224,-201900,0,974,-225],
-] as const;
-
 const services = ['banca-de-revistas','barraca-de-frutas','carrinho-de-sorvete','mapa-do-parque'] as const;
 const squares: Square[] = stops.map((site,i) => ({
   site, fixtures: [
@@ -23,13 +16,13 @@ const squares: Square[] = stops.map((site,i) => ({
   ],
 }));
 squares.push({
-  site: [144900,3579,-194800,0,-866,500],
+  site: picnicSite,
   fixtures: [
     ['pergolado-com-trepadeira',-2.5,-2,0], ['mesa-de-piquenique',-2.5,-2,0],
     ['carrinho-de-sorvete',3,1,-Math.PI/2], ['bebedouro-de-parque',3,-3,-Math.PI/2],
   ],
 }, {
-  site: [258400,7493,-8400,0,-1000,0,28],
+  site: lookoutSite,
   fixtures: [
     ['binoculo-de-mirante',0,-4,Math.PI], ['mapa-do-parque',3.5,2,-Math.PI/2],
     ['mesa-de-piquenique',-3,-1,Math.PI/2], ['bebedouro-de-parque',3.5,-2,-Math.PI/2],
@@ -37,7 +30,8 @@ squares.push({
 });
 
 export function squareAt(tile: TownTile) {
-  return squares.find(({site:[x,,z]}) => Math.abs(x/100-tile.i*W)<W/2 && Math.abs(z/100-tile.j*D)<D/2);
+  const site = squareSiteAt(tile);
+  return site && squares.find(square => square.site === site);
 }
 
 export function squarePoint(site: Terrace, u: number, v: number) {

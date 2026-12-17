@@ -7,6 +7,14 @@ export function streetFailure(error: unknown): string {
   return typeof error.error?.codigo === 'string' ? error.error.codigo : 'HTTP_' + error.status;
 }
 
+export function streetClockCorrection(error: unknown, receivedAt: number, clockStart: number): number {
+  if (!(error instanceof HttpErrorResponse) || error.error?.codigo !== 'RUA_ATRASO') return clockStart;
+  const elapsed: unknown = error.error.streetElapsedMs;
+  if (typeof elapsed !== 'number' || !Number.isSafeInteger(elapsed) || elapsed < 0) return clockStart;
+  // A delayed response must never move the next sample behind one already sent.
+  return Math.min(clockStart, receivedAt - elapsed);
+}
+
 export function temporaryEntryFailure(code: string): boolean {
   return ['TIMEOUT', 'HTTP_0', 'HTTP_502', 'HTTP_503', 'HTTP_504', 'RUA_ATRASO',
     'RUA_CARRO_EM_CONFIRMACAO', 'RUA_CARRO_AUSENTE', 'RUA_CARRO_DESLOCAMENTO',
@@ -23,6 +31,12 @@ export function entryMessage(code: string): string {
     case 'RUA_CARRO_LONGE': return 'Aproxime-se do veículo.';
     case 'RUA_RUN_INATIVA':
     case 'RUA_SEM_SESSAO': return 'Partida inativa. Inicie outra partida.';
+    case 'RUA_CARRO_EM_CONFIRMACAO': return 'Veículo em confirmação. Tente entrar de novo.';
+    case 'RUA_CARRO_DESLOCAMENTO':
+    case 'RUA_CARRO_DESNIVEL':
+    case 'RUA_CARRO_AUSENTE': return 'Trânsito fora de sincronia. Tente entrar de novo.';
+    case 'RUA_CARRO_ROTA':
+    case 'RUA_CARRO_FORA_DA_VIA':
     case 'RUA_CARRO_SEM_ID':
     case 'RUA_CARRO_ORIGEM':
     case 'RUA_CARRO_FAIXA': return 'Veículo indisponível. Escolha outro carro.';

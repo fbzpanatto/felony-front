@@ -70,6 +70,8 @@ export class PoliceService {
   get escalation(): WaveEscalation { return this.esc; }
 
   list() { return this.cops; }
+  canTakeCruiser(car: Vehicle): boolean { return this.street?.canTakeCruiser(car) ?? false; }
+  takeCruiser(car: Vehicle): boolean { return this.street?.takeCruiser(car) ?? false; }
 
   headOn(): readonly Vehicle[] { return this.street?.headOn ?? NO_HEAD_ON; }
 

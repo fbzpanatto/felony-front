@@ -15,6 +15,16 @@ Treat an explicit request to run this full workflow as a request to commit, merg
 4. In each repository, switch to main in its owning worktree, run `git merge --ff-only origin/main`, then merge each selected branch with `git merge --no-edit <branch>`. Review local-only main commits too. Stop on unresolved conflicts or unexpected divergence. Never force push, reset, stash, amend or delete branches.
 5. Confirm the deployment directories themselves contain the intended clean main revisions. Run relevant tests in both projects and the local packaging check from the frontend. Resolve failures before pushing. Run `git push origin main` in each repository with outgoing changes. Verify both local HEADs against `git ls-remote origin refs/heads/main` and recheck clean trees. Stop on partial push and report which repository advanced.
 
+## Street version parity
+
+For road or shared simulation changes, apply the [street synchronization checks](../urbanismo/SKILL.md#synchronize-the-street-network-in-felony-grid) before staging the frontend version and repeat them on the final release sources before publishing. Package the client and backend worker from the same frontend revision even when backend source is unchanged. If regeneration changes a tracked version, reconcile it with the release revision before publishing. After deployment, verify the running backend has reloaded the matching worker and check the affected route for `RUA_MAPA_INCOMPATIVEL`. A successful local build alone does not verify the live worker.
+
+## Required MySQL integration tests
+
+Both the local packaging check and the production command run the backend MySQL tests through the Oracle packaging script before any upload. Require the current run to exit successfully and print `[MySQL] All required integration tests passed.` before accepting the package. Stop before push or publication on missing, skipped, pending or failing integration tests. Report the failing test or setup step. Never bypass the check.
+
+The suite covers Google linking and password reset, email and session lifecycle, upgrade budgets, vehicle disposal and drift leaderboards. For isolated troubleshooting, run `npm run test:integration` in `felony-backend` with the sibling frontend available. Use local MySQL 8.4 server and client binaries, Node.js 22 and installed dependencies in both repositories. Allow local sockets and loopback HTTP. The runner creates a temporary MySQL instance, migrates and seeds it, then shuts it down. Never point it at an existing database or load application credentials. The default backend unit suite skips these tests by design.
+
 ## Publish from game3d_v2
 
 - Local packaging only — `npm run deploy:production -- --check`

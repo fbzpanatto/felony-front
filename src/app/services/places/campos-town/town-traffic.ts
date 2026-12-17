@@ -1,3 +1,4 @@
+import type { TownGrade } from './town-grade';
 import { measureClearance } from './town-clearance';
 import { CAMPOS_SERVICES } from './town-services';
 import { roundTurn } from './town-arc';
@@ -90,7 +91,6 @@ function lane(road: Approach, id: number, pack: TownPack): StreetPath {
   const path = finish({ kind: 'lane', edgeId: 'campos|' + id, junction: -1, rank: 1,
     speedCap: 16, ring: null, xs, zs, tx, tz }, id, []);
   if (!path) throw new Error('Degenerate Campos traffic lane ' + id);
-  samples.forEach((p,i) => path.ys[i] = TOP.y+p.y);
   return path;
 }
 
@@ -102,8 +102,6 @@ function connect(a: StreetPath, b: StreetPath, id: number, junction: number): St
   roundTurn(draft);
   const path = finish(draft, id, []);
   if (!path) return null;
-  const y = a.ys.at(-1)!;
-  path.ys.forEach((_,i) => path.ys[i] = y+(b.ys[0]-y)*path.cum[i]/path.length);
   path.succ = path.prefer = Int32Array.of(b.id);
   return path;
 }
@@ -129,7 +127,7 @@ function conflicts(turns: StreetPath[]): void {
 }
 
 export function* townTrafficSteps(roads: Approach[], routes: StreetPath[],
-  pack: TownPack): Generator<void, StreetLaneGraph> {
+  pack: TownPack, grade: TownGrade): Generator<void, StreetLaneGraph> {
   const streets = pack.connections;
   const paths: StreetPath[] = [], junctions: StreetJunctionInfo[] = [];
   const { group, internal, exits } = junctionPairs(roads, routes, streets);
@@ -172,6 +170,9 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[],
   yield* measureClearance(paths,pack);
   const cells = new Map<number, number[]>(), buckets = new Map<number, Int32Array>();
   for (const path of paths) {
+    for (let k = 0; k < path.xs.length; k++) {
+      path.ys[k] = TOP.y + grade.at(path.xs[k]-TOP.x, path.zs[k]-TOP.z);
+    }
     if (internal.has(path.id)) continue;
     for (let k = 0; k < path.xs.length; k++) {
       const key = cellKey(Math.floor(path.xs[k]/CELL_M), Math.floor(path.zs[k]/CELL_M));

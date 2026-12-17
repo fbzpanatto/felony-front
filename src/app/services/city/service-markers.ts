@@ -1,3 +1,4 @@
+import { SERVICE_ZONE_R } from './street-service-zone';
 import { GraphicsService } from '../graphics.service';
 import { GameStateService } from '../game-state.service';
 import type { ServiceZone } from '../city.service';
@@ -150,7 +151,7 @@ export class ServiceMarkers {
   }
 }
 
-export const SERVICE_ZONE_R = 6.5;
+export { SERVICE_ZONE_R } from './street-service-zone';
 
 export function drawServiceMarker(bk: Buckets, graphics: GraphicsService, type: ServiceZone['type'],
                                   gx: number, gz: number, isXRoad: boolean, yaw = 0, zoneHeight = 0.06): void {

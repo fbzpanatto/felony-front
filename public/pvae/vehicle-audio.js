@@ -3,8 +3,9 @@
 /** @typedef {import('../../src/app/services/audio/virtual-transmission').VirtualTransmissionProfile} Transmission */
 /** @typedef {readonly [number, number]} Pair */
 /** @typedef {{ softWidth: number, hardWidth: number, events: readonly (readonly [number, 0 | 1, number])[],
+ * response: readonly [intakeRpm: number, intakeGain: number, decayMs: number],
  * delays: Pair, pipes: readonly [number, number, number], intake: Pair, pulseBalance: number, exhaustBalance: number,
- * turbo: number, supercharger: number, blowerCycles: number, gearMeshCycles?: number, overrunPop?: { gain: number, tail: readonly Pair[] }, maxRpm?: number }} Timbre */
+ * turbo: number, boostRpm?: Pair, turbine?: readonly [peakHz: number, ventGain: number, flutterHz: number], bass?: number, supercharger: number, blowerCycles: number, gearMeshCycles?: number, overrunPop?: { gain: number, tail: readonly Pair[] }, maxRpm?: number }} Timbre */
 /** @typedef {{ voice: EngineVoiceId } & ({ transmission: Transmission, timbre: Timbre } | { transmission?: never, timbre?: never })} VehicleAudio */
 
 const crossplaneEvents = /** @type {const} */ ([
@@ -31,7 +32,7 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.022, hardWidth: 0.009, events: inlineFourEvents,
-      delays: [0.00165, 0.0023], pipes: [125, 178, 348], intake: [545, 1550],
+      response: [3400, 0.65, 120], delays: [0.00165, 0.0023], pipes: [125, 178, 348], intake: [545, 1550],
       pulseBalance: 0.99, exhaustBalance: 0.94, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -43,9 +44,9 @@ export const vehicleAudio = /** @type {const} */ ({
       downshiftRpm: 1960, shiftSeconds: 0.13, shiftLoadCut: 0.45,
     },
     timbre: {
-      softWidth: 0.022, hardWidth: 0.009, events: inlineFourEvents,
-      delays: [0.00165, 0.0023], pipes: [125, 178, 348], intake: [545, 1550],
-      pulseBalance: 0.99, exhaustBalance: 0.94, turbo: 0, supercharger: 0, blowerCycles: 0,
+      bass: 1.18, softWidth: 0.019, hardWidth: 0.0075, events: [[0, 0, 1], [180, 1, 0.95], [360, 0, 1.03], [540, 1, 0.97]],
+      response: [3650, 1.04, 145], delays: [0.0013, 0.00255], pipes: [112, 196, 425], intake: [685, 1890],
+      pulseBalance: 0.96, exhaustBalance: 0.87, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
   taxi: {
@@ -57,7 +58,7 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.026, hardWidth: 0.013, events: inlineFourEvents,
-      delays: [0.0021, 0.0028], pipes: [103, 148, 274], intake: [455, 1350],
+      response: [3150, 0.54, 155], delays: [0.0021, 0.0028], pipes: [103, 148, 274], intake: [455, 1350],
       pulseBalance: 0.95, exhaustBalance: 0.92, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -70,7 +71,7 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.027, hardWidth: 0.014, events: inlineFourEvents,
-      delays: [0.0027, 0.0034], pipes: [86, 124, 248], intake: [405, 1180],
+      response: [2700, 0.6, 185], delays: [0.0027, 0.0034], pipes: [86, 124, 248], intake: [405, 1180],
       pulseBalance: 0.95, exhaustBalance: 0.88, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -92,7 +93,7 @@ export const vehicleAudio = /** @type {const} */ ({
         [0, 0, 1], [90, 1, 0.96], [180, 1, 1.04], [270, 0, 0.98],
         [360, 1, 1], [450, 0, 1.04], [540, 0, 0.96], [630, 1, 1.02],
       ],
-      delays: [0.002, 0.0028], pipes: [84, 126, 213], intake: [495, 1540],
+      response: [3500, 0.93, 170], delays: [0.002, 0.0028], pipes: [84, 126, 213], intake: [495, 1540],
       pulseBalance: 0.98, exhaustBalance: 0.92, turbo: 0, supercharger: 0.095, blowerCycles: 36,
     },
   },
@@ -105,7 +106,7 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.021, hardWidth: 0.009, events: inlineFourEvents,
-      delays: [0.0014, 0.0019], pipes: [145, 203, 360], intake: [610, 1650],
+      response: [3900, 0.78, 105], delays: [0.0014, 0.0019], pipes: [145, 203, 360], intake: [610, 1650],
       pulseBalance: 0.98, exhaustBalance: 0.95, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -124,7 +125,7 @@ export const vehicleAudio = /** @type {const} */ ({
     timbre: {
       softWidth: 0.016, hardWidth: 0.004,
       events: [[0, 0, 1], [180, 1, 0.99], [360, 0, 1], [540, 1, 0.99]],
-      delays: [0.00095, 0.0012], pipes: [215, 365, 775], intake: [1360, 3050],
+      response: [7050, 1.35, 85], delays: [0.00095, 0.0012], pipes: [215, 365, 775], intake: [1360, 3050],
       pulseBalance: 1, exhaustBalance: 0.98, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -141,9 +142,9 @@ export const vehicleAudio = /** @type {const} */ ({
       shiftLoadCut: 0.55,
     },
     timbre: {
-      softWidth: 0.016, hardWidth: 0.006,
+      bass: 1.24, softWidth: 0.016, hardWidth: 0.006,
       events: evenSixEvents,
-      delays: [0.0018, 0.0034], pipes: [128, 192, 470], intake: [480, 1450],
+      response: [4300, 1.18, 115], delays: [0.0018, 0.0034], pipes: [128, 192, 470], intake: [480, 1450],
       pulseBalance: 0.94, exhaustBalance: 0.86, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -164,8 +165,8 @@ export const vehicleAudio = /** @type {const} */ ({
       softWidth: 0.024, hardWidth: 0.005,
       // Each rotor fires once per eccentric-shaft revolution; the table spans two revolutions.
       events: [[0, 0, 1], [180, 1, 0.92], [360, 0, 1], [540, 1, 0.92]],
-      delays: [0.00145, 0.00185], pipes: [155, 265, 675], intake: [740, 2450],
-      pulseBalance: 0.96, exhaustBalance: 0.94, turbo: 0.88, supercharger: 0, blowerCycles: 0,
+      response: [4950, 1.07, 90], delays: [0.00145, 0.00185], pipes: [155, 265, 675], intake: [740, 2450],
+      pulseBalance: 0.96, exhaustBalance: 0.94, turbo: 0.88, turbine: [2780, 0.32, 21], supercharger: 0, blowerCycles: 0,
     },
   },
   bavarian: {
@@ -182,12 +183,12 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       overrunPop: { gain: 1.1, tail: [] },
-      softWidth: 0.014, hardWidth: 0.005,
+      bass: 1.35, softWidth: 0.014, hardWidth: 0.005,
       events: [
         [0, 0, 1], [90, 1, 0.98], [180, 0, 1], [270, 1, 0.98],
         [360, 0, 1], [450, 1, 0.98], [540, 0, 1], [630, 1, 0.98],
       ],
-      delays: [0.00125, 0.00165], pipes: [145, 224, 560], intake: [795, 2150],
+      response: [5150, 1.32, 105], delays: [0.00125, 0.00165], pipes: [145, 224, 560], intake: [795, 2150],
       pulseBalance: 1, exhaustBalance: 0.97, turbo: 0, supercharger: 0, blowerCycles: 0, gearMeshCycles: 38,
     },
   },
@@ -205,10 +206,10 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       overrunPop: { gain: 1.45, tail: [[0.072, 0.48]] },
-      softWidth: 0.013, hardWidth: 0.006,
+      bass: 1.27, softWidth: 0.013, hardWidth: 0.006,
       events: evenSixEvents,
-      delays: [0.0013, 0.0017], pipes: [158, 218, 410], intake: [660, 2950],
-      pulseBalance: 1, exhaustBalance: 0.98, turbo: 0.96, supercharger: 0, blowerCycles: 0,
+      response: [4650, 1.12, 125], delays: [0.0013, 0.0017], pipes: [158, 218, 410], intake: [660, 2950],
+      pulseBalance: 1, exhaustBalance: 0.98, turbo: 0.96, turbine: [2670, 0.38, 23], supercharger: 0, blowerCycles: 0,
     },
   },
   moto: {
@@ -219,8 +220,8 @@ export const vehicleAudio = /** @type {const} */ ({
       downshiftRpm: 4750, shiftSeconds: 0.075, shiftLoadCut: 0.64,
     },
     timbre: {
-      softWidth: 0.012, hardWidth: 0.004, events: inlineFourEvents,
-      delays: [0.00065, 0.0009], pipes: [270, 455, 940], intake: [1470, 3500],
+      bass: 0.62, softWidth: 0.012, hardWidth: 0.004, events: inlineFourEvents,
+      response: [9350, 1.18, 72], delays: [0.00065, 0.0009], pipes: [270, 455, 940], intake: [1470, 3500],
       pulseBalance: 1, exhaustBalance: 0.99, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -238,12 +239,12 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       overrunPop: { gain: 1.65, tail: [[0.089, 0.27]] },
-      softWidth: 0.019, hardWidth: 0.0085,
+      bass: 1.22, softWidth: 0.019, hardWidth: 0.0085,
       events: [
         [0, 0, 1], [120, 1, 0.99], [240, 0, 1.01], [360, 1, 1], [480, 0, 0.99], [600, 1, 1.01],
       ],
-      delays: [0.0022, 0.0025], pipes: [115, 147, 305], intake: [485, 2050],
-      pulseBalance: 1, exhaustBalance: 0.98, turbo: 1, supercharger: 0, blowerCycles: 0,
+      response: [3950, 1.05, 145], delays: [0.0022, 0.0025], pipes: [115, 147, 305], intake: [485, 2050],
+      pulseBalance: 1, exhaustBalance: 0.98, turbo: 1, turbine: [2090, 0.39, 15], supercharger: 0, blowerCycles: 0,
     },
   },
   kaido: {
@@ -260,10 +261,10 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       overrunPop: { gain: 1.25, tail: [[0.047, 0.44], [0.113, 0.18]] },
-      softWidth: 0.015, hardWidth: 0.008,
+      bass: 1.33, softWidth: 0.015, hardWidth: 0.008,
       events: evenSixEvents,
-      delays: [0.0015, 0.0018], pipes: [170, 205, 395], intake: [615, 2650],
-      pulseBalance: 1, exhaustBalance: 0.97, turbo: 0.85, supercharger: 0, blowerCycles: 0,
+      response: [4750, 1.25, 118], delays: [0.0015, 0.0018], pipes: [170, 205, 395], intake: [615, 2650],
+      pulseBalance: 1, exhaustBalance: 0.97, turbo: 0.85, turbine: [2380, 0.35, 18], supercharger: 0, blowerCycles: 0,
     },
   },
   kansainx: {
@@ -279,9 +280,9 @@ export const vehicleAudio = /** @type {const} */ ({
       shiftLoadCut: 0.48,
     },
     timbre: {
-      softWidth: 0.014, hardWidth: 0.005,
+      bass: 1.22, softWidth: 0.014, hardWidth: 0.005,
       events: evenSixEvents,
-      delays: [0.0011, 0.0015], pipes: [188, 247, 545], intake: [830, 2300],
+      response: [5650, 1.42, 95], delays: [0.0011, 0.0015], pipes: [188, 247, 545], intake: [830, 2300],
       pulseBalance: 0.99, exhaustBalance: 0.96, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -294,9 +295,9 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       overrunPop: { gain: 1.55, tail: [[0.056, 0.55], [0.143, 0.24]] },
-      softWidth: 0.016, hardWidth: 0.006, events: inlineFourEvents,
-      delays: [0.0015, 0.0026], pipes: [128, 188, 380], intake: [620, 2410],
-      pulseBalance: 0.96, exhaustBalance: 0.91, turbo: 0.91, supercharger: 0, blowerCycles: 0,
+      bass: 1.28, softWidth: 0.016, hardWidth: 0.006, events: inlineFourEvents,
+      response: [3750, 1.03, 150], delays: [0.0015, 0.0026], pipes: [128, 188, 380], intake: [620, 2410],
+      pulseBalance: 0.96, exhaustBalance: 0.91, turbo: 0.91, turbine: [1980, 0.28, 12], supercharger: 0, blowerCycles: 0,
     },
   },
   escort: {
@@ -307,10 +308,10 @@ export const vehicleAudio = /** @type {const} */ ({
       downshiftRpm: 2420, shiftSeconds: 0.14, shiftLoadCut: 0.59,
     },
     timbre: {
-      overrunPop: { gain: 1.55, tail: [[0.056, 0.55], [0.143, 0.24]] },
-      softWidth: 0.016, hardWidth: 0.006, events: inlineFourEvents,
-      delays: [0.0015, 0.0026], pipes: [136, 195, 395], intake: [620, 2410],
-      pulseBalance: 0.96, exhaustBalance: 0.91, turbo: 0.91, supercharger: 0, blowerCycles: 0,
+      overrunPop: { gain: 1.32, tail: [[0.082, 0.48]] },
+      bass: 1.25, softWidth: 0.014, hardWidth: 0.005, events: inlineFourEvents,
+      response: [4150, 1.14, 130], delays: [0.0011, 0.00185], pipes: [148, 228, 485], intake: [755, 2760],
+      pulseBalance: 0.96, exhaustBalance: 0.96, turbo: 0.98, boostRpm: [2650, 4950], turbine: [2540, 0.34, 20], supercharger: 0, blowerCycles: 0,
     },
   },
   dmc: {
@@ -322,7 +323,7 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.024, hardWidth: 0.012, events: [[0, 0, 1], [90, 1, 0.94], [240, 0, 1], [330, 1, 0.94], [480, 0, 1], [570, 1, 0.94]],
-      delays: [0.002, 0.0033], pipes: [108, 158, 298], intake: [475, 1220],
+      response: [3250, 0.8, 180], delays: [0.002, 0.0033], pipes: [108, 158, 298], intake: [475, 1220],
       pulseBalance: 0.94, exhaustBalance: 0.88, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -341,7 +342,7 @@ export const vehicleAudio = /** @type {const} */ ({
     timbre: {
       maxRpm: 7500, softWidth: 0.016, hardWidth: 0.007,
       events: crossplaneEvents,
-      delays: [0.0018, 0.0031], pipes: [101, 133, 238], intake: [438, 1140],
+      response: [2800, 1.08, 195], delays: [0.0018, 0.0031], pipes: [101, 133, 238], intake: [438, 1140],
       pulseBalance: 0.91, exhaustBalance: 0.83, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -360,7 +361,7 @@ export const vehicleAudio = /** @type {const} */ ({
     timbre: {
       softWidth: 0.013, hardWidth: 0.0055,
       events: crossplaneEvents,
-      delays: [0.0012, 0.0021], pipes: [128, 165, 320], intake: [580, 1600],
+      response: [4050, 1.15, 155], delays: [0.0012, 0.0021], pipes: [128, 165, 320], intake: [580, 1600],
       pulseBalance: 0.96, exhaustBalance: 0.91, turbo: 0, supercharger: 0.11, blowerCycles: 42,
     },
   },
@@ -373,21 +374,21 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.019, hardWidth: 0.007, events: crossplaneEvents,
-      delays: [0.0018, 0.0029], pipes: [98, 143, 270], intake: [500, 1430],
+      response: [3500, 0.78, 160], delays: [0.0018, 0.0029], pipes: [98, 143, 270], intake: [500, 1430],
       pulseBalance: 0.93, exhaustBalance: 0.9, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
   'interceptor-c5': {
     voice: 'v8-modern',
     transmission: {
-      idleRpm: 725, redlineRpm: 6400, gearRedlineSpeedsMps: [15, 23, 32, 42, 50, 58],
-      reverseRedlineSpeedMps: 16.2, upshiftRpm: [3750, 6050],
-      downshiftRpm: 2050, shiftSeconds: 0.115, shiftLoadCut: 0.5,
+      idleRpm: 800, redlineRpm: 6400, gearRedlineSpeedsMps: [16, 24, 33, 41, 49, 59],
+      reverseRedlineSpeedMps: 16.2, upshiftRpm: [4000, 6150],
+      downshiftRpm: 2050, shiftSeconds: 0.105, shiftLoadCut: 0.5,
     },
     timbre: {
-      softWidth: 0.019, hardWidth: 0.007, events: crossplaneEvents,
-      delays: [0.0018, 0.0029], pipes: [98, 143, 270], intake: [500, 1430],
-      pulseBalance: 0.93, exhaustBalance: 0.9, turbo: 0, supercharger: 0, blowerCycles: 0,
+      softWidth: 0.015, hardWidth: 0.0055, events: crossplaneEvents,
+      response: [3850, 1.09, 135], delays: [0.00125, 0.00215], pipes: [108, 172, 365], intake: [645, 1970],
+      pulseBalance: 0.97, exhaustBalance: 0.95, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
   fuoco: {
@@ -400,8 +401,8 @@ export const vehicleAudio = /** @type {const} */ ({
     timbre: {
       softWidth: 0.014, hardWidth: 0.0055, events: [[0, 0, 1], [90, 1, 1], [180, 0, 1], [270, 1, 1],
         [360, 0, 1], [450, 1, 1], [540, 0, 1], [630, 1, 1]],
-      delays: [0.00135, 0.0018], pipes: [155, 245, 490], intake: [670, 2560],
-      pulseBalance: 1, exhaustBalance: 0.96, turbo: 0.92, supercharger: 0, blowerCycles: 0,
+      response: [4950, 1.2, 98], delays: [0.00135, 0.0018], pipes: [155, 245, 490], intake: [670, 2560],
+      pulseBalance: 1, exhaustBalance: 0.96, turbo: 0.92, turbine: [2850, 0.18, 9], supercharger: 0, blowerCycles: 0,
     },
   },
   countach: {
@@ -414,7 +415,7 @@ export const vehicleAudio = /** @type {const} */ ({
     timbre: {
       softWidth: 0.012, hardWidth: 0.005, events: [[0, 0, 1], [60, 1, 1], [120, 0, 1], [180, 1, 1], [240, 0, 1], [300, 1, 1],
         [360, 0, 1], [420, 1, 1], [480, 0, 1], [540, 1, 1], [600, 0, 1], [660, 1, 1]],
-      delays: [0.00095, 0.0012], pipes: [210, 330, 690], intake: [980, 2550],
+      response: [4700, 1.37, 112], delays: [0.00095, 0.0012], pipes: [210, 330, 690], intake: [980, 2550],
       pulseBalance: 0.99, exhaustBalance: 0.97, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
@@ -427,8 +428,8 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.023, hardWidth: 0.009, events: [[0, 0, 1], [180, 0, 0.93], [360, 1, 1], [540, 1, 0.94]],
-      delays: [0.0014, 0.0048], pipes: [88, 132, 277], intake: [410, 1850],
-      pulseBalance: 0.92, exhaustBalance: 0.8, turbo: 0.84, supercharger: 0, blowerCycles: 0,
+      response: [3850, 1.02, 165], delays: [0.0014, 0.0048], pipes: [88, 132, 277], intake: [410, 1850],
+      pulseBalance: 0.92, exhaustBalance: 0.8, turbo: 0.84, turbine: [2200, 0.27, 14], supercharger: 0, blowerCycles: 0,
     },
   },
   truck: {
@@ -440,8 +441,8 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.017, hardWidth: 0.008, events: evenSixEvents,
-      delays: [0.0034, 0.0042], pipes: [64, 98, 192], intake: [310, 1050],
-      pulseBalance: 0.94, exhaustBalance: 0.89, turbo: 0.3, supercharger: 0, blowerCycles: 0,
+      response: [1420, 0.72, 190], delays: [0.0034, 0.0042], pipes: [64, 98, 192], intake: [310, 1050],
+      pulseBalance: 0.94, exhaustBalance: 0.89, turbo: 0.3, boostRpm: [950, 1950], turbine: [1710, 0, 0], supercharger: 0, blowerCycles: 0,
     },
   },
   semi: {
@@ -453,8 +454,8 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.02, hardWidth: 0.009, events: evenSixEvents,
-      delays: [0.0045, 0.0056], pipes: [52, 79, 154], intake: [265, 900],
-      pulseBalance: 0.91, exhaustBalance: 0.84, turbo: 0.4, supercharger: 0, blowerCycles: 0,
+      response: [1140, 0.78, 205], delays: [0.0045, 0.0056], pipes: [52, 79, 154], intake: [265, 900],
+      pulseBalance: 0.91, exhaustBalance: 0.84, turbo: 0.4, boostRpm: [800, 1550], turbine: [1400, 0, 0], supercharger: 0, blowerCycles: 0,
     },
   },
   bus: {
@@ -466,8 +467,8 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.025, hardWidth: 0.013, events: evenSixEvents,
-      delays: [0.0036, 0.0047], pipes: [72, 105, 174], intake: [300, 955],
-      pulseBalance: 0.97, exhaustBalance: 0.92, turbo: 0.2, supercharger: 0, blowerCycles: 0,
+      response: [1190, 0.55, 195], delays: [0.0036, 0.0047], pipes: [72, 105, 174], intake: [300, 955],
+      pulseBalance: 0.97, exhaustBalance: 0.92, turbo: 0.2, boostRpm: [900, 1750], turbine: [1640, 0, 0], supercharger: 0, blowerCycles: 0,
     },
   },
   swat: {
@@ -479,8 +480,8 @@ export const vehicleAudio = /** @type {const} */ ({
     },
     timbre: {
       softWidth: 0.022, hardWidth: 0.009, events: crossplaneEvents,
-      delays: [0.0031, 0.0044], pipes: [78, 115, 223], intake: [365, 1250],
-      pulseBalance: 0.92, exhaustBalance: 0.85, turbo: 0.42, supercharger: 0, blowerCycles: 0,
+      response: [1840, 0.74, 180], delays: [0.0031, 0.0044], pipes: [78, 115, 223], intake: [365, 1250],
+      pulseBalance: 0.92, exhaustBalance: 0.85, turbo: 0.42, boostRpm: [1100, 2400], turbine: [1860, 0, 0], supercharger: 0, blowerCycles: 0,
     },
   },
 });

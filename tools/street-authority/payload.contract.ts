@@ -21,7 +21,8 @@ test('street HTTP payloads survive the backend schema unchanged', async () => {
   const http = {
     post(url: string, request: StreetRequest) {
       calls.push({ url, body: JSON.parse(JSON.stringify(request)) });
-      return of<StreetResponse>({ receipt: null, collected: null });
+      const trafficIds = request.action.kind === 'progress' ? request.traffic?.map(c => c.id) : undefined;
+      return of<StreetResponse>({ receipt: null, collected: null, trafficIds });
     },
   };
   const injector = Injector.create({ providers: [{ provide: HttpClient, useValue: http }] });
@@ -40,7 +41,7 @@ test('street HTTP payloads survive the backend schema unchanged', async () => {
 
   assert.deepEqual(calls.map(({ body }) => body.action), [
     { kind: 'progress' }, { kind: 'deposit' }, { kind: 'withdraw', instanceId },
-    { kind: 'enter', source: car.id }, { kind: 'pick', origin: position, direction },
+    { kind: 'progress' }, { kind: 'enter', source: car.id }, { kind: 'pick', origin: position, direction },
     { kind: 'toll', plaza: 'sp070-e', pass, intent: 'pay' },
     { kind: 'toll', plaza: 'cacapava-w', pass, intent: 'run' },
   ]);

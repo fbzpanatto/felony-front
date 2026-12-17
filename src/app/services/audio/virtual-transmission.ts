@@ -1,5 +1,8 @@
 import { clamp, lerp } from '../../models/utils';
 
+// Scaling road speed back to stock can leave a shift boundary a few ULPs away.
+const RPM_EPSILON = 1e-8;
+
 export interface VirtualTransmissionProfile {
   readonly idleRpm: number;
   readonly redlineRpm: number;
@@ -18,7 +21,7 @@ export class VirtualTransmission {
   private shiftRemaining = 0;
   private downshifting = false;
 
-  constructor(private readonly profile: VirtualTransmissionProfile) {
+  constructor(readonly profile: VirtualTransmissionProfile) {
     this.rpm = profile.idleRpm;
   }
 
@@ -39,19 +42,19 @@ export class VirtualTransmission {
     let gear = this.gear ?? -1;
     if (gear < 0) {
       gear = 0;
-      while (gear < topGear && this.coupledRpm(forwardSpeed, gear) >= upshift) gear++;
+      while (gear < topGear && this.coupledRpm(forwardSpeed, gear) + RPM_EPSILON >= upshift) gear++;
     } else {
       this.shiftRemaining = Math.max(0, this.shiftRemaining - dt);
       if (this.shiftRemaining === 0) {
         const rpm = this.coupledRpm(forwardSpeed, gear);
-        if (gear < topGear && rpm >= (throttle > 0 ? upshift : profile.redlineRpm)) {
+        if (gear < topGear && rpm + RPM_EPSILON >= (throttle > 0 ? upshift : profile.redlineRpm)) {
           gear++;
           this.downshifting = false;
           this.shiftRemaining = profile.shiftSeconds;
         } else if (gear > 0) {
           const lowerGearRpm = this.coupledRpm(forwardSpeed, gear - 1);
           const kickdownRpm = throttle * upshift * 0.90;
-          if (lowerGearRpm < upshift && (rpm <= profile.downshiftRpm || lowerGearRpm < kickdownRpm)) {
+          if (lowerGearRpm + RPM_EPSILON < upshift && (rpm <= profile.downshiftRpm + RPM_EPSILON || lowerGearRpm + RPM_EPSILON < kickdownRpm)) {
             gear--;
             this.downshifting = true;
             this.shiftRemaining = profile.shiftSeconds;

@@ -1,11 +1,21 @@
-import type { TownSpan } from './town-pack';
+import { ENTRANCE_SPLIT, type TownPack, type TownSpan } from './town-pack';
 
 function alignment(a: TownSpan, b: TownSpan, node: number): number {
   const sign = (a.a === node) === (b.a === node) ? 1 : -1;
   return sign*(a.dx*b.dx + a.dz*b.dz)*Math.sqrt(a.invLengthSq*b.invLengthSq);
 }
 
-export function markingGaps(connections: ReadonlyMap<number, TownSpan[]>, split: number) {
+const cache = new WeakMap<TownPack, ReadonlyMap<number, number>>();
+
+export function markingGaps(pack: TownPack): ReadonlyMap<number, number> {
+  const previous = cache.get(pack);
+  if (previous) return previous;
+  const gaps = computeGaps(pack.connections, ENTRANCE_SPLIT);
+  cache.set(pack, gaps);
+  return gaps;
+}
+
+function computeGaps(connections: ReadonlyMap<number, TownSpan[]>, split: number) {
   const gaps = new Map<number, number>();
   for (const [node, links] of connections) {
     if (links.length < 3 || node === split) continue;

@@ -40,7 +40,7 @@ const ROLE_KIND: Record<Role, Kind> = { head: 'white', tail: 'red', reverse: 're
 const GLOW: Record<Role, number> = { head: 0xfff1d6, tail: 0xff2626, reverse: 0xffffff, blinkL: 0xff8a00, blinkR: 0xff8a00 };
 const APERTURE_GRID = 256;
 
-export async function loadLampMask(url: string, maxSize = Infinity): Promise<THREE.DataTexture> {
+export async function loadLampMask(url: string, maxSize = Infinity, gain = 1): Promise<THREE.DataTexture> {
   const { image } = await new THREE.TextureLoader().loadAsync(url);
   const canvas = document.createElement('canvas');
   const source = image as HTMLImageElement;
@@ -53,7 +53,7 @@ export async function loadLampMask(url: string, maxSize = Infinity): Promise<THR
   ctx.drawImage(source, 0, 0, width, height);
   const { data } = ctx.getImageData(0, 0, width, height);
   const pixels = new Uint8Array(width * height);
-  for (let i = 0; i < pixels.length; i++) pixels[i] = data[i * 4];
+  for (let i = 0; i < pixels.length; i++) pixels[i] = Math.min(255, data[i * 4] * gain);
   const mask = new THREE.DataTexture(pixels, width, height, THREE.RedFormat);
   mask.minFilter = THREE.LinearMipmapLinearFilter;
   mask.magFilter = THREE.LinearFilter;
@@ -182,7 +182,7 @@ function inZones(zones: readonly Zone[], q: THREE.Vector3, grow: number): boolea
   return zones.some(([x, y, z, r]) => Math.hypot(q.x - x, q.y - y, q.z - z) < r * grow);
 }
 
-export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, zones: LampZones = {}, masks: LampMaps<THREE.DataTexture> = {}, rearPanelZ?: number, mapZones: LampZones = {}): TextureLamps {
+export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData | null, zones: LampZones = {}, masks: LampMaps<THREE.DataTexture> = {}, rearPanelZ?: number, mapZones: LampZones = {}): TextureLamps {
   const index = geo.getIndex()!;
   const pos = geo.getAttribute('position');
   const uv = geo.getAttribute('uv');
@@ -206,7 +206,6 @@ export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, 
     const x = (pos.getX(ids[0]) + pos.getX(ids[1]) + pos.getX(ids[2])) / 3;
     const z = (pos.getZ(ids[0]) + pos.getZ(ids[1]) + pos.getZ(ids[2])) / 3;
     c.set(x, (pos.getY(ids[0]) + pos.getY(ids[1]) + pos.getY(ids[2])) / 3, z);
-    const kinds = new Set([texelKind(pixels, cu, cv), ...u.map((s, i) => texelKind(pixels, (s + cu) / 2, (v[i] + cv) / 2))]);
     if (apertures.length) {
       const u0 = Math.min(...u), v0 = Math.min(...v), u1 = Math.max(...u), v1 = Math.max(...v);
       const onRearPanel = rearPanelZ === undefined || (z <= rearPanelZ &&
@@ -219,6 +218,7 @@ export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, 
         if (!bounds || inZones(bounds, c, 1)) tris[role].push(t);
       }
     }
+    if (!pixels) continue;
     for (const role of zoned) {
       const lenses = zones[role]!;
       if (!inZones(lenses, c, 3)) continue;
@@ -231,6 +231,7 @@ export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, 
         break;
       }
     }
+    const kinds = new Set([texelKind(pixels, cu, cv), ...u.map((s, i) => texelKind(pixels, (s + cu) / 2, (v[i] + cv) / 2))]);
     for (const kind of kinds) {
       const role = kind && roleOf(kind, x, z, front, rear);
       if (role && !zones[role] && !masks[role]) tris[role].push(t);
@@ -250,6 +251,7 @@ export function buildTextureLamps(geo: THREE.BufferGeometry, pixels: ImageData, 
       parts[role] = { geometry: part, mask: baked, aperture: true };
       continue;
     }
+    if (!pixels) continue;
     const zone = zones[role];
     const kinds = new Set(zone?.map(z => z[4] ?? ROLE_KIND[role]) ?? [ROLE_KIND[role]]);
     const rules = [...kinds].map(kind => ({ kind, zone: zone ? zoneMask(geo, zone.filter(z => (z[4] ?? ROLE_KIND[role]) === kind), MASK_SIZE) : null }));
@@ -336,5 +338,7 @@ export function attachTextureLamps(root: THREE.Object3D, skin: THREE.Object3D, l
     bodyMesh.add(mesh);
     overlays.push({ role, mesh });
   }
-  textureLampRigs.set(root, { drivers, overlays, distant: false });
+  const existing = textureLampRigs.get(root);
+  if (existing?.drivers === drivers) existing.overlays.push(...overlays);
+  else textureLampRigs.set(root, { drivers, overlays, distant: false });
 }

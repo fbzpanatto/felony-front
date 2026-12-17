@@ -1,4 +1,4 @@
-import { playTrafficHorn } from './sfx';
+import { playTrafficHorn } from './vehicle-horn';
 
 const HELI_RANGE = 320;
 const HELI_PEAK = 0.48;
@@ -92,7 +92,7 @@ export class PursuitAmbience {
     this.hornIn -= dt;
     if (this.hornIn > 0) return;
     this.hornIn = HORN_MIN_GAP + Math.random() * (HORN_MAX_GAP - HORN_MIN_GAP);
-    playTrafficHorn(this.ctx, this.master, 62 + Math.random() * 28, Math.random());
+    playTrafficHorn(this.master, 62 + Math.random() * 28, Math.random());
   }
 
   mute(): void {

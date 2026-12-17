@@ -2,7 +2,7 @@
 
 Open the relevant repository instructions ([AGENTS.md](../../AGENTS.md) or [CLAUDE.md](../../CLAUDE.md)) and the [handoff protocol](handoff.md). Use this tracker to find the vehicle's record. The record owns the approval history and evidence. Keep its tracker row in sync at handoff.
 
-The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPECS](../../src/app/models/constants.ts). Bench-only prototypes have their own rows. **Unassessed** means this tracker has no verified stage record for that vehicle. Create a record from the [status template](vehicle-template.md) when production work starts.
+The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPECS](../../src/app/models/street-config.ts). Bench-only prototypes have their own rows. **Unassessed** means this tracker has no verified stage record for that vehicle. Create a record from the [status template](vehicle-template.md) when production work starts.
 
 | ID | Current stage | Approval status | Record |
 | --- | --- | --- | --- |

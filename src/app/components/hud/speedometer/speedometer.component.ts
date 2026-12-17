@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { EngineInstruments } from '../../../services/audio/engine-instruments';
 import { DecimalPipe } from '@angular/common';
 
 const REDLINE_FROM = 0.55;
@@ -25,6 +26,16 @@ export class SpeedometerComponent {
   readonly limiter = input.required<boolean>();
   readonly wrongWay = input.required<boolean>();
   readonly overLimit = input.required<boolean>();
+  readonly engine = inject(EngineInstruments);
+  readonly displayedGear = computed(() => {
+    const mode = this.gear();
+    if (mode !== 'D') return mode;
+    const gear = this.engine.gear();
+    return gear === -1 ? 'R' : String(gear ?? mode);
+  });
+  readonly showRpm = computed(() => this.gear() !== 'PÉ' && this.engine.redline() > 0);
+  readonly rpmPercent = computed(() => Math.min(100, 100 * this.engine.rpm() / Math.max(1, this.engine.redline())));
+  readonly rpmLabel = computed(() => Math.round(this.engine.rpm() / 50) * 50);
   readonly boostLevel = computed(() => Math.max(0, Math.min(100, this.boost())));
   readonly integrityLevel = computed(() => Math.max(0, Math.min(100, this.integrity())));
   readonly scaleMaximum = computed(() => this.unit().toLowerCase() === 'mph' ? 200 : 300);

@@ -9,7 +9,7 @@ export const TRUCK_LIVERY_ASPECT = 3.35;
  */
 export const CAB_LEN = 2.50;
 /** Recuo do bico em relação à ponta do envelope. */
-export const NOSE_INSET = 0.60;
+export { NOSE_INSET } from '../../../../models/trailer-dimensions';
 /** Recuo da traseira da caçamba (sobra para o pára-choque). */
 export const BOX_REAR_INSET = 0.12;
 export const CAB_HALF_WIDTH_RATIO = 0.44;

@@ -1,8 +1,11 @@
+import { lightSurfaceY } from '../../places/campos-town/town-light-surface';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import { escalationFor } from '../../../models/escalation';
 import { Vehicle } from '../../../models/vehicle';
 import type { PoliceContext } from '../model';
+import { CAMPOS_TOP } from '../../../models/world-descriptor';
+import { loadTown } from '../../places/campos-town/town-loader';
 import { StreetHeli } from './street-heli';
 import { StreetSense, type SenseCity } from './street-sense';
 
@@ -36,6 +39,40 @@ function run(s: ReturnType<typeof setup>, seconds: number, wave = 1): void {
 }
 
 describe('street helicopter', () => {
+  it('projects the light across both slopes without changing the shared plane', () => {
+    const s = setup();
+    const level = (x: number, z: number) => 980 + x * .12 - z * .05;
+    spyOn(openCity, 'wheelSurface').and.callFake((x,z) => ({ ...flat, absoluteY: true, y: level(x,z) }));
+    run(s, 1);
+    const spot = s.scene.children.find(child => child instanceof THREE.Mesh) as THREE.Mesh;
+    const vertices = spot.geometry.getAttribute('position');
+    const uv = spot.geometry.getAttribute('uv');
+    expect(vertices.count).toBeGreaterThan(4);
+    expect(spot.geometry).not.toBe(graphics.geo['plane']);
+    for (let i = 0; i < vertices.count; i++) {
+      const x = spot.position.x + vertices.getX(i), z = spot.position.z + vertices.getZ(i);
+      expect(spot.position.y + vertices.getY(i)).toBeCloseTo(level(x,z) + .09, 4);
+      expect(x - (uv.getX(i) - .5) * 26).toBeCloseTo(s.heli.pos!.x, 4);
+      expect(z + (uv.getY(i) - .5) * 26).toBeCloseTo(s.heli.pos!.y, 4);
+    }
+  });
+
+  it('keeps the projected grid above the uphill curb in Campos', async () => {
+    const world = await loadTown();
+    let curbs = 0;
+    for (let x = 5966; x <= 6004; x += 2) {
+      for (let z = -47686; z <= -47662; z += 2) {
+        const u = x - CAMPOS_TOP.x, v = z - CAMPOS_TOP.z;
+        const gap = world.pack.clearance(u,v);
+        if (gap < .7 || gap > 2.1) continue;
+        const level = CAMPOS_TOP.y + world.grade.at(u,v);
+        expect(lightSurfaceY(world,x,z)!).toBeGreaterThanOrEqual(level + .16);
+        curbs++;
+      }
+    }
+    expect(curbs).toBeGreaterThan(0);
+  });
+
   it('stays grounded below its heat', () => {
     const s = setup(escalationFor(1).heliHeat - 1);
     run(s, 5);

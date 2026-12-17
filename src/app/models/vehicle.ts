@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VEHICLE_PAINTS } from './vehicle-paints';
 import { BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from './constants';
+import { ReverseTurn } from './reverse-turn';
 import { VehiclePhysics, type VehicleControls, type VehicleDriveAdapter } from './vehicle-physics';
 import { GutterContact, type GutterProbe } from './gutter';
 import { VehicleVisuals, type VehicleEngineEffects } from './vehicle-visuals';
@@ -147,7 +148,35 @@ export class Vehicle {
   public punctureTimer: number = 0;
   public sinceHit: number = 0;
   public contact: number = 0;
-  public flatTires: number = 0;
+  private flats?: Map<number, number>;
+
+  get wheelContacts() { return this.visuals.wheelContacts; }
+  get flatTires(): number { return this.flats?.size ?? 0; }
+  set flatTires(count: number) {
+    const n = Math.max(0, Math.min(32, Math.trunc(count)));
+    if (!n) {
+      this.flats?.clear();
+      return;
+    }
+    this.flats ??= new Map();
+    while (this.flats.size > n) this.flats.delete(this.flats.keys().next().value!);
+    for (let i = 0; this.flats.size < n; i++) if (!this.flats.has(i)) this.flats.set(i, 0);
+  }
+
+  punctureWheel(index: number, lateral: number): boolean {
+    this.flats ??= new Map();
+    if (this.flats.has(index)) return false;
+    this.flats.set(index, Math.abs(lateral) < 0.1 ? 0 : Math.sign(lateral));
+    this.tireHealT = 0;
+    return true;
+  }
+
+  get tirePull(): number {
+    if (!this.flats) return 0;
+    let bias = 0;
+    for (const side of this.flats.values()) bias += side;
+    return Math.max(-2, Math.min(2, bias)) * 0.065;
+  }
   public tireHealT: number = 0;
   public speedMult: number = 1;
   public limiter: boolean = false;
@@ -160,6 +189,7 @@ export class Vehicle {
   public slipAngle: number = 0;
   /** Ângulo (rad) em que este carro roda no drift — muda com pneu e acerto. */
   public get driftSpinSlip(): number { return this.physics.driftSpinSlip(this); }
+  private readonly reverseTurn = new ReverseTurn();
   private readonly physics = new VehiclePhysics();
   public traumaTimer: number = 0;
   public spinRate: number = 0;
@@ -319,6 +349,10 @@ export class Vehicle {
     if (this.gutterProbe && this.role === 'player' && dt > 0) {
       (this.gutter ??= new GutterContact()).step(this, wheels, this.gutterProbe, dt);
     } else this.gutter = undefined;
+    if (this.reverseTurn.engage(this, ctl)) {
+      const offroad = adapter?.offroad ?? this.physics.offroadFraction(this, wheels, isOnRoad, adapter?.surfaceAt);
+      return this.reverseTurn.step(this, ctl, dt, grade, offroad, adapter);
+    }
     return this.physics.step(this, wheels, dt, ctl, isOnRoad, grade, adapter);
   }
 
@@ -352,6 +386,7 @@ export class Vehicle {
     this.driftSide = 0;
     this.driftSpinT = 0;
     this.traumaTimer = 0;
+    this.reverseTurn.reset();
     this.physics.resetDrift();
     this.braking = false;
     this.stun = 0;

@@ -1,3 +1,4 @@
+import { ROAD_MARKINGS } from './road-markings';
 import { CONFIG, VEHICLE_SPECS } from './constants';
 import {
   ROAD_PROFILE_IDS,
@@ -63,12 +64,11 @@ describe('roadCrossSection', () => {
   });
 
   it('gives curb access and refuge only to their matching traffic and pedestrian policies', () => {
-    const oneWay = ROAD_PROFILES['local-one-way-v1'];
     const local = ROAD_PROFILES['local-two-way-v1'];
     const boulevard = ROAD_PROFILES['boulevard-v1'];
     const express = ROAD_PROFILES['express-arterial-v1'];
-    expect(oneWay.markings.directionArrows).toBeTrue();
-    expect(local.markings.center).toBe('solid');
+    expect(ROAD_MARKINGS['local-one-way-v1'].directionArrows).toBeTrue();
+    expect(ROAD_MARKINGS['local-two-way-v1'].center).toBe('solid');
     expect(local.pedestrianCrossing).toBe('marked-junction');
     expect(boulevard.median).toEqual({ kind: 'planted', width: 4, openings: 'designated-junctions' });
     expect(boulevard.access).toBe('junctions-only');

@@ -1,8 +1,11 @@
+import { lightSurfaceY } from '../../places/campos-town/town-light-surface';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import type { WaveEscalation } from '../../../models/escalation';
 import { TAU } from '../../../models/utils';
+import { ROAD_DEPTH } from '../../graphics/road-depth';
 import { underStreetFlyover } from '../../game/street-overpass-support';
+import type { TownPlace } from '../../places/campos-town/town-place';
 import type { GraphicsService } from '../../graphics.service';
 import type { PoliceContext } from '../model';
 import type { SenseCity, StreetSense } from './street-sense';
@@ -25,10 +28,11 @@ const probeNormal = new THREE.Vector2();
 export class StreetHeli {
   private heli: Heli | null = null;
   private cd = 0;
+  private spotGeometry?: THREE.PlaneGeometry;
 
   constructor(
     private readonly graphics: Pick<GraphicsService, 'geo' | 'mat' | 'tex'>,
-    private readonly city: SenseCity,
+    private readonly city: SenseCity & { town?: TownPlace | null },
     private readonly scene: THREE.Scene,
     private readonly roll: () => number = Math.random,
     private readonly model?: Promise<THREE.Group | null>,
@@ -41,6 +45,29 @@ export class StreetHeli {
   private baseY(x: number, z: number): number {
     const surface = this.city.wheelSurface(x, z);
     return surface.absoluteY ? surface.y : 0;
+  }
+
+  private projectSpot({ pos, spot }: Heli, base: number): void {
+    // Keep the grid on the road and slide the glow between two-metre samples.
+    const x = Math.round(pos.x / 2) * 2, z = Math.round(pos.y / 2) * 2;
+    const vertices = spot.geometry.getAttribute('position');
+    const uv = spot.geometry.getAttribute('uv');
+    const moved = !spot.visible || x !== spot.position.x || z !== spot.position.z;
+    for (let i = 0; i < vertices.count; i++) {
+      const wx = x + vertices.getX(i), wz = z + vertices.getZ(i);
+      uv.setXY(i, .5 + (wx - pos.x) / 26, .5 - (wz - pos.y) / 26);
+      if (moved) {
+        const world = this.city.town?.at(wx, wz);
+        const y = (world && lightSurfaceY(world, wx, wz)) ?? this.baseY(wx, wz);
+        vertices.setY(i, y - base);
+      }
+    }
+    uv.needsUpdate = true;
+    if (!moved) return;
+    spot.visible = true;
+    spot.position.set(x, base + .09, z);
+    vertices.needsUpdate = true;
+    spot.geometry.computeBoundingSphere();
   }
 
   reset(): void {
@@ -84,7 +111,7 @@ export class StreetHeli {
     h.group.rotation.y += dt * 0.5;
     h.mainRotor.rotation.y += dt * 34;
     if (h.tailRotor) h.tailRotor.rotation.x += dt * 120;
-    h.spot.position.set(h.pos.x, base + 0.09, h.pos.y);
+    this.projectSpot(h, base);
     h.spot.material.opacity = 0.35 + Math.sin(ctx.time * 3) * 0.08;
   }
 
@@ -120,10 +147,12 @@ export class StreetHeli {
     part(mat['neonRed']!, 0.5, 0.4, 0.5, 0, -1.2, 3);
     part(mat['metal']!, 15, 0.14, 1, 0, 0, 0, mainRotor);
     part(mat['metal']!, 1, 0.14, 15, 0, 0, 0, mainRotor);
-    const spot = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>(geo['plane'], new THREE.MeshBasicMaterial({
+    this.spotGeometry ??= new THREE.PlaneGeometry(28, 28, 14, 14).rotateX(-Math.PI / 2);
+    const spot = new THREE.Mesh(this.spotGeometry, new THREE.MeshBasicMaterial({
+      ...ROAD_DEPTH,
       map: tex['glow'], color: 0xfff2b0, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
     }));
-    spot.scale.set(26, 1, 26);
+    spot.visible = false;
     this.scene.add(spot, group);
     const a = this.roll() * TAU;
     const pos = new THREE.Vector2(x + Math.cos(a) * CONFIG.HELI_SPAWN_DIST, z + Math.sin(a) * CONFIG.HELI_SPAWN_DIST);

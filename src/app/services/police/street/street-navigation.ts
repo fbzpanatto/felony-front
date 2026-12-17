@@ -1,0 +1,443 @@
+import { CONFIG } from '../../../models/constants';
+import { turnSpeedFor } from '../../../models/drive-math';
+import { clamp, lerp } from '../../../models/utils';
+import { STREET_STOP_MARGIN } from '../../city/street-signals';
+import type { AimPoint } from '../../traffic/car-step-motion';
+import { nearestDir } from '../../traffic/grid-dir';
+import { VERT_GATE } from '../../traffic/scan-passes';
+import { nearestOnPaths, type PathHit, type StreetLaneGraph, type StreetPath } from '../../traffic/street/lane-graph';
+import type { PoliceContext } from '../model';
+import { StreetRouteField } from './street-route';
+import type { StreetSense } from './street-sense';
+import type { StreetContainment } from './street-containment';
+import type { CopClasses } from './street-cop-class';
+import { leadTurn, pursuitBrake, racingLine } from './pursuit-driving';
+import type { StreetWallSight } from './street-wall-sight';
+import type { StreetCop } from './street-cop';
+import type { StreetPoliceDeps } from './street-police-deps';
+import { LOOK_BASE, LOOK_PER_MPS, DIRECT_EXIT, REBIND_EVERY, MIN_CURV, ROUTE_HEADING_SPEED } from './street-driving-limits';
+
+const DIRECT_ENTER = 70;
+const LOST_ROAD_M = 40;
+const LEAD_MAX_S = 0.8;
+const REBIND_M = 18;
+const DETACH_M = 8;
+const PATROL_SHARE = 0.9;
+const SEARCH_SPEED = 20;
+const OFFRAIL_LOOK = 20;
+const WANDER_M = 25;
+const CORNER_BRAKE_SHARE = 0.6;
+const CORNER_FLOOR = 4;
+const CORNER_REACH_M = 80;
+const ROUTE_LOOK_S = 0.25;
+const ROUTE_EVERY_S = 0.5;
+const ROUTE_BUDGET_MS = 2;
+const ROUTE_SNAP_M = 18;
+const SEARCH_SPLIT_LOST_S = 0.5;
+const SEARCH_SPLIT_REACH_M = 38;
+
+export class StreetNavigation {
+  graph: StreetLaneGraph;
+  paths: readonly StreetPath[];
+  field: StreetRouteField;
+  private routeAge = 0;
+  private routeLook = 0;
+  private routeFrame?: number;
+  searchSplit: { unit: StreetCop; approach: number; exit: number } | null = null;
+  railAimDistance = 0;
+  playerTop = 0;
+  interceptPath = -1;
+  private readonly hit: PathHit = { path: 0, s: 0, dist: 0, seg: 0 };
+
+  constructor(
+    private readonly deps: StreetPoliceDeps,
+    private readonly classes: CopClasses,
+    private readonly sense: StreetSense,
+    private readonly list: readonly StreetCop[],
+    private readonly walls: StreetWallSight,
+    private readonly containment: StreetContainment,
+    readonly aim: AimPoint,
+  ) {
+    this.graph = deps.graph;
+    this.paths = deps.graph.paths;
+    this.field = new StreetRouteField(deps.graph, classes.medium.pursuitSpec);
+  }
+
+  reset(): void {
+    this.routeAge = this.routeLook = 0;
+    this.routeFrame = undefined;
+    this.searchSplit = null;
+    this.field.invalidate();
+    this.interceptPath = -1;
+  }
+
+  useGraph(graph = this.deps.graph): void {
+    if (graph === this.graph) return;
+    this.graph = graph;
+    this.paths = graph.paths;
+    this.field = new StreetRouteField(graph, this.classes.medium.pursuitSpec);
+    this.searchSplit = null;
+    this.interceptPath = -1;
+    this.routeLook = 0;
+    for (const sc of this.list) {
+      sc.turnSide = 0;
+      sc.threePoint.cancel();
+      sc.onRail = sc.roadOk = false;
+      sc.next = -1;
+      sc.rebindT = 0;
+      this.rebind(sc, 0);
+    }
+  }
+
+  splitSearch(heat: number): void {
+    const { anchorAge, observedVelocity } = this.sense;
+    if (heat < 1 || anchorAge === 0 || this.sense.trailCold()) {
+      if (this.searchSplit) this.searchSplit.unit.fieldSeq = -1;
+      this.searchSplit = null;
+      return;
+    }
+    if (this.searchSplit || !this.field.valid || anchorAge < SEARCH_SPLIT_LOST_S || anchorAge >= CONFIG.COP_MEMORY ||
+      observedVelocity.lengthSq() <= ROUTE_HEADING_SPEED ** 2) return;
+
+    for (const lead of this.list) {
+      if (!lead.onRail || lead.mode !== 'chase' || !lead.car.alive) continue;
+      const approach = this.paths[lead.path]!;
+      if (approach.kind !== 'lane' || approach.succ.length !== 2 || approach.length - lead.s > SEARCH_SPLIT_REACH_M) continue;
+      const primary = this.paths[lead.next];
+      if (!primary || !approach.succ.includes(primary.id) || primary.kind !== 'connector' ||
+        this.graph.junctions[primary.junction]?.kind !== 'junction') continue;
+      const alternate = this.paths[approach.succ[0] === primary.id ? approach.succ[1]! : approach.succ[0]!]!;
+      const mainRoad = this.paths[primary.succ[0]!], sideRoad = this.paths[alternate.succ[0]!];
+      if (alternate.kind !== 'connector' || alternate.junction !== primary.junction || mainRoad?.kind !== 'lane' ||
+        sideRoad?.kind !== 'lane' || mainRoad.edgeId === sideRoad.edgeId ||
+        !Number.isFinite(this.field.cost[alternate.id])) continue;
+      const wing = this.list.find(unit => unit !== lead && unit.onRail && unit.mode === 'chase' && unit.car.alive && unit.car.stun <= 0 &&
+        unit.path === approach.id && unit.s < lead.s && approach.length - unit.s <= SEARCH_SPLIT_REACH_M && unit.next === primary.id);
+      if (!wing) continue;
+      this.searchSplit = { unit: wing, approach: approach.id, exit: alternate.id };
+      this.chooseNext(wing);
+      return;
+    }
+  }
+
+  route(dt: number, heat: number, frameTime?: number): void {
+    if (heat < 1 || this.sense.trailCold()) {
+      this.field.invalidate();
+      return;
+    }
+    this.routeAge += dt;
+    this.routeLook -= dt;
+    if (frameTime !== undefined && this.routeFrame === frameTime) return;
+    const pending = this.field.pending;
+    this.field.pump(ROUTE_BUDGET_MS);
+    if (pending) {
+      this.routeFrame = frameTime;
+      return;
+    }
+    if (this.routeLook > 0) return;
+    this.routeLook = ROUTE_LOOK_S;
+    const { anchor } = this.sense;
+    const velocity = this.sense.observedVelocity;
+    const speed = velocity.length();
+    const moving = speed > ROUTE_HEADING_SPEED;
+    const hx = moving ? velocity.x / speed : 0, hz = moving ? velocity.y / speed : 0;
+    const lead = moving && this.sense.anchorAge === 0 ? Math.min(32, speed * 0.7) : 0;
+    const graph = this.graph, y = this.sense.observedY;
+    this.interceptPath = -1;
+    if (lead && nearestOnPaths(graph, anchor.x + hx * lead, anchor.y + hz * lead, true, ROUTE_SNAP_M, hx, hz, this.hit, y)) {
+      this.interceptPath = this.hit.path;
+    } else if (!nearestOnPaths(graph, anchor.x, anchor.y, true, ROUTE_SNAP_M, hx, hz, this.hit, y) &&
+      (!moving || !nearestOnPaths(graph, anchor.x, anchor.y, true, ROUTE_SNAP_M, 0, 0, this.hit, y))) return;
+    if (this.field.valid && this.hit.path === this.field.target && this.routeAge < ROUTE_EVERY_S) return;
+    this.routeFrame = frameTime;
+    this.field.build(this.hit.path, this.hit.s, ROUTE_BUDGET_MS);
+    this.routeAge = 0;
+  }
+
+  chaseCap(sc: StreetCop): number {
+    const top = sc.car.spec.maxSpeed;
+    return this.playerTop > 0 ? Math.min(top, this.playerTop * sc.capScale) : top;
+  }
+
+  patrolStop(sc: StreetCop): number {
+    const signals = this.graph === this.deps.graph ? this.deps.signals : undefined;
+    if (!signals || sc.mode !== 'patrol' || !sc.onRail || sc.next < 0) return Infinity;
+    const remaining = this.paths[sc.path]!.length - sc.s - sc.car.halfLen;
+    signals.demand(sc.path, remaining);
+    if (remaining < STREET_STOP_MARGIN - 0.00001 || signals.color(sc.path) === 'green') return Infinity;
+    sc.jamT = 0;
+    sc.stuckT = 0;
+    return remaining - STREET_STOP_MARGIN;
+  }
+
+  pickDirect(sc: StreetCop, dist: number, ctx: PoliceContext, dt = 0): void {
+    const c = sc.car, city = this.deps.city, sense = this.sense;
+    sc.radioAim = sc.seenAge !== 0 && sense.observedY !== undefined && sense.anchorAge < CONFIG.COP_MEMORY
+      && Math.abs(c.roadY - sense.observedY) < VERT_GATE && !city.isOnRoad(sense.anchor.x, sense.anchor.y, 0);
+    if (sc.radioAim) dist = c.pos.distanceTo(sense.anchor);
+    sc.direct = !sc.turnSide && !(sc.onRail && sc.passing) && sc.rearTime <= 0 && sc.escapeT <= 0 && sc.mode === 'chase' && (sc.seenAge === 0 || sc.radioAim)
+      && (dist < (sc.direct ? DIRECT_EXIT : DIRECT_ENTER) ||
+        (sc.seenAge === 0 && !c.onViaduct && dist <= CONFIG.COP_VIEW &&
+          (ctx.player.pos.x - c.pos.x) * Math.sin(c.angle) + (ctx.player.pos.y - c.pos.y) * Math.cos(c.angle) > dist * 0.9));
+    if (!sc.direct) { sc.grassPursuit = false; return; }
+    this.predictAim(sc, dist, ctx);
+    const contact = sc.radioAim ? sense.anchor : ctx.player.pos;
+    const leavingRoad = !city.isOnRoad(contact.x, contact.y, 0) && !city.isOnRoad(this.aim.x, this.aim.z, 0);
+    const crossingGrass = leavingRoad || sc.grassPursuit || !city.isOnRoad(c.pos.x, c.pos.y, 0);
+    let onGrass = false;
+
+    const dx = this.aim.x - c.pos.x, dz = this.aim.z - c.pos.y;
+    const radius = c.spec.wid * 0.5;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2));
+    if (c.onPlaceRoad && dist < DIRECT_ENTER) {
+      onGrass = !city.isOnRoad(c.pos.x + dx / 2, c.pos.y + dz / 2, 0);
+      if (onGrass && !crossingGrass) { sc.grassPursuit = false; sc.direct = false; return; }
+    } else {
+      for (let i = 1; i <= steps; i++) {
+        const x = c.pos.x + dx * i / steps, z = c.pos.y + dz * i / steps;
+        const road = city.isOnRoad(x, z, 0);
+        onGrass ||= !road;
+        if (!crossingGrass && !road) { sc.grassPursuit = false; sc.direct = false; return; }
+      }
+    }
+    if (!c.onViaduct && !this.walls.clearPath(c, this.aim.x, this.aim.z, radius, false, steps)) {
+      sc.grassPursuit = false;
+      sc.direct = false;
+      return;
+    }
+    sc.grassPursuit = crossingGrass && onGrass;
+    if (!crossingGrass && !sc.passing && !sc.queueRecovery && !sc.radioAim && !ctx.onFoot &&
+      this.containment.front !== sc && this.followBend(sc, dt, dx, dz)) {
+      sc.direct = false;
+      return;
+    }
+    sc.onRail = false;
+  }
+
+  private followBend(sc: StreetCop, dt: number, dx: number, dz: number): boolean {
+    if (!this.field.valid || sc.car.speed < 0) return false;
+    if (!sc.onRail) {
+      sc.bendScan -= dt;
+      if (sc.bendScan > 0) return false;
+      sc.bendScan = REBIND_EVERY;
+      sc.rebindT = 0;
+      this.rebind(sc, dt);
+      sc.rebindT = 0;
+    }
+    if (!sc.onRail || !Number.isFinite(this.field.cost[sc.path])) return false;
+    const lane = this.paths[sc.path]!, k = sc.seg, c = sc.car;
+    const fx = lane.fx[k]!, fz = lane.fz[k]!;
+    if (lane.kind === 'uturn' || fx * Math.sin(c.angle) + fz * Math.cos(c.angle) < 0.7 ||
+      dx * fx + dz * fz <= 0) return false;
+    if (this.rerouteDue(sc)) this.chooseNext(sc);
+    if (lane.kind === 'lane' && !c.onPlaceRoad && dx * dx + dz * dz > DIRECT_ENTER ** 2) return false;
+    const limit = this.railSpeed(sc);
+    if (!sc.bend || sc.bendDistance >= lane.length - sc.s &&
+      (sc.path === this.field.target || this.paths[sc.next]?.kind === 'uturn')) return false;
+    if (sc.path === this.field.target && this.field.targetS < sc.s + sc.bendDistance) return false;
+    const across = dx * fz - dz * fx;
+    if (lane.kind !== 'connector' && Math.sign(sc.bend) * across < 1.5) return false;
+    return sc.bendDistance <= LOOK_BASE + LOOK_PER_MPS * c.speed + 6 || limit < c.speed + 2;
+  }
+
+  predictAim(sc: StreetCop, dist: number, ctx: PoliceContext): void {
+    const player = ctx.player;
+    const pos = sc.radioAim ? this.sense.anchor : player.pos;
+    const velocity = sc.radioAim ? this.sense.observedVelocity : player.vel;
+    const drifting = !sc.radioAim && !ctx.onFoot && (player.drifting || player.driftSpinT > 0);
+    const lead = drifting ? 0 : clamp(dist / Math.max(Math.abs(sc.car.speed), 10), 0, LEAD_MAX_S);
+    this.aim.x = pos.x + velocity.x * lead;
+    this.aim.z = pos.y + velocity.y * lead;
+    if (!sc.radioAim && !ctx.onFoot) leadTurn(player, lead, this.aim);
+    sc.predicting = lead > 0 && velocity.lengthSq() > 0;
+  }
+
+  rerouteDue(sc: StreetCop): boolean {
+    return sc.fieldSeq !== this.field.seq && this.routed(sc);
+  }
+
+  private routed(sc: StreetCop): boolean {
+    if (!this.field.valid || (sc.mode !== 'chase' && sc.mode !== 'search')) return false;
+    if (sc.mode !== 'search') return true;
+    return sc.path !== this.field.target || Math.abs(sc.s - this.field.targetS) >= WANDER_M;
+  }
+
+  chooseNext(sc: StreetCop): void {
+    const path = this.paths[sc.path]!;
+    const routed = this.routed(sc);
+    sc.fieldSeq = routed ? this.field.seq : -1;
+    const split = this.searchSplit;
+    if (split?.unit === sc && split.approach === path.id && path.succ.includes(split.exit)) {
+      sc.next = split.exit;
+      return;
+    }
+    if (routed) {
+      if (path.id === this.field.target && path.succ.length && this.sense.observedVelocity.lengthSq() > 0) {
+        const velocity = this.sense.observedVelocity;
+        let best = -Infinity;
+        for (const id of path.succ) {
+          const exit = this.paths[id]!, k = exit.fx.length - 1;
+          const score = exit.fx[k]! * velocity.x + exit.fz[k]! * velocity.y;
+          if (score > best) { best = score; sc.next = id; }
+        }
+        return;
+      }
+      const n = path.id === this.field.target ? -1 : this.field.next(path.id);
+      if (n >= 0) { sc.next = n; return; }
+    }
+    const prefer = path.prefer;
+    sc.next = prefer.length === 0 ? -1 : prefer.length === 1 ? prefer[0]! : prefer[Math.floor(Math.random() * prefer.length)]!;
+  }
+
+  bind(sc: StreetCop, path: number, s: number, seg: number): void {
+    const lane = this.paths[path]!;
+    sc.path = path;
+    sc.s = s;
+    sc.seg = seg;
+    sc.onRail = true;
+    this.chooseNext(sc);
+    sc.car.dir = nearestDir(lane.fx[seg]!, lane.fz[seg]!);
+    sc.car.lane = 0;
+  }
+
+  rebind(sc: StreetCop, dt: number): void {
+    sc.rebindT -= dt;
+    if (sc.rebindT > 0) return;
+    sc.rebindT = REBIND_EVERY;
+    const c = sc.car;
+    sc.roadOk = sc.lostT > 0 && nearestOnPaths(this.graph, c.pos.x, c.pos.y, true, LOST_ROAD_M, 0, 0, this.hit, c.roadY);
+    if (sc.roadOk) {
+      const path = this.paths[this.hit.path]!, k = this.hit.seg;
+      const u = clamp((this.hit.s - path.cum[k]!) / (path.cum[k + 1]! - path.cum[k]! || 1), 0, 1);
+      sc.roadX = lerp(path.xs[k]!, path.xs[k + 1]!, u);
+      sc.roadZ = lerp(path.zs[k]!, path.zs[k + 1]!, u);
+    }
+    if (!nearestOnPaths(this.graph, c.pos.x, c.pos.y, true, REBIND_M, Math.sin(c.angle), Math.cos(c.angle), this.hit, c.roadY)) return;
+    const path = this.paths[this.hit.path]!, k = this.hit.seg;
+    const u = clamp((this.hit.s - path.cum[k]!) / (path.cum[k + 1]! - path.cum[k]! || 1), 0, 1);
+    if (!c.onViaduct && !this.walls.clearPath(c, lerp(path.xs[k]!, path.xs[k + 1]!, u),
+      lerp(path.zs[k]!, path.zs[k + 1]!, u), c.spec.wid / 2)) return;
+    this.bind(sc, this.hit.path, this.hit.s, this.hit.seg);
+  }
+
+  railSpeed(sc: StreetCop): number {
+    const c = sc.car;
+    const path = this.paths[sc.path]!;
+    const cap = sc.mode === 'chase' ? this.chaseCap(sc) : sc.mode === 'search' ? Math.min(SEARCH_SPEED, c.spec.maxSpeed) : Math.min(path.speedLimit * PATROL_SHARE, c.spec.maxSpeed);
+    const chase = sc.mode === 'chase';
+    sc.bend = 0;
+    sc.bendDistance = Infinity;
+    const g = c.spec.maxLateralG * (chase ? sc.grip : 1);
+    const brake = 2 * (chase ? pursuitBrake(c, sc.grip) : c.spec.brake * CORNER_BRAKE_SHARE);
+    const reach = chase ? cap * cap / brake + 0.14 * Math.max(0, c.speed) : Math.min(CORNER_REACH_M, cap * cap / brake);
+    const limit = this.cornerCap(path, sc.seg, sc.s, 0, reach, g, brake, cap, sc);
+    const left = path.length - sc.s;
+    if (sc.next < 0 || left >= reach) return limit;
+    return this.cornerCap(this.paths[sc.next]!, 0, 0, left, reach, g, brake, limit, sc);
+  }
+
+  private cornerCap(path: StreetPath, seg: number, s: number, offset: number, reach: number, g: number, brake: number, limit: number, sc: StreetCop): number {
+    const chase = sc.mode === 'chase';
+    const reaction = chase ? 0.14 * Math.max(0, sc.car.speed) : 0;
+    const pace = !chase ? 1 : sc.car.type === 'interceptor-c5' ? 1.035 : sc.car.type === 'swat' ? 1.015 : 1.025;
+    const connector = chase && path.kind === 'connector' && sc.bendDistance === Infinity;
+    for (let k = seg; k < path.xs.length - 1; k++) {
+      const d = offset + Math.max(0, path.cum[k]! - s);
+      if (d > reach) break;
+      const curv = chase ? this.field.pursuitCurvature(path, k) : this.field.curvature(path.id, k);
+      if (curv <= MIN_CURV) continue;
+      if (connector) {
+        const span = path.cum[k + 1]! - path.cum[k]!;
+        const turn = span > 0 ? (path.angle[k + 1]! - path.angle[k]!) / span : 0;
+        if (Math.abs(turn) > Math.max(0.012, Math.abs(sc.bend))) {
+          sc.bend = turn;
+          sc.bendDistance = d + span / 2;
+        }
+      } else if (chase && curv > 0.012 && d < sc.bendDistance && path.kind === 'lane') {
+        sc.bend = Math.sign(path.angle[k + 1]! - path.angle[k]!) * curv;
+        sc.bendDistance = d;
+      }
+      const v = Math.max(CORNER_FLOOR, turnSpeedFor(1 / curv, g) * pace);
+      limit = Math.min(limit, Math.sqrt(v * v + brake * Math.max(0, d - reaction)));
+    }
+    return limit;
+  }
+
+  offRailAim(sc: StreetCop): void {
+    const c = sc.car;
+    if (sc.roadOk && sc.lostT > 0) {
+      this.aim.x = sc.roadX;
+      this.aim.z = sc.roadZ;
+      return;
+    }
+    if (sc.mode === 'chase' || sc.mode === 'search') {
+      this.aim.x = this.sense.anchor.x;
+      this.aim.z = this.sense.anchor.y;
+      return;
+    }
+    this.aim.x = c.pos.x + Math.sin(c.angle) * OFFRAIL_LOOK;
+    this.aim.z = c.pos.y + Math.cos(c.angle) * OFFRAIL_LOOK;
+  }
+
+  aimRail(sc: StreetCop, look: number): void {
+    const path = this.paths[sc.path]!;
+    let target = path, at = sc.s + look, k = sc.seg;
+    if (at > path.length && sc.next >= 0) {
+      at -= path.length;
+      target = this.paths[sc.next]!;
+      k = 0;
+    }
+    at = Math.min(at, target.length);
+    this.railAimDistance = target === path ? at - sc.s : path.length - sc.s + at;
+    const last = target.xs.length - 2;
+    while (k < last && target.cum[k + 1]! < at) k++;
+    const span = target.cum[k + 1]! - target.cum[k]!;
+    const u = span > 0 ? clamp((at - target.cum[k]!) / span, 0, 1) : 0;
+    const offset = sc.mode === 'chase' && !sc.passing && !sc.offset && !sc.car.onViaduct && target.kind !== 'uturn'
+      ? racingLine(sc.car, sc.bend, sc.bendDistance, look) : sc.offset;
+    this.aim.x = target.xs[k]! + (target.xs[k + 1]! - target.xs[k]!) * u - target.fz[k]! * offset;
+    this.aim.z = target.zs[k]! + (target.zs[k + 1]! - target.zs[k]!) * u + target.fx[k]! * offset;
+  }
+
+  follow(sc: StreetCop, dt: number): void {
+    const c = sc.car;
+    const path = this.paths[sc.path]!;
+    let ds = (c.vel.x * path.fx[sc.seg]! + c.vel.y * path.fz[sc.seg]!) * dt;
+    if (!sc.passing && c.speed > 0 && Math.hypot(c.pos.x - this.aim.x, c.pos.y - this.aim.z) < c.halfLen) {
+      // A cut corner can reach the lookahead before projected travel catches up.
+      ds = this.railAimDistance;
+    }
+    this.advance(sc, ds);
+    if (!sc.onRail) return;
+    const lane = this.paths[sc.path]!;
+    const k = sc.seg;
+    const span = lane.cum[k + 1]! - lane.cum[k]!;
+    const u = span > 0 ? clamp((sc.s - lane.cum[k]!) / span, 0, 1) : 0;
+    const x = lane.xs[k]! + (lane.xs[k + 1]! - lane.xs[k]!) * u, z = lane.zs[k]! + (lane.zs[k + 1]! - lane.zs[k]!) * u;
+    if ((c.pos.x - x) ** 2 + (c.pos.y - z) ** 2 > DETACH_M * DETACH_M) sc.onRail = false;
+  }
+
+  private advance(sc: StreetCop, ds: number): void {
+    sc.s = Math.max(0, sc.s + ds);
+    for (let path = this.paths[sc.path]!; sc.s >= path.length; path = this.paths[sc.path]!) {
+      if (sc.next < 0) {
+        sc.s = path.length;
+        sc.onRail = false;
+        return;
+      }
+      const to = this.paths[sc.next]!;
+      if (this.searchSplit?.unit === sc && this.searchSplit.approach === path.id) this.searchSplit.approach = -1;
+      sc.s -= path.length;
+      sc.path = to.id;
+      sc.seg = 0;
+      this.chooseNext(sc);
+      sc.car.dir = nearestDir(to.fx[0]!, to.fz[0]!);
+    }
+    const lane = this.paths[sc.path]!;
+    const last = lane.xs.length - 2;
+    let k = sc.seg;
+    while (k < last && lane.cum[k + 1]! < sc.s) k++;
+    while (k > 0 && lane.cum[k]! > sc.s) k--;
+    sc.seg = k;
+  }
+}

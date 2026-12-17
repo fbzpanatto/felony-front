@@ -57,3 +57,25 @@
 }
 @keyframes nitro-pulse { from { opacity: .55; box-shadow: none; } to { opacity: 1; box-shadow: 0 0 6px #6fc8ff; } }
 @media (prefers-reduced-motion: reduce) { .instrument.hot, .nitro.firing .meter-track i, #hud-wrong-way { animation: none; } }
+
+.rpm-track, .rpm-fill, .rpm-limit { fill: none; stroke-width: 7; }
+.rpm-track { stroke: #36404e; }
+.rpm-limit { stroke: ui.$accent; }
+.rpm-fill { stroke: #a7e3fa; }
+.rpm-arc.shift .rpm-fill { stroke: #ff526b; }
+.rpm-value {
+  position: absolute;
+  inset: 28% 31% auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1.5cqw;
+  padding: 1cqw 0;
+  border-radius: 4px;
+  background: #10151e;
+  color: #a7e3fa;
+  line-height: 1;
+  b { font-size: max(11px, 6.5cqw); color: ui.$text; font-style: italic; letter-spacing: -.035em; }
+  span { font-size: max(7px, 3.6cqw); font-weight: 700; letter-spacing: .08em; }
+  &.shift, &.shift b { color: #ff8495; }
+}

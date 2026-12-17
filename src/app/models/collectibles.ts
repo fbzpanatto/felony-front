@@ -1,5 +1,6 @@
+import { stickerBrandIndex } from './traffic-brands';
 import type { VehicleType } from './types';
-import { SEMI_LIVERIES, TRUCK_BRANDS, type SemiLivery } from './vehicle-liveries';
+import { SEMI_LIVERIES, type SemiLivery } from './vehicle-liveries';
 
 export type CollectibleKind = 'sticker';
 export interface CollectibleItem { kind: CollectibleKind; id: string }
@@ -9,6 +10,6 @@ export function stickerImage(brand: SemiLivery): string {
 }
 
 export function truckStickerBrand(type: VehicleType, liveryId: number) {
-  if (type === 'truck') return SEMI_LIVERIES[TRUCK_BRANDS[liveryId]];
-  return type === 'semi' ? SEMI_LIVERIES[liveryId] : undefined;
+  const index = stickerBrandIndex(type, liveryId);
+  return index === undefined ? undefined : SEMI_LIVERIES[index];
 }

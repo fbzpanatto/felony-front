@@ -1,7 +1,7 @@
 import { spanHeight } from '../real-road/road-strip';
 import { RETURN_Z } from './sp070-closure';
 import type { Vector2 } from 'three';
-import { SIDEWALK_H } from '../../../models/city-levels';
+import { SIDEWALK_H } from '../../../models/street-config';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad, type RoadSection } from '../real-road/real-road';
 import type { Sp070Carriageway, Sp070Pack, Sp070Poi } from './sp070-pack';
 
@@ -9,7 +9,6 @@ export const BOOTH_SLOW_HALF_M = 30;
 export const BOOTH_CAP_MPS = 4;
 export const STATION_LANE_CAP_MPS = 5;
 export const TOLL_PAY_MAX_MPS = 6;
-export const SIGN_BEFORE_M = 300;
 export const SP070_FUEL_TARGET = Object.freeze({ x: 2369.06, z: -12251.335 });
 export const SP070_TOLL_POIS = Object.freeze({
   e: Object.freeze({ x: 178.605, z: -4058.279 }),
@@ -31,7 +30,6 @@ const OUTLINE_EVERY = 2;
 const SEPARATOR_EVERY = 6;
 const SEPARATOR_HALF_W_M = 0.2;
 export const SEPARATOR_REACH_M = RAIL_OFFSET + 0.14;
-const PITCH_SPAN_M = 20;
 const SETTLED_EPS_M = 1e-6;
 
 type Sample = ReturnType<RealRoad['sample']>;
@@ -52,9 +50,7 @@ export interface Sp070Plaza {
   readonly lanes: number;
   readonly radius: number;
   readonly yaw: number;
-  readonly pitch: number;
   readonly islands: readonly Sp070Obb[];
-  readonly sign: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number };
 }
 
 export interface Sp070Station {
@@ -65,7 +61,6 @@ export interface Sp070Station {
   readonly y: number;
   readonly z: number;
   readonly yaw: number;
-  readonly pitch: number;
   readonly radius: number;
   readonly lateral: number;
 }
@@ -117,21 +112,13 @@ function islandsOf(section: RoadSection, lanes: number): Sp070Obb[] {
   });
 }
 
-function pitchAt(road: RealRoad, meters: number): number {
-  const a = sectionAt(road.sections, meters - PITCH_SPAN_M), b = sectionAt(road.sections, meters + PITCH_SPAN_M);
-  return b.meters > a.meters ? Math.atan2(b.p.y - a.p.y, b.meters - a.meters) : 0;
-}
-
 function plazaOf(poi: Sp070Poi, road: RealRoad): Sp070Plaza {
   const meters = road.sample(poi.x, poi.z).along;
   const s = sectionAt(road.sections, meters);
   if (!settledAt(s)) throw new Error(`SP-070 toll ${poi.c} is not on a settled lane count`);
-  const before = sectionAt(road.sections, meters - SIGN_BEFORE_M);
-  const reach = before.radius + 2;
   return {
     id: poi.plaza ?? (poi.c === 'e' ? 'sp070-e' : 'sp070-w'), c: poi.c, meters, x: s.p.x, y: s.p.y, z: s.p.z, tx: s.tx, tz: s.tz,
-    lanes: s.layout.lanes, radius: s.radius, yaw: Math.atan2(s.tx, s.tz), pitch: pitchAt(road, meters), islands: islandsOf(s, s.layout.lanes),
-    sign: { x: before.p.x - before.tz * reach, y: before.p.y, z: before.p.z + before.tx * reach, yaw: Math.atan2(before.tx, before.tz) + Math.PI },
+    lanes: s.layout.lanes, radius: s.radius, yaw: Math.atan2(s.tx, s.tz), islands: islandsOf(s, s.layout.lanes),
   };
 }
 
@@ -141,7 +128,7 @@ function stationOf(poi: Sp070Poi, road: RealRoad): Sp070Station {
   const reach = s.radius + SITE_SETBACK_M;
   return {
     meters, from: meters - STATION_HALF_M, to: meters + STATION_HALF_M,
-    x: s.p.x - s.tz * reach, y: s.p.y - PAD_DROP_M - SIDEWALK_H, z: s.p.z + s.tx * reach, yaw: Math.atan2(s.tx, s.tz), pitch: pitchAt(road, meters),
+    x: s.p.x - s.tz * reach, y: s.p.y - PAD_DROP_M - SIDEWALK_H, z: s.p.z + s.tx * reach, yaw: Math.atan2(s.tx, s.tz),
     radius: s.radius, lateral: s.radius + FORECOURT_LATERAL_M,
   };
 }

@@ -259,7 +259,7 @@ export class ChallengeService {
       this.distance.set(distance);
       this.hp.set(car.hp);
       this.speed.set(car.groundSpeed());
-      this.gear.set(car.drifting ? 'DRIFT' : car.speed < -0.5 ? 'R' : 'D');
+      this.gear.set(controls.boosting ? 'N2O' : car.drifting ? 'DRIFT' : car.speed < -0.5 ? 'R' : 'D');
       this.driftState.set(car.driftSpinT > 0 ? 'spin' : car.drifting ? 'on' : 'off');
       this.driftRatio.set(Math.max(-1, Math.min(1, car.slipAngle / car.driftSpinSlip)));
       this.degrees.set(Math.round(Math.abs(car.slipAngle) * 180 / Math.PI));

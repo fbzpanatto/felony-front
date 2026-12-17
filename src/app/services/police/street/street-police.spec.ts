@@ -22,6 +22,7 @@ import { pursuitSteps } from '../../places/campos-town/town-pursuit';
 import { runToEnd } from '../../places/sp070/sp070-road';
 import { policeShove, SHOVE_SPEED } from './street-shove';
 import { StreetPolice } from './street-police';
+import { blockDistance } from './street-roadblock';
 import { StreetPit } from './street-pit';
 
 const SEED = 'deadbeefdeadbeefdeadbeefdeadbeef';
@@ -133,7 +134,7 @@ describe('street police', () => {
             player.step(DT, { throttle: 1, brake: 0, steer: 0, handbrake: false }, true, player.roadGrade);
             updateVehicleSupport(player);
             unit.seenAge = 0;
-            police['stepCop'](unit, DT, ctx, 2, cop.pos.distanceTo(player.pos));
+            police['driver'].stepCop(unit, DT, ctx, 2, cop.pos.distanceTo(player.pos));
           }
           expect(cop.pursuing).toBeTrue();
           expect(cop.onPlaceRoad).toBeTrue();
@@ -161,33 +162,33 @@ describe('street police', () => {
     police.sense.observedVelocity.set(-15 * down.fx[k]!, -15 * down.fz[k]!);
     police.sense.observedY = down.ys[k]!;
     police.sense.anchorAge = CONFIG.COP_MEMORY + 1;
-    police['route'](DT, 2);
-    police['field'].pump(Infinity);
-    expect(police['field'].target).toBe(up.id);
+    police['navigation'].route(DT, 2);
+    police['navigation'].field.pump(Infinity);
+    expect(police['navigation'].field.target).toBe(up.id);
     police['makeCop'](down.xs[k]!, down.zs[k]!, down, down.cum[k]!, k, 2);
     const unit = police['list'][0]!;
-    police['pickMode'](unit, DT, 2);
+    police['driver']['pickMode'](unit, DT, 2);
     expect(unit.mode).toBe('search');
-    expect(police['routed'](unit)).toBeTrue();
-    police['bind'](unit, up.id, police['field'].targetS, up.cum.findIndex(d => d >= police['field'].targetS) - 1);
-    expect(police['routed'](unit)).toBeFalse();
+    expect(police['navigation']['routed'](unit)).toBeTrue();
+    police['navigation'].bind(unit, up.id, police['navigation'].field.targetS, up.cum.findIndex(d => d >= police['navigation'].field.targetS) - 1);
+    expect(police['navigation']['routed'](unit)).toBeFalse();
     police.sense.anchorAge = CONFIG.COP_MEMORY + CONFIG.COP_SEARCH_TIME;
-    police['route'](DT, 2);
-    expect(police['field'].valid).toBeFalse();
+    police['navigation'].route(DT, 2);
+    expect(police['navigation'].field.valid).toBeFalse();
   }, 60000);
 
   it('shares one route slice across fixed steps and resumes on the next frame', () => {
     const rig = new Rig(2);
     const police = rig.police;
     police.report(rig.player.pos.x, rig.player.pos.y);
-    const field = police['field'];
+    const field = police['navigation'].field;
     spyOnProperty(field, 'pending', 'get').and.returnValue(true);
     const pump = spyOn(field, 'pump');
     const build = spyOn(field, 'build');
-    for (let i = 0; i < CONFIG.MAX_SUBSTEPS; i++) police['route'](DT, 2, 100);
+    for (let i = 0; i < CONFIG.MAX_SUBSTEPS; i++) police['navigation'].route(DT, 2, 100);
     expect(pump).toHaveBeenCalledTimes(1);
     expect(build).not.toHaveBeenCalled();
-    police['route'](DT, 2, 116);
+    police['navigation'].route(DT, 2, 116);
     expect(pump).toHaveBeenCalledTimes(2);
   });
 
@@ -220,16 +221,16 @@ describe('street police', () => {
     const chunks = new Map([['test', { cx: 0, cy: 0, group }]]);
     const collision = new CityCollision({ chunks } as unknown as ChunkStreaming, {} as Signals, {} as GraphicsService);
     city.collideBuildings = collision.collideBuildings.bind(collision);
-    car.groundAt = police['hitWorld'].groundFor(car);
+    car.groundAt = police['driver']['hitWorld'].groundFor(car);
     const step = spyOn(car, 'step').and.callThrough();
-    police['aim'].x = wall === 'bend' ? 1040 : wall === 'graze' ? 1002 : 1000;
-    police['aim'].z = wall === 'bend' ? 1010 : 1080;
+    police['navigation'].aim.x = wall === 'bend' ? 1040 : wall === 'graze' ? 1002 : 1000;
+    police['navigation'].aim.z = wall === 'bend' ? 1010 : 1080;
     let firstBrake = Infinity, maxImpact = 0;
     for (let tick = 0; tick < 90; tick++) {
       sc.want = 30;
-      police['move'](sc as Parameters<typeof police['move']>[0], DT);
+      police['driver']['move'](sc as Parameters<typeof police['driver']['move']>[0], DT);
       if (car.braking && firstBrake === Infinity) firstBrake = car.pos.y - 1000;
-      maxImpact = Math.max(maxImpact, police['hitWorld'].resolve(car, DT));
+      maxImpact = Math.max(maxImpact, police['driver']['hitWorld'].resolve(car, DT));
     }
     return { car, firstBrake, maxImpact, offroad: step.calls.mostRecent().args[4]?.offroad };
   }
@@ -254,6 +255,30 @@ describe('street police', () => {
     rig.player.pos.y += 20;
     return { rig, officers, ride, traffic };
   }
+
+  it('transfers only a vacant cruiser without recycling it or deleting the officer', () => {
+    const { rig, officers } = escapeRig();
+    const car = rig.cops[0]!;
+    const p = rig.police;
+    expect(p.canTakeCruiser(car)).toBeTrue();
+    car.fireTimer = 1;
+    expect(p.takeCruiser(car)).toBeFalse();
+    car.fireTimer = -1;
+    car.hp = 30;
+    car.flatTires = 1;
+    expect(p.takeCruiser(car)).toBeTrue();
+    expect(p.takeCruiser(car)).toBeFalse();
+    expect(car.role).toBe('player');
+    expect(car.temporaryPolice).toBeTrue();
+    expect(car.hp).toBe(30);
+    expect(car.flatTires).toBe(1);
+    expect(rig.cops).not.toContain(car);
+    expect(rig.pool).not.toContain(car);
+    rig.run(DT, false);
+    expect(officers.length).toBe(1);
+    expect(p['foot'].parked.has(car)).toBeFalse();
+    expect(rig.cops.every(c => !p.canTakeCruiser(c))).toBeTrue();
+  });
 
   it('runs at 17 km/h and takes the nearby van with its own performance', () => {
     const { rig, officers, ride, traffic } = escapeRig();
@@ -340,12 +365,12 @@ describe('street police', () => {
       for (let frame = 0; frame < 60 * 50; frame++) {
         player.step(DT, { throttle: 1, steer: 0, brake: 0, handbrake: false }, true);
         unit.seenAge = 0;
-        police['stepCop'](unit, DT, ctx, 1, cop.pos.distanceTo(player.pos));
+        police['driver'].stepCop(unit, DT, ctx, 1, cop.pos.distanceTo(player.pos));
         peak = Math.max(peak, cop.speed);
-        if (cop.pos.distanceTo(player.pos) < police['trail'](unit, player.speed) + 4) break;
+        if (cop.pos.distanceTo(player.pos) < police['driver']['trail'](unit, player.speed) + 4) break;
       }
       expect(peak * 3.6).toBeGreaterThan(128);
-      expect(cop.pos.distanceTo(player.pos)).toBeLessThan(police['trail'](unit, player.speed) + 4);
+      expect(cop.pos.distanceTo(player.pos)).toBeLessThan(police['driver']['trail'](unit, player.speed) + 4);
     });
   }
 
@@ -361,13 +386,13 @@ describe('street police', () => {
     police['sense'].perceive(DT, [unit, { car: witness, seenAge: Infinity }], rig.player, 1, false, false);
     expect(unit.seenAge).not.toBe(0);
     rig.player.pos.set(20, -50);
-    police['pickDirect'](unit, 54, rig.ctx);
-    police['plan'](unit, DT, rig.ctx, 54);
+    police['navigation'].pickDirect(unit, 54, rig.ctx);
+    police['driver']['plan'](unit, DT, rig.ctx, 54);
     expect(unit.direct).toBeTrue();
-    expect(police['aim']).toEqual(jasmine.objectContaining({ x: 0, z: -40 }));
+    expect(police['navigation'].aim).toEqual(jasmine.objectContaining({ x: 0, z: -40 }));
     expect(unit.want).toBeLessThan(15);
     city.collideBuildings = (pos, r, normal) => Math.abs(pos.y + 20) <= r ? normal.set(0, 1) : null;
-    police['pickDirect'](unit, 54, rig.ctx);
+    police['navigation'].pickDirect(unit, 54, rig.ctx);
     expect(unit.direct).toBeFalse();
   });
 
@@ -379,11 +404,11 @@ describe('street police', () => {
     p['deps'].city.isOnRoad = (_x, z) => z < 4 || z > 18;
     for (const z of [12, 20]) {
       rig.player.pos.set(0, z);
-      p['pickDirect'](unit, z, rig.ctx);
+      p['navigation'].pickDirect(unit, z, rig.ctx);
       expect(unit.direct).toBeTrue();
     }
     unit.car.pos.y = 19;
-    p['pickDirect'](unit, 1, rig.ctx);
+    p['navigation'].pickDirect(unit, 1, rig.ctx);
     expect(unit.grassPursuit).toBeFalse();
   });
 
@@ -400,12 +425,12 @@ describe('street police', () => {
     unit.lostT = 1;
     p['sense'].anchor.set(x + nx * 30, z + nz * 30);
     p['deps'].city.collideBuildings = (_pos, _r, normal) => normal.set(1, 0);
-    p['rebind'](unit, 1);
+    p['navigation'].rebind(unit, 1);
     expect(unit.onRail).toBeFalse();
     expect(unit.roadOk).toBeTrue();
-    p['offRailAim'](unit);
-    expect(Math.hypot(p['aim'].x - x, p['aim'].z - z)).toBeLessThanOrEqual(25.5);
-    expect(Math.hypot(p['aim'].x - unit.roadX, p['aim'].z - unit.roadZ)).toBe(0);
+    p['navigation'].offRailAim(unit);
+    expect(Math.hypot(p['navigation'].aim.x - x, p['navigation'].aim.z - z)).toBeLessThanOrEqual(25.5);
+    expect(Math.hypot(p['navigation'].aim.x - unit.roadX, p['navigation'].aim.z - unit.roadZ)).toBe(0);
   });
 
   it('recycles a cop lost off the road only while the player cannot see it', () => {
@@ -420,10 +445,10 @@ describe('street police', () => {
     p['deps'].city.isOnRoad = () => false;
     rig.player.pos.set(10, 0);
     let recycled = false;
-    for (let t = 0; t < 5 && !recycled; t += DT) recycled = p['track'](unit, DT);
+    for (let t = 0; t < 5 && !recycled; t += DT) recycled = p['driver']['track'](unit, DT);
     expect(recycled).toBeFalse();
     rig.player.pos.set(200, 0);
-    for (let t = 0; t < 0.5 && !recycled; t += DT) recycled = p['track'](unit, DT);
+    for (let t = 0; t < 0.5 && !recycled; t += DT) recycled = p['driver']['track'](unit, DT);
     expect(recycled).toBeTrue();
   });
 
@@ -435,10 +460,26 @@ describe('street police', () => {
     unit.seenAge = 0;
     rig.player.pos.set(0, -110);
     unit.mode = 'patrol';
-    p['pickDirect'](unit, 110, rig.ctx);
+    p['navigation'].pickDirect(unit, 110, rig.ctx);
     expect(unit.direct).toBeFalse();
     unit.mode = 'chase';
-    p['pickDirect'](unit, 110, rig.ctx);
+    p['navigation'].pickDirect(unit, 110, rig.ctx);
+    expect(unit.direct).toBeTrue();
+    expect(unit.onRail).toBeFalse();
+  });
+
+  it('keeps a route-based pass in its original reference frame until clear', () => {
+    const rig = new Rig(1), p = rig.police;
+    p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 1);
+    const unit = p['list'][0]!;
+    unit.seenAge = 0;
+    unit.passing = true;
+    rig.player.pos.set(0, 30);
+    p['navigation'].pickDirect(unit, 30, rig.ctx);
+    expect(unit.onRail).toBeTrue();
+    expect(unit.direct).toBeFalse();
+    unit.passing = false;
+    p['navigation'].pickDirect(unit, 30, rig.ctx);
     expect(unit.direct).toBeTrue();
     expect(unit.onRail).toBeFalse();
   });
@@ -453,7 +494,7 @@ describe('street police', () => {
     rig.player.pos.set(0, 15);
     rig.player.vel.set(16, 0);
     p['deps'].city.isOnRoad = x => x < 4 || x > 10;
-    p['pickDirect'](unit, 15, rig.ctx);
+    p['navigation'].pickDirect(unit, 15, rig.ctx);
     expect(unit.direct).toBeFalse();
     expect(unit.onRail).toBeTrue();
   });
@@ -466,7 +507,7 @@ describe('street police', () => {
     rig.player.pos.set(0, 18);
     p['deps'].city.collideBuildings = (pos, radius, normal) =>
       Math.hypot(pos.x - 1, pos.y - 9) < radius ? normal.set(-1, 0) : null;
-    p['pickDirect'](unit, 18, rig.ctx);
+    p['navigation'].pickDirect(unit, 18, rig.ctx);
     expect(unit.direct).toBeFalse();
     expect(unit.onRail).toBeTrue();
   });
@@ -514,15 +555,15 @@ describe('street police', () => {
     unit.seenAge = 0;
     rig.player.pos.set(0, -16);
     rig.player.vel.set(0, 15);
-    p['trackRearContact'](unit, DT, rig.ctx);
-    p['pickTurnaround'](unit, DT, rig.ctx);
+    p['driver']['returns'].trackRearContact(unit, DT, rig.ctx);
+    p['driver']['returns'].pickTurnaround(unit, DT, rig.ctx);
     expect(unit.rearYield).toBeTrue();
     expect(unit.turnSide).toBe(0);
     rig.player.vel.set(0, -15);
     p['deps'].city.collideBuildings = (pos, radius, normal) =>
       Math.abs(pos.x) + radius > 3 ? normal.set(-Math.sign(pos.x), 0) : null;
-    p['trackRearContact'](unit, DT, rig.ctx);
-    p['pickTurnaround'](unit, 1, rig.ctx);
+    p['driver']['returns'].trackRearContact(unit, DT, rig.ctx);
+    p['driver']['returns'].pickTurnaround(unit, 1, rig.ctx);
     expect(unit.turnSide).toBe(0);
     expect(unit.onRail).toBeTrue();
     expect(unit.next).toBe(next);
@@ -541,23 +582,23 @@ describe('street police', () => {
     sedan.pos.set(0, 10);
     const traffic = [sedan];
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(...traffic); };
-    p['plan'](unit, DT, rig.ctx, 50);
+    p['driver']['plan'](unit, DT, rig.ctx, 50);
     expect(unit.passing).toBeTrue();
     expect(policeShove(c, sedan, 1)).toBeFalse();
     p['deps'].city.collideBuildings = (pos, radius, normal) =>
       Math.abs(pos.x) + radius > 2.5 ? normal.set(-Math.sign(pos.x), 0) : null;
-    p['plan'](unit, DT, rig.ctx, 50);
+    p['driver']['plan'](unit, DT, rig.ctx, 50);
     expect(unit.want).toBe(SHOVE_SPEED);
     expect(policeShove(c, sedan, 1)).toBeTrue();
     const bus = new Vehicle('traffic', 'bus', 0);
     bus.pos.set(0, 18);
     traffic.push(bus);
-    p['plan'](unit, DT, rig.ctx, 50);
+    p['driver']['plan'](unit, DT, rig.ctx, 50);
     expect(policeShove(c, sedan, 1)).toBeFalse();
     expect(unit.want).toBe(0);
     traffic.shift();
     bus.pos.set(0, 10);
-    p['plan'](unit, DT, rig.ctx, 50);
+    p['driver']['plan'](unit, DT, rig.ctx, 50);
     expect(policeShove(c, bus, 1)).toBeFalse();
   });
 
@@ -580,7 +621,7 @@ describe('street police', () => {
       for (let tick = 0; tick < 480; tick++) {
         rig.player.pos.addScaledVector(rig.player.vel, DT);
         p.sense.perceive(DT, [unit], rig.player, 2, false, false);
-        p['stepCop'](unit, DT, rig.ctx, 2, car.pos.distanceTo(rig.player.pos));
+        p['driver'].stepCop(unit, DT, rig.ctx, 2, car.pos.distanceTo(rig.player.pos));
         if (unit.turnSide && !active) turns++;
         active = !!unit.turnSide;
         if (active) expect(unit.direct || unit.onRail || unit.mode === 'reverse').toBeFalse();
@@ -655,28 +696,36 @@ describe('street police', () => {
       p['deps'].city.isOnRoad = (px, pz) => Math.hypot(px - playerPos.x, pz - playerPos.y) > 8;
       p['sense'].perceive(DT, [unit], rig.player, 2, false, false);
       expect(unit.seenAge).toBe(0);
-      p['route'](DT, 2);
-      p['field'].pump(Infinity);
-      p['pickDirect'](unit, 12, rig.ctx);
-      p['chooseNext'](unit);
-      p['plan'](unit, DT, rig.ctx, 12);
+      p['navigation'].route(DT, 2);
+      p['navigation'].field.pump(Infinity);
+      p['navigation'].pickDirect(unit, 12, rig.ctx);
+      p['navigation'].chooseNext(unit);
+      p['driver']['plan'](unit, DT, rig.ctx, 12);
       expect(unit.predicting).toBeTrue();
       expect(unit.next).toBe(turn.id);
       expect(unit.bend * sign).toBeGreaterThan(0);
       expect(unit.bendDistance).toBeGreaterThanOrEqual(4);
       expect(unit.bendDistance).toBeLessThan(4 + turn.length);
-      p['aimRail'](unit, unit.bendDistance);
-      const apex = { ...p['aim'] };
+      p['navigation'].aimRail(unit, unit.bendDistance);
+      const apex = { ...p['navigation'].aim };
       unit.bend = 0;
-      p['aimRail'](unit, unit.bendDistance);
+      p['navigation'].aimRail(unit, unit.bendDistance);
       const k = turn.cum.findIndex(d => d >= unit.bendDistance - 4) - 1;
-      const inside = (apex.x - p['aim'].x) * turn.fz[k]! - (apex.z - p['aim'].z) * turn.fx[k]!;
+      const inside = (apex.x - p['navigation'].aim.x) * turn.fz[k]! - (apex.z - p['navigation'].aim.z) * turn.fx[k]!;
       expect(inside * sign).toBeGreaterThan(0);
+      p['deps'].city.isOnRoad = () => true;
+      unit.direct = true;
+      unit.onRail = false;
+      p['navigation'].pickDirect(unit, 12, rig.ctx, DT);
+      expect(unit.direct).toBeFalse();
+      expect(unit.onRail).toBeTrue();
+      expect(unit.next).toBe(turn.id);
+      expect(unit.bend * sign).toBeGreaterThan(0);
       unit.car.speed = 30;
-      p['plan'](unit, DT, rig.ctx, 12);
-      p['move'](unit, DT);
-      expect(p['controls'].brake).toBeGreaterThan(0);
-      expect(p['controls'].throttle).toBe(0);
+      p['driver']['plan'](unit, DT, rig.ctx, 12);
+      p['driver']['move'](unit, DT);
+      expect(p['driver']['controls'].brake).toBeGreaterThan(0);
+      expect(p['driver']['controls'].throttle).toBe(0);
     });
   }
 
@@ -690,12 +739,12 @@ describe('street police', () => {
     unit.car.angle = 0;
     p['deps'].city.isOnRoad = x => x >= 0;
     p['deps'].city.collideBuildings = (pos, _radius, normal) => pos.y >= unit.car.halfLen ? normal.set(0, -1) : null;
-    for (let frame = 0; frame < 30 && unit.reverseT === 0; frame++) p['track'](unit, DT);
+    for (let frame = 0; frame < 30 && unit.reverseT === 0; frame++) p['driver']['track'](unit, DT);
     expect(unit.reverseT).toBeGreaterThan(0);
     expect(unit.escapeSide).toBe(1);
-    p['pickMode'](unit, DT, 1);
-    p['plan'](unit, DT, rig.ctx, 30);
-    p['move'](unit, DT);
+    p['driver']['pickMode'](unit, DT, 1);
+    p['driver']['plan'](unit, DT, rig.ctx, 30);
+    p['driver']['move'](unit, DT);
     expect(unit.car.speed).toBeLessThan(0);
   });
 
@@ -708,37 +757,37 @@ describe('street police', () => {
     car.angle = 0;
     car.groundAt = () => 0;
     unit.want = police.topCap;
-    police['aim'].z = 10000;
+    police['navigation'].aim.z = 10000;
     let ticks = 0;
     while (player.groundSpeed() < 100 / 3.6 && ticks++ < 600) {
       player.step(DT, { throttle: 1, brake: 0, steer: 0, handbrake: false }, true);
-      police['move'](unit, DT);
+      police['driver']['move'](unit, DT);
     }
     expect(car.groundSpeed()).toBeGreaterThan(player.groundSpeed() + 3);
     expect(car.spec.steerRate).toBeGreaterThan(player.spec.steerRate);
     expect(car.spec.maxSpeed).toBe(player.spec.maxSpeed);
     expect(car.spec.brake).toBe(player.spec.brake);
-    for (let tick = 0; tick < 3600; tick++) police['move'](unit, DT);
+    for (let tick = 0; tick < 3600; tick++) police['driver']['move'](unit, DT);
     expect(car.groundSpeed()).toBeCloseTo(realTopSpeed(player.spec), 3);
     unit.want = 0;
-    for (let tick = 0; tick < 400; tick++) police['move'](unit, DT);
+    for (let tick = 0; tick < 400; tick++) police['driver']['move'](unit, DT);
     expect(car.groundSpeed()).toBe(0);
   });
 
   it('holds maneuver speed steadily downhill across simulation rates', () => {
     const police = new Rig(1).police;
     const customSpec = { ...CONFIG.VEHICLES.interceptor, ...ORGANIC_FACTORY_SPECS.interceptor };
-    police['aim'].z = 10000;
+    police['navigation'].aim.z = 10000;
     for (const hz of [30, 60, 120]) {
       const car = new Vehicle('police', 'interceptor', 0, { customSpec });
       car.groundAt = () => 0;
       car.roadGrade = -0.12;
       car.speed = 6;
       car.vel.set(0, 6);
-      const unit = { car, mode: 'chase', want: 6, wallScan: 0, wallLimit: Infinity } as Parameters<StreetPolice['move']>[0];
+      const unit = { car, mode: 'chase', want: 6, wallScan: 0, wallLimit: Infinity } as Parameters<StreetPolice['driver']['move']>[0];
       let maxError = 0;
       for (let frame = 0; frame < hz * 3; frame++) {
-        police['move'](unit, 1 / hz);
+        police['driver']['move'](unit, 1 / hz);
         maxError = Math.max(maxError, Math.abs(car.speed - unit.want));
       }
       expect(maxError).withContext(`${hz} Hz`).toBeLessThan(0.025);
@@ -755,7 +804,7 @@ describe('street police', () => {
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { scans++; out.push(leader.car); };
     const follow = () => {
       unit.want = 30;
-      p['limitByLeader'](unit, DT, rig.ctx);
+      p['passing'].limitByLeader(unit, DT, rig.ctx);
       return unit.want;
     };
     const normal = follow();
@@ -776,8 +825,8 @@ describe('street police', () => {
     unit.car.speed = 1;
     unit.car.vel.set(0, 1);
     unit.escapeSide = 1;
-    p['plan'](unit, DT, rig.ctx, 30);
-    p['move'](unit, DT);
+    p['driver']['plan'](unit, DT, rig.ctx, 30);
+    p['driver']['move'](unit, DT);
     expect(unit.car.steer).toBeLessThan(0);
   });
 
@@ -792,14 +841,14 @@ describe('street police', () => {
     const bus = new Vehicle('traffic', 'bus', 0);
     bus.pos.set(0, -unit.car.halfLen - bus.halfLen - 0.5);
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(bus); };
-    p['plan'](unit, DT, rig.ctx, 30);
-    p['move'](unit, DT);
+    p['driver']['plan'](unit, DT, rig.ctx, 30);
+    p['driver']['move'](unit, DT);
     expect(unit.car.groundSpeed()).toBe(0);
     unit.reverseT = 1.7;
     bus.pos.set(0, -30);
     for (let t = 0; t < 1.7; t += DT) {
-      p['plan'](unit, DT, rig.ctx, 30);
-      p['move'](unit, DT);
+      p['driver']['plan'](unit, DT, rig.ctx, 30);
+      p['driver']['move'](unit, DT);
     }
     expect(unit.car.pos.length()).toBeGreaterThan(5);
     expect(unit.car.angle).toBeGreaterThan(0.3);
@@ -807,7 +856,7 @@ describe('street police', () => {
 
   it('sends one trailing unit down the other exit until the next sighting', () => {
     const rig = new Rig(2), police = rig.police, graph = graphOf(), paths = graph.paths;
-    const field = police['field'];
+    const field = police['navigation'].field;
     const lane = paths.find(path => {
       if (path.kind !== 'lane' || path.length <= 32 || path.succ.length !== 2) return false;
       const valid = Array.from(path.succ).every(id => {
@@ -825,19 +874,19 @@ describe('street police', () => {
     const squad = police['list'], wing = squad[1]!;
     police.sense.report(lane.xs[k]!, lane.zs[k]!);
     police.sense.observedVelocity.set(14 * lane.fx[k - 1]!, 14 * lane.fz[k - 1]!);
-    police['splitSearch'](2);
+    police['navigation'].splitSearch(2);
     expect(squad.map(unit => unit.next)).toEqual([first.id, first.id, first.id]);
 
     police.sense.anchorAge = 1;
-    police['splitSearch'](2);
+    police['navigation'].splitSearch(2);
     field.build(first.succ[0]!, 5);
-    police['chooseNext'](wing);
+    police['navigation'].chooseNext(wing);
     expect(squad.map(unit => unit.next)).toEqual([first.id, other.id, first.id]);
 
     police.sense.report(lane.xs[k]!, lane.zs[k]!);
-    police['splitSearch'](2);
-    expect(police['rerouteDue'](wing)).toBeTrue();
-    police['chooseNext'](wing);
+    police['navigation'].splitSearch(2);
+    expect(police['navigation'].rerouteDue(wing)).toBeTrue();
+    police['navigation'].chooseNext(wing);
     expect(wing.next).toBe(first.id);
   });
 
@@ -855,7 +904,7 @@ describe('street police', () => {
       car.angle = 0;
       for (let frame = 0; frame < 240; frame++) {
         unit.seenAge = 0;
-        p['stepCop'](unit, DT, rig.ctx, 3, car.pos.distanceTo(player.pos));
+        p['driver'].stepCop(unit, DT, rig.ctx, 3, car.pos.distanceTo(player.pos));
         player.pos.addScaledVector(player.vel, DT);
         if (checkOBBCollision(car.pos, car.halfLen, car.spec.wid / 2, car.angle,
           player.pos, player.halfLen, player.spec.wid / 2, player.angle).collide) {
@@ -879,8 +928,31 @@ describe('street police', () => {
       unit.car.angle = 0;
       unit.seenAge = 0;
     }
-    p['containment'].update(p['list'], rig.ctx, escalationFor(1));
+    p['containment'].update(p['list'], rig.ctx, escalationFor(1), DT);
     expect(p['containment'].front).toBe(p['list'][1]!);
+  });
+
+  it('delays a new box but cancels an unsafe maneuver immediately', () => {
+    const rig = new Rig(3), p = rig.police, box = p['containment'];
+    rig.player.pos.set(0, 0);
+    rig.player.angle = 0;
+    for (const z of [18, -12]) p['makeCop'](0, z, graphOf().paths[0]!, 0, 0, 3);
+    const front = p['list'][0]!;
+    for (const unit of p['list']) {
+      unit.car.angle = 0;
+      unit.seenAge = 0;
+    }
+    front.turnSide = 1;
+    box.update(p['list'], rig.ctx, escalationFor(1), DT);
+    expect(box.front).toBeUndefined();
+    front.turnSide = 0;
+    box.update(p['list'], rig.ctx, escalationFor(1), DT);
+    expect(box.front).toBeUndefined();
+    box.update(p['list'], rig.ctx, escalationFor(1), 0.2);
+    expect(box.front).toBe(front);
+    front.passing = true;
+    box.update(p['list'], rig.ctx, escalationFor(1), DT);
+    expect(box.front).toBeUndefined();
   });
 
   it('assigns one front unit to contain a slow player and releases the box during drift', () => {
@@ -895,15 +967,15 @@ describe('street police', () => {
       unit.direct = true;
       unit.seenAge = 0;
     }
-    p['containment'].update(p['list'], rig.ctx, escalationFor(1));
-    for (const unit of p['list']) p['plan'](unit, DT, rig.ctx, unit.car.pos.distanceTo(rig.player.pos));
+    p['containment'].update(p['list'], rig.ctx, escalationFor(1), DT);
+    for (const unit of p['list']) p['driver']['plan'](unit, DT, rig.ctx, unit.car.pos.distanceTo(rig.player.pos));
     const front = p['list'][0]!;
     expect(p['list'].filter(unit => unit.boxing)).toEqual([front]);
     expect(front.want).toBeLessThan(rig.player.speed);
     expect(front.warnHorn).toBeTrue();
     rig.player.drifting = true;
-    p['containment'].update(p['list'], rig.ctx, escalationFor(1));
-    p['plan'](front, DT, rig.ctx, 18);
+    p['containment'].update(p['list'], rig.ctx, escalationFor(1), DT);
+    p['driver']['plan'](front, DT, rig.ctx, 18);
     expect(front.boxing).toBeFalse();
   });
 
@@ -937,9 +1009,9 @@ describe('street police', () => {
     car.applyImpulse(car.mass * 6, 0, 10);
     let previous = car.vel.x;
     expect(previous).toBeCloseTo(6);
-    police['aim'].z = 100;
+    police['navigation'].aim.z = 100;
     for (let frame = 0; frame < 10; frame++) {
-      police['move'](unit, DT);
+      police['driver']['move'](unit, DT);
       expect(car.vel.x).toBeGreaterThanOrEqual(0);
       expect(car.vel.x).toBeLessThan(previous);
       previous = car.vel.x;
@@ -993,13 +1065,13 @@ describe('street police', () => {
     car.pos.set(1000, 1000);
     car.angle = 0;
     car.speed = 26;
-    police['aim'].x = 1000;
-    police['aim'].z = 1100;
-    const sc = { car, want: 26 } as Parameters<typeof police['move']>[0];
+    police['navigation'].aim.x = 1000;
+    police['navigation'].aim.z = 1100;
+    const sc = { car, want: 26 } as Parameters<typeof police['driver']['move']>[0];
     let speedOnSidewalk = car.speed;
     for (let i = 0; i < 60; i++) {
-      police['move'](sc, DT);
-      police['finish'](sc, DT, rig.ctx, 3, 20);
+      police['driver']['move'](sc, DT);
+      police['driver']['finish'](sc, DT, rig.ctx, 3, 20);
       if (car.pos.y < 1010) speedOnSidewalk = car.speed;
     }
     expect(speedOnSidewalk).toBeLessThan(26);
@@ -1026,7 +1098,7 @@ describe('street police', () => {
       car, mode: 'patrol' as 'patrol' | 'chase', path: path.id, next: path.succ[0]!,
       s: path.length - car.halfLen - 2, onRail: true, jamT: 8, stuckT: 1,
     };
-    const police = rig.police as unknown as { patrolStop(cop: typeof sc): number };
+    const police = rig.police['navigation'] as unknown as { patrolStop(cop: typeof sc): number };
     expect(police.patrolStop(sc)).toBeCloseTo(1.2, 6);
     expect(sc.jamT).toBe(0);
     sc.mode = 'chase';
@@ -1048,7 +1120,7 @@ describe('street police', () => {
     unit.onRail = false;
     unit.want = 30;
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(taxi); };
-    police['limitByLeader'](unit, DT, rig.ctx);
+    police['passing'].limitByLeader(unit, DT, rig.ctx);
     expect(unit.passing).toBeTrue();
     expect(unit.passAngle).toBeCloseTo(taxi.angle, 5);
   });
@@ -1075,7 +1147,7 @@ describe('street police', () => {
         Math.abs(pos.x) + radius > 3.65 ? normal.set(-Math.sign(pos.x) || 1, 0) : null;
       for (let frame = 0; frame < 150; frame++) {
         unit.seenAge = 0;
-        p['stepCop'](unit, DT, rig.ctx, 3, car.pos.distanceTo(rig.player.pos));
+        p['driver'].stepCop(unit, DT, rig.ctx, 3, car.pos.distanceTo(rig.player.pos));
         for (const other of cars) other.pos.addScaledVector(other.vel, DT);
       }
       expect(scans).toBe(150 + p.stats.reverses);
@@ -1091,7 +1163,7 @@ describe('street police', () => {
 
   it('picks a free slot beside a stopped queue and its own line once clear', () => {
     const rig = new Rig(2);
-    const police = rig.police as unknown as { neighbors: Vehicle[]; freeLane(sc: object, ctx: PoliceContext, look: number, gap: number): number };
+    const police = rig.police['passing'] as unknown as { neighbors: Vehicle[]; freeLane(sc: object, ctx: PoliceContext, look: number, gap: number): number };
     const cop = new Vehicle('player', 'sedan', 0x222222, {} as never);
     const queued = new Vehicle('traffic', 'sedan', 0x444444, {} as never);
     cop.pos.set(0, 0); cop.angle = 0;
@@ -1110,7 +1182,7 @@ describe('street police', () => {
     type Unit = { car: Vehicle; seenAge: number };
     const police = rig.police as unknown as {
       list: Unit[]; makeCop(x: number, z: number, path: typeof lane, at: number, seg: number, heat: number): void;
-      stepCop(sc: Unit, dt: number, ctx: PoliceContext, heat: number, dist: number): void;
+      driver: { stepCop(sc: Unit, dt: number, ctx: PoliceContext, heat: number, dist: number): void };
     };
     police.makeCop(lane.xs[0]!, lane.zs[0]!, lane, 0, 0, 2);
     const unit = police.list[0]!;
@@ -1122,7 +1194,7 @@ describe('street police', () => {
     const { x, y: z } = rig.player.pos;
     const draw = () => {
       lines.add.calls.reset();
-      police.stepCop(unit, DT, rig.ctx, 2, 10);
+      police.driver.stepCop(unit, DT, rig.ctx, 2, 10);
       rig.police.addSightLines(lines, x, z, 1.5);
       return lines.add.calls.allArgs();
     };
@@ -1144,7 +1216,7 @@ describe('street police', () => {
     const rig = new Rig(2);
     const car = new Vehicle('police', 'interceptor', 0);
     const unit = { car, direct: true, onRail: false, mode: 'chase', passing: false, offset: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
-    const police = rig.police as unknown as {
+    const police = rig.police['driver'] as unknown as {
       plan(sc: typeof unit, dt: number, ctx: PoliceContext, dist: number): void;
       aim: { x: number; z: number };
     };
@@ -1183,7 +1255,7 @@ describe('street police', () => {
     rig.player.pos.set(0, 65);
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(queued, leader, rig.player); };
     const sc = { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false, passAngle: NaN, passLine: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
-    const police = rig.police as unknown as {
+    const police = rig.police['driver'] as unknown as {
       plan(cop: typeof sc, dt: number, ctx: PoliceContext, dist: number): void;
       move(cop: typeof sc, dt: number): void;
     };
@@ -1223,7 +1295,7 @@ describe('street police', () => {
       let signedOffset = 0, contact = false;
       for (let tick = 0; tick < 900 && cop.pos.y < 23; tick++) {
         unit.seenAge = 0;
-        p['stepCop'](unit, DT, rig.ctx, 2, cop.pos.distanceTo(rig.player.pos));
+        p['driver'].stepCop(unit, DT, rig.ctx, 2, cop.pos.distanceTo(rig.player.pos));
         signedOffset = Math.max(signedOffset, cop.pos.x * side);
         contact ||= queue.some(car => checkOBBCollision(cop.pos, cop.halfLen, cop.spec.wid / 2, cop.angle,
           car.pos, car.halfLen, car.spec.wid / 2, car.angle).collide);
@@ -1248,13 +1320,13 @@ describe('street police', () => {
     rig.ctx.forEachVehicleInto = (_x, _z, out) => { out.push(bus); };
     const unit = { car, mode: 'chase', direct: true, onRail: false, passing: true,
       passAngle: 0, passLine: 0, offset: 3.5, want: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
-    const police = rig.police as unknown as {
+    const police = rig.police['driver'] as unknown as {
       plan(sc: typeof unit, dt: number, ctx: PoliceContext, dist: number): void;
-      scan: { blocker: Vehicle | null; gap: number };
+      passing: { scan: { blocker: Vehicle | null; gap: number } };
     };
     police.plan(unit, DT, rig.ctx, car.pos.distanceTo(rig.player.pos));
-    expect(police.scan.blocker).toBe(bus);
-    expect(police.scan.gap).toBeCloseTo(0);
+    expect(police.passing.scan.blocker).toBe(bus);
+    expect(police.passing.scan.gap).toBeCloseTo(0);
     expect(unit.passing).toBeTrue();
     expect(unit.want).toBeGreaterThan(car.speed);
     expect(unit.want).toBeLessThanOrEqual(rig.police.topCap);
@@ -1277,7 +1349,7 @@ describe('street police', () => {
         return { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false,
           passAngle: NaN, passLine: 0, want: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
       });
-      const police = rig.police as unknown as {
+      const police = rig.police['driver'] as unknown as {
         plan(cop: typeof squad[number], dt: number, ctx: PoliceContext, dist: number): void;
         move(cop: typeof squad[number], dt: number): void;
         deps: { city: { collideBuildings(p: THREE.Vector2, r: number): number | null } };
@@ -1332,7 +1404,7 @@ describe('street police', () => {
       car.pos.set(0, 0);
       car.angle = 0;
       sc = { car, onRail: false, direct: false, offset: 0, passing: false, passAngle: NaN, passLine: 0, mode: 'chase' };
-      police = rig.police as unknown as typeof police;
+      police = rig.police['passing'] as unknown as typeof police;
     });
 
     function neighbor(x: number, z: number, speed = 0): Vehicle {
@@ -1348,6 +1420,18 @@ describe('street police', () => {
     function sidewalkRightOf(x: number): void {
       (rig.police as unknown as { deps: { city: { isOnRoad: (px: number) => boolean } } }).deps.city.isOnRoad = (px: number) => px < x;
     }
+
+    it('centers between queues and abandons the corridor when traffic closes it', () => {
+      neighbor(-0.6, 12);
+      const far = neighbor(5.4, 12);
+      const center = police.freeLane(sc, rig.ctx, 30, 6);
+      expect(center).toBeCloseTo(-2.4);
+      sc.offset = center;
+      sc.passing = true;
+      rig.police['deps'].city.collideBuildings = (p, radius) => p.x + radius > 7 ? p : null;
+      far.vel.x = -5;
+      expect(police.freeLane(sc, rig.ctx, 30, 6)).toBeGreaterThan(0);
+    });
 
     it('takes the shorter opening across the center line in pursuit', () => {
       neighbor(0.45, 10);
@@ -1454,14 +1538,14 @@ describe('street police', () => {
       const car = new Vehicle('police', cls.type, 0, { customSpec: cls.pursuitSpec });
       const unit = { car, capScale: cls.capMax };
       for (const top of [0, 20, PLAYER_TOP, 50, 90]) {
-        rig.police['playerTop'] = top;
+        rig.police['navigation'].playerTop = top;
         const own = cls.pursuitSpec.maxSpeed;
-        expect(rig.police['chaseCap'](unit as never)).toBeCloseTo(top > 0 ? Math.min(own, top * cls.capMax) : own, 6);
+        expect(rig.police['navigation'].chaseCap(unit as never)).toBeCloseTo(top > 0 ? Math.min(own, top * cls.capMax) : own, 6);
       }
     }
-    rig.police['playerTop'] = PLAYER_TOP;
+    rig.police['navigation'].playerTop = PLAYER_TOP;
     const [heavy, fast] = [rig.police.classes.heavy, rig.police.classes.fast];
-    const capOf = (cls: typeof heavy): number => rig.police['chaseCap']({ car: new Vehicle('police', cls.type, 0, { customSpec: cls.pursuitSpec }), capScale: cls.capMax } as never);
+    const capOf = (cls: typeof heavy): number => rig.police['navigation'].chaseCap({ car: new Vehicle('police', cls.type, 0, { customSpec: cls.pursuitSpec }), capScale: cls.capMax } as never);
     expect(capOf(heavy)).toBeLessThan(PLAYER_TOP);
     expect(capOf(fast)).toBeGreaterThan(PLAYER_TOP);
   });
@@ -1537,10 +1621,10 @@ describe('street police', () => {
     const unit = rig.police['list'][0]!;
     rig.ctx.playerBaseTop = 200;
     rig.police.update(DT, rig.ctx);
-    expect(rig.police['chaseCap'](unit)).toBe(rig.police.topCap);
+    expect(rig.police['navigation'].chaseCap(unit)).toBe(rig.police.topCap);
     rig.ctx.playerBaseTop = 0;
     rig.police.update(DT, rig.ctx);
-    expect(rig.police['chaseCap'](unit)).toBe(rig.police.topCap);
+    expect(rig.police['navigation'].chaseCap(unit)).toBe(rig.police.topCap);
   });
 
   it('spawns pursuit cops outside the forward cone of a moving player', () => {
@@ -1586,5 +1670,163 @@ describe('street police', () => {
       worst = Math.max(worst, close);
     });
     expect(worst).toBeLessThanOrEqual(CONFIG.COP_CLOSE_UNITS);
+  });
+});
+
+describe('street pursuit maneuvers', () => {
+  function approach(rhino = false) {
+    const rig = new Rig(4);
+    const police = rig.police;
+    rig.player.pos.set(0, 0);
+    rig.player.angle = 0;
+    rig.player.speed = 22;
+    rig.player.vel.set(0, 22);
+    rig.roll = rhino ? 0.6 : 0;
+    police['makeCop'](0, rhino ? 50 : 18, graphOf().paths[0]!, 0, 0, 4);
+    const unit = police['list'][0]!;
+    unit.mode = 'chase';
+    unit.seenAge = 0;
+    unit.car.angle = rhino ? Math.PI : 0;
+    unit.car.speed = 20;
+    unit.car.vel.set(0, rhino ? -20 : 20);
+    const driver = police['driver'];
+    const update = (dt: number, busy = false) => driver.interception.update(dt, police['list'], rig.ctx, busy);
+    return { rig, unit, driver, update };
+  }
+
+  it('warns before braking, then yields to navigation when sight is lost', () => {
+    const { rig, unit, driver, update } = approach();
+    update(DT);
+    expect(unit.warnHorn).toBeTrue();
+    driver.stepCop(unit, DT, rig.ctx, 4, 18);
+    expect(driver.interception.unit === unit).toBeTrue();
+    expect(driver['controls'].brake).toBe(0);
+    update(0.6);
+    driver.stepCop(unit, DT, rig.ctx, 4, 18);
+    expect(driver['controls'].brake).toBeGreaterThan(0);
+    expect(unit.turnSide).toBeFalsy();
+    unit.seenAge = 1;
+    update(DT);
+    expect(driver.interception.unit).toBeUndefined();
+  });
+
+  it('reserves one front unit through the real chase loop and releases it on a bend', () => {
+    const { rig, driver, unit } = approach(true);
+    rig.police['spawnTimer'] = 20;
+    rig.run(0.3, false);
+    expect(driver.interception.unit === unit).toBeTrue();
+    expect(unit.car.speed).toBeGreaterThan(20);
+    rig.player.roadCurv = 0.05;
+    rig.run(0.1, false);
+    expect(driver.interception.unit).toBeUndefined();
+    expect(unit.want).toBeLessThan(20);
+  });
+
+  it('cancels the brake check when the forward path leaves the road', () => {
+    const { rig, unit, driver, update } = approach();
+    unit.rearYield = true;
+    unit.rearTime = 0.1;
+    rig.police['deps'].city.isOnRoad = (_, z) => z < 22;
+    update(DT);
+    expect(driver.interception.unit === unit).toBeTrue();
+    driver.stepCop(unit, DT, rig.ctx, 4, 18);
+    expect(driver.interception.unit).toBeUndefined();
+  });
+
+  it('locks the SWAT heading and cancels on a nearby hazard with a cooldown', () => {
+    const { rig, unit, driver, update } = approach(true);
+    const aim = { x: 0, z: 0 };
+    update(DT);
+    expect(driver.interception.unit === unit).toBeTrue();
+    update(0.5);
+    driver.interception.plan(unit, rig.player, aim);
+    const x = aim.x;
+    rig.player.pos.x += 3;
+    driver.interception.plan(unit, rig.player, aim);
+    expect(aim.x).toBeCloseTo(x);
+    update(DT, true);
+    update(1);
+    expect(driver.interception.unit).toBeUndefined();
+  });
+
+  it('does not interrupt a turnaround or an unstable player', () => {
+    const { rig, unit, driver, update } = approach();
+    unit.turnSide = 1;
+    update(DT);
+    expect(driver.interception.unit).toBeUndefined();
+    unit.turnSide = 0;
+    rig.player.flatTires = 1;
+    update(1);
+    expect(driver.interception.unit).toBeUndefined();
+  });
+
+  function road(heat: number, hidden = true) {
+    const rig = new Rig(heat, hidden);
+    const g = graphOf(), car = rig.player;
+    const lane = g.paths.find(p => p.kind === 'lane' && !p.level && !p.ring && p.length > 100)!;
+    const k = lane.cum.findIndex(s => s > lane.length / 2) - 1;
+    const d = lane.length / 2 - lane.cum[k]! - 62;
+    car.pos.set(lane.xs[k]! + d * lane.fx[k]!, lane.zs[k]! + d * lane.fz[k]!);
+    car.angle = Math.atan2(lane.fx[k]!, lane.fz[k]!);
+    car.speed = 13;
+    const block = rig.police['roadblock'];
+    const tick = (dt: number, observed = true, busy = false) => block.update(dt, rig.ctx, g, observed, busy);
+    const cross = (side: number, along: number) => {
+      const root = block['view']!.root;
+      car.angle = root.rotation.y;
+      const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
+      car.pos.set(root.position.x + side * fz + along * fx, root.position.z - side * fx + along * fz);
+      tick(DT);
+    };
+    return { rig, car, block, tick, cross };
+  }
+
+  it('gives faster cars more warning and leaves the adjacent lane open', () => {
+    expect(blockDistance(45)).toBeGreaterThan(blockDistance(14));
+    const { car, tick, cross } = road(4);
+    tick(4);
+    cross(3.4, -4);
+    cross(3.4, 4);
+    expect(car.flatTires).toBe(0);
+  });
+
+  it('only deploys outside view with fresh sight and a free approach', () => {
+    const visible = road(3, false);
+    visible.tick(4);
+    expect(visible.block['view']).toBeUndefined();
+    const { tick, block, rig } = road(3);
+    tick(4, false);
+    tick(1, true, true);
+    expect(block['view']).toBeUndefined();
+    rig.police['deps'].city.isOnRoad = () => false;
+    tick(1);
+    expect(block['view']).toBeUndefined();
+  });
+
+  it('breaks panels independently and clears the scene on reset', () => {
+    const { car, block, tick, cross } = road(3);
+    tick(4);
+    cross(1.8, 0);
+    expect(block.close).toBeTrue();
+    expect(block['view']!.panels.filter(p => p.visible).length).toBe(1);
+    cross(1.8, 0);
+    expect(car.speed).toBeCloseTo(13 * 0.8);
+    block.reset();
+    expect(block['view']!.root.parent).toBeNull();
+  });
+
+  it('sweeps individual wheels across the strip and heals the steering bias', () => {
+    const { car, tick, cross } = road(4);
+    tick(4);
+    cross(1.75, -4);
+    cross(1.75, 0);
+    expect(car.flatTires).toBe(1);
+    cross(1.75, 4);
+    expect(car.flatTires).toBe(2);
+    expect(car.tirePull).toBeLessThan(0);
+    cross(1.75, -4);
+    expect(car.flatTires).toBe(2);
+    car.flatTires = 0;
+    expect(car.tirePull).toBe(0);
   });
 });

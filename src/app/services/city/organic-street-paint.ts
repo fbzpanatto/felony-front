@@ -2,7 +2,8 @@ import type { StreetCity } from '../../models/organic-street-city';
 import { districtCellsFor, intersects, type DistrictBounds } from '../../models/organic-district-geometry';
 import { districtPolygonBounds } from '../../models/organic-junction-layout';
 import { streetEdgeFrame } from '../../models/organic-street-geometry';
-import { ROAD_PROFILES, roadCrossSection } from '../../models/road-profile';
+import { ROAD_MARKINGS } from '../../models/road-markings';
+import { roadCrossSection } from '../../models/road-profile';
 import { clipPaint, type Paint } from './organic-district-surfaces';
 import { STRIPE_SPAN } from '../graphics/pilot-art';
 import { PILOT_G } from './pilot-flora';
@@ -26,7 +27,7 @@ export function* streetPaintByCell({ network, geometry }: Pick<StreetCity, 'netw
     yield;
     if (edge.oneWay || !strips.has(edge.id)) continue;
     const from = nodes.get(edge.from)!, to = nodes.get(edge.to)!;
-    const profile = ROAD_PROFILES[edge.profile];
+    const markings = ROAD_MARKINGS[edge.profile];
     const cross = roadCrossSection(edge.profile);
     const curve = streetEdgeFrame(from, to, edge.sagittaCm);
     const inset = (end: 'from' | 'to'): number => {
@@ -60,11 +61,11 @@ export function* streetPaintByCell({ network, geometry }: Pick<StreetCity, 'netw
         }
       }
     };
-    if (profile.markings.center === 'solid') draw('pilotPaintYellow', 0, YELLOW_WIDTH_CM, start, end);
-    if (profile.markings.center === 'legacy') {
+    if (markings.center === 'solid') draw('pilotPaintYellow', 0, YELLOW_WIDTH_CM, start, end);
+    if (markings.center === 'legacy') {
       for (const right of [-YELLOW_GAP_CM, YELLOW_GAP_CM]) draw('pilotPaintYellow', right, YELLOW_WIDTH_CM, start, end);
     }
-    if (profile.markings.laneDividers === 'none') continue;
+    if (markings.laneDividers === 'none') continue;
     for (const [i, lane] of cross.lanes.entries()) {
       const next = cross.lanes[i + 1];
       if (!next || next.direction !== lane.direction) continue;

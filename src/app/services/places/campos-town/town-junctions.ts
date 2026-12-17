@@ -1,13 +1,13 @@
-import { BUS_WHEELBASE_RATIO, CONFIG } from '../../../models/constants';
+import { BUS_WHEELBASE_RATIO, STREET_CONFIG } from '../../../models/street-config';
 import { ENTRANCE_SPLIT, type TownSpan } from './town-pack';
 import type { Approach } from './town-traffic';
 import type { StreetPath } from '../../traffic/street/lane-graph';
 
-const bus = CONFIG.VEHICLES.bus;
-const truck = CONFIG.VEHICLES.truck;
+const bus = STREET_CONFIG.VEHICLES.bus;
+const truck = STREET_CONFIG.VEHICLES.truck;
 export const TURN_RADIUS = Math.ceil(Math.max(
   bus.len*BUS_WHEELBASE_RATIO/Math.tan(bus.steerMax),
-  truck.len*CONFIG.WHEELBASE_RATIO/Math.tan(truck.steerMax),
+  truck.len*STREET_CONFIG.WHEELBASE_RATIO/Math.tan(truck.steerMax),
 )*1.25);
 export const APPROACH = TURN_RADIUS + bus.wid + 2;
 

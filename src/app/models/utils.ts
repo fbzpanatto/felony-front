@@ -46,8 +46,8 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-const _v = new THREE.Vector3();
-const _nm = new THREE.Matrix3();
+const _v = /* @__PURE__ */ new THREE.Vector3();
+const _nm = /* @__PURE__ */ new THREE.Matrix3();
 const _nonIndexedCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 
 export function toNonIndexed(geo: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -60,7 +60,7 @@ export function toNonIndexed(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   return cached;
 }
 
-const _col = new THREE.Color();
+const _col = /* @__PURE__ */ new THREE.Color();
 
 export interface MergeEntry {
   geo: THREE.BufferGeometry;

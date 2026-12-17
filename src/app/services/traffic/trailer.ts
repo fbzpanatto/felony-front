@@ -2,10 +2,10 @@ import { placeGroundY } from '../game/place-support';
 import { CONFIG } from '../../models/constants';
 import { clamp, wrapAngle } from '../../models/utils';
 import { Vehicle } from '../../models/vehicle';
-import { SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_AXLE_Z, SEMI_TRAILER_LEN } from '../vehicles/stylized/semi/rig';
+import { HITCH_LIMIT, SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_AXLE_Z, SEMI_TRAILER_LEN } from '../../models/trailer-dimensions';
 
 /** Ângulo máximo entre carreta e cavalo (canivete). */
-export const HITCH_LIMIT = 1.4;
+export { HITCH_LIMIT } from '../../models/trailer-dimensions';
 const TRAILER_MASS = 12;
 const COUPLE_DIST = 0.8;
 const COUPLE_ANGLE = 0.35;

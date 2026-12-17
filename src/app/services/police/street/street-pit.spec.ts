@@ -32,6 +32,20 @@ function run(pit: StreetPit, unit: PitCop, player: Vehicle, heat: number, second
 }
 
 describe('street PIT', () => {
+  it('aborts the windup on a bend or puncture', () => {
+    for (const bend of [true, false]) {
+      const pit = new StreetPit(fx, () => 0);
+      const player = new Vehicle('player', 'sedan', 0), unit = cop();
+      rearQuarter(player, unit);
+      pit.step(unit, DT, player, 5, escalationFor(1));
+      if (bend) player.steer = 0.4;
+      else player.flatTires = 1;
+      run(pit, unit, player, 5, 1);
+      expect(unit.pitArmed).toBeFalse();
+      expect(pit.pinT).toBe(0);
+    }
+  });
+
   it('never tries below its heat', () => {
     const pit = new StreetPit(fx, () => 0);
     const player = new Vehicle('player', 'sedan', 0), unit = cop();

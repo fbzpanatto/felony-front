@@ -1,3 +1,4 @@
+import { kilometerSigns } from './kilometer-signs';
 import { ROAD_DEPTH } from '../../graphics/road-depth';
 import { drain, pacer } from '../../city/street-pacer';
 import { GUTTER } from '../../../models/gutter';
@@ -367,7 +368,7 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
     roadView(root, pavedRoad);
     tile.add(pavedRoad);
   }
-  for (const { section, km } of chunks.signs.get(key) ?? []) tile.add(kilometerSign(section, km, label));
+  for (const { section, km } of kilometerSigns(chunks).get(key) ?? []) tile.add(kilometerSign(section, km, label));
   return tile;
 }
 

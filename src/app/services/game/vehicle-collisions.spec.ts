@@ -47,6 +47,17 @@ describe('vehicle contact response', () => {
     return collisions;
   }
 
+  it('never credits a close pass in a temporary police car', () => {
+    const player = new Vehicle('player', 'interceptor', 0);
+    player.temporaryPolice = true;
+    player.speed = 24;
+    player.vel.set(0, 24);
+    const other = new Vehicle('traffic', 'sedan', 0);
+    other.pos.set(2.8, -2);
+    const collisions = collide(player, other);
+    expect(collisions['runs'].enfileirar).not.toHaveBeenCalled();
+  });
+
   it('blocks drift when resting against a car or motorcycle without impact damage', () => {
     for (const type of ['sedan', 'moto'] as const) {
       const player = new Vehicle('player', 'bavarian', 0);

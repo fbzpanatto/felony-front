@@ -1,13 +1,15 @@
 const { buildSync } = require('esbuild');
 const fs = require('node:fs');
 const path = require('node:path');
+const { streetPack } = require('./street-manifest.cjs');
 
 function placePacks() {
   const packs = {};
   for (const folder of ['sp070/v3', 'taubate/v1', 'sp123/v1', 'campos-town/v1']) {
     const dir = path.join(__dirname, '../../public/assets/places', folder);
     for (const name of fs.readdirSync(dir).filter(name => name.endsWith('.json')).sort()) {
-      packs[`/assets/places/${folder}/${name}`] = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      const data = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      packs[`/assets/places/${folder}/${name}`] = streetPack(folder, name, data);
     }
   }
   return packs;
@@ -19,6 +21,8 @@ const output = local ? '../felony-backend/runtime/street-world.cjs' : option;
 if (!output || process.argv.length !== 3) throw new Error('Usage: node build-world.cjs <world.cjs|--local|--version>');
 const build = buildSync({
   write: false,
+  metafile: true,
+  alias: { three: 'three/src/Three.Core.js' },
   entryPoints: [path.join(__dirname, 'world-worker.ts')],
   bundle: true, platform: 'node', target: 'node22', format: 'cjs',
   define: {
@@ -29,6 +33,16 @@ const build = buildSync({
   banner: { js: "const streetBundleUrl = require('node:url').pathToFileURL(__filename).href;" },
   tsconfig: path.join(__dirname, '../../tsconfig.app.json'),
 });
+
+for (const input of Object.keys(build.metafile.inputs)) {
+  if (/src\/app\/services\/(vehicles|graphics)\//.test(input)
+      || input.endsWith('/sp070/sp070-sites-mesh.ts')
+      || input.endsWith('/real-road/kilometer-signs.ts')
+      || /src\/app\/models\/(constants|city-levels|perf-probe|road-markings|vehicle-paints|vehicle-liveries)\.ts$/.test(input)
+      || /\/campos-town\/(town-markings|park-surfaces|neighborhood-squares|town-light-surface)\.ts$/.test(input)) {
+    throw new Error(`Presentation dependency in street world: ${input}. Import only the shared gameplay data.`);
+  }
+}
 
 const bundle = build.outputFiles[0].text;
 const version = require('node:crypto').createHash('sha256').update(bundle).digest('hex').slice(0, 24);

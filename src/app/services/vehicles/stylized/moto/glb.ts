@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PAINT_FINISH } from '../finish';
 import { GlbConfig, islandsOf, paintMask, paintMaterial, registerRepaint } from '../kaido/glb';
+import { attachTextureLamps, buildTextureLamps, loadLampMask, type TextureLamps } from '../kaido/glb-texture-lamps';
 import { proceduralWheel, WHEEL_MATERIALS } from '../kaido/glb-wheel';
 import { makeMesh } from '../kit';
 import { StylizedRig, StylizedRigContext, StylizedRigModule } from '../types';
@@ -16,6 +17,8 @@ type Part = (typeof PARTS)[number];
 
 interface MotoTemplate {
   meshes: Record<Part, THREE.Mesh>;
+  head: TextureLamps;
+  tail: TextureLamps;
   frontHub: THREE.Vector3;
   rearHub: THREE.Vector3;
 }
@@ -32,7 +35,11 @@ function hubOf(mesh: THREE.Mesh): THREE.Vector3 {
 }
 
 function loadTemplate(): Promise<MotoTemplate> {
-  return (template ??= new GLTFLoader().loadAsync(URL).then(gltf => {
+  return (template ??= Promise.all([
+    new GLTFLoader().loadAsync(URL),
+    loadLampMask('assets/cars/moto/head-lamp-mask.png'),
+    loadLampMask('assets/cars/moto/tail-lamp-mask.png'),
+  ]).then(([gltf, headMask, tailMask]) => {
     gltf.scene.updateMatrixWorld(true);
     const meshes = {} as Record<Part, THREE.Mesh>;
     for (const name of PARTS) {
@@ -46,7 +53,9 @@ function loadTemplate(): Promise<MotoTemplate> {
       }
       meshes[name] = mesh;
     }
-    return { meshes, frontHub: hubOf(meshes.moto_front), rearHub: hubOf(meshes.moto_rear) };
+    const head = buildTextureLamps(meshes.moto_steer.geometry, null, {}, { head: headMask });
+    const tail = buildTextureLamps(meshes.moto_body.geometry, null, {}, { tail: tailMask });
+    return { meshes, head, tail, frontHub: hubOf(meshes.moto_front), rearHub: hubOf(meshes.moto_rear) };
   }));
 }
 
@@ -139,13 +148,6 @@ function dress(rig: StylizedRig, t: MotoTemplate, hex: number): { mesh: THREE.Me
   const scale = (kitFront.z - kitRear.z) / (t.frontHub.z - t.rearHub.z);
   const place = new THREE.Matrix4().makeTranslation(0, 0, kitRear.z - t.rearHub.z * scale).multiply(new THREE.Matrix4().makeScale(scale, scale, scale));
 
-  root.traverse(o => {
-    if (o instanceof THREE.Mesh && o !== front && o !== rear) o.visible = false;
-  });
-  for (const lamp of [refs.headLamp, refs.tailLamp, refs.reverseLamp]) {
-    if (lamp instanceof THREE.Mesh) lamp.geometry = NO_LAMP;
-  }
-
   const body = skinPart(t, 'moto_body', place, hex);
   root.add(body);
   // The opening and muffler axis are measured in the installed GLB's coordinates.
@@ -157,6 +159,9 @@ function dress(rig: StylizedRig, t: MotoTemplate, hex: number): { mesh: THREE.Me
   root.add(exhaust);
   const steer = skinPart(t, 'moto_steer', rootSpace(root, pivot).invert().multiply(place), hex);
   pivot.add(steer);
+  const drivers = { head: refs.headLamp, tail: refs.tailLamp };
+  attachTextureLamps(root, steer, t.head, drivers);
+  attachTextureLamps(root, body, t.tail, drivers);
   dressWheel(front, t, 'moto_front', t.frontHub.clone().applyMatrix4(place), root, scale);
   dressWheel(rear, t, 'moto_rear', t.rearHub.clone().applyMatrix4(place), root, scale);
   return [{ mesh: body, part: 'moto_body' }, { mesh: steer, part: 'moto_steer' }];
@@ -209,6 +214,7 @@ export const MOTO_KIT: StylizedRigModule = {
     rear.position.set(0, l.rR, l.zR);
     const headLamp = makeMesh(NO_LAMP, ctx.lamps.head, false, false);
     const tailLamp = makeMesh(NO_LAMP, ctx.lamps.tail, false, false);
+    tailLamp.visible = false;
     const reverseLamp = new THREE.Object3D();
     reverseLamp.visible = false;
     const blinkerL = new THREE.Group();

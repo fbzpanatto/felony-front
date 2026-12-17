@@ -1,4 +1,5 @@
-import { BUS_GLB_LENGTH_RATIO, BUS_GLB_WIDTH_RATIO, BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from '../../../models/constants';
+import { BUS_GLB_LENGTH_RATIO, BUS_GLB_WIDTH_RATIO, BUS_WHEELBASE_RATIO, KANJO_WHEELBASE_RATIO } from '../../../models/constants';
+import { truckFrontAxle } from '../../../models/trailer-dimensions';
 import { VehicleSpec, VehicleType } from '../../../models/types';
 import { StylizedWheelSlot } from '../stylized/types';
 import { E30_SLOTS } from '../stylized/e30/dims';
@@ -139,7 +140,7 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
     addSlot(0, MOTO_FRONT_R, L * MOTO_FRONT_AXLE, MOTO_FRONT_R, MOTO_FRONT_W, true);
     addSlot(0, MOTO_REAR_R, -L * MOTO_REAR_AXLE, MOTO_REAR_R, MOTO_REAR_W, false);
   } else if (type === 'truck') {
-    const axle = (spec.len * CONFIG.WHEELBASE_RATIO) / 2;
+    const axle = truckFrontAxle(spec.len);
     addAxle(axle, W * TRUCK_FRONT_TRACK_RATIO, wy, wr, ww, true);
     const rearOuterX = (W * TRUCK_REAR_TRACK_RATIO) / 2 - ww * 0.12;
     const rearInnerX = rearOuterX - ww * TRUCK_TIRE_HALF * 2 - TRUCK_REAR_DUAL_GAP;

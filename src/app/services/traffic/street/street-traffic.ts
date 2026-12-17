@@ -625,7 +625,7 @@ export class StreetTraffic {
       if (!stuck) return Infinity;
       if (CONFIG.DRIVERS[t.driver].honk && t.honkCd <= 0 && state.blockedT > rage(t.patience * HONK_WAIT_SHARE)) {
         t.honkCd = lerp(2.0, 0.8, t.temper);
-        this.deps.audio.horn(Math.hypot(t.pos.x - ctx.player.pos.x, t.pos.y - ctx.player.pos.y), t.temper + 0.3);
+        this.deps.audio.horn(Math.hypot(t.pos.x - ctx.player.pos.x, t.pos.y - ctx.player.pos.y), t.temper + 0.3, t.type);
       }
       if (state.blockedT > rage(t.patience * DETOUR_WAIT_SHARE)) this.planDetour(t, state, blocker, fx, fz, remaining);
       return Infinity;

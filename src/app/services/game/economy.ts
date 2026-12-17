@@ -82,19 +82,20 @@ export class Economy {
     const wrongWay = !!street && !this.host.onFoot && p.speed > 5 && this.city.isOnRoad(px, pz)
       && streetWrongWay(street.lanes, px, pz, p.vel.x, p.vel.y, p.roadY);
 
+    if (p.temporaryPolice) this.wrongWayDuration = this.wrongWayCashGained = 0;
     if (wrongWay !== this.gameState.wrongWay()) {
       this.gameState.wrongWay.set(wrongWay);
     }
 
     if (wrongWay) {
-      if (this.waves.comboTimer > 0) this.waves.comboTimer += dt;
-      this.waves.combo = Math.min(10, this.waves.combo + 0.15 * dt);
-
       this.waves.patrolWitness(px, pz);
       if (this.police.witnessCrime(px, pz)) {
         this.waves.heat = Math.min(CONFIG.HEAT_MAX, this.waves.heat + 0.05 * dt * this.police.escalation.reaggro);
       }
 
+      if (p.temporaryPolice) return;
+      if (this.waves.comboTimer > 0) this.waves.comboTimer += dt;
+      this.waves.combo = Math.min(10, this.waves.combo + 0.15 * dt);
       if (this.host.player.speed > 16.6) {
         this.wrongWayDuration += dt;
 
@@ -137,6 +138,11 @@ export class Economy {
   /** Drift: onda e pagamento ao fim do drift; corpo do `fixedUpdate` do laço. */
   updateDrift(dt: number, px: number, pz: number): void {
     const car = this.host.player;
+    if (car.temporaryPolice) {
+      this.bonuses.finishDrift(car);
+      this.gameState.driftCash.set(0);
+      return;
+    }
     const slip = this.host.onFoot ? 0 : driftSlip(car);
     if (slip > 0) {
       this.waves.addWaveProgress(slip * dt * 2, px, pz);
@@ -156,7 +162,7 @@ export class Economy {
 
   updateHighSpeed(dt: number, px: number, pz: number): boolean {
     const car = this.host.player;
-    if (this.host.onFoot || this.host.stealthMode || !atHighSpeed(car) || !(car.onViaduct || this.city.isOnRoad(px, pz))) {
+    if (car.temporaryPolice || this.host.onFoot || this.host.stealthMode || !atHighSpeed(car) || !(car.onViaduct || this.city.isOnRoad(px, pz))) {
       this.bonuses.highSpeedDuration = 0;
       return false;
     }

@@ -1,4 +1,4 @@
-import { CONFIG } from './constants';
+import { STREET_CONFIG } from './street-config';
 
 export const ROAD_PROFILE_IDS = [
   'legacy-arterial-v1', 'local-one-way-v1', 'local-two-way-v1', 'boulevard-v1', 'express-arterial-v1',
@@ -25,12 +25,6 @@ export interface RoadProfile {
     readonly openings: 'designated-junctions' | 'none';
   } | null;
   readonly sidewalk: SidewalkProfile | null;
-  readonly markings: {
-    readonly center: 'legacy' | 'solid' | 'none';
-    readonly laneDividers: 'legacy' | 'dashed' | 'none';
-    readonly edge: 'legacy' | 'solid' | 'none';
-    readonly directionArrows: boolean;
-  };
   readonly access: 'frontage' | 'junctions-only' | 'ramps-only';
   readonly pedestrianCrossing: 'legacy' | 'marked-junction' | 'marked-with-refuge' | 'grade-separated';
   readonly junctionControl: 'legacy' | 'priority' | 'signal' | 'grade-separated';
@@ -40,50 +34,45 @@ export interface RoadProfile {
 
 const LOCAL_ONE_WAY: RoadProfile = {
   directions: 'one-way', lanesPerDirection: 1, laneWidth: 4, shoulderWidth: 0, median: null,
-  sidewalk: { width: 2.2, pathFromCurb: 1.1, elevation: CONFIG.SIDEWALK_H },
-  markings: { center: 'none', laneDividers: 'none', edge: 'none', directionArrows: true },
+  sidewalk: { width: 2.2, pathFromCurb: 1.1, elevation: STREET_CONFIG.SIDEWALK_H },
   access: 'frontage', pedestrianCrossing: 'marked-junction', junctionControl: 'priority', speedLimitMps: 8,
 };
 
 const LOCAL_TWO_WAY: RoadProfile = {
   directions: 'two-way', lanesPerDirection: 1, laneWidth: 3.8, shoulderWidth: 0, median: null,
-  sidewalk: { width: 2.2, pathFromCurb: 1.1, elevation: CONFIG.SIDEWALK_H },
-  markings: { center: 'solid', laneDividers: 'none', edge: 'none', directionArrows: false },
+  sidewalk: { width: 2.2, pathFromCurb: 1.1, elevation: STREET_CONFIG.SIDEWALK_H },
   access: 'frontage', pedestrianCrossing: 'marked-junction', junctionControl: 'priority', speedLimitMps: 11,
 };
 
 export const ROAD_PROFILES: Readonly<Record<RoadProfileId, RoadProfile>> = {
   'legacy-arterial-v1': {
-    directions: 'two-way', lanesPerDirection: 2, laneWidth: CONFIG.LANE, shoulderWidth: 0, median: null,
+    directions: 'two-way', lanesPerDirection: 2, laneWidth: STREET_CONFIG.LANE, shoulderWidth: 0, median: null,
     sidewalk: {
-      width: CONFIG.CHUNK / 2 - CONFIG.ROAD_W / 2,
-      pathFromCurb: CONFIG.SIDEWALK_WIDTH,
-      elevation: CONFIG.SIDEWALK_H,
+      width: STREET_CONFIG.CHUNK / 2 - STREET_CONFIG.ROAD_W / 2,
+      pathFromCurb: STREET_CONFIG.SIDEWALK_WIDTH,
+      elevation: STREET_CONFIG.SIDEWALK_H,
     },
-    markings: { center: 'legacy', laneDividers: 'legacy', edge: 'legacy', directionArrows: false },
-    access: 'frontage', pedestrianCrossing: 'legacy', junctionControl: 'legacy', speedLimitMps: CONFIG.SPEED_LIMIT,
-    laneCenters: [CONFIG.LANE_INNER, CONFIG.LANE_OUTER],
+    access: 'frontage', pedestrianCrossing: 'legacy', junctionControl: 'legacy', speedLimitMps: STREET_CONFIG.SPEED_LIMIT,
+    laneCenters: [STREET_CONFIG.LANE_INNER, STREET_CONFIG.LANE_OUTER],
   },
   'local-one-way-v1': LOCAL_ONE_WAY,
   'local-two-way-v1': LOCAL_TWO_WAY,
   'local-one-way-v2': { ...LOCAL_ONE_WAY, laneWidth: 4.4 },
   'local-one-way-v3': {
     ...LOCAL_ONE_WAY, laneWidth: 5.94,
-    sidewalk: { width: 1.43, pathFromCurb: 0.715, elevation: CONFIG.SIDEWALK_H },
+    sidewalk: { width: 1.43, pathFromCurb: 0.715, elevation: STREET_CONFIG.SIDEWALK_H },
   },
   'local-two-way-v2': { ...LOCAL_TWO_WAY, laneWidth: 4.1 },
   'local-two-way-v3': { ...LOCAL_TWO_WAY, laneWidth: 4.5 },
   'boulevard-v1': {
     directions: 'two-way', lanesPerDirection: 2, laneWidth: 4.5, shoulderWidth: 0,
     median: { kind: 'planted', width: 4, openings: 'designated-junctions' },
-    sidewalk: { width: 3, pathFromCurb: 1.5, elevation: CONFIG.SIDEWALK_H },
-    markings: { center: 'none', laneDividers: 'dashed', edge: 'solid', directionArrows: false },
+    sidewalk: { width: 3, pathFromCurb: 1.5, elevation: STREET_CONFIG.SIDEWALK_H },
     access: 'junctions-only', pedestrianCrossing: 'marked-with-refuge', junctionControl: 'signal', speedLimitMps: 17,
   },
   'express-arterial-v1': {
     directions: 'two-way', lanesPerDirection: 3, laneWidth: 4, shoulderWidth: 1.5,
     median: { kind: 'barrier', width: 5, openings: 'none' }, sidewalk: null,
-    markings: { center: 'none', laneDividers: 'dashed', edge: 'solid', directionArrows: false },
     access: 'ramps-only', pedestrianCrossing: 'grade-separated', junctionControl: 'grade-separated', speedLimitMps: 22,
   },
 };

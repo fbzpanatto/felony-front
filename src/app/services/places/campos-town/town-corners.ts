@@ -1,6 +1,6 @@
 import { squareEntrance } from './neighborhood-squares';
 import { pacer } from '../../city/street-pacer';
-import { capivariGateMargin } from './park-surfaces';
+import { capivariGateMargin } from './square-sites';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
 import { MathUtils, Vector3 } from 'three';
 import { railCellKey } from '../real-road/road-rails';

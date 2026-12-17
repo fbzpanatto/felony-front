@@ -331,11 +331,13 @@ export class OnFoot {
         const target = this.jackingTarget;
         this.jackingTarget = null;
         if (this.onFoot && target.alive && !target.isStored && target !== this.host.player
-            && this.traffic.list().includes(target)
+            && (target.role === 'police' ? this.police.canTakeCruiser(target) : this.traffic.list().includes(target))
             && Math.abs(target.roadY - this.footY) <= 2.5
             && Math.hypot(this.person.position.x - target.pos.x, this.person.position.z - target.pos.y)
               <= (this.traffic.isStealable(target) ? CONFIG.ENTER_RADIUS + 2.5 : CONFIG.ENTER_RADIUS * 0.6)) {
           this.requestEntry(target);
+        } else if (this.onFoot) {
+          this.gameState.toast('VEÍCULO FORA DE ALCANCE OU INDISPONÍVEL', '#ff8a3d');
         }
       }
     }
@@ -491,6 +493,9 @@ export class OnFoot {
       let bd = Infinity;
       const candidates = [this.host.player, ...this.traffic.list().filter(car => !car.isTrailer)];
 
+      for (const car of this.police.list()) {
+        if (this.police.canTakeCruiser(car)) candidates.push(car);
+      }
       for (const c of candidates) {
         if (!c.alive && c.fireTimer <= 0) continue;
         if (c.isStored || Math.abs(c.roadY - this.footY) > 2.5) continue;
@@ -564,6 +569,8 @@ export class OnFoot {
   }
 
   completeJacking(target: Vehicle): void {
+    const cruiser = target.role === 'police';
+    if (cruiser && !this.police.takeCruiser(target)) return;
     this.abandonedTimer = 0;
     this.onFoot = false;
     this.viaS = -1;
@@ -573,7 +580,7 @@ export class OnFoot {
     if (target !== this.host.player) {
       const old = this.host.player;
       this.traffic.absorbPlayerCar(old);
-      this.traffic.extractCar(target);
+      if (!cruiser) this.traffic.extractCar(target);
       if (!target.instanceId && !target.temporaryPolice) {
         target.spec = this.garage.getBaseVehicleSpec(target.type);
       }
@@ -592,9 +599,12 @@ export class OnFoot {
       if (target.instanceId) return;
       if (target.temporaryPolice) {
         this.garage.activeVehicleId.set(null);
+        this.waves.pursuitTime = 0;
+        this.waves.combo = 1;
+        this.waves.comboTimer = 0;
         this.waves.heat = Math.max(1, this.waves.heat);
         this.police.report(target.pos.x, target.pos.y);
-        this.gameState.toast('VIATURA ROUBADA — SÓ PARA FUGA: SEM OFICINA, GARAGEM, PF OU KM', '#ff8a3d');
+        this.gameState.toast('VIATURA SEM RECOMPENSAS — ROUBE OUTRO CARRO PARA PROGREDIR', '#ff8a3d');
         this.audio.blip('alarm');
       } else if (this.waves.heat >= 1 && this.waves.unseen > 1.5) {
         this.waves.completeEvasion('swap');

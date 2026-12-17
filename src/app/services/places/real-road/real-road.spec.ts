@@ -1,3 +1,4 @@
+import { kilometerSigns } from './kilometer-signs';
 import { pavement, pavementTones } from './road-mesh';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoad, roadBends, roadChunks, type RoadPoint } from './real-road';
 
@@ -122,9 +123,9 @@ describe('realRoad on a straight 200 m axis', () => {
     expect(total).toBe(road.sections.length - 1);
     const first = chunks.spans.get('0')!;
     expect(first.every((value, i) => !i || value === first[i - 1] + 1)).toBeTrue();
-    const kms = [...chunks.signs.values()].flat();
+    const kms = [...kilometerSigns(chunks).values()].flat();
     expect(kms.map(sign => sign.km)).toEqual([10]);
     expect(kms[0].section.layout.structure).toBe('road');
-    expect(chunks.signs.get('0')!.length).toBe(1);
+    expect(kilometerSigns(chunks).get('0')!.length).toBe(1);
   });
 });

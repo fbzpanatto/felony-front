@@ -172,13 +172,13 @@ export class VehicleCollisions {
             // Paga a fina apenas quando os carros estão se AFASTANDO (approach < -8) após o quase impacto
             // e se o jogador não tiver batido (traumaTimer <= 0). Só vale CIVIL: viatura (inclusive o
             // carro parado de bloqueio, que também é role 'police') não conta como fina.
-            if (other.role !== 'police' && d < 4.5 && approach < -8 && this.host.player.speed > 16.6 && this.host.player.traumaTimer <= 0) {
+            if (!this.host.player.temporaryPolice && other.role !== 'police' && !other.temporaryPolice && d < 4.5 && approach < -8 && this.host.player.speed > 16.6 && this.host.player.traumaTimer <= 0) {
               if (!other['nearMissed']) {
                 other['nearMissed'] = true;
                 this.audio.whoosh(this.host.player.speed / 40);
                 if (other.role === 'traffic' && CONFIG.DRIVERS[other.driver].honk && other.honkCd <= 0) {
                   other.honkCd = 2.0;
-                  this.audio.horn(d, other.temper + 0.3);
+                  this.audio.horn(d, other.temper + 0.3, other.type);
                 }
 
                 this.waves.addWaveProgress(5, other.pos.x, other.pos.y);
@@ -316,7 +316,7 @@ export class VehicleCollisions {
           }
           const cop = v === this.host.player && o['role'] === 'police' ? o : (o === this.host.player && v['role'] === 'police' ? v : null);
           const justDied = (cop === o && oldOAlive && !o.alive) || (cop === v && oldVAlive && !v.alive);
-          if (cop && justDied) {
+          if (cop && justDied && !this.host.player.temporaryPolice) {
             this.waves.combo = Math.min(CONFIG.COMBO_MAX, this.waves.combo + 0.6);
             this.waves.comboTimer = CONFIG.COMBO_WINDOW;
 

@@ -1,6 +1,6 @@
 import { mulberry32 } from '../../../models/utils';
-import { trafficLiveryId } from '../../../models/vehicle-liveries';
-import { randomTrafficType } from '../../vehicles/factory/vehicle-mix';
+import { trafficLiveryId } from '../../../models/traffic-brands';
+import { randomTrafficType } from '../../../models/traffic-types';
 
 export interface TrafficObservation {
   id: string;

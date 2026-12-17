@@ -1,9 +1,9 @@
-import { CONFIG } from './constants';
+import { STREET_CONFIG } from './street-config';
 
 export const DIRS: number[][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export function laneWidth(lane: number): number {
-  return lane === 0 ? CONFIG.LANE_INNER : CONFIG.LANE_OUTER;
+  return lane === 0 ? STREET_CONFIG.LANE_INNER : STREET_CONFIG.LANE_OUTER;
 }
 
 const offsetCache = new Map<number[], [{ x: number; z: number }, { x: number; z: number }]>();

@@ -7,6 +7,7 @@ import { pickTrafficVehicle } from './game/pick-traffic-vehicle';
 import { type StreetEventReceipt } from './game/street-world-authority';
 import { truckStickerBrand, type CollectibleItem } from '../models/collectibles';
 import { renderOrigin } from './graphics/render-origin';
+import { TrafficHeadlights } from './vehicles/traffic-headlights';
 import { updateTrafficLod } from './vehicles/traffic-lod';
 import { GPS_ARRIVE_M, GPS_ICONS, GPS_LABELS } from './game-state.service';
 import { Vehicle } from '../models/vehicle';
@@ -24,6 +25,7 @@ const NEAREST_COP_RANGE = 70;
   providedIn: 'root'
 })
 export class GameLoopService extends GameSession {
+  private readonly trafficHeadlights = new TrafficHeadlights();
   private readonly interp = new RenderInterpolator();
   private hiddenChallengeVehicles: THREE.Object3D[] | null = null;
   private readonly copMarks: Vehicle[] = [];
@@ -59,7 +61,7 @@ export class GameLoopService extends GameSession {
   }
 
   async collectFromScene(position: THREE.Vector2): Promise<void> {
-    if (this.mustLeaveGuestWorld() || !this.streetInputAllowed() || this.foot.enteringVehicle || !this.collectibles.picking()) return;
+    if (this.isTemporaryPoliceCar() || this.mustLeaveGuestWorld() || !this.streetInputAllowed() || this.foot.enteringVehicle || !this.collectibles.picking()) return;
     const camera = this.graphics.activeCamera;
     const raycaster = new THREE.Raycaster();
     raycaster.layers.mask = camera.layers.mask;
@@ -81,7 +83,7 @@ export class GameLoopService extends GameSession {
       const origin = raycaster.ray.origin.clone();
       origin.x += renderOrigin.x;
       origin.z += renderOrigin.z;
-      const picked = await this.streetAuthority.collect(origin, raycaster.ray.direction);
+      const picked = await this.streetAuthority.collect(origin, raycaster.ray.direction, (vehicle.tractor ?? vehicle).streetId);
       if (runId !== this.runs.idAtual) return;
       if (!picked) {
         this.gameState.toast('Coleta indisponível. Mire no item e tente de novo.', '#ffd369');
@@ -116,6 +118,7 @@ export class GameLoopService extends GameSession {
           .map(v => v.mesh).filter(mesh => mesh?.visible);
         for (const mesh of this.hiddenChallengeVehicles) mesh.visible = false;
       }
+      this.trafficHeadlights.hide();
       this.challenges.frame(dt);
       perfFrameEnd(this.graphics.renderInfo);
       return;
@@ -131,9 +134,9 @@ export class GameLoopService extends GameSession {
       if (this.mustLeaveGuestWorld()) this.leaveGuestWorld();
       if ((this.state === 'PLAYING' || this.state === 'MENU') && !this.clock.paused) this.playFrame(dt);
 
-      if (this.state === 'PLAYING' && this.runs.idAtual) this.streetAuthority.update();
       const streetInput = this.streetInputAllowed();
       const pickingCollectibles = this.collectibles.picking();
+      if (this.state === 'PLAYING' && this.runs.idAtual) this.streetAuthority.update(streetInput && pickingCollectibles);
       this.graphics.setMouseLook(streetInput && !pickingCollectibles);
       if (streetInput && pickingCollectibles) {
         const collected = this.collectibles.collection();
@@ -216,6 +219,9 @@ export class GameLoopService extends GameSession {
       y,
       this.city.town?.at(x, z) ? y : 0);
     this.traffic.updateVisualLod(px, py, pz);
+    if (this.vehicleFactory.lampMatHead.emissiveIntensity > 0) {
+      this.trafficHeadlights.update(this.scene, this.graphics.tex['beam'], x, y, z, this.traffic.list(), this.police.list());
+    } else this.trafficHeadlights.hide();
     this.graphics.updatePlayerMarker(dt, !this.onFoot && !!this.player,
       px, (this.player?.roadY ?? 0) + (this.player?.spec.hgt ?? 0), pz);
     this.copMarks.length = 0;

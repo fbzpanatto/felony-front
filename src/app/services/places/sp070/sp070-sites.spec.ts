@@ -5,6 +5,7 @@ import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { assembleSp070, buildCarriageway, HALF_TILE_D, HALF_TILE_W, runToEnd, sp070ExitX, type Sp070Road } from './sp070-road';
+import { sitePlacement, tollSign } from './sp070-sites-mesh';
 import { BOOTH_CAP_MPS, PAD_RAMP_M, SEPARATOR_REACH_M, SP070_FUEL_TARGET, SP070_TOLL_POIS, sectionAt, type Sp070Plaza } from './sp070-sites';
 
 const CAR_RADIUS = 1.3;
@@ -30,6 +31,19 @@ describe('SP-070 toll plazas and service station', () => {
     const offset = (plaza.lanes / 2 - lane - 0.5) * LANE_WIDTH;
     return { x: plaza.x + plaza.tz * offset + plaza.tx * along, y: plaza.z - plaza.tx * offset + plaza.tz * along };
   };
+
+  it('places the advance sign on the approach of each carriageway', () => {
+    for (const plaza of road.sites.plazas) {
+      const approach = road.frames[plaza.c].road;
+      const before = sectionAt(approach.sections, plaza.meters - 300);
+      const sign = tollSign(plaza, approach);
+      const reach = before.radius + 2;
+      expect(sign.position.x).toBeCloseTo(before.p.x - before.tz * reach, 6);
+      expect(sign.position.y).toBeCloseTo(before.p.y, 6);
+      expect(sign.position.z).toBeCloseTo(before.p.z + before.tx * reach, 6);
+      expect(sign.rotation.y).toBeCloseTo(Math.atan2(before.tx, before.tz) + Math.PI, 6);
+    }
+  });
 
   it('puts one booth lane per OSM lane and keeps the client points on the pack points', () => {
     expect(plazaOf('e').lanes).toBe(4);
@@ -183,8 +197,10 @@ describe('SP-070 toll plazas and service station', () => {
   it('keeps the station site flat enough to sit on the pad', () => {
     const { station } = road.sites;
     const rise = sectionAt(east.sections, station.meters + 20).p.y - sectionAt(east.sections, station.meters - 20).p.y;
-    console.info(`SP-070 station grade over 40 m: ${rise.toFixed(2)} m; pitch ${station.pitch.toFixed(4)} rad`);
-    expect(Math.abs(station.pitch - Math.atan(rise / 40))).toBeLessThan(0.01);
-    for (const plaza of road.sites.plazas) expect(Math.abs(plaza.pitch)).toBeLessThan(0.08);
+    expect(Math.abs(sitePlacement(station, east).pitch - Math.atan(rise / 40))).toBeLessThan(0.01);
+    for (const plaza of road.sites.plazas) {
+      const approach = road.frames[plaza.c].road;
+      expect(Math.abs(sitePlacement(plaza, approach).pitch)).toBeLessThan(0.08);
+    }
   });
 });

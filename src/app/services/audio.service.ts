@@ -19,9 +19,11 @@ import type { Vehicle } from '../models/vehicle';
 import type { VehicleControls } from '../models/vehicle-physics';
 import type { VehicleType } from '../models/types';
 import { loadMusicSamples, musicStepSeconds, playMusicStep } from './audio/music';
+import { EngineInstruments } from './audio/engine-instruments';
 import { ProceduralEngine, supportsProceduralEngine, type ProceduralEngineTelemetry } from './audio/procedural-engine';
 import { PursuitAmbience } from './audio/pursuit-ambience';
-import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playExplosion, playNitroBurst, playPlayerHorn, playTrafficHorn, playWhoosh } from './audio/sfx';
+import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playExplosion, playNitroBurst, playWhoosh } from './audio/sfx';
+import { playTrafficHorn, playVehicleHorn } from './audio/vehicle-horn';
 
 export interface AudioState {
   speed: number;
@@ -316,10 +318,9 @@ export class AudioService {
     void ctx.resume().then(() => this.blip(sound)).catch(() => undefined);
   }
 
-  horn(dist: number, temper: number) {
+  horn(dist: number, temper: number, type: VehicleType) {
     if (!this.canPlay()) return;
-    if (dist > 95) return;
-    playTrafficHorn(this.ctx!, this.master!, dist, temper);
+    playTrafficHorn(this.master!, dist, temper, type);
   }
 
   gutter(power: number) {
@@ -341,21 +342,26 @@ export class AudioService {
     playExplosion(this.ctx!, this.master!, this.noiseBuf);
   }
 
+  private readonly instruments = inject(EngineInstruments);
   private readonly engineTelemetry: ProceduralEngineTelemetry = {
-    id: '', vehicle: 'charger69', speed: 0, forwardSpeedScale: 1, simulationSeconds: 0, throttle: 0, brake: 0, braking: false,
+    id: '', vehicle: 'charger69', speed: 0, rpm: 0, load: 0, forwardSpeedScale: 1, simulationSeconds: 0, throttle: 0, brake: 0, braking: false,
   };
 
   vehicleTelemetry(player: Vehicle, input: VehicleControls, elapsed: number): ProceduralEngineTelemetry | undefined {
-    if (!this.proceduralEngineEnabled || !player.alive || !supportsProceduralEngine(player.type)) return undefined;
+    if (!player.alive || !supportsProceduralEngine(player.type)) {
+      this.instruments.reset();
+      return undefined;
+    }
     const sample = this.engineTelemetry;
     sample.id = player.id;
     sample.vehicle = player.type;
     sample.speed = player.speed;
-    sample.forwardSpeedScale = player.spec.maxSpeed / CONFIG.VEHICLES[player.type].maxSpeed;
+    sample.forwardSpeedScale = player.spec.maxSpeed / maxSpeedOf(player.type);
     sample.simulationSeconds = elapsed;
     sample.throttle = input.throttle;
     sample.brake = input.brake;
     sample.braking = player.braking;
+    this.instruments.update(sample);
     return sample;
   }
 
@@ -380,7 +386,9 @@ export class AudioService {
     // motor quando a velocidade variava mais de 0,9 m/s — em cruzeiro o som
     // congelava no meio de um deslizamento.) A forma da curva vem do modelo puro;
     // aqui só se escreve no grafo.
-    const e = sampleEngine(this.engineVoice, maxSpeedOf(type), dt, s.speed, s.throttle ?? 0, !!s.driving, this.engine);
+    const scale = s.proceduralEngine?.forwardSpeedScale ?? 1;
+    const maxSpeed = maxSpeedOf(type) * (Number.isFinite(scale) && scale > 0 && s.speed >= 0 ? scale : 1);
+    const e = sampleEngine(this.engineVoice, maxSpeed, dt, s.speed, s.throttle ?? 0, !!s.driving, this.engine);
     const voice = this.engineVoice;
     const f0 = clamp(e.f0, ENGINE_HZ_MIN, ENGINE_HZ_MAX);
     this.engA.frequency.setTargetAtTime(f0, t, TAU_PITCH);
@@ -461,8 +469,8 @@ export class AudioService {
     }, 25);
   }
 
-  playHorn() {
+  playHorn(type: VehicleType) {
     if (!this.ctx || !this.master) return;
-    playPlayerHorn(this.ctx, this.master);
+    playVehicleHorn(this.master, type, 0.72, 0.26);
   }
 }

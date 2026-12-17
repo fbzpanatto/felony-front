@@ -14,7 +14,7 @@ import { loadCorridor } from '../taubate/corridor';
 import { type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, HALF_TILE_D, HALF_TILE_W, SP070_LABEL, type Sp070Road } from './sp070-road';
 import type { Sp070Obb, Sp070Sites } from './sp070-sites';
-import { drawStation, drawTollPlaza, padMesh, TollArms, tollSign, uturnMesh, type SitePlacement } from './sp070-sites-mesh';
+import { drawStation, drawTollPlaza, padMesh, sitePlacement, TollArms, tollSign, uturnMesh, type SitePlacement } from './sp070-sites-mesh';
 
 const SERRA_HALF_TILE = -144;
 const LOAD_Z = -900;
@@ -306,7 +306,7 @@ export class Sp070Stream {
     this.mounted.add(target.id);
     try {
       const plaza = plazas.find(candidate => candidate.id === target.id);
-      if (plaza) this.mountPlaza(host.site, plaza);
+      if (plaza) this.mountPlaza(host.site, plaza, road);
       else this.mountStation(host.site, road);
     } catch (error: unknown) {
       console.warn('SP-070 site failed', target.id, error);
@@ -314,9 +314,11 @@ export class Sp070Stream {
     markStaticShadowDirty();
   }
 
-  private mountPlaza(site: NonNullable<Sp070LaneHost['site']>, plaza: Sp070Sites['plazas'][number]): void {
-    this.attach(site(bk => drawTollPlaza(bk, plaza), { x: plaza.x, y: plaza.y, z: plaza.z, yaw: plaza.yaw, pitch: plaza.pitch }));
-    const arms = new TollArms(plaza), sign = tollSign(plaza);
+  private mountPlaza(site: NonNullable<Sp070LaneHost['site']>, plaza: Sp070Sites['plazas'][number], road: Sp070Road): void {
+    const approach = road.frames[plaza.c].road;
+    const at = sitePlacement(plaza, approach);
+    this.attach(site(bk => drawTollPlaza(bk, plaza), at));
+    const arms = new TollArms(plaza, at), sign = tollSign(plaza, approach);
     this.arms.set(plaza.id, arms);
     this.siteObjects.push(arms.mesh, sign);
     this.root.add(arms.mesh, sign);
@@ -325,7 +327,7 @@ export class Sp070Stream {
   private mountStation(site: NonNullable<Sp070LaneHost['site']>, road: Sp070Road): void {
     const { station } = road.sites;
     let boxes: Sp070Obb[] = [];
-    this.attach(site(bk => { boxes = drawStation(bk, station); }, { x: station.x, y: station.y, z: station.z, yaw: station.yaw, pitch: station.pitch }));
+    this.attach(site(bk => { boxes = drawStation(bk, station); }, sitePlacement(station, road.frames.e.road)));
     road.sites.addBoxes(boxes);
     const pad = padMesh(road.frames.e.road, road.sites);
     this.siteObjects.push(pad);

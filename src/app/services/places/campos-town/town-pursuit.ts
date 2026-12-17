@@ -117,6 +117,6 @@ export function* pursuitSteps(world: TownWorld): Generator<void, TownGraph> {
     buckets.set(key, Int32Array.from(ids));
     if (buckets.size % 1024 === 0) yield;
   }
-  const traffic = yield* townTrafficSteps(approaches, paths, world.pack);
+  const traffic = yield* townTrafficSteps(approaches, paths, world.pack, world.grade);
   return { paths, buckets, junctions: [], traffic };
 }

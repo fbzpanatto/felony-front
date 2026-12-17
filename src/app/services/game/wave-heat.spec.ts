@@ -22,8 +22,23 @@ describe('red-light pursuit', () => {
     const cross = (count: number) => {
       for (let i = 0; i < count; i++) waves.checkRedLight(12, 34);
     };
-    return { waves, state, wallet, crossedRed, report, enqueue, cross };
+    return { player, waves, state, wallet, crossedRed, report, enqueue, cross };
   }
+
+  it('keeps wanted consequences but awards nothing in a stolen cruiser', () => {
+    const { player, waves, wallet, enqueue, cross } = setup();
+    player.temporaryPolice = true;
+    cross(5);
+    expect(waves.heat).toBe(2);
+    waves.addWaveProgress(150, 0, 0);
+    waves.updateCooling(1, true);
+    expect(waves.waveProgress).toBe(0);
+    expect(waves.pursuitTime).toBe(0);
+    waves.pursuitTime = 90;
+    waves.completeEvasion('escape');
+    expect(wallet.cash).toBe(0);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
 
   it('starts at two stars on the fifth red and pays the existing reward once', () => {
     const { waves, state, wallet, crossedRed, report, enqueue, cross } = setup();

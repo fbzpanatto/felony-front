@@ -22,6 +22,56 @@ test('Campos spawn, service respawns and traffic observations agree at road heig
   assert.equal((await ask('homeForChunk', 87, -613)).y, 974.94);
   assert.equal(await ask('movementClear', [[{ x: 34, z: -1643 }, { x: 34, z: -1638 }]]), false);
   assert.equal(await ask('movementClear', [[{ x: -1765, z: -1456.27 }, { x: -1757, z: -1456.27 }]]), false);
+  for (const vehicle of [
+    { id: '13:-133:35:4', x: 2318.535, z: -46884.252, y: 1131.043, angle: -.315, speed: 6, type: 'sedan' },
+    { id: '13:-133:48:2', x: 2394.039, z: -47155.494, y: 1114.959, angle: 1.912, speed: 6, type: 'truck' },
+  ]) {
+    const { type, ...observation } = vehicle;
+    const inspect = (time, history) => ask('inspectTraffic', observation, time, [observation], history, vehicle.id);
+    assert.deepEqual((await inspect(0, [])).accepted, []);
+    const first = await inspect(15, []);
+    assert.equal(first.accepted[0]?.type, type, first.reason);
+    const next = await inspect(15.4, first.accepted);
+    assert.equal(next.accepted[0]?.firstSeen, 15);
+    if (type === 'truck') assert.ok(await ask('stickerId', type, next.accepted[0].livery));
+  }
+  for (const [id, x, y, z, angle, slope] of [
+    ['13:-133:1175:2', 6036.574, 1033.815, -45445.667, 2.805296, .12152],
+    ['13:-133:2319:13', 7821.920, 993.429, -47946.407, 3.133102, -.12213],
+  ]) {
+    const truck = { id, x, y, z, angle, speed: 0 };
+    const [body] = await ask('validateTraffic', truck, 10, [truck], []);
+    assert.equal(body?.type, 'truck');
+    assert.ok(Math.abs(body.grade - slope) < .001);
+    assert.ok(Math.abs(body.y - y) < .001);
+  }
+  for (const [id, x, y, z, angle, rear] of [
+    ['13:-133:1175:3', 6061.948, 1039.448, -45481.994, 2.287095, 1037.998],
+    ['13:-133:2693:1', 8691.558, 1046.964, -48030.389, -2.166179, 1048.427],
+  ]) {
+    const semi = { id, x, y, z, angle, trailerAngle: angle, speed: 0 };
+    const [car] = await ask('validateTraffic', semi, 10, [semi], []);
+    assert.equal(car?.type, 'semi');
+    assert.ok(Math.abs(car.trailer.y - 5 * car.trailer.grade - rear) < .02);
+    const [invalid] = await ask('validateTraffic', semi, 10, [{ ...semi, trailerAngle: angle + 2 }], []);
+    assert.equal(invalid.trailer, undefined);
+  }
+  // A longer branch reaches lane 974 first but only the shorter branch fits the distance budget.
+  const alternate = { id: '13:-133:720:0', x: 5558.731, z: -46617.55, y: 996.822, angle: .67949, speed: 0 };
+  const fork = await ask('inspectTraffic', alternate, 10.58, [alternate], [], alternate.id);
+  assert.equal(fork.accepted[0]?.id, alternate.id, fork.reason);
+  // Turns 2799 and 2800 overlap here. Only 2799 can accommodate this truck.
+  const approach = { id: '13:-133:50:2', x: 2105.821493, z: -47284.401526, y: 1090.173, angle: -2.884894, speed: 12 };
+  const entry = await ask('inspectTraffic', approach, 60, [approach], [], approach.id);
+  assert.equal(entry.accepted[0]?.type, 'truck', entry.reason);
+  const moving = { ...approach, x: 2104.602828, z: -47289.044247, y: 1090.162 };
+  const continued = await ask('inspectTraffic', moving, 60.4, [moving], entry.accepted, moving.id);
+  assert.equal(continued.accepted[0]?.firstSeen, 60);
+  assert.ok(await ask('stickerId', 'truck', continued.accepted[0].livery));
+  const unreachable = { id: '13:-133:48:2', x: 2318.535, z: -46884.252, y: 1131.043, angle: -.315, speed: 6 };
+  const blocked = await ask('inspectTraffic', unreachable, 15, [unreachable], [], unreachable.id);
+  assert.equal(blocked.reason, 'RUA_CARRO_ROTA');
+  assert.deepEqual(blocked.accepted, []);
   const stale = { id: '13:-133:967:7', x: 6053.519, y: 979.57, z: -47715.395, angle: 2.588527, speed: 0 };
   assert.deepEqual(await ask('validateTraffic', spawn, 0, [stale], []), []);
   const car = { id: '13:-133:929:6', x: 6056.818, y: 979.602, z: -47719.633, angle: 2.591841, speed: 0 };

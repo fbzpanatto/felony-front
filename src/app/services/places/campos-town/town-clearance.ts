@@ -1,12 +1,12 @@
-import { BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from '../../../models/constants';
+import { BUS_WHEELBASE_RATIO, STREET_CONFIG, KANJO_WHEELBASE_RATIO } from '../../../models/street-config';
 import type { VehicleType } from '../../../models/types';
 import { CAMPOS_TOP as TOP } from '../../../models/world-descriptor';
 import type { StreetPath } from '../../traffic/street/lane-graph';
 import type { TownPack } from './town-pack';
 
 export function minimumRadius(type: VehicleType): number {
-  const spec = CONFIG.VEHICLES[type];
-  const ratio = type === 'bus' ? BUS_WHEELBASE_RATIO : type === 'kanjo' ? KANJO_WHEELBASE_RATIO : CONFIG.WHEELBASE_RATIO;
+  const spec = STREET_CONFIG.VEHICLES[type];
+  const ratio = type === 'bus' ? BUS_WHEELBASE_RATIO : type === 'kanjo' ? KANJO_WHEELBASE_RATIO : STREET_CONFIG.WHEELBASE_RATIO;
   return spec.len*ratio/Math.tan(spec.steerMax);
 }
 

@@ -1,3 +1,4 @@
+import { markingGaps } from './town-markings';
 import { TownGrade } from './town-grade';
 import { TownCorners } from './town-corners';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
@@ -60,7 +61,7 @@ function endpoint(pack: TownPack, span: TownSpan, end: boolean, summit?: RoadSec
   const p = new Vector3(span.x, span.y, span.z);
   if (end) p.add(new Vector3(span.dx, span.dy, span.dz));
   const cap = junction && (span.road.junction === 'roundabout' || !links.some(s => s.road.junction === 'roundabout'));
-  return { p, tangent, radius, widthSlope, junction: cap, gap: pack.markingGaps.get(node) ?? 0 };
+  return { p, tangent, radius, widthSlope, junction: cap, gap: markingGaps(pack).get(node) ?? 0 };
 }
 
 function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>, span: TownSpan, length: number, index: number, count: number): RoadSection {

@@ -8,6 +8,14 @@ description: >-
 
 Every real place uses the same technique. The owner chooses the place; the data comes from open sources; the game draws it with the shared systems. Plan: second-brain `1-projects/felony-grid/architecture/blockchain-plan-v4.1-final/20-real-places.md`. When a new place teaches a lesson, add it here in the same task.
 
+For edits to existing roads as well as new imports, follow [street synchronization](../urbanismo/SKILL.md#synchronize-the-street-network-in-felony-grid). Check the regenerated place packs, physical barrier positions, lane connections and heights at tile seams against the server worker. Keep decorative data out of shared packs when it has no gameplay effect.
+
+When checking map parity, preserve the public pack and its attribution. Check the worker projection in `tools/street-authority/street-manifest.cjs` and its contract tests. Treat road and feature names, credits and archive sizes as metadata. Keep both station distances and kilometer values in the worker for telemetry. Strip only the survey quality label from each highway mark in the worker copy. Keep `roadChunks` focused on span indexing. Generate signs in the client through `real-road/kilometer-signs.ts`, reusing the cached index for each set of chunks. Test ascending and descending carriageways. Sign frequency and quality labels must leave the worker byte-identical. A calibration change must change the version.
+
+Keep SP-123 attribution in the public GeoJSON files. Exclude it and the corresponding file digests from the worker. For Campos, exclude the survey date, raw Overpass digest, unused road surface tags and decorative park and square fills. Preserve rivers, streams, water bodies, terrain and physical plaza access. If a driving rule starts using a surface tag, include it on both sides and test the contract. Compute site pitch in `sp070-sites-mesh.ts` from the correct carriageway. Use the same placement for booths and their arms. Test island width and pad height separately from model tilt.
+
+Campos do Jordão, SP-070 and SP-123 use surveyed layouts. Verify them against their place packs and route coordinates. Changing the procedural city seed is not a map validation step. While Organic City remains connected, verify the SP-070 transition at `sp070ExitX`. When retiring it, replace the connector on the client and server together and check both carriageways. Keep local vegetation and texture variation independent of map selection.
+
 ## Rules
 
 - **Interpreted map:** the landmark stretch (serra, characteristic highway curves, town centre) is 1:1 real scale. Connectors between places are shortened to about 10–20 km and keep their character (carriageways, curves, tolls, services, landscape).
@@ -53,7 +61,7 @@ Stop after step 2 with a proposal of at most 12 lines for the owner, then do one
    - Before touching city generation, hash every city tile (|i|,|j| <= 4) on HEAD and diff after the change.
    - The drive probe driver does not avoid cars, and heat 0 does not stop patrol cops or BUSTED. Driving legs with traffic on are only valid with police off; judge traffic from a parked watch at the junction (cars per carriageway, crossings, longest stop).
    - Trust frame numbers only at load average < 3; the machine is shared.
-   - Steal and collect a car on the place against the real backend; a 409 there means the server does not know the place's lanes.
+   - Steal and collect a car on the place against the real backend; for HTTP 409, inspect the response code and check map compatibility, lane coverage and observation timing.
 
 ## Traps
 
@@ -127,6 +135,8 @@ Stop after step 2 with a proposal of at most 12 lines for the owner, then do one
 - Rebuild from cached survey data. Run validate.py, check.cjs, check-world.cjs and check-forest.cjs. Check both lanes, round-trip access, wheelbase grade changes, terrain clearance, continuous passage through former street ends and the absence of internal dead ends. Compare unmatched rail endpoints across all loaded sectors, including height. Keep regression cases at actual problem intersections. Drive the changed junctions in both directions at player height in Organic City. Try a pursuit escape and check for accidental shortcuts through vegetation. Report automated checks, overhead views and actual driving separately. If the drive stalls, keep visual acceptance open.
 
 ## Effects on elevated roads
+
+- Check the helicopter spotlight over a curb and a slope with `street-heli.spec.ts`. Keep the pavement offset in the client helper `campos-town/town-light-surface.ts`. Import `TownWorld` as a type there. Adding a display-only method to the shared class can change the entire worker bundle. The projection offset and opacity must leave the street version unchanged. Preserve `groundY`, grades and wheel support when fixing clipping.
 
 - CityService.wheelSurface returns absolute heights for real places. Apply altitude once. Sample each wheel independently, align rubber marks with the local slope and emit drift smoke at the wheel contact height. Refresh the particle floor after vehicle support updates.
 - Follow the player’s road elevation with the sun shadow camera during play and teleportation. Check moving vehicle shadows at every tier. Verify roadside crowns shade the body through the cached static pass in `graphics/canopy-shadow.ts`. Enable `canopyShadowMaterial` only during the static pass. A ground contact alone cannot darken the body. Verify the existing nitro exhaust, particles, smoke and tire marks during an actual downhill and uphill drive, including after a floating origin change. See the [vehicle effects checks](../car-rig/SKILL.md#effects-on-graded-roads).

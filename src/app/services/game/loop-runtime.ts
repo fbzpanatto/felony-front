@@ -237,12 +237,12 @@ export abstract class LoopRuntime {
       this.traffic, this.runs, () => this.driving.input);
     this.foot = new OnFoot(this.host, this.waves, this.collisions, this.gameState, this.graphics, this.audio, this.city, this.traffic,
       this.police, this.garage, (vehicle) => {
-        if (!this.city.streetWorld || !this.auth.autenticado() || vehicle.temporaryPolice) return true;
+        if (!this.city.streetWorld || !this.auth.autenticado()) return true;
         return this.streetAuthority.enter(vehicle, code => {
           if (this.state === 'PLAYING') this.gameState.toast(entryMessage(code), '#ffd369');
         });
       }, vehicle => {
-        if (this.city.streetWorld && this.auth.autenticado() && !vehicle.temporaryPolice) this.streetAuthority.observeEntry(vehicle);
+        if (this.city.streetWorld && this.auth.autenticado() && !vehicle.temporaryPolice && vehicle.role !== 'police') this.streetAuthority.observeEntry(vehicle);
       });
     this.telemetry = new RunTelemetry(this.host, this.foot, this.mission, this.runs);
     this.zones = new ServiceZones(this.host, this.wallet, this.economy, this.waves, this.graphics, this.audio, () => this.repaintPlayer());
@@ -269,7 +269,7 @@ export abstract class LoopRuntime {
     effect(() => {
       this.garage.progression(); // Reage a upgrade de PF…
       const player = this.player;
-      if (!player) return;
+      if (!player || player.temporaryPolice) return;
       // …e a peça equipada (getModifiedVehicleSpec lê o signal de peças).
       // O spec agora é POR INSTÂNCIA: procurar pelo TIPO aplicaria as peças do
       // carro da garagem num carro roubado do mesmo modelo.

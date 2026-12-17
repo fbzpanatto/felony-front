@@ -171,7 +171,7 @@ describe('walking on a street bridge deck', () => {
     const observeEntry = jasmine.createSpy('observe');
     const confirmEntry = jasmine.createSpy('enter').and.returnValue(false);
     Object.assign(foot, {
-      onFoot: true, observeEntry, confirmEntry, gameState: { isShopOpen: () => false },
+      onFoot: true, observeEntry, confirmEntry, police: { list: () => [] }, gameState: { isShopOpen: () => false },
       traffic: { list: () => [car], isStealable: () => true },
     });
     foot.person.position.set(10, 0, 0);
@@ -182,6 +182,68 @@ describe('walking on a street bridge deck', () => {
     for (let i = 0; i < 1.25 / CONFIG.FIXED_DT; i++) foot.step(CONFIG.FIXED_DT);
     expect(confirmEntry).toHaveBeenCalledOnceWith(car);
     expect(foot.onFoot).toBeTrue();
+  });
+
+  it('explains a local cancellation when the car leaves during the animation', () => {
+    const old = new Vehicle('player', 'sedan', 0);
+    old.pos.set(50, 0);
+    const car = new Vehicle('traffic', 'sedan', 0);
+    car.pos.set(10, 3);
+    car.roadY = DECK_SLOPE * 10;
+    const foot = walker(true, old);
+    const toast = jasmine.createSpy('toast');
+    const confirmEntry = jasmine.createSpy('enter');
+    Object.assign(foot, {
+      onFoot: true, observeEntry: () => undefined, confirmEntry, police: { list: () => [] },
+      gameState: { isShopOpen: () => false, toast },
+      traffic: { list: () => [car], isStealable: () => true },
+    });
+    foot.person.position.set(10, 0, 0);
+    foot.step(CONFIG.FIXED_DT);
+    foot.toggleFoot();
+    car.pos.set(40, 3);
+    for (let i = 0; i < 1.25 / CONFIG.FIXED_DT; i++) foot.step(CONFIG.FIXED_DT);
+    expect(confirmEntry).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(jasmine.stringMatching(/FORA DE ALCANCE/), '#ff8a3d');
+  });
+
+  it('steals an empty cruiser through the regular entry animation and then exchanges it', () => {
+    const old = new Vehicle('player', 'sedan', 0);
+    old.pos.set(50, 0);
+    const cruiser = new Vehicle('police', 'interceptor', 0);
+    cruiser.pos.set(0, 3);
+    cruiser.flatTires = 1;
+    const civil = new Vehicle('traffic', 'sedan', 0);
+    const foot = walker(true, old);
+    const absorb = jasmine.createSpy('absorb');
+    const extract = jasmine.createSpy('extract');
+    const active = jasmine.createSpy('active');
+    const host = foot['host'];
+    foot['graphics'].addPopupOverlay = () => undefined;
+    host.refreshPlayerBaseTop = () => undefined;
+    Object.assign(foot, {
+      onFoot: true, gameState: { isShopOpen: () => false, toast: () => undefined },
+      police: { list: () => [cruiser], canTakeCruiser: () => true, report: () => undefined,
+        takeCruiser: () => { cruiser.temporaryPolice = true; return true; } },
+      traffic: { list: () => [], isStealable: () => true, absorbPlayerCar: absorb, extractCar: extract },
+      garage: { activeVehicleId: { set: active }, getBaseVehicleSpec: () => civil.spec },
+      audio: { blip: () => undefined }, waves: { heat: 1, unseen: 0, pursuitTime: 70 },
+    });
+    foot.person.position.set(0, 0, 0);
+    foot.toggleFoot();
+    expect(foot.entryTarget).toBe(cruiser);
+    expect(host.player).toBe(old);
+    for (let i = 0; i < 1.25 / CONFIG.FIXED_DT; i++) foot.step(CONFIG.FIXED_DT);
+    expect(host.player).toBe(cruiser);
+    expect(cruiser.flatTires).toBe(1);
+    expect(active).toHaveBeenCalledWith(null);
+    expect(foot['waves'].pursuitTime).toBe(0);
+    expect(extract).not.toHaveBeenCalled();
+    foot.onFoot = true;
+    foot.completeJacking(civil);
+    expect(absorb).toHaveBeenCalledWith(cruiser);
+    expect(extract).toHaveBeenCalledOnceWith(civil);
+    expect(host.player.temporaryPolice).toBeFalse();
   });
 
   it('keeps the walker on the street deck', () => {

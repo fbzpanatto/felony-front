@@ -5,6 +5,7 @@ import type { Vehicle } from '../../../models/vehicle';
 import type { GraphicsService } from '../../graphics.service';
 import { flyoverLevelCut } from '../../game/street-overpass-support';
 import type { AimPoint } from '../../traffic/car-step-motion';
+import { crestClear } from './street-containment';
 import { VERT_GATE } from '../../traffic/scan-passes';
 
 export interface PitCop {
@@ -42,6 +43,12 @@ export class StreetPit {
     this.teamCd = 0;
   }
 
+  private stable(c: Vehicle, player: Vehicle): boolean {
+    return !player.flatTires && !c.flatTires && !c.drifting && c.driftSpinT <= 0 &&
+      Math.abs(c.steer) < 0.2 && Math.abs(player.steer) < 0.2 &&
+      Math.abs(player.roadCurv) < 0.025 && Math.abs(c.roadCurv) < 0.025 && crestClear(player, c);
+  }
+
   viable(cop: Vehicle, target: Vehicle): boolean {
     return target.mass < cop.mass * CONFIG.COP_PIT_MASS_MAX;
   }
@@ -55,7 +62,7 @@ export class StreetPit {
     const fx = Math.sin(player.angle), fz = Math.cos(player.angle);
     const dx = player.pos.x - c.pos.x, dz = player.pos.y - c.pos.y;
     const gap = dx * fx + dz * fz;
-    if (gap < 1 || gap > PIT_APPROACH_M || Math.abs(dx * fz - dz * fx) > 5) return;
+    if (gap < 1 || gap > PIT_APPROACH_M || Math.abs(dx * fz - dz * fx) > 5 || !this.stable(c, player)) return;
     const overlap = player.halfLen + c.halfLen - 0.6;
     const desiredGap = overlap + (cop.pitArmed ? 0 : 0.3);
     const lateral = (player.spec.wid + c.spec.wid) * 0.5 + (cop.pitArmed ? -0.12 : 0.28);
@@ -93,7 +100,7 @@ export class StreetPit {
       && Math.abs(c.speed - player.speed) < 9 && Math.cos(c.angle - player.angle) > 0.8
       && !player.drifting && player.driftSpinT <= 0 && Math.abs(c.roadY - player.roadY) <= VERT_GATE && !flyoverLevelCut(c, player)
       && c.stun <= 0 && cop.pitCd <= 0
-      && this.viable(c, player);
+      && this.viable(c, player) && this.stable(c, player);
     if (cop.pitArmed) {
       if (!inWindow || this.pinT > 0) { cop.pitArmed = false; return; }
       if (cop.pitWind > 0) return;

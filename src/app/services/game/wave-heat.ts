@@ -76,7 +76,7 @@ export class WaveHeat {
    */
   completeEvasion(reason: EvasionReason): void {
     const mult = ESCAPE_BOUNTY_REASON_MULT[reason];
-    if (mult > 0) {
+    if (mult > 0 && !this.host.player.temporaryPolice) {
       const px = this.host.player.pos.x, pz = this.host.player.pos.y;
       const raw = this.pursuitTime * CONFIG.ESCAPE_BOUNTY_PER_SEC * this.wave * primeMultiplierAt(this.gameState, px, pz) * 0.01;
       const bounty = Math.min(CONFIG.ESCAPE_BOUNTY_MAX, raw) * mult;
@@ -96,6 +96,7 @@ export class WaveHeat {
   }
 
   addWaveProgress(amount: number, px: number, pz: number): void {
+    if (this.host.player.temporaryPolice) return;
     this.waveProgress += amount;
     if (this.waveProgress >= 100) {
       this.waveProgress -= 100;
@@ -223,7 +224,7 @@ export class WaveHeat {
   }
 
   private payProvoke(): boolean {
-    if (this.host.onFoot || this.host.elapsed - this.provokePaidAt < CONFIG.PROVOKE_BONUS_CD) return false;
+    if (this.host.player.temporaryPolice || this.host.onFoot || this.host.elapsed - this.provokePaidAt < CONFIG.PROVOKE_BONUS_CD) return false;
     this.provokePaidAt = this.host.elapsed;
     const px = this.host.player.pos.x, pz = this.host.player.pos.y;
     const bonus = CONFIG.PROVOKE_BONUS;
@@ -244,7 +245,7 @@ export class WaveHeat {
       this.calm = false;
       this.payProvoke();
     }
-    if (this.heat >= 1) this.pursuitTime += dt;
+    if (this.heat >= 1 && !this.host.player.temporaryPolice) this.pursuitTime += dt;
 
     const heatBefore = this.heat;
     this.heat = coolHeat(this.heat, this.unseen, dt, this.police.escalation, this.inHideout, !this.floorSuspended);

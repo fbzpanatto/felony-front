@@ -1,5 +1,7 @@
-import { CONFIG } from '../../src/app/models/constants';
-import { truckStickerBrand } from '../../src/app/models/collectibles';
+import { reachableTownLane } from './town-route';
+import { minimumRadius } from '../../src/app/services/places/campos-town/town-clearance';
+import { STREET_CONFIG } from '../../src/app/models/street-config';
+import { SEMI_BRAND_IDS, stickerBrandIndex } from '../../src/app/models/traffic-brands';
 import type { VehicleType } from '../../src/app/models/types';
 import { TILE_WIDTH_M, TILE_DEPTH_M } from '../../src/app/models/world-descriptor';
 import { DEFAULT_STREET_SEED } from '../../src/app/services/city/world-seed';
@@ -15,8 +17,8 @@ import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX } from '../../src
 
 import { firstTrafficStation, populationSpacing, trafficAppearance, type TrafficObservation } from '../../src/app/services/traffic/street/traffic-identity';
 
-import { HITCH_LIMIT } from '../../src/app/services/traffic/trailer';
-import { SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_LEN } from '../../src/app/services/vehicles/stylized/semi/rig';
+import { supportAxles } from '../../src/app/services/places/real-road/axle-support';
+import { HITCH_LIMIT, SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_AXLE_Z, SEMI_TRAILER_LEN } from '../../src/app/models/trailer-dimensions';
 
 export { DEFAULT_STREET_SEED };
 const version = '__STREET_WORLD_VERSION__';
@@ -27,23 +29,31 @@ type Bounds = readonly [centerXcm: number, centerZcm: number, halfXcm: number, h
 declare const COLLISION_BOUNDS: { seed: string; tiles: Readonly<Record<string, readonly Bounds[]>> };
 
 export function stickerId(type: VehicleType, livery: number): string | null {
-  return truckStickerBrand(type, livery)?.id ?? null;
+  const index = stickerBrandIndex(type, livery);
+  return index === undefined ? null : SEMI_BRAND_IDS[index] ?? null;
 }
 
+type Ground = { groundY(x: number, z: number): number | null };
+let townGround: Ground | undefined;
+let highwayGround: Ground | undefined;
 let town: StreetTileLanes | undefined;
 let place: Sp070Lanes | null = null;
 const placeTiles = new Map<string, StreetTileLanes | null>();
 
 export async function loadPlaces(seed: string): Promise<void> {
   if (CAMPOS_TRAFFIC) {
-    const graph = runToEnd(pursuitSteps(await loadTown()));
+    const world = await loadTown();
+    townGround = world;
+    const graph = runToEnd(pursuitSteps(world));
     town = townLanes(graph.traffic);
   }
   const exitX = sp070ExitX(seed);
   const pack = await loadCorridor();
   const west = runToEnd(buildCarriageway(pack, 'w', exitX, pack.heightAt));
   const east = runToEnd(buildCarriageway(pack, 'e', exitX, (x, z) => west.terrainHeight(x, z)));
-  place = runToEnd(sp070LanesSteps(runToEnd(assembleSp070(pack, east, west, exitX)), []));
+  const highway = runToEnd(assembleSp070(pack, east, west, exitX));
+  highwayGround = highway;
+  place = runToEnd(sp070LanesSteps(highway, []));
 }
 
 function lanesAt(i: number, j: number): StreetTileLanes | null {
@@ -117,8 +127,8 @@ export function makeWorld(seed: string) {
     let reason = 'RUA_CARRO_AUSENTE';
     const known = new Map(previous.filter(car => car.version === version).map(car => [car.id, car]));
     const accepted: (TrafficObservation & {
-      type: VehicleType; livery: number; time: number; firstSeen: number; version: string;
-      trailer?: Point & { angle: number; halfLength: number };
+      grade?: number; type: VehicleType; livery: number; time: number; firstSeen: number; version: string;
+      trailer?: Point & { y: number; grade: number; angle: number; halfLength: number };
     })[] = [];
     const seen = new Set<string>();
     function inspect(car: TrafficObservation): string | undefined {
@@ -139,8 +149,9 @@ export function makeWorld(seed: string) {
       const station = bin * spacing + firstTrafficStation(seed, [i, j, lane].join(':'), path.rank);
       if (station >= path.length) return 'RUA_CARRO_ORIGEM';
       const appearance = trafficAppearance(seed, car.id);
-      const maxSpeed = CONFIG.VEHICLES[appearance.type].maxSpeed;
+      const maxSpeed = STREET_CONFIG.VEHICLES[appearance.type].maxSpeed;
       if (car.speed > maxSpeed + 8) return 'RUA_CARRO_VELOCIDADE';
+      const travelBudget = spacing + maxSpeed * Math.min(seconds, 60) + 3;
       const last = known.get(car.id);
       if (last) {
         const dt = seconds - last.time;
@@ -150,33 +161,47 @@ export function makeWorld(seed: string) {
         while (k + 1 < path.cum.length - 1 && path.cum[k + 1]! < station) k++;
         const offset = station - path.cum[k]!;
         const x = path.xs[k]! + offset * path.fx[k]!, z = path.zs[k]! + offset * path.fz[k]!;
-        if (Math.hypot(car.x - x, car.z - z) > spacing + maxSpeed * Math.min(seconds, 60) + 3) return 'RUA_CARRO_DISTANCIA_ORIGEM';
+        if (Math.hypot(car.x - x, car.z - z) > travelBudget) return 'RUA_CARRO_DISTANCIA_ORIGEM';
       }
       const area = urban ? town : lanesAt(Math.round(car.x / TILE_WIDTH_M), Math.round(car.z / TILE_DEPTH_M));
       const hit = { path: 0, seg: 0, s: 0, dist: 0 };
       if (!area || !nearestOnPaths(area.graph, car.x, car.z, false, 8,
         Math.sin(car.angle), Math.cos(car.angle), hit, car.y)) return 'RUA_CARRO_FORA_DA_VIA';
-      const road = area.graph.paths[hit.path]!;
-      if (urban && path.id !== road.id && !last && !path.succ.includes(road.id)) return 'RUA_CARRO_ROTA';
+      let road = area.graph.paths[hit.path]!;
+      if (urban && !last) {
+        const radius = minimumRadius(appearance.type);
+        // Two turns can share the same approach before their arcs diverge.
+        if (road.kind === 'connector' && (road.turnRadius ?? Infinity) < radius) {
+          if (!nearestOnPaths(area.graph, car.x, car.z, false, Math.min(8, hit.dist + .001),
+            Math.sin(car.angle), Math.cos(car.angle), hit, car.y, radius)) return 'RUA_CARRO_ROTA';
+          road = area.graph.paths[hit.path]!;
+        }
+        if (!reachableTownLane(area.graph, path, station, road, hit.s, travelBudget, radius)) return 'RUA_CARRO_ROTA';
+      }
       if (!urban && !nearby && (!placePath(road) || (!last && path.edgeId !== road.edgeId))) return 'RUA_CARRO_ROTA';
       const k = hit.seg, offset = hit.s - road.cum[k]!;
       const laneY = road.ys[k]! + (road.ys[k + 1]! - road.ys[k]!) * offset / (road.cum[k + 1]! - road.cum[k]! || 1);
       const grade = Math.abs(road.ys[k + 1]! - road.ys[k]!) / Math.max(0.01, road.cum[k + 1]! - road.cum[k]!);
       if (Math.abs(car.y - laneY) > Math.min(2.25, 1.5 + grade * 3)) return 'RUA_CARRO_ALTURA';
       if (last && Math.abs(last.y - laneY) > (seconds - last.time) * 8 + 1) return 'RUA_CARRO_DESNIVEL';
+      const ground = urban ? townGround : highwayGround;
+      const heavy = appearance.type === 'truck' || appearance.type === 'semi';
+      const pose = heavy ? { pos: { x: car.x, y: car.z }, angle: car.angle, roadY: laneY, roadGrade: 0 } : undefined;
+      if (ground && pose) supportAxles(ground, pose, STREET_CONFIG.VEHICLES[appearance.type].len * STREET_CONFIG.WHEELBASE_RATIO);
       let trailer;
-      if (appearance.type === 'semi' && car.trailerAngle !== undefined) {
+      if (pose && appearance.type === 'semi' && car.trailerAngle !== undefined) {
         const angle = car.trailerAngle;
         const delta = angle - car.angle;
         if (Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <= HITCH_LIMIT + 0.001) {
-          trailer = {
-            x: car.x + Math.sin(car.angle) * SEMI_FIFTH_Z - Math.sin(angle) * SEMI_KINGPIN_Z,
-            z: car.z + Math.cos(car.angle) * SEMI_FIFTH_Z - Math.cos(angle) * SEMI_KINGPIN_Z,
-            angle, halfLength: SEMI_TRAILER_LEN / 2,
-          };
+          const x = car.x + Math.sin(car.angle) * SEMI_FIFTH_Z - Math.sin(angle) * SEMI_KINGPIN_Z;
+          const z = car.z + Math.cos(car.angle) * SEMI_FIFTH_Z - Math.cos(angle) * SEMI_KINGPIN_Z;
+          const pinY = pose.roadY + pose.roadGrade * SEMI_FIFTH_Z;
+          const axleY = ground?.groundY(x + Math.sin(angle) * SEMI_TRAILER_AXLE_Z, z + Math.cos(angle) * SEMI_TRAILER_AXLE_Z);
+          const slope = axleY == null ? pose.roadGrade * Math.cos(delta) : (pinY - axleY) / (SEMI_KINGPIN_Z - SEMI_TRAILER_AXLE_Z);
+          trailer = { x, z, y: pinY - slope * SEMI_KINGPIN_Z, grade: slope, angle, halfLength: SEMI_TRAILER_LEN / 2 };
         }
       }
-      accepted.push({ ...car, trailer, y: laneY, type: appearance.type, livery: appearance.livery ?? -1,
+      accepted.push({ ...car, trailer, y: pose?.roadY ?? laneY, grade: pose?.roadGrade, type: appearance.type, livery: appearance.livery ?? -1,
         version, time: seconds, firstSeen: last?.firstSeen ?? seconds });
     }
     for (const car of observations) {

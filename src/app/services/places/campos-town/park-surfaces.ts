@@ -8,10 +8,6 @@ export function capivariTile(tile: TownTile) {
   return tile.i === 9 && tile.j === -10;
 }
 
-export function capivariGateMargin(x: number, z: number) {
-  return Math.abs(x-4246.5) < 1 ? 1.65 - Math.abs(z+3597) : -Infinity;
-}
-
 export function chavesTile(tile: TownTile) {
   return tile.i === 4 && tile.j === -7;
 }

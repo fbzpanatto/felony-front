@@ -145,6 +145,62 @@ function exhaustBurst(rate, pipeHz, gain, tail) {
   return burst;
 }
 
+class Turbine {
+  phase = 0;
+  seed = 12345;
+  vent = 0;
+  flutter = 0;
+  armed = false;
+  ventLevel = 0;
+  filling = 0;
+
+  /** @param {number} rate @param {readonly [number, number, number]} spec @param {Float32Array} sine */
+  constructor(rate, [peakHz, ventGain, flutterHz], sine) {
+    this.sine = sine;
+    this.pitchStep = TABLE_SIZE * peakHz / rate;
+    this.flutterStep = TABLE_SIZE * flutterHz / rate;
+    this.ventGain = ventGain;
+    this.decay = Math.exp(-1 / (rate * 0.096));
+    this.attack = 1 - Math.exp(-1 / (rate * 0.006));
+    this.air = new BandPass(rate, Math.min(rate * 0.38, peakHz * 1.25), 0.84);
+  }
+
+  clear() {
+    this.armed = false;
+    this.vent = 0;
+    this.ventLevel = this.filling = 0;
+    this.air.clear();
+  }
+
+  /** @param {number} load @param {number} spool */
+  demand(load, spool) {
+    if (load > 0.72 && spool > 0.32) this.armed = true;
+    if (!this.armed || load > 0.6) return;
+    this.armed = false;
+    if (load > 0.12 || spool < 0.32) return;
+    this.vent = spool * this.ventGain;
+    this.flutter = 0;
+  }
+
+  /** @param {number} spool @param {number} target */
+  next(spool, target) {
+    const filling = Math.max(0, target - spool - 0.001) * spool;
+    if (filling === 0 && this.filling < 1e-7 && this.vent < 1e-7 && this.ventLevel < 1e-7) return 0;
+    this.filling += (filling - this.filling) * this.attack;
+    this.ventLevel += (this.vent - this.ventLevel) * this.attack;
+    this.phase += this.pitchStep * (0.26 + 0.74 * spool);
+    if (this.phase >= TABLE_SIZE) this.phase -= TABLE_SIZE;
+    const tone = lookup(this.sine, this.phase | 0, this.phase - (this.phase | 0));
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0;
+    const hiss = this.air.next(this.seed / 0x80000000);
+    this.flutter += this.flutterStep * (0.55 + this.vent * 2);
+    if (this.flutter >= TABLE_SIZE) this.flutter -= TABLE_SIZE;
+    const relief = this.ventLevel * (0.72 + 0.28 * this.sine[this.flutter | 0]);
+    this.vent *= this.decay;
+    return this.filling * (0.15 * tone + 0.24 * hiss) + relief * hiss;
+  }
+}
+
 export class ChargerDsp {
   phase = 0;
   cycles = 0;
@@ -152,6 +208,8 @@ export class ChargerDsp {
   spool = 0;
   gate = 0;
   dc = 0;
+  bass = 0;
+  manifoldLoad = 0;
   combustionMix = 1;
   intakeMix = 1;
   exhaustMix = 1;
@@ -175,6 +233,9 @@ export class ChargerDsp {
       ...timbre, idle: transmission.idleRpm,
       maxRpm: 'maxRpm' in timbre ? timbre.maxRpm : transmission.redlineRpm,
     };
+    const [start, full] = 'boostRpm' in timbre ? timbre.boostRpm : [1800, 4800];
+    this.boostStart = start;
+    this.boostRange = full - start;
     if ('overrunPop' in timbre) {
       const { gain, tail } = timbre.overrunPop;
       this.overrunPop = exhaustBurst(sampleRate, timbre.pipes[0], gain, tail);
@@ -182,10 +243,16 @@ export class ChargerDsp {
     }
     this.rpm = profile.idle;
     this.gearMeshCycles = 'gearMeshCycles' in profile ? profile.gearMeshCycles : 0;
-    if (profile.supercharger || this.gearMeshCycles) {
-      this.whineWave = sineTable ??= Float32Array.from({ length: TABLE_SIZE }, (_, index) =>
-        Math.sin(TURN * index / TABLE_SIZE));
+    this.sine = sineTable ??= Float32Array.from({ length: TABLE_SIZE }, (_, index) =>
+      Math.sin(TURN * index / TABLE_SIZE));
+    if (profile.supercharger || this.gearMeshCycles) this.whineWave = this.sine;
+    this.turbineGain = 0;
+    if ('turbine' in timbre) {
+      this.turbine = new Turbine(sampleRate, timbre.turbine, this.sine);
+      this.turbineGain = Math.sqrt(profile.turbo);
     }
+    this.bassGain = 'bass' in timbre ? timbre.bass : 1;
+    this.bassStep = 1 - Math.exp(-TURN * Math.min(155, profile.pipes[0]) / sampleRate);
     let tables = cachedTables.get(model);
     if (tables?.sampleRate !== sampleRate) {
       tables = { sampleRate, soft: bankTables(sampleRate, profile.softWidth, profile), hard: bankTables(sampleRate, profile.hardWidth, profile) };
@@ -202,6 +269,11 @@ export class ChargerDsp {
     this.intakeAir = new BandPass(sampleRate, profile.intake[1], 0.76);
     this.mechanicalTone = new BandPass(sampleRate, 1710, 0.85);
     this.rpmStep = 1 - Math.exp(-1 / (sampleRate * 0.024));
+    const [intakeRpm, intakeGain, decayMs] = profile.response;
+    this.intakeRpm = intakeRpm;
+    this.intakeGain = intakeGain;
+    this.intakeRange = 1 / (profile.maxRpm * 0.16);
+    this.manifoldStep = 1 - Math.exp(-1000 / (sampleRate * decayMs));
     this.loadStep = 1 - Math.exp(-1 / (sampleRate * 0.019));
     this.spoolStep = 1 - Math.exp(-1 / (sampleRate * 0.19));
     this.mixStep = 1 - Math.exp(-1 / (sampleRate * 0.009));
@@ -218,6 +290,9 @@ export class ChargerDsp {
 
   clearSignal() {
     this.dc = 0;
+    this.bass = 0;
+    this.manifoldLoad = 0;
+    this.turbine?.clear();
     this.spool = 0;
     this.leftManifold.clear();
     this.rightManifold.clear();
@@ -234,13 +309,15 @@ export class ChargerDsp {
     const profile = this.profile;
     const rpm = bounded(controls.rpm, MIN_RPM, profile.maxRpm, profile.idle);
     const load = bounded(controls.load, 0, 1, 0);
-    const spoolTarget = profile.turbo * load * bounded((rpm - 1800) / 3000, 0, 1, 0);
+    const spoolTarget = profile.turbo * load * bounded((rpm - this.boostStart) / this.boostRange, 0, 1, 0);
     const gate = bounded(controls.gate, 0, 1, 0);
     const combustionMix = bounded(controls.combustion, 0, 1, 0);
     const intakeMix = bounded(controls.intake, 0, 1, 0);
     const exhaustMix = bounded(controls.exhaust, 0, 1, 0);
     const mechanicalMix = bounded(controls.mechanical, 0, 1, 0);
 
+    const turbine = this.turbine;
+    if (turbine && gate && this.releaseRemaining < 0) turbine.demand(load, this.spool);
     const pop = this.overrunPop;
     if (pop) {
       if (gate === 0 || this.releaseRemaining >= 0) {
@@ -272,6 +349,9 @@ export class ChargerDsp {
 
       this.rpm += (rpm - this.rpm) * this.rpmStep;
       this.load += (load - this.load) * this.loadStep;
+      this.manifoldLoad += (this.load - this.manifoldLoad) * this.manifoldStep;
+      const attack = Math.max(0, this.load - this.manifoldLoad);
+      const lift = Math.max(0, this.manifoldLoad - this.load);
       this.spool += (spoolTarget - this.spool) * this.spoolStep;
       this.combustionMix += (combustionMix - this.combustionMix) * this.mixStep;
       this.intakeMix += (intakeMix - this.intakeMix) * this.mixStep;
@@ -301,13 +381,25 @@ export class ChargerDsp {
       const exhaust = 0.36 * collector + 0.78 * this.leftPipe.next(leftExhaust)
         + 0.72 * this.rightPipe.next(rightExhaust) + 0.42 * this.collector.next(collector);
 
-      const intake = this.intakeBody.next(pulse) * 0.52
-        + this.intakeAir.next(pulse) * (0.035 * this.load + 0.22 * this.spool);
+      this.bass += (exhaust - this.bass) * this.bassStep;
+      const crankIndex = Math.floor(2 * phaseIndex);
+      const crank = lookup(this.sine, crankIndex & TABLE_MASK, 2 * phaseIndex - crankIndex);
+      const opening = Math.min(1, Math.max(0, (this.rpm - this.intakeRpm) * this.intakeRange + 0.5));
+      const highCam = opening * opening * (3 - 2 * opening) * this.load;
+      const body = this.bassGain * (0.46 * this.bass + 0.085 * crank * this.load)
+        * (0.48 + 0.52 * this.load + 0.22 * this.spool + 0.54 * attack + 0.36 * lift);
+      const throat = this.intakeBody.next(pulse);
+      const air = this.intakeAir.next(pulse);
+      const intake = throat * 0.52 + air * (0.035 * this.load + 0.22 * this.spool);
+      const induction = this.intakeGain * ((0.26 * attack + 0.14 * highCam) * throat
+        + (0.085 * attack + 0.075 * highCam) * air);
+      const overrun = lift * (0.23 * this.bass + 0.075 * crank * this.rpm / profile.maxRpm);
       const mechanical = this.mechanicalTone.next(0.6 * pulse);
       let mix = 0.19 * pulse * this.combustionMix
-        + (0.38 + 0.24 * this.load) * exhaust * this.exhaustMix
-        + (0.04 + 0.13 * this.load) * intake * this.intakeMix
+        + ((0.38 + 0.24 * this.load) * exhaust + body + overrun) * this.exhaustMix
+        + ((0.04 + 0.13 * this.load) * intake + induction) * this.intakeMix
         + (0.025 + 0.04 * this.rpm / profile.maxRpm) * mechanical * this.mechanicalMix;
+      if (turbine) mix += turbine.next(this.spool / profile.turbo, spoolTarget / profile.turbo) * this.turbineGain * this.intakeMix;
       if (this.whineWave) {
         const tonePhase = phaseIndex * (this.gearMeshCycles || profile.blowerCycles);
         const toneIndex = Math.floor(tonePhase);

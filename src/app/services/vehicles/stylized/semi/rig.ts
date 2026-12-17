@@ -21,17 +21,17 @@ import {
   addBoxBody, addBoxFrontMarkers, addBoxRoofBows, addBoxSideTrim, addRearDoors, addRearLights, TAIL_AMBER, TAIL_RED, TAIL_REVERSE, tailLensQuads,
 } from '../truck/box';
 
+import {
+  SEMI_FIFTH_Z, SEMI_FRONT_AXLE, SEMI_KINGPIN_Z, SEMI_REAR_AXLE, SEMI_TRAILER_AXLES, SEMI_TRAILER_LEN,
+} from '../../../../models/trailer-dimensions';
+
+export { SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_AXLE_Z, SEMI_TRAILER_LEN } from '../../../../models/trailer-dimensions';
+
 const SEMI = CONFIG.VEHICLES.semi;
 const TRUCK = CONFIG.VEHICLES.truck;
-const WHEELBASE = 4.1;
-const FIFTH_WHEEL_AHEAD = 0.30;
-const KINGPIN_INSET = 1.8;
-const TRAILER_AXLE_FROM_REAR = 1.5;
-const TRAILER_AXLE_PITCH = 1.32;
 const LANDING_LEG_BEHIND_KINGPIN = 1.6;
 const TRAILER_PAINT = 0xeeeeee;
 const TRAILER_ROUGHNESS = 0.32;
-export const SEMI_TRAILER_LEN = 12.0;
 export const SEMI_TYPES: readonly VehicleType[] = ['semi'];
 
 interface Layout {
@@ -39,39 +39,23 @@ interface Layout {
   trailer: Dims;
   tractorSlots: StylizedWheelSlot[];
   trailerSlots: StylizedWheelSlot[];
-  fifthZ: number;
-  kingpinZ: number;
-  trailerAxleZ: number;
 }
 
 function layout(): Layout {
   const tractor = dimsFor(SEMI);
   const truckSlots = wheelSlotsFor('truck', TRUCK);
-  const frontAxle = tractor.cabFront - (dimsFor(TRUCK).cabFront - truckSlots.find((s) => s.front)!.z);
-  const rearAxle = frontAxle - WHEELBASE;
-  const tractorSlots = truckSlots.map((s) => ({ ...s, z: s.front ? frontAxle : rearAxle }));
+  const tractorSlots = truckSlots.map((s) => ({ ...s, z: s.front ? SEMI_FRONT_AXLE : SEMI_REAR_AXLE }));
 
   const base = dimsFor({ len: SEMI_TRAILER_LEN, wid: SEMI.wid, hgt: SEMI.hgt });
   const trailer: Dims = { ...base, boxFloor: base.boxFloor + CHASSIS_DROP + CHASSIS_H, boxFront: base.half - 0.02, cabRear: base.half - 0.45 };
   const rearSlots = truckSlots.filter((s) => !s.front);
-  const axle0 = -base.half + TRAILER_AXLE_FROM_REAR;
-  const trailerSlots = [axle0, axle0 + TRAILER_AXLE_PITCH].flatMap((z) => rearSlots.map((s) => ({ ...s, z })));
-  return {
-    tractor, trailer, tractorSlots, trailerSlots,
-    fifthZ: rearAxle + FIFTH_WHEEL_AHEAD,
-    kingpinZ: base.half - KINGPIN_INSET,
-    trailerAxleZ: axle0 + TRAILER_AXLE_PITCH / 2,
-  };
+  const trailerSlots = SEMI_TRAILER_AXLES.flatMap((z) => rearSlots.map((s) => ({ ...s, z })));
+  return { tractor, trailer, tractorSlots, trailerSlots };
 }
 
 const L = layout();
-/** Quinta roda, no referencial do cavalo (centro do cavalo = origem). */
-export const SEMI_FIFTH_Z = L.fifthZ;
 /** Cabine do cavalo, no referencial do cavalo: centro e meio comprimento da caixa que colide com carretas. */
 export const SEMI_CAB_BOX = { z: (L.tractor.half + L.tractor.cabRear) / 2, halfLen: (L.tractor.half - L.tractor.cabRear) / 2 };
-/** Pino-rei e centro do tandem, no referencial da carreta (centro da carreta = origem). */
-export const SEMI_KINGPIN_Z = L.kingpinZ;
-export const SEMI_TRAILER_AXLE_Z = L.trailerAxleZ;
 /** Tandem traseiro da carreta (da traseira até a frente do pneu dianteiro): limite traseiro do vão central. */
 export const SEMI_TRAILER_BOGIE_BOX = (() => {
   const front = Math.max(...L.trailerSlots.map((s) => s.z + s.r)) + 0.2;
@@ -79,7 +63,7 @@ export const SEMI_TRAILER_BOGIE_BOX = (() => {
 })();
 /** Altura livre sob as longarinas no vão central. */
 export const SEMI_TRAILER_CLEARANCE = L.trailer.boxFloor - (CHASSIS_DROP + CHASSIS_H);
-const legZ = L.kingpinZ - LANDING_LEG_BEHIND_KINGPIN;
+const legZ = SEMI_KINGPIN_Z - LANDING_LEG_BEHIND_KINGPIN;
 const legTop = L.trailer.boxFloor - 0.06;
 const pinBottom = SEMI_TRAILER_CLEARANCE - 0.14;
 
@@ -91,7 +75,7 @@ export const SEMI_SUPPORTS: TrailerPart[] = SIDES.flatMap<TrailerPart>(side => [
 ]);
 SEMI_SUPPORTS.push(
   { center: [0, 0.55, legZ], size: [1.7, 0.06, 0.06] },
-  { center: [0, (legTop + pinBottom) / 2, L.kingpinZ], size: [0.10, legTop - pinBottom, 0.10] },
+  { center: [0, (legTop + pinBottom) / 2, SEMI_KINGPIN_Z], size: [0.10, legTop - pinBottom, 0.10] },
 );
 /** Comprimento do conjunto reto e o deslocamento que centra o conjunto na bancada. */
 export const SEMI_TRAIN_LEN = SEMI.len / 2 - (SEMI_FIFTH_Z - SEMI_KINGPIN_Z - SEMI_TRAILER_LEN / 2);
@@ -127,8 +111,8 @@ function tractorChassis(trim: PartBin, d: Dims, slots: readonly StylizedWheelSlo
   const rear = slots.find((s) => !s.front)!;
   addBox(trim, C.chassis, [0, rear.y, rear.z], [2 * (CHASSIS_RAIL_X + 0.35), 0.18, 0.18]);
   addBox(trim, C.chassis, [0, railY - 0.04, z0 + 0.05], [2 * (CHASSIS_RAIL_X + 0.45), 0.16, 0.10]);
-  addBox(trim, C.frame, [0, railTop + 0.05, L.fifthZ], [1.10, 0.10, 0.95]);
-  addBox(trim, C.chassis, [0, railTop + 0.11, L.fifthZ - 0.25], [0.30, 0.02, 0.45]);
+  addBox(trim, C.frame, [0, railTop + 0.05, SEMI_FIFTH_Z], [1.10, 0.10, 0.95]);
+  addBox(trim, C.chassis, [0, railTop + 0.11, SEMI_FIFTH_Z - 0.25], [0.30, 0.02, 0.45]);
 }
 
 function trailerUnderframe(trim: PartBin, d: Dims, slots: readonly StylizedWheelSlot[]): void {

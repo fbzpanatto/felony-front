@@ -187,10 +187,9 @@ function* mergeChunks(e: RealRoad, w: RealRoad): Generator<void, ReturnType<type
   yield;
   const west = roadChunks(w, keyOf);
   yield;
-  const spans = new Map(east.spans), signs = new Map(east.signs);
+  const spans = new Map(east.spans);
   for (const [key, list] of west.spans) spans.set(key, [...(spans.get(key) ?? []), ...list.map(i => i + e.sections.length)]);
-  for (const [key, list] of west.signs) signs.set(key, [...(signs.get(key) ?? []), ...list]);
-  return { spans, signs };
+  return { spans, roads: [e, w], keyOf };
 }
 
 export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX: number): Generator<void, Sp070Road, void> {

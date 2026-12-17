@@ -9,10 +9,20 @@ import { Lot } from '../../city/lot';
 import { LATIN_ROOF_DECKS } from '../../city/styles/latin-roofs';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { surface } from '../real-road/road-mesh';
-import { PAD_DROP_M, PAD_OVERLAP_M, SEPARATOR_REACH_M, type Sp070Obb, type Sp070Plaza, type Sp070Sites, type Sp070Station } from './sp070-sites';
+import { PAD_DROP_M, PAD_OVERLAP_M, SEPARATOR_REACH_M, sectionAt, type Sp070Obb, type Sp070Plaza, type Sp070Sites, type Sp070Station } from './sp070-sites';
 import type { Sp070UTurn, UTurnRow } from './sp070-uturn';
 
 export interface SitePlacement { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number; readonly pitch: number }
+
+const PITCH_SPAN_M = 20;
+
+export function sitePlacement(site: Sp070Plaza | Sp070Station, road: RealRoad): SitePlacement {
+  const { x, y, z, yaw, meters } = site;
+  const a = sectionAt(road.sections, meters - PITCH_SPAN_M);
+  const b = sectionAt(road.sections, meters + PITCH_SPAN_M);
+  const pitch = b.meters > a.meters ? Math.atan2(b.p.y - a.p.y, b.meters - a.meters) : 0;
+  return { x, y, z, yaw, pitch };
+}
 
 const turnOf = (at: SitePlacement): THREE.Matrix4 =>
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-at.pitch, at.yaw, 0, 'YXZ')).setPosition(at.x, at.y, at.z);
@@ -230,6 +240,7 @@ export function uturnMesh(uturn: Sp070UTurn): THREE.Mesh {
   return surface(vertices, indices, colors);
 }
 
+const SIGN_BEFORE_M = 300;
 const signs = new Map<string, THREE.MeshBasicMaterial>();
 const signBoard = new THREE.PlaneGeometry(3.2, 1.6);
 const signPost = new THREE.BoxGeometry(0.12, SIGN_POST_H, 0.12);
@@ -261,7 +272,7 @@ function signFace(price: number): THREE.MeshBasicMaterial {
   return face;
 }
 
-export function tollSign(plaza: Sp070Plaza): THREE.Group {
+export function tollSign(plaza: Sp070Plaza, road: RealRoad): THREE.Group {
   const group = new THREE.Group(), board = new THREE.Mesh(signBoard, signFace(TOLL_PRICE));
   board.position.set(0, SIGN_POST_H - 0.6, 0.07);
   for (const side of [-1, 1]) {
@@ -270,8 +281,10 @@ export function tollSign(plaza: Sp070Plaza): THREE.Group {
     group.add(post);
   }
   group.add(board);
-  group.position.set(plaza.sign.x, plaza.sign.y, plaza.sign.z);
-  group.rotation.y = plaza.sign.yaw;
+  const before = sectionAt(road.sections, plaza.meters - SIGN_BEFORE_M);
+  const reach = before.radius + 2;
+  group.position.set(before.p.x - before.tz * reach, before.p.y, before.p.z + before.tx * reach);
+  group.rotation.y = Math.atan2(before.tx, before.tz) + Math.PI;
   return group;
 }
 
@@ -301,13 +314,13 @@ export class TollArms {
   private readonly states: ArmState[];
   private readonly tilts: number[];
 
-  constructor(plaza: Sp070Plaza) {
+  constructor(plaza: Sp070Plaza, at: SitePlacement) {
     const xs = plaza.islands.map(box => localX(plaza, box));
     this.pivots = xs.map((x, k) => {
       const right = x - plaza.islands[k]!.hx, next = k + 1 < xs.length ? xs[k + 1]! + plaza.islands[k + 1]!.hx : right - LANE_WIDTH + 0.8;
       return { x: right, length: right - next - ARM_CLEARANCE_M };
     });
-    this.placement = turnOf(plaza);
+    this.placement = turnOf(at);
     this.states = this.pivots.map((): ArmState => 'down');
     this.tilts = this.pivots.map(() => 0);
     this.mesh = new THREE.InstancedMesh(armShape(), armMaterial, this.pivots.length);

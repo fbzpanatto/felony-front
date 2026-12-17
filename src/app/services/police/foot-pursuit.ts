@@ -13,6 +13,7 @@ import { PoliceContext } from './model';
 interface Officer {
   car: Vehicle;
   ride?: Vehicle;
+  dismounted?: boolean;
   scanIn: number;
   person: PlayerPerson;
   phase: number;
@@ -72,6 +73,14 @@ export class FootPursuit {
     this.seesPlayer = false;
   }
 
+  loseCar(car: Vehicle): void {
+    const officer = this.officers.find(unit => unit.car === car);
+    if (!officer) return;
+    officer.dismounted = true;
+    officer.ride = undefined;
+    this.parked.delete(car);
+  }
+
   private person(): PlayerPerson {
     const cached = this.pool.pop();
     if (cached) return cached;
@@ -113,7 +122,7 @@ export class FootPursuit {
     for (let i = this.officers.length - 1; i >= 0; i--) {
       const officer = this.officers[i];
       const pos = officer.person.position;
-      if (!officer.car.alive || !cars.includes(officer.car) || Math.hypot(pos.x - player.x, pos.z - player.y) > CONFIG.DESPAWN) {
+      if ((!officer.dismounted && (!officer.car.alive || !cars.includes(officer.car))) || Math.hypot(pos.x - player.x, pos.z - player.y) > CONFIG.DESPAWN) {
         this.remove(i, scene);
         continue;
       }
@@ -130,7 +139,7 @@ export class FootPursuit {
       const sees = direct || (inView && this.route.visiblePastPole(pos.x, pos.z, player.x, player.y));
       if (sees) { officer.unseen = 0; officer.target.copy(player); this.seesPlayer = true; }
       else officer.unseen += dt;
-      const returning = !ctx.onFoot || officer.unseen > 7;
+      const returning = !officer.dismounted && officer.car !== ctx.entryTarget && (!ctx.onFoot || officer.unseen > 7);
       if (returning) {
         officer.strikeRemaining = 0;
         const ride = this.returnVehicle(officer, ctx, dt);
@@ -221,7 +230,7 @@ export class FootPursuit {
     }
     const { x, z } = person.position;
     const traffic = ctx.traffic.list();
-    if (officer.ride && traffic.includes(officer.ride) && this.available(officer.ride, ctx.player)
+    if (officer.ride && officer.ride !== ctx.entryTarget && traffic.includes(officer.ride) && this.available(officer.ride, ctx.player)
       && this.route.clear(x, z, officer.ride.pos.x, officer.ride.pos.y)) return officer.ride;
 
     officer.scanIn -= dt;
@@ -234,7 +243,7 @@ export class FootPursuit {
     const deck = streetDeckY(x, z);
     for (const ride of traffic) {
       const d2 = (x - ride.pos.x) ** 2 + (z - ride.pos.y) ** 2;
-      if (d2 >= best || !this.available(ride, ctx.player) || Math.abs(ride.roadY - deck) > 1.5
+      if (ride === ctx.entryTarget || d2 >= best || !this.available(ride, ctx.player) || Math.abs(ride.roadY - deck) > 1.5
         || this.officers.some(other => other.ride === ride) || !this.route.clear(x, z, ride.pos.x, ride.pos.y)) continue;
       officer.ride = ride;
       best = d2;

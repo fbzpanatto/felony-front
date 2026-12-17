@@ -129,25 +129,6 @@ export function playBlip(ctx: AudioContext, master: GainNode, type: string) {
   }
 }
 
-export function playTrafficHorn(ctx: AudioContext, master: GainNode, dist: number, temper: number) {
-  const t = ctx.currentTime;
-  const vol = 0.14 * (1 - dist / 95);
-  const base = 300 + temper * 170;
-  const dur = 0.18 + (1 - temper) * 0.22;
-  [base, base * 1.5].forEach((f, i) => {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(f, t);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.value = 1500;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol * (i ? 0.6 : 1), t + 0.02);
-    g.gain.setValueAtTime(vol * (i ? 0.6 : 1), t + dur - 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(lp); lp.connect(g); g.connect(master);
-    o.start(t); o.stop(t + dur + 0.02);
-  });
-}
 
 export function playGutter(ctx: AudioContext, master: GainNode, noise: AudioBuffer, power: number) {
   playNoiseBurst(ctx, master, noise, { filter: 'lowpass', from: 680, to: 85, sweep: .07, peak: .32*power, decay: .11, stop: .13 });
@@ -193,35 +174,4 @@ export function playExplosion(ctx: AudioContext, master: GainNode, noise: AudioB
 
 export function playNitroBurst(ctx: AudioContext, master: GainNode, noise: AudioBuffer) {
   playNoiseBurst(ctx, master, noise, { filter: 'highpass', from: 2000, to: 8000, sweep: 0.3, peak: 0.595, decay: 0.3, stop: 0.4 });
-}
-
-export function playPlayerHorn(ctx: AudioContext, master: GainNode) {
-  const t = ctx.currentTime;
-
-  const osc1 = ctx.createOscillator();
-  const osc2 = ctx.createOscillator();
-  osc1.type = 'sawtooth';
-  osc2.type = 'sawtooth';
-  osc1.frequency.setValueAtTime(350, t);
-  osc2.frequency.setValueAtTime(400, t);
-
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(0.5, t + 0.05);
-  gain.gain.setValueAtTime(0.5, t + 0.2);
-  gain.gain.linearRampToValueAtTime(0, t + 0.4);
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 2000;
-
-  osc1.connect(filter);
-  osc2.connect(filter);
-  filter.connect(gain);
-  gain.connect(master);
-
-  osc1.start(t);
-  osc2.start(t);
-  osc1.stop(t + 0.4);
-  osc2.stop(t + 0.4);
 }

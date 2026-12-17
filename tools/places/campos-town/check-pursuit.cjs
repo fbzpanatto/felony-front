@@ -5,6 +5,12 @@ module.exports = function checkPursuit(world, { pursuitSteps, nearestOnPaths, CA
   let step = build.next();
   while (!step.done) step = build.next();
   const graph = step.value;
+  for (const path of graph.traffic.paths) {
+    for (let k = 0; k < path.xs.length; k++) {
+      const level = top.y + world.grade.at(path.xs[k]-top.x, path.zs[k]-top.z);
+      assert(Math.abs(path.ys[k]-level) < .001, 'Traffic above or below pavement at ' + [path.id,k]);
+    }
+  }
   const hit = {};
   for (const path of graph.paths) {
     for (let i = 0; i < path.xs.length; i++) {

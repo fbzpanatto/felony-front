@@ -85,9 +85,9 @@ for (const file of drift) console.warn(`WARN: source differs from ${baseline.com
 const types = read('src/app/models/types.ts').match(/export type VehicleType\s*=([\s\S]*?);/);
 assert.ok(types, 'VehicleType union missing');
 const identifiers = [...types[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
-const specs = read('src/app/models/constants.ts').match(/export const VEHICLE_SPECS[^=]*=\s*\{([\s\S]*?)^};/m);
+const specs = read('src/app/models/street-config.ts').match(/export const VEHICLE_SPECS[^=]*=\s*\{([\s\S]*?)^};/m);
 assert.ok(specs, 'VEHICLE_SPECS missing');
-const specIds = [...specs[1].matchAll(/^\s{2}(\w+):\s*\{/gm)].map((match) => match[1]);
+const specIds = [...specs[1].matchAll(/^  '?([\w-]+)'?:\s*\{/gm)].map((match) => match[1]);
 assert.deepEqual(specIds.sort(), [...identifiers].sort(), 'Vehicle specifications differ from production types');
 const tracker = read('docs/vehicle-production/README.md');
 const trackedIds = [...tracker.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]);

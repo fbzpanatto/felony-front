@@ -31,3 +31,9 @@ export function slideRecovery(car: Vehicle): number {
   if (car.speed < 6 || car.driftSpinT > 0 || Math.abs(car.lateral) < 2) return 0;
   return Math.sign(car.slipAngle) * clamp((Math.abs(car.slipAngle) - 0.14) * 2, 0, 0.6);
 }
+
+export function corridorOffset(left: number, right: number, preferred: number, inset: number): number {
+  const mid = (left + right) * 0.5;
+  const margin = Math.min((right - left) * 0.5, Math.max(inset, 1.2));
+  return preferred === 0 ? mid : clamp(preferred, left + margin, right - margin);
+}

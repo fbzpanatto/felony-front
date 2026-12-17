@@ -1,0 +1,9 @@
+export const LOOK_BASE = 6;
+export const LOOK_PER_MPS = 0.5;
+export const DIRECT_EXIT = 90;
+export const REBIND_EVERY = 0.2;
+export const HIDDEN_R = 5;
+export const GAP_LOOK_MIN = 24;
+export const GAP_ENTRY_MIN = 6;
+export const MIN_CURV = 1e-6;
+export const ROUTE_HEADING_SPEED = 2;

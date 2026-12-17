@@ -22,7 +22,6 @@ app-speedometer { position: absolute; right: max(var(--margin), env(safe-area-in
 @media (max-width: 800px) { .instruments { --margin: 12px; --dial-width: 230px; } }
 @media (max-width: 540px) {
   .instruments { --margin: 10px; --dial-width: calc((100vw - 30px) / 2); }
-  app-drift-meter { position: absolute; inset: 0 0 calc(var(--dial-width) + 8px); }
 }
 @media (max-height: 600px) and (min-width: 541px) { .instruments { --margin: 10px; --dial-width: 180px; } }
 

@@ -1,5 +1,5 @@
 import { squareAt, squareEntrance } from './neighborhood-squares';
-import { capivariGateMargin } from './park-surfaces';
+import { capivariGateMargin } from './square-sites';
 import { Color, MathUtils } from 'three';
 import { RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { acrossSeam, buildings, type Lot } from './town-lots';

@@ -1,7 +1,15 @@
 <section class="instrument" aria-label="Instrumento de condução" [class.hot]="redline() > 0" [style.--heat]="redline()">
   <svg class="dial" viewBox="0 0 300 300" aria-hidden="true">
     <circle class="dial-ring" cx="150" cy="150" r="138" />
-    <path class="accent-ring" d="M54 63 A129 129 0 0 1 246 63" />
+    @if (showRpm()) {
+      <g class="rpm-arc" [class.shift]="rpmPercent() >= 90">
+        <path class="rpm-track" pathLength="100" d="M42.75 240 A140 140 0 1 1 257.25 240" />
+        <path class="rpm-limit" pathLength="100" stroke-dasharray="0 90 10" d="M42.75 240 A140 140 0 1 1 257.25 240" />
+        <path class="rpm-fill" pathLength="100" [attr.stroke-dasharray]="rpmPercent() + ' 100'" d="M42.75 240 A140 140 0 1 1 257.25 240" />
+      </g>
+    } @else {
+      <path class="accent-ring" d="M54 63 A129 129 0 0 1 246 63" />
+    }
     @for (tick of dialTicks; track $index) {
       <line x1="150" y1="24" x2="150" [attr.y2]="tick.major ? 35 : 29" [attr.transform]="'rotate(' + tick.angle + ' 150 150)'" [class.major]="tick.major" [class.red-zone]="tick.angle >= 78" />
       @if (tick.major) { <text class="scale-label" [attr.x]="tick.x" [attr.y]="tick.y">{{ tick.labelIndex * scaleMaximum() / 10 }}</text> }
@@ -11,10 +19,17 @@
     </g>
     <circle class="needle-pivot" cx="150" cy="150" r="5" />
   </svg>
-  <div class="dial-brand" aria-hidden="true">FD <span>/</span> DRIFT</div>
+  @if (showRpm()) {
+    <div class="rpm-value" role="meter" aria-label="Rotação do motor" aria-valuemin="0"
+      [attr.aria-valuemax]="engine.redline()" [attr.aria-valuenow]="engine.rpm()" [class.shift]="rpmPercent() >= 90">
+      <b>{{ rpmLabel() }}</b><span>RPM</span>
+    </div>
+  } @else {
+    <div class="dial-brand" aria-hidden="true">FD <span>/</span> DRIFT</div>
+  }
   <div class="readout">
     <div class="speed-reading"><span id="hud-speed" [class.over]="overLimit() && !limiter()">{{ speed() }}</span><span id="hud-speedUnit">{{ unit() }}</span></div>
-    <div class="gear-reading"><span class="meter-label">MARCHA</span><b id="hud-gear">{{ gear() }}</b></div>
+    <div class="gear-reading"><span class="meter-label">MARCHA</span><b id="hud-gear">{{ displayedGear() }}</b></div>
   </div>
   <div class="odometer"><span>ODO</span><b id="hud-odo">{{ odometer() }}</b></div>
   <div class="aux-meters">
