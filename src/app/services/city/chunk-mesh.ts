@@ -1,5 +1,5 @@
 import { visibleGeometry } from './building-kit/placer';
-import { Breakable, Seat } from './breakables';
+import { Breakable } from './breakables';
 import { addDistanceModels, batchModel, type BatchModels } from './building-lod';
 import { STATIC_SHADOW } from '../graphics/shadow-cache';
 import * as THREE from 'three';
@@ -204,11 +204,6 @@ export class ChunkMesh {
     const breakables = new Map<number, Breakable>();
     for (const [tag, m] of bk.breakMeta) breakables.set(tag, { ...m, parts: [] });
     group.userData['breakables'] = breakables;
-    const seatBase = { x: cx * CONFIG.CHUNK, z: cy * CONFIG.CHUNK };
-    group.userData['seats'] = bk.seats.map(t => ({
-      x: seatBase.x + t.x, z: seatBase.z + t.z, yaw: t.yaw, h: t.h, ax: seatBase.x + t.ax, az: seatBase.z + t.az,
-      brk: t.brk && { ...t.brk, x: seatBase.x + t.brk.x, z: seatBase.z + t.brk.z }, occupant: -1,
-    } satisfies Seat));
 
     if (prep.organic) {
       group.userData['organic'] = prep.organic.inspection;
@@ -424,7 +419,7 @@ export class ChunkMesh {
     group.userData[STATIC_SHADOW] = true;
     this.scene.add(group);
     this.services.push(...chunkServices);
-    const stationCanopies = bk.stationCanopies.map((site) => ({ ...site, x: seatBase.x + site.x, z: seatBase.z + site.z }));
+    const stationCanopies = bk.stationCanopies.map((site) => ({ ...site, x: cx * CONFIG.CHUNK + site.x, z: cy * CONFIG.CHUNK + site.z }));
     return { cx, cy, group, nightMeshes, stationCanopies, ownedGeos, ownedBatches, services: chunkServices, landmarks: [], detailBatches, detailVisible: true, spawnOccluders };
   }
 

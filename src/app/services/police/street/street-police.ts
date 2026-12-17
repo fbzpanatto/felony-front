@@ -19,6 +19,7 @@ import type { StreetPoliceStats, StreetPoliceDeps } from './street-police-deps';
 import { StreetNavigation } from './street-navigation';
 import { StreetPassing } from './street-passing';
 import { StreetRoadblock } from './street-roadblock';
+import { StreetTeam } from './street-team';
 import { StreetDriver } from './street-driver';
 import { HIDDEN_R, ROUTE_HEADING_SPEED } from './street-driving-limits';
 
@@ -43,6 +44,7 @@ export class StreetPolice {
   readonly classes: CopClasses;
   get topCap(): number { return CONFIG.VEHICLES.interceptor.maxSpeed; }
 
+  private readonly team = new StreetTeam();
   private readonly containment = new StreetContainment();
   private readonly list: StreetCop[] = [];
   private readonly states = new Map<Vehicle, StreetCop>();
@@ -166,6 +168,7 @@ export class StreetPolice {
     if (this.roadblock.close || pit || interception.unit) this.containment.reset();
     else this.containment.update(this.list, ctx, this.deps.esc(), dt);
     interception.update(dt, this.list, ctx, this.roadblock.close || pit || !!this.containment.front);
+    this.team.update(this.list, ctx, dt, this.roadblock.close || pit || !!interception.unit);
     this.navigation.splitSearch(heat);
     this.stepAll(dt, ctx, heat);
     if (heat < 1 || ctx.onFoot === true) return;
@@ -176,17 +179,18 @@ export class StreetPolice {
     const esc = this.deps.esc();
     const trailHot = !this.sense.trailCold();
     const extra = trailHot ? Math.floor(esc.extraUnits * clamp((heat - 1) / (CONFIG.COP_EXTRA_FULL_HEAT - 1), 0, 1)) : 0;
+    const reserved = this.foot.withoutCar;
     const wanted = heat < 1 ? CONFIG.COP_PATROL_UNITS : clamp(Math.floor(heat * HEAT_UNITS_GAIN) + extra, MIN_WANTED, esc.units);
     this.reinforcementCd -= dt;
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.list.length < wanted) {
+    if (this.spawnTimer <= 0 && this.list.length + reserved < wanted) {
       this.spawnNear(ctx, heat);
       this.spawnTimer = Math.max(SPAWN_MIN_S, SPAWN_BASE_S - heat * SPAWN_PER_HEAT_S);
     }
     for (let i = this.queued - 1; i >= 0; i--) {
       this.queue[i] -= dt;
       if (this.queue[i] > 0) continue;
-      if (this.list.length < wanted) this.spawnNear(ctx, heat);
+      if (this.list.length + reserved < wanted) this.spawnNear(ctx, heat);
       this.queue[i] = this.queue[--this.queued]!;
     }
   }
@@ -296,6 +300,7 @@ export class StreetPolice {
     sc.capScale = lerp(cls.capMin, cls.capMax, Math.random());
     sc.trailPhase = Math.random() * TAU;
     sc.trailRate = lerp(cls.driftMin, cls.driftMax, Math.random());
+    sc.support = sc.wing = sc.reactionT = 0;
     sc.close = true;
     this.list.push(sc);
     this.states.set(car, sc);
@@ -314,9 +319,14 @@ export class StreetPolice {
   takeCruiser(car: Vehicle): boolean {
     const sc = this.states.get(car);
     if (!sc || !this.canTakeCruiser(car)) return false;
-    this.foot.loseCar(car);
+    this.foot.loseCar(car, (ride, ctx) => {
+      sc.slot = this.list.length;
+      this.list.push(sc);
+      this.deps.cops.push(ride);
+      this.boardCivilian(sc, ride, ctx);
+    });
     if (this.containment.front === sc) this.containment.front = undefined;
-    this.unlist(sc);
+    this.unlist(sc, false);
     sc.shove.reset(car);
     flashSiren(car, 0, false);
     car.pursuing = car.parked = car.braking = false;
@@ -330,7 +340,6 @@ export class StreetPolice {
     const sc = this.states.get(car);
     const index = this.deps.cops.indexOf(car);
     if (!sc || index < 0 || !ctx.traffic) return;
-    ctx.traffic.extractCar(ride);
     flashSiren(car, 0, false);
     if (!sc.borrowed) car.temporaryPolice = true;
     car.pursuing = false;
@@ -339,20 +348,26 @@ export class StreetPolice {
     car.parked = true;
     ctx.traffic.list().push(car);
 
+    sc.shove.reset(car);
+    this.states.delete(car);
+    this.deps.cops[index] = ride;
+    this.boardCivilian(sc, ride, ctx);
+  }
+
+  private boardCivilian(sc: StreetCop, ride: Vehicle, ctx: PoliceContext): void {
+    ctx.traffic!.extractCar(ride);
     ride.role = 'police';
+    this.deps.vehicleFactory.attachCivilianSiren(ride);
     ride.mesh.visible = true;
     ride.kind = 'patrol';
     ride.speed = 0;
     ride.vel.set(0, 0);
     ride.stopped = false;
     ride.justStolen = false;
-    sc.shove.reset(car);
     sc.bendScan = 0;
     sc.tacticT = 0;
     sc.pitReady = false;
-    this.states.delete(car);
     this.states.set(ride, sc);
-    this.deps.cops[index] = ride;
     sc.conflict.reset();
     sc.car = ride;
     sc.borrowed = true;
@@ -363,13 +378,13 @@ export class StreetPolice {
     sc.queueRecovery = sc.passing = false;
   }
 
-  private unlist(sc: StreetCop): void {
+  private unlist(sc: StreetCop, recycle = true): void {
     if (this.driver.interception.unit === sc) this.driver.interception.cancel();
     if (this.navigation.searchSplit?.unit === sc) this.navigation.searchSplit = null;
     const last = this.list.pop()!;
     if (last !== sc) { this.list[sc.slot] = last; last.slot = sc.slot; }
     this.states.delete(sc.car);
-    this.free.push(sc);
+    if (recycle) this.free.push(sc);
     const { cops } = this.deps;
     const i = cops.indexOf(sc.car);
     if (i < 0) return;

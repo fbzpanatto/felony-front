@@ -13,3 +13,20 @@
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
   padding-bottom: 10px; border-bottom: 1px solid ui.$line;
 }
+
+@mixin racing {
+  --lime: #c3ff43;
+  --ice: #86edff;
+  --gold: #ffda72;
+  --danger: #ff525d;
+  --display: 'Russo One', 'Arial Black', sans-serif;
+  --shadow: 0 1px 2px #000e, 0 2px 7px #000b;
+  background: linear-gradient(#020710b8, transparent min(22vh, 185px), transparent max(74vh, 100% - 210px), #020710c2);
+  color: white;
+  font-variant-numeric: tabular-nums;
+  --margin: clamp(24px, 3vw, 46px);
+  --dial-width: clamp(205px, 18vw, 265px);
+  @media (max-height: 800px), (max-width: 960px) { --margin: 18px; --dial-width: 208px; }
+  @media (max-width: 620px) { --margin: 12px; --dial-width: min(43vw, 180px); }
+  @media (max-height: 540px) { --margin: 10px; --dial-width: min(40vw, 155px); }
+}

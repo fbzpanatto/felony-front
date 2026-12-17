@@ -1,46 +1,98 @@
+@use '../../styles/menu-ui' as ui;
 :host { position: relative; z-index: 1000; }
-.menu-overlay { position: fixed; inset: 0; overflow: auto; color: #f4f5f7; font-family: 'Chakra Petch', Arial, sans-serif; isolation: isolate; background: linear-gradient(90deg, #080b12f5, #080b12cc 28%, #080b1220 64%), linear-gradient(0deg, #080b12f5, transparent 50%, #080b1233); }
-.menu-decoration { position: absolute; inset: 0; overflow: hidden; z-index: -1; pointer-events: none; }
-.menu-overlay { scrollbar-color: #646f80 #11151e; }
-.menu-decoration::after { content: ''; position: absolute; right: -80px; top: -200px; width: 180px; height: 420px; transform: rotate(39deg); background: linear-gradient(90deg, #9e102344 0 28%, transparent 28% 40%, #ed1534aa 40% 72%, transparent 72% 81%, #ed1534 81%); }
-.menu-container { width: 100%; min-height: 100%; padding: clamp(28px, 5vh, 64px) clamp(24px, 5vw, 88px) 22px; display: grid; grid-template-columns: minmax(260px, 350px) minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 7vw; row-gap: 32px; }
-.header { grid-column: 1; }
-.brand { margin: 0 0 25px; width: fit-content; font-family: 'Russo One', 'Arial Black', sans-serif; font-size: clamp(58px, 6.6vw, 94px); font-weight: 400; font-style: italic; line-height: .87; letter-spacing: -.045em; transform: skew(-7deg);
-  span { display: block; } span + span { color: #ed1534; margin-top: 6px; } i { display: inline-block; width: .75em; height: .3em; margin-left: .12em; background: #ed1534; }
+.menu-overlay {
+  position: fixed; inset: 0; overflow: auto; color: ui.$text;
+  font: 700 14px 'Chakra Petch', Arial, sans-serif;
+  background: linear-gradient(90deg,#080b12fa,#080b12e8 15%,#080b128a 32%,transparent 58%),
+    linear-gradient(0deg,#050810,#050810c9 12%,transparent 38%,transparent 68%,#060810bd);
 }
-.eyebrow { margin: 0; font-size: 10px; letter-spacing: .22em; font-weight: 600; color: #b1b6c2; }
-button { font-family: inherit; cursor: pointer; transition: background 160ms, color 160ms, border-color 160ms; }
-button:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
-button:disabled { opacity: .4; cursor: not-allowed; }
-.main-navigation { grid-column: 1; align-self: center; display: flex; flex-direction: column; gap: 4px; padding: 12px 0 30px; }
-.start-game-btn { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 62px; padding: 15px 24px; margin: 0 0 18px; background: #ed1534; border: 1px solid #ed1534; color: #fff; font-size: 21px; font-weight: 700; font-style: italic; letter-spacing: .045em; transform: skew(-7deg); box-shadow: 5px 5px 0 #ed153426;
-  > span { transform: skew(7deg); } &:hover { background: #ff2a49; border-color: #ff2a49; }
+.menu-container {
+  min-height: 100%; padding: 8dvh 5vw 0; display: grid;
+  grid-template-columns: clamp(250px, 24vw, 360px) minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto; gap: 4dvh 5vw;
 }
-.menu-link { min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border: 0; border-left: 2px solid transparent; background: transparent; color: #d0d4dd; text-align: left; font-size: 17px; font-weight: 600; letter-spacing: .08em;
-  &:hover { color: #fff; border-left-color: #ed1534; background: linear-gradient(90deg, #ed15341a, transparent); }
+.header, .footer { grid-column: 1/-1; display: flex; justify-content: space-between; gap: 12px; }
+.brand {
+  margin: 0 0 0 .04em; font: 400 min(6.2vw, 11dvh, 100px)/.83 'Russo One', sans-serif;
+  letter-spacing: -.055em; transform: skew(-13deg); text-shadow: 0 4px 15px #0005;
+  span { display: block; }
+  span + span { color: ui.$accent; margin-top: .08em; }
+  i { display: inline-block; width: .55em; height: .35em; margin-left: .12em; transform: skew(-16deg); background: repeating-linear-gradient(90deg, currentColor 0 23%, transparent 23% 36%); }
 }
-.nav-detail { display: flex; align-items: center; gap: 18px; font-size: 11px; color: #a0a7b5; letter-spacing: .06em; white-space: nowrap; i { font-size: 20px; font-style: normal; color: #ed1534; } }
-.vehicle-selection { grid-column: 2; grid-row: 2; align-self: end; justify-self: end; width: min(100%, 410px); padding: 22px 0 24px; }
-.vehicle-caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #929aaa50; padding-top: 18px; }
-.vehicle-count { color: #969eae; font-size: 11px; letter-spacing: .12em; }
-.vehicle-heading { display: flex; align-items: center; gap: 16px; margin: 10px 0 12px; h2 { flex: 1; margin: 0; font-size: clamp(24px, 2.8vw, 38px); font-weight: 700; font-style: italic; text-transform: uppercase; line-height: 1.15; } }
-.nav-btn { flex: 0 0 36px; height: 40px; background: #0d111980; border: 1px solid #929aaa50; color: #fff; font-size: 30px; line-height: 1; &:hover { border-color: #ed1534; background: #ed1534; } }
-.empty-hint { color: #b1b6c2; font-size: 13px; line-height: 1.5; }
-.footer { grid-column: 1 / -1; display: flex; align-items: end; justify-content: space-between; gap: 24px; border-top: 1px solid #929aaa30; padding-top: 14px; }
+.place, .vehicle-selection { text-transform: uppercase; text-shadow: 0 2px 6px #000; }
+.place {
+  display: flex; gap: 16px; align-items: center; align-self: start; text-align: right;
+  strong { display: block; font: 400 clamp(15px,1.45vw,22px) 'Russo One', sans-serif; transform: skew(-9deg); }
+  svg { width: clamp(38px,4vw,64px); }
+}
+.place small, .vehicle-caption { font-size: clamp(10px,.83vw,13px); letter-spacing: .17em; color: ui.$lime; }
+button {
+  cursor: pointer; background: transparent; color: inherit; border: 0; font: inherit;
+  &:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+}
+.main-navigation { align-self: center; display: grid; gap: clamp(2px,.7dvh,8px); text-shadow: 0 2px 6px #000; }
+.start-game-btn {
+  position: relative; display: flex; align-items: center; gap: clamp(8px,1vw,14px); padding: 0 5%; white-space: nowrap;
+  background: ui.$action; height: clamp(48px,8.2dvh,70px); margin-bottom: 1.7dvh;
+  transform: skew(-12deg); font: 400 clamp(18px,1.75vw,26px) 'Russo One', sans-serif;
+  letter-spacing: .01em; box-shadow: 0 6px 32px #ed143339;
+  &::before { content: ''; border-left: 13px solid white; border-block: 8px solid transparent; }
+  &::after { content: ''; position: absolute; right: -13px; width: 6px; height: 100%; background: ui.$accent; }
+  kbd { margin-left: auto; font: 700 10px 'Chakra Petch',sans-serif; border: 1px solid #fffb; padding: 4px 7px; transform: skew(12deg); letter-spacing: .08em; }
+  &:hover { filter: brightness(1.14); }
+}
+.menu-link {
+  display: flex; align-items: center; gap: 18px; min-height: clamp(40px,6.4dvh,56px);
+  padding-inline: 14px; font-size: clamp(15px,1.28vw,19px); letter-spacing: .08em; text-shadow: inherit;
+  svg { width: 24px; stroke: #bbc6d8; fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+  &:is(:hover,:focus-visible) { color: ui.$lime; background: linear-gradient(90deg,#c3ff4317,transparent); svg { stroke: currentColor; } }
+}
+.vehicle-selection { align-self: end; justify-self: center; width: min(100%, 46vw, 740px); }
+.vehicle-caption {
+  display: flex; justify-content: center; align-items: center; gap: 1em; white-space: nowrap;
+  &::before, &::after { content: ''; height: 1px; flex: 1; background: linear-gradient(90deg,transparent,#ffffff88); }
+  &::after { transform: rotate(180deg); }
+}
+.vehicle-heading {
+  display: flex; align-items: center; gap: 6px; margin-top: 8px;
+  h2 { flex: 1; min-width: 0; container-type: inline-size; margin: 0; text-align: center; }
+  span { display: block; white-space: nowrap; font: 400 min(34px, 122cqi / var(--letters))/1.2 'Russo One',sans-serif; transform: skew(-10deg); letter-spacing: -.025em; }
+}
+.nav-btn { flex: 0 0 42px; height: 44px; padding: 5px; color: ui.$lime;
+  svg { width: 100%; fill: none; stroke: currentColor; stroke-width: 2.7; }
+  &:hover { color: white; }
+}
+.empty-hint { margin: 6px 0 0; text-align: center; font-size: 12px; text-transform: none; }
+.footer { border-top: 1px solid #fff3; min-height: max(56px,10dvh); align-items: center; flex-wrap: wrap; padding-block: 10px; }
 .footer-tools { display: flex; align-items: center; gap: 20px; }
-.keyboard-hint { color: #9099a9; font-size: 10px; white-space: nowrap; letter-spacing: .12em; kbd { border: 1px solid #626c7e; padding: 3px 6px; margin-right: 8px; font: inherit; color: #c6ccd6; } }
+.keyboard-hint { color: #c4ccd6; font-size: 11px; letter-spacing: .1em; kbd { border: 1px solid #fff6; color: white; padding: 3px 6px; margin-right: 6px; font: inherit; } }
+@media (prefers-reduced-motion: no-preference) {
+  .menu-link, .nav-btn, .start-game-btn { transition: transform .17s ease-out, color .17s, filter .17s; }
+  .menu-link:is(:hover,:focus-visible) { transform: translateX(8px); }
+  .nav-btn:hover { transform: scale(1.14); }
+  .main-navigation { animation: enter .3s ease-out; }
+  @keyframes enter { from { transform: translateX(-16px); opacity: 0; } }
+}
+@media (min-width: 701px) and (max-width: 1150px), (max-width: 320px) {
+  .start-game-btn { justify-content: center; kbd { display: none; } }
+}
+@media (max-height: 600px) {
+  .menu-container { row-gap: 12px; padding-top: 4dvh; }
+  .brand { font-size: 42px; }
+  .main-navigation { gap: 0; }
+  .start-game-btn { height: 40px; margin-bottom: 4px; }
+  .menu-link { min-height: 33px; font-size: 14px; svg { width: 19px; } }
+  .footer { min-height: 40px; padding-block: 5px; }
+}
 @media (max-width: 700px) {
-  .menu-overlay { background: linear-gradient(90deg, #080b12e8, #080b1266), linear-gradient(0deg, #080b12, #080b1240); }
-  .menu-container { padding: 30px 24px 20px; grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; gap: 28px; }
-  .brand { font-size: 62px; } .main-navigation { width: min(100%, 350px); padding: 0; }
-  .menu-decoration::after { opacity: .4; }
-  .vehicle-selection { grid-column: 1; grid-row: 3; width: 100%; padding: 10px 0; }
-  .footer { grid-row: 4; flex-wrap: wrap; gap: 12px; } .keyboard-hint { display: none; }
+  .menu-overlay { background: linear-gradient(0deg,#050810,#050810ba 48%,transparent 70%,#060810df); }
+  .menu-container { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr auto auto; padding: 4dvh 5vw 0; gap: 14px; }
+  .main-navigation { width: min(94%,320px); align-self: end; margin: 12dvh auto 0; }
+  .brand { font-size: clamp(34px,10vw,54px); }
+  .place { gap: 0; svg { display: none; } strong { font-size: 12px; } small { font-size: 9px; } }
+  .vehicle-selection { width: 100%; }
+  .vehicle-caption { font-size: 10px; letter-spacing: .08em; }
+  .nav-btn { flex-basis: 34px; padding: 3px; }
+  .vehicle-heading span { font-size: min(26px, 133cqi / var(--letters)); }
+  .keyboard-hint { display: none; }
 }
-@media (max-height: 600px) and (min-width: 701px) {
-  .menu-container { padding-top: 22px; row-gap: 18px; grid-template-columns: 290px minmax(0, 1fr); }
-  .brand { font-size: 54px; margin-bottom: 14px; } .main-navigation { padding: 0; }
-  .start-game-btn { min-height: 48px; font-size: 18px; margin-bottom: 6px; }
-  .menu-link { min-height: 42px; font-size: 14px; padding-block: 8px; } .vehicle-selection { padding-bottom: 0; }
-}
-@media (prefers-reduced-motion: reduce) { button { transition: none; } }

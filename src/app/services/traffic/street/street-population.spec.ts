@@ -295,36 +295,6 @@ describe('StreetTraffic signal gate', () => {
     });
   }
 
-  it('waits for a pedestrian without treating the stop as gridlock', () => {
-    const car = new Vehicle('traffic', 'sedan', 0);
-    const walker = new Vehicle('player', 'sedan', 0);
-    walker.pos.x = 18;
-    car.angle = Math.PI / 2;
-    car.cruise = car.speed = 9;
-    car.accelCap = 4;
-    const state = { path: 0, next: -1, s: 0, seg: 0, claimed: -1, held: -1, boxT: 0 };
-    const traffic = new StreetTraffic({
-      graph: { paths: [path(0, 3, 0, 100)], junctions: [] },
-      sensors: { fillNeighbors: () => undefined, neighbors: [] }, inView: () => true,
-    } as unknown as StreetTrafficDeps) as unknown as {
-      accelerate(t: Vehicle, s: typeof state, dt: number, ctx: StreetTrafficContext): void;
-      watch(t: Vehicle, s: typeof state, dt: number): void;
-    };
-    const ctx = { heat: 0, onFoot: true, player: walker, time: 0, isActiveVehicle: () => true, forEachVehicle: () => undefined, forEachVehicleInto: () => 0 };
-    for (let i = 0; i < 1800; i++) {
-      traffic.accelerate(car, state, 1 / 60, ctx);
-      state.s += car.speed / 60;
-      car.pos.x = state.s;
-      traffic.watch(car, state, 1 / 60);
-    }
-    expect(car.speed).toBeLessThan(0.01);
-    expect(walker.pos.x - car.pos.x - car.halfLen).toBeCloseTo(1.2);
-    expect(car.stopT).toBe(0);
-    walker.pos.y = 5;
-    traffic.accelerate(car, state, 1 / 60, ctx);
-    expect(car.speed).toBeGreaterThan(0);
-  });
-
   it('holds an unclaimed car on a short red approach and lets a committed car clear', () => {
     const approach = path(0, 3, 0, 1, 'lane', 1);
     const connector = path(1, 3, 1, 20, 'connector');

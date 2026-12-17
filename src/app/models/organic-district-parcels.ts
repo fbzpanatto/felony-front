@@ -82,7 +82,7 @@ interface VehicleArrival {
   readonly center: WalkPoint;
   readonly arrivalBounds: DistrictBounds;
   readonly sweptBounds: readonly DistrictBounds[];
-  readonly sidewalk: { readonly reservationId: string; readonly bounds: DistrictBounds; readonly priority: 'pedestrian';
+  readonly sidewalk: { readonly reservationId: string; readonly bounds: DistrictBounds;
     readonly curbY: 0; readonly walkY: number; readonly riseDepth: number };
 }
 interface ParcelPlacement {
@@ -264,7 +264,7 @@ function vehicleArrival(f: Frontage, accessU: number): VehicleArrival | null {
     arrivalBounds: footprint(f, arrivalU - SEDAN.halfWidth, arrivalU + SEDAN.halfWidth,
       parkD - SEDAN.halfLength, parkD + SEDAN.halfLength),
     sweptBounds: sweep,
-    sidewalk: { reservationId: f.sidewalkId, priority: 'pedestrian', curbY: 0, walkY, riseDepth: road.sidewalk.pathFromCurb,
+    sidewalk: { reservationId: f.sidewalkId, curbY: 0, walkY, riseDepth: road.sidewalk.pathFromCurb,
       bounds: footprint(f, Math.min(...sidewalkSpans.map(span => span[0])), Math.max(...sidewalkSpans.map(span => span[1])), road.halfWidth, f.margin) } };
 }
 
@@ -351,8 +351,8 @@ function allocate(district: OrganicDistrictPlan, frontage: readonly Frontage[], 
       const u = minU + (compact ? Math.min(maxU - minU, (seed % 7) / 10) : (maxU - minU) * (0.25 + (seed % 41) / 80));
       const parcel = layoutAt(district, f, id, use, asset, seed, parcelSetback, u, back);
       if (!parcel) continue;
-      const avoidPedestrian = district.reservations.filter(part => part.id !== f.sidewalkId).map(part => part.bounds);
-      if (parcel.walk && [...avoidPedestrian, ...otherAccess, ...otherLots].some(box => intersects(parcel.walk!.bounds, box))) continue;
+      const blockedAccess = district.reservations.filter(part => part.id !== f.sidewalkId).map(part => part.bounds);
+      if (parcel.walk && [...blockedAccess, ...otherAccess, ...otherLots].some(box => intersects(parcel.walk!.bounds, box))) continue;
       if (parcel.vehicleArrival) {
         const { sweptBounds, sidewalk } = parcel.vehicleArrival;
         const avoid = district.reservations.filter(part => part.id !== sidewalk.reservationId

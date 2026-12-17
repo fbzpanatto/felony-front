@@ -1,8 +1,8 @@
 import { MathUtils, Vector2, Vector3 } from 'three';
 import type { FootWorld } from '../police/foot-route';
 import { footObstacle, placeGroundY, vaultHeight } from './place-support';
-import { personGroundPose } from './person-ground';
-import { posePlayerPerson, type PlayerPerson } from './player-model';
+import { supportHeight } from './person-ground';
+import { type PlayerPerson } from './player-model';
 import type { VaultPose } from './vault-pose';
 
 const normal = new Vector2(), probe = new Vector2();
@@ -60,12 +60,9 @@ export class FootVault {
       if (footObstacle(probe.x,probe.y,.6,normal,i !== steps && Math.abs(d-distance) <= .601)
         || city.collideBuildings(probe,.6,normal) || city.collideSignals(probe,.6,normal)) return;
     }
-    const support = { y: 0, left: 0, right: 0 };
-    const yaw = Math.atan2(dx,dz);
-    personGroundPose(city,x,z,yaw,0,0,0,1,.088,support);
-    const startLift = support.y;
-    personGroundPose(city,u+dx*landingRun,v+dz*landingRun,yaw,0,0,0,1,.088,support);
-    return new FootVault(x,z,dx,dz,distance,top,start,end,startLift,support.y,landingRun,speed);
+    const startLift = supportHeight(city,x,z);
+    const endLift = supportHeight(city,u+dx*landingRun,v+dz*landingRun);
+    return new FootVault(x,z,dx,dz,distance,top,start,end,startLift,endLift,landingRun,speed);
   }
 
   get done() { return this.elapsed >= this.duration; }
@@ -106,17 +103,8 @@ export class FootVault {
     }
     person.position.set(this.x+this.dx*travel,y,this.z+this.dz*travel);
     person.rotation.y = this.yaw;
-    posePlayerPerson(person,0,0);
     person.userData.contact.visible = this.done || push === 0;
     person.userData.updateModel?.(dt,this.speed,0,undefined,this.done ? undefined : pose);
-    if (!person.userData.updateModel) {
-      const rig = person.userData;
-      rig.bodyGroup.rotation.z = -.88*pose.lean;
-      rig.leftLegGroup.rotation.set(-pose.tuck,0,-pose.lean);
-      rig.rightLegGroup.rotation.set(-1.4*pose.tuck,0,-pose.lean);
-      rig.leftKneeGroup.rotation.x = 1.5*pose.tuck;
-      rig.rightKneeGroup.rotation.x = 1.2*pose.tuck;
-    }
     return this.start+(this.end-this.start)*this.elapsed/this.duration;
   }
 }

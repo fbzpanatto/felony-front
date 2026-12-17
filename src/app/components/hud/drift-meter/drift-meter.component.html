@@ -1,4 +1,26 @@
-<div class="drift-meter" [class.visible]="state() !== 'off'" [attr.data-zone]="driftZone()">
-    <div class="drift-track" role="meter" aria-label="Ângulo do drift" aria-valuemin="-100" aria-valuemax="100" [attr.aria-valuenow]="ratio() * 100"><i [style.left.%]="50 - ratio() * 50"></i></div>
-    <div class="drift-caption"><span>{{ driftLabel() }}</span><b>{{ degrees() }}°</b></div>
+<div class="drift-meter" [attr.data-zone]="driftZone()">
+  <div class="bonus">
+    @if (cash() > 0) { <strong>+${{ cash().toFixed(2) }}</strong> }
+    @for (item of [award()]; track item?.total) {
+      @if (item) { <strong class="award">+{{ item.gain }}</strong> }
+    }
+    @if (combo() > 1) {
+      <span class="combo"><b>×1,{{ combo() - 1 }}</b> Combo</span>
+    }
   </div>
+  <div class="drift-track" [class.visible]="state() !== 'off'" role="meter" aria-label="Ângulo do drift"
+    aria-valuemin="-100" aria-valuemax="100" [attr.aria-valuenow]="ratio() * 100">
+    <svg viewBox="0 0 360 54" aria-hidden="true">
+      <path class="rail" d="M9 45 A477 477 0 0 1 351 45"/>
+      @for (tick of ticks; track tick) {
+        <line x1="180" y1="6" x2="180" [attr.y2]="tick % 3 ? 1 : -4"
+          [class.edge]="tick < -17 || tick > 17" [attr.transform]="'rotate(' + tick + ' 180 490)'"/>
+      }
+      <path class="sweep" pathLength="21" d="M180 13 A477 477 0 0 1 351 45"
+        [attr.transform]="angle() < 0 ? 'translate(360 0) scale(-1 1)' : null"
+        [attr.stroke-dasharray]="(angle() < 0 ? -angle() : angle()) + ' 21'"/>
+      <path class="pointer" d="M180 6L173 24H187Z" [attr.transform]="'rotate(' + angle() + ' 180 490)'"/>
+    </svg>
+    <div class="drift-caption">{{ driftLabel() }} <b>{{ degrees() }}°</b></div>
+  </div>
+</div>

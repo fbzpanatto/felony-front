@@ -111,6 +111,7 @@ Short list, applied to every vehicle:
 
 ## Technical traps
 
+- For civilian vehicles taken by police, test both a distant parked cruiser and a cruiser taken by the player. Trace selection in `FootPursuit` and ownership in `StreetPolice`. Verify that the civilian car resumes pursuit with its own performance and visible flashing roof lights. Calling `attachCivilianSiren` directly in a factory test does not exercise the handoff. Keep the player vehicle out of traffic during the transfer.
 - Keep a shared painted ground contact tagged `isBlob` on each vehicle root. Keep the occupied vehicle’s dynamic shadow across quality tiers. Pass the player through gameplay and challenge renders. Supply traffic and police to `graphics/traffic-shadows.ts` during gameplay, including on foot. Exclude the player from pooled hulls.
 - Let `graphics/shadow-cache.ts` attach the proxy from `vehicles/shadow-proxy.ts` lazily. Hide the contact during projection and restore it on exit or vehicle swap. Keep proxy meshes hidden outside the shadow pass. Preserve the body and wheel caster sources for proxy creation.
 - Check `shadow-cache.spec.ts` and `shadow-proxy.spec.ts` when changing vehicle roots or ownership. Check for duplicate contact and stale silhouettes. Reuse composed depth while the player, wheels, proxies, traffic, police and static projection are unchanged. Moving vehicles should reuse the cached city depth. Compare the painted body in sunlight and under a building or tree with the same camera and lighting.

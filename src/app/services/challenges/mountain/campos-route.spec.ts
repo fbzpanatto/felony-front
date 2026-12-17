@@ -70,7 +70,7 @@ describe('Campos do Jordão downhill', () => {
     expect(car.hp).toBe(hp);
 
     const attempt = new Attempt(route.course);
-    attempt.points = 100;
+    attempt.score.driftPoints = 100;
     car.damage(hp);
     attempt.tick(CONFIG.FIXED_DT, car);
     expect(attempt.result).toEqual({ value: 100, stars: 0, reason: 'Veículo destruído.' });

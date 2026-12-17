@@ -1,3 +1,6 @@
+import { driftBreakdown } from './drift-breakdown';
+import { scoreWeights } from '../../services/challenges/drift-score';
+import { DriftPerformanceComponent } from './drift-performance.component';
 import { DriftLeadersComponent } from './drift-leaders.component';
 import { raceTime } from '../../services/challenges/drift-ranking';
 import { CarIconService } from '../../services/car-icon.service';
@@ -15,7 +18,7 @@ import { MEDALS, RANK_LIMIT_MS } from '../../services/challenges/course';
 @Component({
   selector: 'app-challenges',
   standalone: true,
-  imports: [DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent],
+  imports: [DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent],
   templateUrl: './challenges.component.html',
   styleUrl: './challenges.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -23,6 +26,9 @@ import { MEDALS, RANK_LIMIT_MS } from '../../services/challenges/course';
 export class ChallengesComponent {
   readonly game = inject(ChallengeService);
   readonly time = raceTime;
+  readonly formatPoints = new Intl.NumberFormat('pt-BR').format;
+  readonly weights = scoreWeights;
+  readonly breakdown = computed(() => driftBreakdown(this.game.driftCredit(), this.game.speedCredit(), this.game.timeCredit()));
   readonly limit = RANK_LIMIT_MS;
   readonly medals = MEDALS;
   readonly setup = this.game.setup;

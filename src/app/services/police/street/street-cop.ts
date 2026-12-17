@@ -77,4 +77,7 @@ export class StreetCop implements Watcher, PitCop {
   trailRate = 0;
   close = true;
   rankD = 0;
+  support = 0;
+  wing = 0;
+  reactionT = 0;
 }

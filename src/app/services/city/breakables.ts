@@ -56,9 +56,3 @@ export function markDestroyed(x: number, z: number, entity?: BreakableId): void 
   }
   markEntityDestroyed(entity.i, entity.j, entity.level, entity.slot);
 }
-
-/** Assento de pedestre em coordenadas de mundo; `occupant` é o índice do pedestre (checado por quem lê). */
-export interface Seat {
-  x: number; z: number; yaw: number; h: number; ax: number; az: number;
-  brk: BreakableRef | null; occupant: number;
-}

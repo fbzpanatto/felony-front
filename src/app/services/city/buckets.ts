@@ -42,7 +42,7 @@ export class Buckets {
   readonly breakMeta = new Map<number, BreakableRef & { ry: number }>();
   private tag: number | undefined;
 
-  /** Assentos de pedestre (coordenadas locais do chunk); `brk` liga o assento ao prop derrubável. */
+  /** Assentos dos bancos (coordenadas locais do chunk); `brk` liga o assento ao prop derrubável. */
   readonly seats: { x: number; z: number; yaw: number; h: number; ax: number; az: number; brk: BreakableRef | null }[] = [];
 
   layer: number = LAYER.piso;

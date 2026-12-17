@@ -6,7 +6,7 @@ import type { FootWorld } from '../police/foot-route';
 import { OnFoot } from './on-foot';
 import { FootVault } from './foot-vault';
 import { setPlaceRoad } from './place-support';
-import { makePlayerPerson, posePlayerPerson } from './player-model';
+import { makePlayerPerson, placePlayerOnGround } from './player-model';
 
 describe('Roadside vault', () => {
   const city: FootWorld = { isOnRoad: (_x,z) => z < 0, collideBuildings: () => null, collideSignals: () => null };
@@ -48,7 +48,7 @@ describe('Roadside vault', () => {
       expect(vault.done).toBeTrue();
       expect(person.position.z).toBeCloseTo(sign);
       const landed = person.position.y;
-      posePlayerPerson(person,0,0,city);
+      placePlayerOnGround(person,city);
       expect(landed).toBeCloseTo(person.position.y+(sign === 1 ? floor : 0));
       expect(person.userData.contact.visible).toBeTrue();
     }
@@ -65,7 +65,7 @@ describe('Roadside vault', () => {
       graphics: { getFootMoveForward: (v: T.Vector3) => v.set(0,0,1) },
       collisions: { grid: { query: () => undefined } },
       _camF: new T.Vector3(), _tmp: new T.Vector2(), _n: new T.Vector2(),
-      walkPhase: 0, breathPhase: 0, jackingTimer: 0, impactProtection: 0, batonProtection: 0,
+      breathPhase: 0, jackingTimer: 0, batonProtection: 0,
     });
     const advance = () => { for (let i=0; i<60; i++) foot.step(1/60); };
     advance();

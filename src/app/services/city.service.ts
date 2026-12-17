@@ -49,6 +49,7 @@ export class CityService {
   private readonly streaming: ChunkStreaming;
   private readonly collision: CityCollision;
   private organicPreview: OrganicChunkFeed | null = null;
+  private readonly serviceMarkers: THREE.Object3D[] = [];
   private street: DriveWorld | null = null;
   private openGround: OpenGround | null = null;
   private campos: CamposWorld | null = null;
@@ -117,12 +118,15 @@ export class CityService {
       await new Promise<void>(resolve => setTimeout(resolve, 0));
       deadline = performance.now() + 6;
     }
+    this.serviceMarkers.length = 0;
     for (const spot of CAMPOS_SERVICES) {
       const bk = new Buckets(this.graphics, true);
       drawServiceMarker(bk, this.graphics, spot.type, 0, 0, false, 0, 0.16);
       placeBuckets(bk, { ...spot, pitch: Math.atan(spot.grade) });
       const { group } = this.mesh.montarChunk({ key: spot.type, cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [], omitGround: true });
       group.name = 'Campos · ' + spot.type;
+      group.visible = this.gameState.isGameStarted();
+      this.serviceMarkers.push(group);
     }
   }
 
@@ -171,6 +175,10 @@ export class CityService {
   update(px: number, pz: number): void {
     this.campos?.update();
     if (this.place) {
+      const playing = this.gameState.isGameStarted();
+      if (this.serviceMarkers[0]?.visible !== playing) {
+        for (const marker of this.serviceMarkers) marker.visible = playing;
+      }
       const target = this.gameState.gpsTarget();
       if (target && !this.town?.at(target.x, target.z)) this.place.request();
       if (this.place.update(px, pz)) this.openGround?.refresh();

@@ -1,7 +1,7 @@
 <div id="hud" [attr.inert]="garage.isGarageAppOpen() ? '' : null" [style.display]="gameState.isGameOver() ? 'none' : 'block'">
   <div id="left-col">
     <section id="panel-tl" aria-label="Saldo">
-      <div class="cash-row strip"><span class="money-symbol">$</span><div><span class="label">Dinheiro quente</span><b id="hud-cash">{{ gameState.formattedCash() }}</b></div></div>
+      <div class="cash-row strip"><svg class="money-symbol" viewBox="0 0 54 28" aria-hidden="true"><path d="M0 28 18 0 26 12 35 0 54 28H43L35 16 27 28 18 15 10 28Z"/></svg><div><span class="label">Dinheiro quente</span><b id="hud-cash">{{ gameState.formattedCash() }}</b></div></div>
       <div class="bank-row strip"><span class="label">▣ No cofre</span><b id="hud-banked">{{ gameState.formattedBanked() }}</b></div>
     </section>
     <div class="album-tools">
@@ -99,9 +99,6 @@
       [integrity]="gameState.hpPercentage()" [integrityColor]="gameState.hpColor()" [critical]="gameState.isHpCritical()"
       [limiter]="gameState.limiter()" [wrongWay]="gameState.wrongWay()" [overLimit]="gameState.overLimit()" />
     <div class="gain-feed" aria-live="polite">
-      @if (gameState.driftCash() > 0) {
-        <div class="gain live"><span>DRIFT</span><b>+${{ gameState.driftCash().toFixed(2) }}</b></div>
-      }
       @for (gain of gameState.gains(); track gain.id) {
         <div class="gain" [style.--kind]="gain.color">@if (gain.label) {<span>{{ gain.label }}</span>}<b>{{ gain.text }}</b></div>
       }
@@ -113,7 +110,7 @@
       @empty { <span>SEM TECLAS</span> }
     </div>
   }
-  <app-drift-meter [state]="gameState.driftState()" [ratio]="gameState.driftRatio()" [degrees]="gameState.driftDeg()" />
+  <app-drift-meter [cash]="gameState.driftCash()" [state]="gameState.driftState()" [ratio]="gameState.driftRatio()" [degrees]="gameState.driftDeg()" />
   @for (k of [gameState.provokeSeq()]; track k) {
     @if (k > 0) {
       <div class="provoke-strobe" aria-hidden="true"></div>

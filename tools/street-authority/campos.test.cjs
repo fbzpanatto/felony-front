@@ -82,6 +82,24 @@ test('Campos spawn, service respawns and traffic observations agree at road heig
   const source = require('node:fs').readFileSync(path.resolve(__dirname, '../../src/app/services/game/street-version.ts'), 'utf8');
   assert.match(invalid.version, /^[a-f0-9]{24}$/);
   assert.ok(source.includes(invalid.version));
+  // Bus origins on the six Capivari approaches, sampled from the client lane graph.
+  for (const [id, x, y, z, angle] of [
+    ['13:-133:2384:3', 7923.684, 967.386, -48818.355, -1.292012],
+    ['13:-133:2244:2', 7795.661, 972.436, -48341.655, 2.985848],
+    ['13:-133:2491:0', 8011.760, 981.142, -48528.399, -0.755174],
+    ['13:-133:2490:1', 8405.790, 977.532, -48703.413, 2.501224],
+    ['13:-133:2408:0', 8252.431, 968.330, -48845.111, 0.992241],
+    ['13:-133:2467:2', 8218.573, 967.667, -48829.498, 2.543104],
+  ]) {
+    const bus = { id, x, y, z, angle, speed: 0 };
+    const first = await ask('inspectTraffic', bus, 0, [bus], [], id);
+    const enter = await ask('inspectTraffic', bus, .4, [bus], first.accepted, id);
+    assert.equal(enter.version, invalid.version);
+    assert.equal(first.accepted[0]?.id, id, first.reason);
+    assert.equal(enter.accepted[0]?.id, id, enter.reason);
+    assert.equal(enter.accepted[0]?.type, 'bus', enter.reason);
+    assert.equal(enter.accepted[0].firstSeen, 0);
+  }
   const first = await ask('validateTraffic', spawn, 0, [car], []);
   assert.deepEqual(first.map(c => c.id), [car.id]);
   const next = await ask('validateTraffic', spawn, 1, [car], first);

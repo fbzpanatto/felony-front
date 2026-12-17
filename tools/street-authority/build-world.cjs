@@ -39,7 +39,7 @@ for (const input of Object.keys(build.metafile.inputs)) {
       || input.endsWith('/sp070/sp070-sites-mesh.ts')
       || input.endsWith('/real-road/kilometer-signs.ts')
       || /src\/app\/models\/(constants|city-levels|perf-probe|road-markings|vehicle-paints|vehicle-liveries)\.ts$/.test(input)
-      || /\/campos-town\/(town-markings|park-surfaces|neighborhood-squares|town-light-surface)\.ts$/.test(input)) {
+      || /\/campos-town\/(town-passengers|passenger-batch|town-parks|town-markings|park-surfaces|neighborhood-squares|town-light-surface)\.ts$/.test(input)) {
     throw new Error(`Presentation dependency in street world: ${input}. Import only the shared gameplay data.`);
   }
 }

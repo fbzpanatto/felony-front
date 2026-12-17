@@ -2,7 +2,7 @@
 
 :host { display: block; }
 button { @include ui.button; min-height: 44px; }
-button[aria-pressed='true'] { border-color: #ff5369; background-color: #37222e; color: #fff; }
+button[aria-pressed='true'] { @include ui.selected; }
 .primary { @include ui.button(true); min-height: 44px; }
 h3 { margin: 0; color: #f4f5f7; font-size: 16px; font-weight: 700; font-style: italic; text-transform: uppercase; }
 .section-head {
@@ -58,7 +58,7 @@ h3 { margin: 0; color: #f4f5f7; font-size: 16px; font-weight: 700; font-style: i
 }
 .part-meta { display: flex; flex-wrap: wrap; gap: 2px 7px; }
 .slot-label, .part-status { color: #b7c2d0; font-size: 11px; }
-.part-status.installed { color: #a8e3b4; }
+.part-status.installed { color: ui.$lime; }
 .tier { color: var(--tier, #d0d7e3); font-size: 11px; font-weight: 700; text-transform: uppercase; }
 .shop { min-height: 40px; padding: 4px 10px; }
 .inventory.can-drop { outline: 1px dashed #a9e1b5; outline-offset: 5px; }
@@ -71,7 +71,7 @@ h3 { margin: 0; color: #f4f5f7; font-size: 16px; font-weight: 700; font-style: i
   justify-content: space-between;
   gap: 10px;
   grid-column: 1 / -1;
-  border-left: 3px solid #ff5369;
+  border-left: 3px solid ui.$ice;
   padding: 12px;
   background: #1b2330;
 }
@@ -80,10 +80,10 @@ h3 { margin: 0; color: #f4f5f7; font-size: 16px; font-weight: 700; font-style: i
 .detail h3 { margin: 2px 0 6px; }
 .detail p { margin: 5px 0; }
 .modifiers { display: flex; flex-wrap: wrap; gap: 5px 12px; color: #ff9bab; font-size: 13px; }
-.modifiers .positive { color: #a8e3b4; }
+.modifiers .positive { color: ui.$lime; }
 .hint { color: #bec8d7; font-size: 13px; line-height: 1.5; }
 .pack-list .hint { grid-column: 1 / -1; }
-.drop-hint { color: #a8e3b4; }
+.drop-hint { color: ui.$lime; }
 .presets, .dyno-hero { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .preset {
   position: relative;
@@ -96,7 +96,7 @@ h3 { margin: 0; color: #f4f5f7; font-size: 16px; font-weight: 700; font-style: i
   font: italic clamp(15px, 2.3vw, 24px) 'Russo One', sans-serif;
   background-color: #222a37;
   background-image: linear-gradient(125deg, transparent 58%, #ffffff09 58%, #ffffff09 68%, transparent 68%, transparent 72%, #ffffff09 72%);
-  &[aria-pressed='true'] { box-shadow: inset 0 -3px #ff5369; }
+  &[aria-pressed='true'] { box-shadow: inset 0 -3px ui.$lime; }
 }
 .fine-tuning, .dyno-extra { margin-top: 16px; }
 .fine-tuning > summary, .dyno-extra > summary {

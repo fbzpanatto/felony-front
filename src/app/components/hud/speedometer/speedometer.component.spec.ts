@@ -3,7 +3,31 @@ import { TestBed } from '@angular/core/testing';
 import { EngineInstruments } from '../../../services/audio/engine-instruments';
 import { SpeedometerComponent } from './speedometer.component';
 
-describe('Speedometer gear', () => {
+describe('Speedometer', () => {
+  it('uses the selected speed unit without telemetry and engine RPM while driving', () => {
+    TestBed.configureTestingModule({ providers: [provideExperimentalZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(SpeedometerComponent);
+    const dial = fixture.componentInstance;
+    fixture.componentRef.setInput('gear', 'D');
+    fixture.componentRef.setInput('unit', 'km/h');
+    fixture.componentRef.setInput('speed', 150);
+    expect(dial.needleAngle()).toBe(0);
+    fixture.componentRef.setInput('unit', 'mph');
+    expect(dial.needleAngle()).toBe(58.5);
+    fixture.componentRef.setInput('speed', 250);
+    expect(dial.needleAngle()).toBe(117);
+    dial.engine.update({
+      id: 'sedan', vehicle: 'sedan', speed: 0, throttle: 0, brake: 0, braking: false,
+      simulationSeconds: 0, forwardSpeedScale: 1, rpm: 0, load: 0,
+    });
+    const maxRpm = Math.ceil(dial.engine.redline() / 1000) * 1000;
+    expect(dial.level()).toBeCloseTo(dial.engine.rpm() / maxRpm);
+    expect(dial.warningStart()).toBeCloseTo(.9 * dial.engine.redline() / maxRpm);
+    fixture.componentRef.setInput('gear', 'PÉ');
+    expect(dial.showRpm()).toBeFalse();
+    expect(dial.needleAngle()).toBe(117);
+  });
+
   it('shows the current gear in drive and restores it after special modes', () => {
     TestBed.configureTestingModule({ providers: [provideExperimentalZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(SpeedometerComponent);

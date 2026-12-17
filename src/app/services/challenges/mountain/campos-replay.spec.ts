@@ -11,9 +11,9 @@ describe('SP-123 recorded runs', () => {
   beforeAll(() => loadCampos());
 
   for (const { body, expected } of recordings) {
-    it('finishes ' + body.direction + ' with the worker result', () => {
+    it('finishes ' + body.direction + ' with ' + expected.score + ' points', () => {
       const { direction, carId, levels, throttle, inputs } = body;
-      if (carId !== 'interceptor-c5' || (direction !== 'up' && direction !== 'down')) throw Error('Invalid recording');
+      if ((carId !== 'interceptor-c5' && carId !== 'bavarian') || (direction !== 'up' && direction !== 'down')) throw Error('Invalid recording');
       const spec = challengeVehicleSpec(factorySpec(carId, VEHICLE_SPECS[carId]), driftBuild(carId, levels));
       const run = new DriftRun(camposRoute(direction), carId, spec, throttle);
       for (const input of inputs) {
@@ -21,6 +21,7 @@ describe('SP-123 recorded runs', () => {
         run.tick(input);
       }
       expect(run.attempt.result?.reason).toBe('');
+      expect(run.attempt.result?.stars).toBe(expected.score ? 3 : 0);
       expect({ score: run.attempt.points, timeMs: run.timeMs }).toEqual(expected);
     });
   }

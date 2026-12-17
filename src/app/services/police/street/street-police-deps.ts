@@ -22,7 +22,7 @@ export interface StreetPoliceDeps {
   readonly city: WorldHitCity;
   readonly graphics: Partial<Pick<GraphicsService, 'debris'>> & VehicleEngineEffects & Pick<GraphicsService, 'sparks' | 'explosion'>;
   readonly audio: Pick<AudioService, 'explosion'> & Partial<Pick<AudioService, 'horn'>>;
-  readonly vehicleFactory: Pick<VehicleFactoryService, 'createMesh' | 'lampMatTail' | 'lampMatBrake'>;
+  readonly vehicleFactory: Pick<VehicleFactoryService, 'createMesh' | 'attachCivilianSiren' | 'lampMatTail' | 'lampMatBrake'>;
   readonly hidden: SpawnHidden;
   readonly scene: THREE.Scene;
   readonly esc: () => WaveEscalation;

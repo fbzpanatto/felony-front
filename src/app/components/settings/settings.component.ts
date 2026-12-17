@@ -28,6 +28,7 @@ export class SettingsComponent {
   readonly tab = signal<'preferences' | 'controls'>('preferences');
   readonly controls = [
     { keys: ['W', 'A', 'S', 'D'], action: 'Dirigir / andar' },
+    { keys: ['J'], action: 'Pausar ou retomar a linha de ônibus em Capivari' },
     { keys: ['Espaço'], action: 'Drift em carros, freio traseiro na moto, freio em ônibus e caminhões' },
     { keys: ['Shift'], action: 'Nitro' },
     { keys: ['E'], action: 'Entrar / sair do veículo' },

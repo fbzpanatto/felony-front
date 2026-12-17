@@ -1,35 +1,49 @@
 @use '../../../styles/menu-ui' as ui;
 :host { display: block; width: 100%; }
-*, *::before, *::after { box-sizing: border-box; }
-.instrument { position: relative; width: 100%; aspect-ratio: 1; container-type: inline-size; border: 1px solid #424b5a; border-radius: 50%; background: #10151ef2; box-shadow: 0 6px 20px #0003; color: ui.$text; font-family: 'Chakra Petch', Arial, sans-serif; font-variant-numeric: tabular-nums; }
-.dial { display: block; width: 100%; height: 100%; }
-.dial-ring { fill: none; stroke: ui.$line; stroke-width: 1; }
-.accent-ring { fill: none; stroke: ui.$accent; stroke-width: 2; }
-.dial line { stroke: #798392; stroke-width: 1; }
-.dial line.major { stroke: #d0d5df; stroke-width: 2; }
-.dial line.red-zone { stroke: ui.$accent; }
-.scale-label { fill: #b8c0cd; font: 600 12px 'Chakra Petch', Arial, sans-serif; text-anchor: middle; dominant-baseline: middle; }
-.needle path { fill: ui.$accent; }
-.needle-pivot { fill: ui.$text; stroke: ui.$accent; stroke-width: 3; }
-.dial-brand { position: absolute; top: 29%; left: 30%; width: 40%; text-align: center; color: #d0d5df; font-size: clamp(9px, 4cqw, 12px); font-weight: 700; font-style: italic; letter-spacing: .08em; span { color: ui.$accent; } }
-.readout { position: absolute; top: 55%; left: 22%; width: 56%; display: flex; flex-direction: column; align-items: center; }
-.speed-reading { display: flex; justify-content: center; align-items: baseline; gap: 5px; }
-#hud-speed { font: italic 700 clamp(34px, 18cqw, 54px)/.95 'Chakra Petch', Arial, sans-serif; letter-spacing: -.06em; padding-right: .06em; }
-#hud-speed.over { color: #ff8495; }
-#hud-speedUnit { color: ui.$muted; font-size: clamp(8px, 3.3cqw, 10px); text-transform: uppercase; }
-.gear-reading { line-height: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px; margin-top: 4px; }
-.meter-label { color: ui.$muted; font-size: clamp(7px, 2.7cqw, 8px); letter-spacing: .08em; }
-#hud-gear { font-size: clamp(10px, 4cqw, 12px); font-weight: 700; font-style: italic; line-height: 1; }
-.odometer { line-height: 1; position: absolute; top: 80%; left: 24%; width: 52%; display: flex; align-items: baseline; justify-content: center; gap: 6px; white-space: nowrap; }
-.odometer span { color: ui.$muted; font-size: clamp(6px, 2.3cqw, 7px); letter-spacing: .04em; }
-.odometer b { font-size: clamp(8px, 3.3cqw, 10px); font-weight: 600; }
-.aux-meters { position: absolute; left: 23%; width: 54%; bottom: 9%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.meter-caption { line-height: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 3px; margin-bottom: 4px; span { color: ui.$muted; font-size: clamp(6px, 2.3cqw, 7px); } b { font-size: clamp(7px, 2.7cqw, 8px); font-weight: 600; } }
-.meter-track { height: 3px; background: ui.$line; i { display: block; height: 100%; background: ui.$text; } }
-.integrity .meter-track i { background: color-mix(in srgb, var(--integrity) 55%, #f4f5f7); }
-.critical .meter-track i { background: ui.$accent; }
-.critical .meter-caption { color: #ff8495; }
-.exhausted .meter-caption span { font-size: clamp(5px, 1.9cqw, 6px); }
+.instrument {
+  --tint: var(--lime);
+  position: relative;
+  aspect-ratio: 1;
+  container-type: inline-size;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  text-shadow: var(--shadow);
+  &::before { content: ''; position: absolute; inset: -26%; background: radial-gradient(closest-side, #07111bcc, #07111b91 50%, transparent); }
+}
+.boosting { --tint: var(--ice); }
+.shift { --tint: var(--danger); }
+.dial { position: absolute; inset: 0; width: 100%; fill: white; filter: drop-shadow(0 2px 2px #0008); }
+.rim, .rpm-arc { fill: none; stroke: #ffffff66; }
+.rpm-arc { stroke-width: 6; }
+.limit, .red-zone { stroke: var(--danger); }
+.fill { stroke: var(--tint); transition: stroke .14s; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--tint) 60%, transparent)); }
+line { stroke: #fffd; stroke-width: 1.6; }
+.major { stroke-width: 3; }
+.scale-label { font-size: 15px; text-anchor: middle; dominant-baseline: central; }
+.rpm-value { position: absolute; top: 28%; width: 100%; font: 400 5.2cqw/1 var(--display); letter-spacing: .06em; color: var(--tint); }
+.readout { position: absolute; top: 36%; width: 100%; }
+.speed-reading { display: grid; justify-items: center; }
+#hud-speed { font: 400 27cqw/.98 var(--display); transform: skew(-10deg); letter-spacing: -.055em; padding-right: .055em; }
+#hud-speed.over, .critical { color: #ff8495; }
+#hud-speedUnit { text-transform: uppercase; letter-spacing: .2em; font-size: 5.5cqw; margin-top: 1cqw; }
+.gear-reading { margin-top: 3.8cqw; }
+#hud-gear { display: inline-block; min-width: 19cqw; padding: 0 2cqw; color: #101718; text-shadow: none; background: var(--tint); font: 400 9.5cqw/12cqw var(--display); transform: skew(-12deg); }
+#hud-gear.wide { font-size: 6cqw; }
+.odometer { position: absolute; width: 100%; top: 95%; font-size: max(9px, 4.5cqw); span { font-size: .8em; margin-right: .5em; color: #dbe3e7; } }
+.aux-meters { position: absolute; top: 81%; width: 100%; display: flex; justify-content: space-between; }
+.aux { width: 32%; }
+.meter-caption { display: flex; justify-content: space-between; align-items: baseline; font-size: 5cqw; span { font-size: 4cqw; } }
+.nitro { color: var(--ice); }
+.meter-track { margin-top: 2cqw; height: 3.2cqw; background: #fff4; transform: skew(-18deg); mask-image: repeating-linear-gradient(90deg, black 0 7%, transparent 7% 10%); }
+.meter-track i { display: block; height: 100%; background: currentColor; }
+.integrity .meter-track i { background: color-mix(in srgb, var(--integrity) 40%, white); }
+.critical .meter-track i { background: var(--danger); }
+.exhausted .meter-caption span { font-size: 3.4cqw; }
+@media (prefers-reduced-motion: no-preference) {
+  .shift .rpm-value, .firing .meter-track { animation: rev .3s ease-in-out infinite alternate; }
+  @keyframes rev { to { opacity: .65; } }
+}
 .alerts { position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; font-size: 9px; font-weight: 700; letter-spacing: .04em; }
 .alerts span { display: none; padding: 5px 8px; background: #10151ef2; border: 1px solid #596170; }
 .alerts .visible { display: block; }
@@ -39,43 +53,4 @@
 #hud-wrong-way { display: none; position: fixed; top: 14%; left: 50%; transform: translateX(-50%); z-index: 160; padding: 10px 28px; background: #c0142e; color: #fff; border: 2px solid #ff8495; font: 700 clamp(22px, 4vw, 40px) 'Chakra Petch', Arial, sans-serif; letter-spacing: .12em; pointer-events: none; animation: wrong-way-pulse .6s ease-in-out infinite alternate; }
 #hud-wrong-way.visible { display: block; }
 @keyframes wrong-way-pulse { from { opacity: .65; box-shadow: none; } to { opacity: 1; box-shadow: 0 0 24px #ff1e2d; } }
-@media (max-width: 540px), (max-height: 600px) { .readout { top: 50%; } .odometer { top: 76%; } .aux-meters { gap: 8px; bottom: 8%; } }
-
-@media (max-width: 380px) { .readout { top: 48%; } }
-
-.instrument { --heat: 0; transition: box-shadow .2s; }
-.instrument.hot { animation: gauge-shake .09s linear infinite; box-shadow: 0 6px 20px #0003, 0 0 calc(var(--heat) * 26px) color-mix(in srgb, ui.$accent calc(var(--heat) * 70%), transparent); }
-.instrument.hot .needle path, .instrument.hot .accent-ring { filter: drop-shadow(0 0 calc(var(--heat) * 5px) ui.$accent); }
-.nitro.firing .meter-track i { background: #6fc8ff; animation: nitro-pulse .35s ease-in-out infinite alternate; }
-.nitro.firing .meter-caption span { color: #6fc8ff; }
-@keyframes gauge-shake {
-  0% { transform: translate(0, 0); }
-  25% { transform: translate(calc(var(--heat) * 1.4px), calc(var(--heat) * -1px)); }
-  50% { transform: translate(calc(var(--heat) * -1px), calc(var(--heat) * 1.2px)); }
-  75% { transform: translate(calc(var(--heat) * 1px), calc(var(--heat) * 0.6px)); }
-  100% { transform: translate(0, 0); }
-}
-@keyframes nitro-pulse { from { opacity: .55; box-shadow: none; } to { opacity: 1; box-shadow: 0 0 6px #6fc8ff; } }
-@media (prefers-reduced-motion: reduce) { .instrument.hot, .nitro.firing .meter-track i, #hud-wrong-way { animation: none; } }
-
-.rpm-track, .rpm-fill, .rpm-limit { fill: none; stroke-width: 7; }
-.rpm-track { stroke: #36404e; }
-.rpm-limit { stroke: ui.$accent; }
-.rpm-fill { stroke: #a7e3fa; }
-.rpm-arc.shift .rpm-fill { stroke: #ff526b; }
-.rpm-value {
-  position: absolute;
-  inset: 28% 31% auto;
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 1.5cqw;
-  padding: 1cqw 0;
-  border-radius: 4px;
-  background: #10151e;
-  color: #a7e3fa;
-  line-height: 1;
-  b { font-size: max(11px, 6.5cqw); color: ui.$text; font-style: italic; letter-spacing: -.035em; }
-  span { font-size: max(7px, 3.6cqw); font-weight: 700; letter-spacing: .08em; }
-  &.shift, &.shift b { color: #ff8495; }
-}
+@media (prefers-reduced-motion: reduce) { #hud-wrong-way { animation: none; } .fill { transition: none; } }

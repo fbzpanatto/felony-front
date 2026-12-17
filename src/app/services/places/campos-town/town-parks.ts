@@ -1,5 +1,7 @@
+import { CAMPOS_TOP } from '../../../models/world-descriptor';
+import { CAPIVARI_LINE } from './bus-line';
+import type { TownPassengers } from './town-passengers';
 import { compactLevels } from './town-geometry';
-import { customers } from './town-customers';
 import { parkedCars, parkingPlan } from './town-forecourts';
 import { paintAccess, paintSquare } from './town-access';
 import { gardenBeds } from './park-gardens';
@@ -49,26 +51,31 @@ function fence(edges: TownBarriers, [x,,z,yaw]: Placement, w: number, d: number)
 }
 
 export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: number) => number,
-                          water: TownWater, edges: TownBarriers, pack: TownPack, lots: readonly Lot[], overlay: T.CanvasTexture) {
+                          water: TownWater, edges: TownBarriers, pack: TownPack, lots: readonly Lot[], overlay: T.CanvasTexture,
+                          passengers: TownPassengers) {
   const domingos = domingosTile(tile), chaves = chavesTile(tile);
   const plaza = domingos || gazeboTile(tile) || chaves;
   const batches = new Map<Item, Placement[]>();
   const ctx = (overlay.image as HTMLCanvasElement).getContext('2d')!;
   paintSquare(ctx,tile);
+  const visualOnly = new Set<Placement>();
   const sites = furniturePlan(pack,tile,lots);
-  const placed: typeof sites = [];
   for (const { item,x,z,yaw,platform } of sites) {
     const [,w,d] = furniture[item];
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const levels = [-w,w].flatMap(u => [-d,d].map(v => floor(x+u*c+v*s,z-u*s+v*c)));
     const base = Math.min(...levels);
-    if (Math.max(...levels)-base > .24 && item !== 'chafariz-de-praca') continue;
-    if (platform) {
+    const slope = Math.max(...levels) - base;
+    const steep = slope > .24 && item !== 'chafariz-de-praca';
+    if (steep && (item !== 'abrigo-de-onibus' || slope > .34 || !CAPIVARI_LINE.some(stop =>
+      Math.hypot(stop.x - CAMPOS_TOP.x - x, stop.z - CAMPOS_TOP.z - z) < 8))) continue;
+    if (platform && !steep) {
       paintAccess(ctx,tile,platform.lot,pack,platform.side,platform.end);
     }
-    placed.push({ item,x,z,yaw });
     const spots = batches.get(item) ?? [];
-    spots.push([x,base-.025,z,yaw]);
+    const spot: Placement = [x,base + (steep ? slope/2 : 0) - .025,z,yaw];
+    if (steep) visualOnly.add(spot);
+    spots.push(spot);
     batches.set(item,spots);
   }
   const stalls = parkingPlan(pack,tile,lots,sites,floor);
@@ -77,7 +84,6 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
     fence(edges,[x,y,z,lot.yaw],.94,2.1);
   }
   parkedCars(root,stalls);
-  customers(root,pack,placed,floor);
   if (!plaza && !capivariTile(tile) && !batches.size) return;
   let retired = false;
   root.addEventListener('removed', () => { retired = true; });
@@ -99,7 +105,8 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
             const r = name === 'portal-do-parque' ? .39 : .2;
             fence(edges,[x+u*Math.cos(yaw)+v*Math.sin(yaw),y,z-u*Math.sin(yaw)+v*Math.cos(yaw),yaw],r,r);
           }
-        } else fence(edges,spot,w,d);
+        } else if (!visualOnly.has(spot)) fence(edges,spot,w,d);
+        if (name === 'abrigo-de-onibus') passengers.shelter(root,x,z,yaw,floor);
         return new T.Matrix4().makeRotationY(yaw).scale(scale).setPosition(x,y,z);
       });
       parkBatch(root,'Campos · ' + name,model.levels,model.material,transforms,Math.max(36,size*3.1));

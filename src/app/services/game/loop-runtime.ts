@@ -1,3 +1,4 @@
+import { BusDriver } from './bus-driver';
 import { effect, inject, isDevMode } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { environment } from '../../../environments/environment';
@@ -176,6 +177,7 @@ export abstract class LoopRuntime {
     apply: wallet => this.reconciliarCarteira(wallet),
   });
 
+  protected readonly busDriver = new BusDriver(this.gameState, this.streetAuthority);
   protected document = inject(DOCUMENT);
 
   private readonly host: LoopHost;
@@ -183,7 +185,7 @@ export abstract class LoopRuntime {
   protected readonly waves: WaveHeat;
   /** Pedágios da SP-070 — `game/toll-gate.ts`. */
   protected readonly tolls: TollGate;
-  /** Pagamentos de direção perigosa, ônibus e depósito — `game/economy.ts`. */
+  /** Pagamentos de direção perigosa e depósito — `game/economy.ts`. */
   protected readonly economy: Economy;
   /** Grade espacial e colisão entre veículos — `game/vehicle-collisions.ts`. */
   protected readonly collisions: VehicleCollisions;
@@ -340,6 +342,13 @@ export abstract class LoopRuntime {
   private handleMenuKeys(event: KeyboardEvent): boolean {
     if (this.challenges.screen() !== 'closed') {
       return !(this.challenges.screen() === 'drive' && ['Digit1', 'Digit2', 'Digit3'].includes(event.code));
+    }
+    if (event.code === 'KeyJ' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (!event.repeat && this.streetInputAllowed() && !this.onFoot && this.player.type === 'bus') {
+        if (this.runs.idAtual) this.busDriver.toggle();
+        else this.gameState.toast('ENTRE NA SUA CONTA PARA TRABALHAR NA LINHA');
+      }
+      return true;
     }
     if (event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (!event.repeat && this.streetInputAllowed()) this.graphics.toggleDriveCamera();

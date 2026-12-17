@@ -50,11 +50,15 @@ describe('Drift test track', () => {
     const attempt = new Attempt(route.course);
     const car = new Vehicle('player', 'kanjo', 0xffffff);
     car.vel.set(0, 32);
+    car.speed = 32;
+    car.drifting = true;
+    expect(attempt.remaining).toBe(route.course.length);
     route.course.gates.forEach(([x, z], i) => {
       car.pos.set(x, z);
-      car.lateral = i % 2 ? 4 : -4;
+      car.slipAngle = Math.floor(i / 10) % 2 ? .3 : -.3;
       attempt.tick(0.2, car);
     });
+    expect(attempt.remaining).toBe(0);
     expect(attempt.points).toBeGreaterThan(camposChallenge.targets[2]);
     expect(attempt.result).toEqual({ value: attempt.points, stars: 3, reason: '' });
   });

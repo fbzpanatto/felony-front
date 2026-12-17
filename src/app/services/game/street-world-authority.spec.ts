@@ -21,6 +21,27 @@ describe('StreetWorldAuthority', () => {
     };
   }
 
+  it('keeps stationary samples together for the bus stop and settles the actual wallet', async () => {
+    let now = 100;
+    spyOn(performance, 'now').and.callFake(() => now);
+    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+    const apply = jasmine.createSpy('wallet');
+    const position = { x: 7919, y: 967.8, z: -48399.3 };
+    const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: false }), () => [], () => {}, { ...idle, apply });
+    const bus = { accepted: true, next: 2, passengers: 14, completed: false, paidCents: 6160 };
+    const wallet = { cash: 0, banked: 61.6 };
+    api.playStreet.and.returnValues(of(ok), of({ ...ok, bus, wallet }));
+    authority.start('run', 0);
+    await settle();
+    for (now = 200; now <= 3700; now += 100) authority.update(false, true);
+    expect(await authority.serveBusStop(1)).toEqual(bus);
+    expect(api.playStreet).toHaveBeenCalledTimes(2);
+    const { trail, action } = api.playStreet.calls.mostRecent().args[1];
+    expect(action).toEqual({ kind: 'busStop', index: 1 });
+    expect(trail[trail.length - 1][3] - trail[0][3]).toBeGreaterThanOrEqual(3000);
+    expect(apply).toHaveBeenCalledOnceWith(wallet);
+  });
+
   it('enters a cruiser without a civilian id or garage receipt and resumes civil entry', async () => {
     const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
     api.playStreet.and.returnValue(of(ok));

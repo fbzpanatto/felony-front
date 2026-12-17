@@ -15,9 +15,8 @@ import { isInsideHomeFootprint } from '../city/service-markers';
 import { LoopHost } from './loop-host';
 import { VehicleCollisions } from './vehicle-collisions';
 import { WaveHeat } from './wave-heat';
-import { makePlayerPerson, PlayerPerson, posePlayerPerson } from './player-model';
+import { makePlayerPerson, PlayerPerson, placePlayerOnGround } from './player-model';
 import { installPlayerGlb } from './player-glb';
-import { advancePersonPhase } from './person-rig';
 import { streetOverpassBlocks } from './street-overpass-support';
 import { streetDeckY } from './vehicle-support';
 import { FootVault } from './foot-vault';
@@ -44,9 +43,7 @@ export class OnFoot {
   abandonedTimer = 0;
   footHp = 100;
   private batonProtection = 0;
-  private impactProtection = 0;
   footVel = new THREE.Vector2();
-  private walkPhase = 0;
   private breathPhase = 0;
   private groundY = CONFIG.SIDEWALK_H; // NOVO: altura atual do chão
   private viaS = -1;
@@ -98,7 +95,6 @@ export class OnFoot {
     this.viaS = -1;
     this.footHp = 100;
     this.batonProtection = 0;
-    this.impactProtection = 0;
     this.abandonedTimer = 0;
     this.footVel.set(0, 0);
   }
@@ -109,7 +105,6 @@ export class OnFoot {
     this.spaceHeld = !!this.host.keys?.['Space'];
     this.person.userData.contact.visible = true;
     this.onFoot = true;
-    this.walkPhase = 0;
     this.host.player.speed = 0;
     this.host.player.vel.set(0, 0);
     this.footVel.set(0, 0);
@@ -130,7 +125,7 @@ export class OnFoot {
       this.groundY = this.host.player.roadY;
     }
     this.person.position.y = this.groundY;
-    posePlayerPerson(this.person, 0, 0, this.viaS >= 0 ? undefined : this.city);
+    if (this.viaS < 0) placePlayerOnGround(this.person, this.city);
     this.person.userData.updateModel?.(0, 0, 0);
     this.standOnStreetDeck();
     this.groundY = this.person.position.y;
@@ -199,7 +194,6 @@ export class OnFoot {
   }
 
   step(dt: number): boolean {
-    this.impactProtection = Math.max(0, this.impactProtection - dt);
     this.batonProtection = Math.max(0, this.batonProtection - dt);
     let mx = 0, mz = 0;
     if (this.host.keys['ArrowUp'] || this.host.keys['KeyW']) mz += 1;
@@ -305,8 +299,6 @@ export class OnFoot {
 
     const distance = Math.hypot(this.person.position.x - previousX, this.person.position.z - previousZ);
     const actualSpeed = dt > 0 ? distance / dt : 0;
-    this.walkPhase = advancePersonPhase(this.walkPhase, distance, actualSpeed);
-    const phase = this.walkPhase;
     const intensity = Math.min(1, actualSpeed / 1.4);
 
     this.breathPhase = (this.breathPhase + dt * 2.2) % (Math.PI * 2);
@@ -316,10 +308,9 @@ export class OnFoot {
       this.groundY = damp(this.groundY, deckY, 12.0, dt);
       this.person.position.y = this.groundY;
     }
-    posePlayerPerson(this.person, phase, actualSpeed, this.viaS >= 0 ? undefined : this.city);
+    if (this.viaS < 0) placePlayerOnGround(this.person, this.city);
     this.standOnStreetDeck();
     this.groundY = this.person.position.y;
-    this.person.userData.bodyGroup.position.y += idleBreath;
     this.person.userData.updateModel?.(dt, actualSpeed, idleBreath);
 
     this.host.distance += Math.min(distance, fspd * dt);
@@ -412,22 +403,6 @@ export class OnFoot {
       const inward = Math.min(0, this.footVel.x * nx + this.footVel.y * nz);
       this.footVel.x -= inward * nx;
       this.footVel.y -= inward * nz;
-
-      const impact = v.groundSpeed();
-      if (this.impactProtection > 0 || impact <= 4) return;
-      this.impactProtection = 1.2;
-      const damage = Math.ceil((impact - 4) * 3 * clamp(v.mass / 1.5, 0.7, 2));
-      this.footHp = Math.max(0, this.footHp - damage);
-      this.gameState.hp.set(this.footHp);
-
-      this.graphics.sparks(fx, fz, 0xff2b2b, Math.min(26, impact * 2));
-      this.graphics.addShake(Math.min(1.2, impact * 0.1));
-      this.audio.crash(clamp(impact * 0.07, 0.2, 1));
-
-      if (this.footHp <= 0) {
-        this.graphics.explosion(fx, fz, 0xff2b2b, 24);
-        this.host.gameOver('ATROPELADO');
-      }
     });
   }
 
@@ -575,7 +550,6 @@ export class OnFoot {
     this.onFoot = false;
     this.viaS = -1;
     this.person.visible = false;
-    this.walkPhase = 0;
 
     if (target !== this.host.player) {
       const old = this.host.player;

@@ -1,37 +1,29 @@
-<section class="instrument" aria-label="Instrumento de condução" [class.hot]="redline() > 0" [style.--heat]="redline()">
+<section class="instrument" aria-label="Instrumento de condução" [class.shift]="rpmPercent() >= 90 && showRpm()" [class.boosting]="boosting()">
   <svg class="dial" viewBox="0 0 300 300" aria-hidden="true">
-    <circle class="dial-ring" cx="150" cy="150" r="138" />
-    @if (showRpm()) {
-      <g class="rpm-arc" [class.shift]="rpmPercent() >= 90">
-        <path class="rpm-track" pathLength="100" d="M42.75 240 A140 140 0 1 1 257.25 240" />
-        <path class="rpm-limit" pathLength="100" stroke-dasharray="0 90 10" d="M42.75 240 A140 140 0 1 1 257.25 240" />
-        <path class="rpm-fill" pathLength="100" [attr.stroke-dasharray]="rpmPercent() + ' 100'" d="M42.75 240 A140 140 0 1 1 257.25 240" />
-      </g>
-    } @else {
-      <path class="accent-ring" d="M54 63 A129 129 0 0 1 246 63" />
-    }
-    @for (tick of dialTicks; track $index) {
-      <line x1="150" y1="24" x2="150" [attr.y2]="tick.major ? 35 : 29" [attr.transform]="'rotate(' + tick.angle + ' 150 150)'" [class.major]="tick.major" [class.red-zone]="tick.angle >= 78" />
-      @if (tick.major) { <text class="scale-label" [attr.x]="tick.x" [attr.y]="tick.y">{{ tick.labelIndex * scaleMaximum() / 10 }}</text> }
+    <path class="rim" d="M23.5 214.5 A142 142 0 1 1 276.5 214.5"/>
+    <g class="rpm-arc">
+      <path class="track" d="M30.6 210.8 A134 134 0 1 1 269.4 210.8"/>
+      <path class="limit" pathLength="100" [attr.stroke-dasharray]="'0 ' + warningStart() * 100 + ' 100 0'" d="M30.6 210.8 A134 134 0 1 1 269.4 210.8"/>
+      <path class="fill" pathLength="100" [attr.stroke-dasharray]="level() * 100 + ' 100'" d="M30.6 210.8 A134 134 0 1 1 269.4 210.8"/>
+    </g>
+    @for (tick of dialTicks(); track $index) {
+      <line x1="150" y1="25" x2="150" [attr.y2]="tick.major ? 43 : 33" [attr.transform]="'rotate(' + tick.angle + ' 150 150)'" [class.major]="tick.major" [class.red-zone]="tick.label >= warningStart() * maximum()" />
+      @if (tick.major) { <text class="scale-label" [attr.x]="tick.x" [attr.y]="tick.y">{{ tick.label }}</text> }
     }
     <g class="needle" [attr.transform]="'rotate(' + needleAngle() + ' 150 150)'">
-      <path d="M147 158 149 49 150 42 151 49 153 158Z" />
+      <path d="M145 5H155L150 52Z"/>
     </g>
-    <circle class="needle-pivot" cx="150" cy="150" r="5" />
   </svg>
   @if (showRpm()) {
-    <div class="rpm-value" role="meter" aria-label="Rotação do motor" aria-valuemin="0"
-      [attr.aria-valuemax]="engine.redline()" [attr.aria-valuenow]="engine.rpm()" [class.shift]="rpmPercent() >= 90">
-      <b>{{ rpmLabel() }}</b><span>RPM</span>
-    </div>
-  } @else {
-    <div class="dial-brand" aria-hidden="true">FD <span>/</span> DRIFT</div>
+    <div class="rpm-value" role="meter" aria-label="Rotação do motor" aria-valuemin="0" [attr.aria-valuemax]="engine.redline()" [attr.aria-valuenow]="engine.rpm()">{{ rpmLabel() }} RPM</div>
   }
   <div class="readout">
     <div class="speed-reading"><span id="hud-speed" [class.over]="overLimit() && !limiter()">{{ speed() }}</span><span id="hud-speedUnit">{{ unit() }}</span></div>
-    <div class="gear-reading"><span class="meter-label">MARCHA</span><b id="hud-gear">{{ displayedGear() }}</b></div>
+    <div class="gear-reading"><b id="hud-gear" aria-label="Marcha" [class.wide]="displayedGear().length > 2">{{ displayedGear() }}</b></div>
   </div>
-  <div class="odometer"><span>ODO</span><b id="hud-odo">{{ odometer() }}</b></div>
+  @if (odometer()) {
+    <div class="odometer"><span>ODO</span><b id="hud-odo">{{ odometer() }}</b></div>
+  }
   <div class="aux-meters">
     <div class="aux nitro" [class.exhausted]="exhausted()" [class.firing]="boosting()">
       <div class="meter-caption"><span>{{ exhausted() ? 'SEM NITRO' : 'NITRO' }}</span><b>{{ boostLevel() | number:'1.0-0' }}%</b></div>

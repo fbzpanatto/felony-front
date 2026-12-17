@@ -287,7 +287,7 @@ export abstract class CameraRig {
     this.gpsIndicator.update(this.renderer?.domElement, this.activeCamera, target, px, py, pz, active, fmt);
   }
 
-  protected followPlayer(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle: number, py: number, shadowGroundY: number): void {
+  protected followPlayer(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle: number, py: number, shadowGroundY: number, menu = false): void {
     this.showcasePose.x = px;
     this.showcasePose.z = pz;
     this.showcasePose.angle = angle;
@@ -357,11 +357,17 @@ export abstract class CameraRig {
 
     const aspect = window.innerWidth / window.innerHeight;
     this.camIso.near = shadowGroundY ? -1200 : -100;
-    applyIsoFrustum(this.camIso, this.camD, aspect);
+    if (menu) {
+      const compact = window.innerWidth <= 700;
+      applyIsoFrustum(this.camIso, CONFIG.CAM_ISO_D / 1.4, aspect, compact ? 0 : .16, compact ? -.18 : -.027);
+    } else {
+      applyIsoFrustum(this.camIso, this.camD, aspect);
+    }
 
     const [ox, oy, oz] = CONFIG.CAM_ISO_OFFSET;
-    const cosY = Math.cos(this.isoYaw);
-    const sinY = Math.sin(this.isoYaw);
+    const yaw = menu ? .4 : this.isoYaw;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
     const driftYaw = this.mountainYaw;
     const run = Math.hypot(ox, oz);
     const cameraX = driftYaw === undefined ? ox * cosY - oz * sinY : run * Math.cos(driftYaw);
@@ -372,7 +378,7 @@ export abstract class CameraRig {
       this.camFocus.z - renderOrigin.z + cameraZ + this.shakeOffset.z
     );
     this.camIso.lookAt(this.camFocus.x - renderOrigin.x, fy, this.camFocus.z - renderOrigin.z);
-    if (this.thirdPersonWanted) {
+    if (this.thirdPersonWanted && !menu) {
       this.camThirdPerson ??= new ThirdPersonCamera(aspect);
       this.camThirdPerson.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset);
       this.setActiveCamera(this.camThirdPerson);

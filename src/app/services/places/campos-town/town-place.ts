@@ -26,6 +26,8 @@ export class TownPlace {
     return stream.prepare(x,z);
   }
 
+  get passengers() { return this.stream?.passengers; }
+
   at(x: number, z: number) {
     const world = this.stream?.world;
     return world?.covers(x,z) ? world : null;

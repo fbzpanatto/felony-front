@@ -1,27 +1,27 @@
-<main class="menu-overlay" aria-label="Menu principal" [attr.inert]="garage.isGarageAppOpen() ? '' : null">
-  <div class="menu-decoration" aria-hidden="true"></div>
+<main class="menu-overlay" aria-label="Menu principal" [attr.inert]="modalOpen() ? '' : null">
   <div class="menu-container">
     <header class="header">
       <h1 class="brand" aria-label="Felony Drift"><span>FELONY</span><span>DRIFT<i aria-hidden="true"></i></span></h1>
-      <p class="eyebrow">A CIDADE ESTÁ ESPERANDO</p>
+      <div class="place"><div><small>São Paulo &nbsp; / &nbsp; Brasil</small><strong>Campos do Jordão</strong></div><svg aria-hidden="true" width="60" viewBox="0 0 54 28" fill="#c3ff43"><path d="M0 28 18 0 26 12 35 0 54 28H43L35 16 27 28 18 15 10 28Z"/></svg></div>
     </header>
     <nav class="main-navigation" aria-label="Jogar e explorar">
-      <button class="start-game-btn" (click)="startGame()"><span>{{ selectedCar() ? 'INICIAR JOGO' : 'INICIAR A PÉ' }}</span><span aria-hidden="true">↗</span></button>
-      <button class="menu-link" (click)="challenges.open()"><span>DESAFIOS DRIFT</span><span aria-hidden="true">↗</span></button>
-      <button class="menu-link" (click)="openGarage()"><span>GARAGEM</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
-      <button class="menu-link" (click)="openCardex()"><span>ÁLBUM</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
-      <button class="menu-link" (click)="openSettings()"><span>CONFIGURAÇÕES</span><span class="nav-detail"><i aria-hidden="true">↗</i></span></button>
+      <button class="start-game-btn" (click)="startGame()"><span>{{ selectedCar() ? 'INICIAR JOGO' : 'INICIAR A PÉ' }}</span><kbd aria-hidden="true">ENTER</kbd></button>
+      <button class="menu-link" (click)="challenges.open()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 22V3h18l-4 6 4 6H3M9 3v12M15 3v12M3 9h14"/></svg><span>DESAFIOS DRIFT</span></button>
+      <button class="menu-link" (click)="openGarage()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 21V8l10-6 10 6v13m-17 0V10h14v11M5 14h14M5 18h14"/></svg><span>GARAGEM</span></button>
+      <button class="menu-link" (click)="openCardex()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h8l2 2 2-2h8v15h-8l-2 2-2-2H2ZM12 6v15"/></svg><span>ÁLBUM</span></button>
+      <button class="menu-link" (click)="openSettings()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg><span>CONFIGURAÇÕES</span></button>
     </nav>
     <section class="vehicle-selection" aria-label="Veículo selecionado">
-      <div class="vehicle-caption"><span class="eyebrow">{{ selectedCar() ? 'PRONTO PARA AS RUAS' : 'UM NOVO COMEÇO' }}</span><span class="vehicle-count" *ngIf="ownedCars().length">{{ currentCarIndex() + 1 }} / {{ ownedCars().length }}</span></div>
+      <div class="vehicle-caption"><span class="eyebrow">{{ selectedCar() ? 'VEÍCULO SELECIONADO' : 'UM NOVO COMEÇO' }}</span><span class="vehicle-count" *ngIf="ownedCars().length">/ &nbsp; {{ currentCarIndex() % ownedCars().length + 1 }} DE {{ ownedCars().length }}</span></div>
       <div class="vehicle-heading">
-        <button class="nav-btn" *ngIf="ownedCars().length > 1" (click)="prevCar()" aria-label="Veículo anterior">‹</button>
-        <h2>{{ selectedCar()?.name ?? 'Garagem vazia' }}</h2>
-        <button class="nav-btn" *ngIf="ownedCars().length > 1" (click)="nextCar()" aria-label="Próximo veículo">›</button>
+        <button class="nav-btn" *ngIf="ownedCars().length > 1" (click)="prevCar()" aria-label="Veículo anterior"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M21 4 9 16 21 28"/></svg></button>
+        @let name = selectedCar()?.name ?? 'Garagem vazia';
+        <h2 aria-live="polite"><span [style.--letters]="name.length">{{ name }}</span></h2>
+        <button class="nav-btn" *ngIf="ownedCars().length > 1" (click)="nextCar()" aria-label="Próximo veículo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 4 23 16 11 28"/></svg></button>
       </div>
       <p class="empty-hint" *ngIf="!selectedCar()">Encontre um carro nas ruas e faça dele o seu próximo começo.</p>
     </section>
-    <footer class="footer"><app-auth-panel /><div class="footer-tools"><span class="keyboard-hint"><kbd>ENTER</kbd> INICIAR</span><app-dev-menu /></div></footer>
+    <footer class="footer"><app-auth-panel /><div class="footer-tools"><span *ngIf="ownedCars().length > 1" class="keyboard-hint"><kbd>←</kbd><kbd>→</kbd> TROCAR VEÍCULO</span><app-dev-menu /></div></footer>
   </div>
 </main>
 <app-cardex *ngIf="garage.isCardexOpen()"></app-cardex>

@@ -56,7 +56,7 @@ function connectedWalk(apron: DistrictBounds, walk: readonly ConvexDistrictPatch
       while (step) { path.push(step.point); step = visits.get(step.index); }
       path.push(a);
       const points = [from, ...path.reverse().map(point => ({ ...point, y: from.y })), to];
-      return { id: JSON.stringify([from.id, to.id]), from: from.id, to: to.id, crossingId: null, points };
+      return { id: JSON.stringify([from.id, to.id]), from: from.id, to: to.id, points };
     }
     for (const { index, point } of portals[current]) {
       if (visits.has(index)) continue;
@@ -64,7 +64,7 @@ function connectedWalk(apron: DistrictBounds, walk: readonly ConvexDistrictPatch
       queue.push(index);
     }
   }
-  throw new Error('Organic curb return does not connect its pedestrian mouths');
+  throw new Error('Organic curb return does not connect its sidewalk endpoints');
 }
 
 export function remapOrganicJunctionWalk(district: OrganicDistrictPlan, layouts: readonly WalkLayout[]) {
@@ -96,7 +96,7 @@ export function remapOrganicJunctionWalk(district: OrganicDistrictPlan, layouts:
       const component = new Set([from]);
       for (const id of component) for (const other of neighbors.get(id) ?? []) component.add(other);
       const destinations = [...component].filter(id => id !== from && !allCorners.has(id));
-      if (destinations.length !== 1) throw new Error('Organic sidewalk sector needs two pedestrian mouths');
+      if (destinations.length !== 1) throw new Error('Organic sidewalk sector needs two sidewalk endpoints');
       const [to] = destinations;
       seen.add(from);
       seen.add(to);

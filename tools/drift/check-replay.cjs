@@ -5,7 +5,7 @@ const { replay } = require('../../../felony-backend/src/services/drift-replay.ts
 const recordings = require('./sp123-recordings.json');
 
 async function check() {
-  assert.deepEqual(recordings.map(r => r.body.direction).sort(), ['down','up']);
+  assert.deepEqual([...new Set(recordings.map(r => r.body.direction))].sort(), ['down','up']);
   for (const recording of recordings) {
     const body = driftAttempt.parse(recording.body);
     const v = VEHICLE_SPECS.find(spec => spec.type === body.carId);
@@ -17,7 +17,16 @@ async function check() {
       offroad_mult: v.offroadMult, max_lateral_g: v.maxLateralG,
       drivetrain: v.drivetrain ?? null, power_oversteer: v.powerOversteer ?? 0,
     };
-    const result = await replay(body, vehicle);
+    const { trajectory, ...result } = await replay(body, vehicle);
+    const { GhostTrack } = require('../../src/app/services/challenges/ghost-track.ts');
+    const track = new GhostTrack(trajectory.buffer, result.timeMs);
+    assert.equal(track.ticks, body.inputs.length);
+    const pose = new Float32Array(6);
+    track.sample(0, pose);
+    const start = pose.slice();
+    track.sample(track.ticks, pose);
+    assert.ok(Math.abs(start[1] - pose[1]) > 100);
+    console.log('Ghost bytes', trajectory.byteLength);
     assert.deepEqual(result, recording.expected);
     const incomplete = driftAttempt.parse({ ...body, inputs: body.inputs.slice(0, -1) });
     await assert.rejects(replay(incomplete, vehicle), { statusCode: 422, codigo: 'DRIFT_INVALID' });

@@ -56,6 +56,11 @@ describe(AuthPanelComponent.name, () => {
 
     fixture.detectChanges();
     await fixture.whenStable();
+    await click('.account-open');
+    expect(host.querySelector('dialog')?.open).toBeTrue();
+    await click('.account header button');
+    expect(host.querySelector('dialog')?.open).toBeFalse();
+    await click('.account-open');
     await click('.auth-link:nth-of-type(3)');
     expect(host.querySelector('input[type=password]')).toBeNull();
     fill('input[type=email]', 'player@example.invalid');

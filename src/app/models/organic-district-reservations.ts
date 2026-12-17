@@ -4,14 +4,12 @@ import { DISTRICT_BODY_HALF_LENGTH, type DistrictJunction, type DistrictLane, ty
   type DistrictRoadNode } from './organic-district-roads';
 import type { RegionCoord } from './regional-plan';
 
-const CROSSING_WIDTH = 2.8;
-const STOP_GAP = 1;
+const STOP_SETBACK = 4.8;
 const STOP_WIDTH = 0.5;
-const TURN_CROSSING_GAP = 1;
 const SIGHT_MARGIN = 0.25;
 const SIDES = [-1, 1] as const;
 type Side = typeof SIDES[number];
-type ReservationKind = 'road' | 'junction' | 'sidewalk' | 'crossing' | 'ramp' | 'stop-line' | 'sight';
+type ReservationKind = 'road' | 'junction' | 'sidewalk' | 'stop-line' | 'sight';
 interface WalkPoint extends DistrictPoint { readonly y: number }
 interface WalkNode extends WalkPoint { readonly id: string }
 export interface DistrictReservation {
@@ -26,16 +24,11 @@ interface WalkLink {
   readonly id: string;
   readonly from: string;
   readonly to: string;
-  readonly crossingId: string | null;
   readonly points: readonly WalkPoint[];
 }
-interface DistrictCrossing {
-  readonly id: string;
+interface DistrictApproach {
   readonly junctionId: string;
   readonly roadId: string;
-  readonly priority: 'pedestrian';
-  readonly conflictLaneIds: readonly string[];
-  readonly rampIds: readonly string[];
   readonly stopLines: readonly { readonly id: string; readonly laneId: string; readonly center: DistrictPoint }[];
   readonly sightAnchors: readonly { readonly laneId: string; readonly bodyCenter: DistrictPoint }[];
 }
@@ -55,8 +48,8 @@ function walkNode(id: string, point: DistrictPoint, y: number): WalkNode {
 
 function walkPoint({ x, y, z }: WalkPoint): WalkPoint { return { x, y, z }; }
 
-function walkLink(from: WalkNode, to: WalkNode, crossingId: string | null = null, via: readonly WalkPoint[] = []): WalkLink {
-  return { id: JSON.stringify([from.id, to.id]), from: from.id, to: to.id, crossingId, points: [walkPoint(from), ...via, walkPoint(to)] };
+function walkLink(from: WalkNode, to: WalkNode): WalkLink {
+  return { id: JSON.stringify([from.id, to.id]), from: from.id, to: to.id, points: [walkPoint(from), walkPoint(to)] };
 }
 
 function towardRoad(node: DistrictRoadNode, road: DistrictRoad): DistrictPoint {
@@ -74,7 +67,7 @@ export function districtReservations(roads: readonly DistrictRoad[], lanes: read
   const reservations: DistrictReservation[] = [];
   const walkNodes: WalkNode[] = [];
   const walkLinks: WalkLink[] = [];
-  const crossings: DistrictCrossing[] = [];
+  const roadApproaches: DistrictApproach[] = [];
   const walkById = new Map<string, WalkNode>();
   const walk = (id: string, point: DistrictPoint, y: number): WalkNode => {
     const node = walkNode(id, point, y);
@@ -82,9 +75,7 @@ export function districtReservations(roads: readonly DistrictRoad[], lanes: read
     walkNodes.push(node);
     return node;
   };
-  const depth = apron + DISTRICT_BODY_HALF_LENGTH + TURN_CROSSING_GAP;
-  const crossingFar = depth + CROSSING_WIDTH;
-  const stopNear = crossingFar + STOP_GAP;
+  const stopNear = apron + DISTRICT_BODY_HALF_LENGTH + STOP_SETBACK;
   const stopFar = stopNear + STOP_WIDTH;
   if (roads.some(road => road.length / 2 <= stopFar + DISTRICT_BODY_HALF_LENGTH)) return null;
 
@@ -102,13 +93,6 @@ export function districtReservations(roads: readonly DistrictRoad[], lanes: read
     const roadLanes = lanes.filter(lane => lane.roadId === id);
     for (const node of [start, end]) {
       const direction = towardRoad(node, road);
-      const crossing = reservation(id, 'crossing', node.id, frameBounds(node, direction, depth, crossingFar, -halfWidth, halfWidth));
-      const station = (depth + crossingFar) / 2;
-      const crossingNodes = SIDES.map(side => walk(`${crossing.id}/${side}`,
-        framePoint(node, direction, station, side * sidewalk.offset), sidewalk.elevation));
-      const curbs = SIDES.map(side => ({ ...framePoint(node, direction, station, side * halfWidth), y: 0 }));
-      const ramps = SIDES.map(side => reservation(id, 'ramp', `${node.id}/${side}`,
-        frameBounds(node, direction, depth, crossingFar, side * halfWidth, side * sidewalk.offset)));
       const laneOffset = (lane: DistrictLane) => node.id === start.id ? lane.offset : -lane.offset;
       const stopLines = roadLanes.filter(lane => lane.toNodeId === node.id).map(lane => {
         const localOffset = laneOffset(lane);
@@ -119,21 +103,17 @@ export function districtReservations(roads: readonly DistrictRoad[], lanes: read
       });
       const sightAnchors = roadLanes.map(lane => ({ laneId: lane.id,
         bodyCenter: framePoint(node, direction, stopFar + DISTRICT_BODY_HALF_LENGTH, laneOffset(lane)) }));
-      reservations.push(crossing, ...ramps);
-      crossings.push({ id: crossing.id, junctionId: node.id, roadId: id, priority: 'pedestrian',
-        conflictLaneIds: roadLanes.map(lane => lane.id), rampIds: ramps.map(part => part.id), stopLines, sightAnchors });
-      walkLinks.push(walkLink(crossingNodes[0], crossingNodes[1], crossing.id, curbs));
-      for (const [index, side] of SIDES.entries()) {
-        const mouth = walk(mouthId(road, node, side),
+      roadApproaches.push({ junctionId: node.id, roadId: id, stopLines, sightAnchors });
+      for (const side of SIDES) {
+        walk(mouthId(road, node, side),
           framePoint(node, direction, apron + sidewalk.pathFromCurb, side * sidewalk.offset), sidewalk.elevation);
-        walkLinks.push(walkLink(mouth, crossingNodes[index]));
       }
     }
     for (const side of SIDES) {
       const middle = walk(districtWalkAnchorId(road, side), framePoint(start, tangent, length / 2, side * sidewalk.offset),
         sidewalk.elevation);
-      walkLinks.push(walkLink(walkById.get(`${id}/crossing/${start.id}/${side}`)!, middle),
-        walkLink(middle, walkById.get(`${id}/crossing/${end.id}/${-side}`)!));
+      walkLinks.push(walkLink(walkById.get(mouthId(road, start, side))!, middle),
+        walkLink(middle, walkById.get(mouthId(road, end, side === 1 ? -1 : 1))!));
     }
   }
 
@@ -144,7 +124,7 @@ export function districtReservations(roads: readonly DistrictRoad[], lanes: read
     const ringPath = apron + sidewalk.pathFromCurb;
     const outer = apron + sidewalk.width;
     reservations.push(reservation(node.id, 'junction', 'apron', junction.apron));
-    const approaches = crossings.filter(crossing => crossing.junctionId === node.id);
+    const approaches = roadApproaches.filter(approach => approach.junctionId === node.id);
     for (const [index, first] of approaches.entries()) {
       for (const [secondIndex, second] of approaches.slice(index + 1).entries()) {
         const points = [...first.sightAnchors, ...second.sightAnchors].map(anchor => anchor.bodyCenter);
@@ -175,8 +155,8 @@ export function districtReservations(roads: readonly DistrictRoad[], lanes: read
 
   const support = reservations.filter(part => part.kind === 'road' || part.kind === 'junction' || part.kind === 'sidewalk');
   if (support.some((part, index) => support.slice(index + 1).some(other => intersects(part.bounds, other.bounds)))) return null;
-  const protectedSpace = reservations.filter(({ kind }) => kind === 'sidewalk' || kind === 'crossing' || kind === 'ramp' || kind === 'stop-line');
+  const protectedSpace = reservations.filter(({ kind }) => kind === 'sidewalk' || kind === 'stop-line');
   if (junctions.some(junction => junction.movements.some(movement =>
     movement.sweptBounds.some(bounds => protectedSpace.some(part => intersects(bounds, part.bounds)))))) return null;
-  return { reservations, walkNodes, walkLinks, crossings };
+  return { reservations, walkNodes, walkLinks, roadApproaches };
 }

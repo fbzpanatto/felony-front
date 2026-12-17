@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { Vehicle } from '../../models/vehicle';
 import { placeGroundY } from '../game/place-support';
+import { ROAD_DEPTH } from '../graphics/road-depth';
+import { lightSurfaceY } from '../places/campos-town/town-light-surface';
+import type { TownWorld } from '../places/campos-town/town-world';
 import { renderedForward } from '../graphics/render-interpolator';
 import { TRAFFIC_LOD_FAR_DISTANCE_SQUARED } from './traffic-lod';
 
@@ -8,30 +11,29 @@ const LIMIT = 8;
 const LENGTH = 10;
 const WIDTH = 3.5;
 const STEP = LENGTH / 8;
-const LIFT = 0.065;
+const LIFT = .09;
 
-function createBatch(texture: THREE.Texture, rows: THREE.InstancedBufferAttribute[],
-  lamps: THREE.InstancedBufferAttribute): THREE.InstancedMesh {
+function surfaceY(town: TownWorld | null, x: number, z: number): number | null {
+  return (town && lightSurfaceY(town, x, z)) ?? placeGroundY(x, z);
+}
+
+function createBatch(texture: THREE.Texture, rows: THREE.InstancedBufferAttribute[]): THREE.InstancedMesh {
   const geometry = new THREE.PlaneGeometry(1, 1, 2, 8).rotateX(-Math.PI / 2);
   rows.forEach((row, i) => geometry.setAttribute('floor' + i, row));
-  geometry.setAttribute('lamps', lamps);
   const material = new THREE.ShaderMaterial({
     uniforms: { beam: { value: texture } },
+    ...ROAD_DEPTH,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     vertexShader: `
-      attribute vec3 floor0, floor1, floor2, floor3, floor4;
-      attribute vec2 lamps;
+      attribute vec4 floor0, floor1;
+      attribute vec3 floor2, floor3, floor4, floor5, floor6, floor7, floor8;
       varying vec2 beamUV;
       varying vec2 lamp;
       void main() {
-        vec3 heights[3] = vec3[3](floor0, floor1, floor2);
-        int row = gl_VertexID / 3;
-        float d = float(row) * .25;
-        vec3 bank = gl_VertexID % 3 == 0 ? floor3 : floor4;
-        float side = row < 4 ? mix(bank.x, bank.y, d) : mix(bank.y, bank.z, d - 1.);
+        vec3 heights[9] = vec3[9](floor0.xyz, floor1.xyz, floor2, floor3, floor4, floor5, floor6, floor7, floor8);
         vec4 p = instanceMatrix * vec4(position, 1.);
-        p.y = heights[row / 3][row % 3] + (gl_VertexID % 3 == 1 ? 0. : side);
-        lamp = lamps;
+        p.y = heights[gl_VertexID / 3][gl_VertexID % 3];
+        lamp = vec2(floor0.w, floor1.w);
         beamUV = uv;
         gl_Position = projectionMatrix * modelViewMatrix * p;
       }`,
@@ -56,9 +58,11 @@ function createBatch(texture: THREE.Texture, rows: THREE.InstancedBufferAttribut
 }
 
 export class TrafficHeadlights {
-  private readonly rows = Array.from({ length: 5 }, () =>
-    new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  private readonly lamps = new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  // Pack lamp spacing and fade into the first two rows to stay within WebGL attribute limits.
+  private readonly rows = Array.from({ length: 9 }, (_, i) => {
+    const size = i < 2 ? 4 : 3;
+    return new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * size), size).setUsage(THREE.DynamicDrawUsage);
+  });
   private readonly nearest: Vehicle[] = [];
   private readonly distances = new Float64Array(LIMIT);
   private readonly forward = new THREE.Vector3();
@@ -71,23 +75,22 @@ export class TrafficHeadlights {
   }
 
   update(scene: THREE.Scene, texture: THREE.Texture, x: number, y: number, z: number,
-    traffic: readonly Vehicle[], police: readonly Vehicle[]): void {
+    traffic: readonly Vehicle[], police: readonly Vehicle[], town: TownWorld | null = null): void {
     this.hide();
     this.select(traffic, x, y, z);
     this.select(police, x, y, z);
     if (!this.nearest.length) return;
-    const batch = this.batch ??= createBatch(texture, this.rows, this.lamps);
+    const batch = this.batch ??= createBatch(texture, this.rows);
     if (batch.parent !== scene) scene.add(batch);
     batch.position.set(x, y, z);
     batch.count = 0;
     for (let i = 0; i < this.nearest.length; i++) {
       const car = this.nearest[i];
-      if (!this.fit(car, batch.position, batch.count, this.distances[i])) continue;
+      if (!this.fit(car, batch.position, batch.count, this.distances[i], town)) continue;
       batch.setMatrixAt(batch.count++, this.matrix);
     }
     if (!batch.count) return;
     batch.instanceMatrix.needsUpdate = true;
-    this.lamps.needsUpdate = true;
     for (const row of this.rows) row.needsUpdate = true;
     batch.visible = true;
   }
@@ -112,7 +115,7 @@ export class TrafficHeadlights {
     }
   }
 
-  private fit(car: Vehicle, origin: THREE.Vector3, slot: number, distanceSq: number): boolean {
+  private fit(car: Vehicle, origin: THREE.Vector3, slot: number, distanceSq: number, town: TownWorld | null): boolean {
     const p = car.mesh.position;
     const dir = renderedForward(car.mesh, this.forward);
     const length = Math.hypot(dir.x, dir.z);
@@ -124,21 +127,20 @@ export class TrafficHeadlights {
     const nose = bike ? car.spec.len * .39 : car.halfLen;
     const startX = p.x + dx * nose, startZ = p.z + dz * nose;
     let previous = p.y + dir.y / length * nose;
-    // Nine centre samples and three pairs of edge samples follow crests and crossfall.
-    for (let i = 0; i <= 8; i++) {
+    for (let i = 0; i < this.rows.length; i++) {
       const x = startX + dx * STEP * i, z = startZ + dz * STEP * i;
-      const center = placeGroundY(x, z) ?? previous + (i ? STEP * dir.y / length : 0);
+      const center = surfaceY(town, x, z) ?? previous + (i ? STEP * dir.y / length : 0);
       if (!Number.isFinite(center) || Math.abs(center - previous) > (i ? .55 : 1)) return false;
-      this.rows[Math.floor(i / 3)].setComponent(slot, i % 3, center - origin.y + LIFT);
       previous = center;
-      if (i % 4) continue;
-      const left = placeGroundY(x - dz * width / 2, z + dx * width / 2) ?? center;
-      const right = placeGroundY(x + dz * width / 2, z - dx * width / 2) ?? center;
-      this.rows[3].setComponent(slot, i / 4, THREE.MathUtils.clamp(left - center, -.25, .25));
-      this.rows[4].setComponent(slot, i / 4, THREE.MathUtils.clamp(right - center, -.25, .25));
+      const left = surfaceY(town, x - dz * width / 2, z + dx * width / 2) ?? center;
+      const right = surfaceY(town, x + dz * width / 2, z - dx * width / 2) ?? center;
+      const y = center - origin.y + LIFT;
+      this.rows[i].setXYZ(slot, y + THREE.MathUtils.clamp(left - center, -.55, .55), y,
+        y + THREE.MathUtils.clamp(right - center, -.55, .55));
     }
     const fade = 1 - THREE.MathUtils.smoothstep(distanceSq, 24 ** 2, TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
-    this.lamps.setXY(slot, offset / WIDTH, fade * .16);
+    this.rows[0].setW(slot, offset / WIDTH);
+    this.rows[1].setW(slot, fade * .16);
     this.matrix.set(
       dz * width, 0, dx * LENGTH, startX - origin.x + dx * LENGTH / 2,
       0, 1, 0, 0,

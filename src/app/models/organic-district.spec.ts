@@ -106,8 +106,7 @@ describe('Organic district road and infrastructure model', () => {
     expect(plan.vehicleFit.envelopes.map<string>(envelope => envelope.type)).toEqual(Object.keys(CONFIG.VEHICLES));
     expect(plan.vehicleFit.excluded).toContain('attached-trailer');
     expect(plan.vehicleFit.elbowVehicles).toEqual(['sedan']);
-    const protections = plan.reservations.filter(part => part.kind === 'crossing' || part.kind === 'ramp'
-      || part.kind === 'sidewalk' || part.kind === 'stop-line');
+    const protections = plan.reservations.filter(part => part.kind === 'sidewalk' || part.kind === 'stop-line');
     const byId = new Map(plan.lanes.map(lane => [lane.id, lane]));
     for (const junction of plan.junctions) for (const movement of junction.movements) {
       const from = byId.get(movement.fromLaneId)!;
@@ -184,32 +183,26 @@ describe('Organic district road and infrastructure model', () => {
     }
   });
 
-  it('keeps connected sidewalk support, ramps, stop bands and distinct role/access anchors', () => {
+  it('keeps sidewalk support, stop bands and distinct role/access anchors', () => {
     const plan = generated();
-    const { reservations, crossings } = plan;
+    const { reservations, roadApproaches } = plan;
     const sidewalks = reservations.filter(part => part.kind === 'sidewalk');
     const byId = new Map(reservations.map(part => [part.id, part]));
-    expect(plan.walkReach).toEqual({ smallest: plan.walkNodes.length, largest: plan.walkNodes.length, total: plan.walkNodes.length });
-    expect(crossings.length).toBe(plan.roads.length * 2);
+    expect(roadApproaches.length).toBe(plan.roads.length * 2);
     for (const path of plan.walkLinks) {
-      if (path.crossingId === null) {
-        expect(path.points.every(point => point.y === CONFIG.SIDEWALK_H)).toBeTrue();
-        const [from, to] = path.points;
-        for (let i = 0; i <= 20; i++) {
-          const point = { x: from.x + (to.x - from.x) * i / 20, z: from.z + (to.z - from.z) * i / 20 };
-          expect(sidewalks.some(sidewalk => contains(sidewalk.bounds, point))).toBeTrue();
-        }
-      } else {
-        const crossing = crossings.find(candidate => candidate.id === path.crossingId)!;
-        expect(crossing.priority).toBe('pedestrian');
-        expect(path.points.map(point => point.y)).toEqual([CONFIG.SIDEWALK_H, 0, 0, CONFIG.SIDEWALK_H]);
-        expect(path.points.slice(1, 3).every(point => contains(byId.get(crossing.id)!.bounds, point))).toBeTrue();
-        expect(crossing.rampIds.every(id => byId.get(id)?.kind === 'ramp')).toBeTrue();
-        for (const stop of crossing.stopLines) {
-          expect(contains(byId.get(stop.id)!.bounds, stop.center)).toBeTrue();
-          expect(crossing.conflictLaneIds).toContain(stop.laneId);
-          expect(plan.lanes.find(lane => lane.id === stop.laneId)?.toNodeId).toBe(crossing.junctionId);
-        }
+      expect(path.points.every(point => point.y === CONFIG.SIDEWALK_H)).toBeTrue();
+      const [from, to] = path.points;
+      for (let i = 0; i <= 20; i++) {
+        const point = { x: from.x + (to.x - from.x) * i / 20, z: from.z + (to.z - from.z) * i / 20 };
+        expect(sidewalks.some(sidewalk => contains(sidewalk.bounds, point))).toBeTrue();
+      }
+    }
+    for (const approach of roadApproaches) {
+      for (const stop of approach.stopLines) {
+        expect(contains(byId.get(stop.id)!.bounds, stop.center)).toBeTrue();
+        const lane = plan.lanes.find(candidate => candidate.id === stop.laneId)!;
+        expect(lane.roadId).toBe(approach.roadId);
+        expect(lane.toNodeId).toBe(approach.junctionId);
       }
     }
     expect(plan.anchors.map(anchor => anchor.role).sort()).toEqual(['bank', 'home', 'police', 'recovery', 'workshop']);
@@ -218,8 +211,6 @@ describe('Organic district road and infrastructure model', () => {
       const lane = plan.lanes.find(candidate => candidate.id === anchor.laneId)!;
       expect(plan.walkNodes.some(node => node.id === anchor.walkNodeId)).toBeTrue();
       expect(contains(reservations.find(part => part.sourceId === lane.roadId && part.kind === 'road')!.bounds, anchor.point)).toBeTrue();
-      expect(crossings.filter(crossing => crossing.roadId === lane.roadId)
-        .every(crossing => !contains(byId.get(crossing.id)!.bounds, anchor.point))).toBeTrue();
       expect(anchor.owner).toEqual(districtCellAt(anchor.point));
     }
   });
@@ -228,7 +219,7 @@ describe('Organic district road and infrastructure model', () => {
     const plan = generated();
     const sight = plan.reservations.filter(part => part.kind === 'sight');
     for (const junction of plan.junctions) {
-      const approaches = plan.crossings.filter(crossing => crossing.junctionId === junction.nodeId);
+      const approaches = plan.roadApproaches.filter(approach => approach.junctionId === junction.nodeId);
       const sightBounds = sight.filter(part => part.sourceId === junction.nodeId);
       let coversOutsideApron = false;
       for (const [index, first] of approaches.entries()) for (const second of approaches.slice(index + 1)) {

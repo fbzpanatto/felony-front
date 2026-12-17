@@ -12,6 +12,7 @@ Read this file directly from any agent or editor. No agent API, chat history or 
 - Match the screenshot to the compass, minimap, heading, neighboring junctions, elevation and landmarks. Confirm with a render at the same heading. Record a stable node, road or world position. Treat red outlines as evidence of a concern. Verify the route before interpreting a sketch as a new centerline.
 - Inspect both approaches, surrounding blocks and adjacent streamed sectors. Check whether the same placement or geometry rule fails elsewhere. Distinguish local defects from shared generator defects.
 - When asked to verify, measure first. Keep a passing layout unless a separate change was requested. State uncertainty about location, coverage or active map.
+- For clipped NPC headlights, check `traffic-headlights.ts` separately from the player asphalt shader. Sample both edges at every beam row on changing crossfall, share `ROAD_DEPTH` with the pavement and use `town-light-surface.ts` near Campos curbs. Keep depth testing and the drop guard. Verify coverage with the WebGL pixel test in `traffic-headlights.spec.ts` before changing road grades.
 
 ## Make each street useful
 
@@ -42,6 +43,14 @@ Read this file directly from any agent or editor. No agent API, chat history or 
 - Audit every instance of the affected class. Sample rotated interiors, edges and corners. Check canopy clearance separately. Extend paving only for accepted placements on the occupied side. Preserve opposite lawns, door access and gaps in hedges.
 
 ## Synchronize the street network in Felony Grid
+
+Treat every map edit in either repository as a paired frontend and backend review. Map changes are welcome. Keep the same world references on both sides in the same task. Start from the current working trees so earlier changes are included. Check the actual generated worker against `../felony-backend/runtime/street-world.cjs` and its version against `src/app/services/game/street-version.ts`. Run `npm run test:street-contract` even for visual changes. Never copy a version string by hand or relax server validation to hide a mismatch.
+
+When adding bus stops or passengers, separate the gameplay stop and lane anchors from the shelter mesh, queue and GLB playback. Check slope filtering at every stop, including Galerias. A missing shelter can leave a valid service target invisible. Before restoring one, check whether placement also registers a fence, paints access or changes traffic ordering. Keep visual batches outside the worker dependency graph. Verify waiting and boarding draw calls, distance culling and tile removal.
+
+When baking GLB clips, sample each channel by its own timestamps. Channels may have different key counts. Reject non-finite morph data and check visible pixels during waiting, walking and the door step. An empty frame can still register a draw call.
+
+For vehicle entry regressions, sample real traffic origins from the client lane graph on the affected approaches. Replay those observations through the backend worker at first sight and again after the confirmation interval. Assert the same ID, type, version and uninterrupted first-seen time. Keep a stale-origin rejection case in `tools/street-authority/campos.test.cjs`. Distinguish a world version mismatch from a rejected spawn origin or an already taken vehicle. Report worker checks separately from authenticated gameplay.
 
 For every road edit, trace the affected geometry into the client and the authoritative worker in `tools/street-authority/world.ts`. Rounding a corner, changing a grade, moving a physical guardrail or changing lane links, spawn keys, access points or collision bounds requires matching data on both sides. Check the actual generated paths and collision inputs. A rebuild alone cannot fix a change implemented only in the client. Keep paint, lights, mesh detailing and camera settings outside the worker. For visual-only edits, compare the generated street version before and after and investigate any difference.
 

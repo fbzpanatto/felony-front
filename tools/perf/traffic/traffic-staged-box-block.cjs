@@ -1,8 +1,7 @@
 /**
  * Teste encenado: JOGADOR DENTRO DA CAIXA do cruzamento (nao faz parte do projeto).
  *
- * Reproduz a cena do print: o carro do jogador parado em cima da faixa de pedestres /
- * dentro do cruzamento, atrapalhando quem quer atravessar. Poe uma fila na via
+ * Carro do jogador parado dentro do cruzamento. Poe uma fila na via
  * perpendicular (caminhao heavy + carro) e um carro atras do jogador, com a raiva no
  * maximo, e mostra se alguem buzina / encosta / manobra.
  *

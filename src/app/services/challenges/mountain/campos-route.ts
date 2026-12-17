@@ -10,8 +10,8 @@ import { groundHeight, roadMeters, mountainOrigin, surveys, camposSurvey, localA
 
 export const camposChallenge: Challenge = {
   name: 'Campos do Jordão',
-  goal: 'Pontue com drift. A partir de 70 km/h, ganhe também por velocidade. Empates vão para o menor tempo.',
-  targets: [15, 35, 65],
+  goal: 'Drift 60% · Velocidade em drift 20% · Tempo 20%. Sem drift, zero pontos. O menor tempo desempata.',
+  targets: [1000, 2500, 8000],
   get length() { return surveys.down.properties.axisMeters; },
 };
 

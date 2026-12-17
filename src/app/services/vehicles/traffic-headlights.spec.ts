@@ -38,17 +38,58 @@ describe('Traffic headlights', () => {
     const matrix = new THREE.Matrix4();
     mesh.getMatrixAt(1, matrix);
     expect(matrix.elements[12]).toBe(2);
-    const lamps = mesh.geometry.getAttribute('lamps');
-    expect(lamps.getX(0)).toBe(0);
-    expect(lamps.getX(1)).toBeGreaterThan(0);
+    const spacing = mesh.geometry.getAttribute('floor0');
+    const fade = mesh.geometry.getAttribute('floor1');
+    expect(spacing.getW(0)).toBe(0);
+    expect(spacing.getW(1)).toBeGreaterThan(0);
     lights.hide();
     expect(mesh.visible).toBeFalse();
     lights.update(scene, texture, 0, 0, 0, [car(35), car(42)], []);
     expect(batch()).toBe(mesh);
     expect(mesh.count).toBe(1);
-    expect(lamps.getY(0)).toBeLessThan(lamps.getY(1));
+    expect(fade.getW(0)).toBeLessThan(fade.getW(1));
     lights.update(scene, texture, 0, 0, 0, [], []);
     expect(mesh.visible).toBeFalse();
+  });
+
+  it('keeps both beams visible over a changing crossfall between the ends and midpoint', () => {
+    const vehicle = car(0);
+    const grade = (x: number, z: number) =>
+      x * .14 * Math.sin((z - vehicle.halfLen) * Math.PI / 5);
+    setPlaceRoad({
+      covers: () => true, support: () => undefined, collide: () => false, groundY: grade,
+    });
+    const white = new THREE.DataTexture(new Uint8Array([255,255,255,255]), 1, 1);
+    white.needsUpdate = true;
+    lights.update(scene, white, 0, 0, 0, [vehicle], []);
+    const road = new THREE.PlaneGeometry(6, 10, 12, 40).rotateX(-Math.PI / 2);
+    const pos = road.attributes['position'];
+    for (let i = 0; i < pos.count; i++) pos.setY(i, grade(pos.getX(i), pos.getZ(i) + vehicle.halfLen + 5));
+    const asphalt = new THREE.MeshBasicMaterial({ color: 0 });
+    const street = new THREE.Mesh(road, asphalt);
+    street.position.z = vehicle.halfLen + 5;
+    scene.add(street);
+    const camera = new THREE.OrthographicCamera(-2, 2, 5, -5, .1, 50);
+    camera.position.set(0, 20, street.position.z);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(street.position);
+    const renderer = new THREE.WebGLRenderer();
+    const target = new THREE.WebGLRenderTarget(40, 100);
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      const pixels = new Uint8Array(40 * 100 * 4);
+      renderer.readRenderTargetPixels(target, 0, 0, 40, 100, pixels);
+      let dark = 0;
+      for (let i = 0; i < pixels.length; i += 4) if (!pixels[i]) dark++;
+      expect(dark).toBe(0);
+    } finally {
+      target.dispose();
+      renderer.dispose();
+      white.dispose();
+      road.dispose();
+      asphalt.dispose();
+    }
   });
 
   it('follows crests and crossfall at world coordinates without projecting across a drop', () => {
@@ -65,11 +106,11 @@ describe('Traffic headlights', () => {
     const mesh = batch();
     expect(mesh.visible).toBeTrue();
     const row = (i: number) => mesh.geometry.getAttribute('floor' + i);
-    expect(row(1).getY(0)).toBeCloseTo(.065, 4);
-    expect(row(0).getX(0)).toBeCloseTo(.065 - .6, 4);
-    expect(row(2).getZ(0)).toBeCloseTo(.065 - .6, 4);
-    expect(row(3).getY(0)).toBeLessThan(0);
-    expect(row(4).getY(0)).toBeGreaterThan(0);
+    expect(row(4).getY(0)).toBeCloseTo(.09, 4);
+    expect(row(0).getY(0)).toBeCloseTo(.09 - .6, 4);
+    expect(row(8).getY(0)).toBeCloseTo(.09 - .6, 4);
+    expect(row(4).getX(0)).toBeLessThan(.09);
+    expect(row(4).getZ(0)).toBeGreaterThan(.09);
     drop = true;
     draw();
     expect(mesh.visible).toBeFalse();

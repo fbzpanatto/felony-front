@@ -44,26 +44,8 @@ const YELLOW_HALF_WIDTH = 0.065;
 export function organicDistrictPaint(district: OrganicDistrictPlan, physical: OrganicDistrictPhysicalSurface, joinElbows = false): Paint[] {
   const elbows = joinElbows ? physical.layouts.filter(({ nodeId, elbow }) => elbow && district.roads
     .filter(road => road.start.id === nodeId || road.end.id === nodeId).every(road => road.profileId === DISTRICT_ROAD_PROFILES.twoWay)) : [];
-  const roads = new Map(district.roads.map(road => [road.id, road]));
-  const overlays = district.reservations.filter(part => part.kind === 'crossing' || part.kind === 'stop-line');
-  const paint: Paint[] = [];
-  for (const { kind, sourceId, bounds } of overlays) {
-    if (kind === 'stop-line') {
-      paint.push({ material: 'pilotPaintWhite', points: corners(bounds) });
-      continue;
-    }
-    const road = roads.get(sourceId)!;
-    const alongX = road.tangent.x !== 0;
-    const [lo, hi] = alongX ? [bounds.minZ, bounds.maxZ] : [bounds.minX, bounds.maxX];
-    const count = Math.floor((hi - lo) / 0.6);
-    const spacing = (hi - lo) / count;
-    for (let i = 0; i < count; i++) {
-      const center = lo + (i + 0.5) * spacing;
-      const stripe = alongX ? { ...bounds, minZ: center - 0.17, maxZ: center + 0.17 }
-        : { ...bounds, minX: center - 0.17, maxX: center + 0.17 };
-      paint.push({ material: 'pilotPaintWhite', points: corners(stripe) });
-    }
-  }
+  const overlays = district.reservations.filter(part => part.kind === 'stop-line');
+  const paint: Paint[] = overlays.map(({ bounds }) => ({ material: 'pilotPaintWhite', points: corners(bounds) }));
   for (const road of district.roads) {
     if (road.profileId === DISTRICT_ROAD_PROFILES.twoWay) {
       const inset = (node: string) => district.descriptor.recipe.junctionHalfWidth

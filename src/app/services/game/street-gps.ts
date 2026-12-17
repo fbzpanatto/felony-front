@@ -10,7 +10,7 @@ import type { WorldPointLike } from './hud';
 const SNAP_M = 18;
 const RETRY_S = 0.5;
 const SERVICE_KINDS = { home: 'casa', repair: 'oficina', safe: 'cofre' } as const;
-type StreetGpsTarget = WorldPointLike & Pick<GpsPoint, 'accessYaw'>;
+type StreetGpsTarget = WorldPointLike & Pick<GpsPoint, 'accessYaw' | 'minimumTurnRadius'>;
 const arrivalLane: PathHit = { path: -1, s: 0, dist: 0, seg: 0 };
 const arrivalAccess: PathHit = { path: -1, s: 0, dist: 0, seg: 0 };
 
@@ -20,7 +20,7 @@ export function streetServiceGpsTarget(spot: StreetServiceSpot): StreetGpsTarget
 
 function targetLane(graph: StreetLaneGraph, target: StreetGpsTarget, out: PathHit): boolean {
   const yaw = target.accessYaw;
-  if (yaw === undefined) return nearestOnPaths(graph, target.x, target.z, true, SNAP_M, 0, 0, out);
+  if (yaw === undefined) return nearestOnPaths(graph, target.x, target.z, true, SNAP_M, 0, 0, out, undefined, target.minimumTurnRadius);
   if (!nearestOnPaths(graph, target.x, target.z, true, LANE_WIDTH / 2, Math.sin(yaw), Math.cos(yaw), out)) return false;
   return out.dist < 1 || graph.paths[out.path]!.edgeId.startsWith('campos|');
 }
@@ -59,13 +59,18 @@ export class StreetGps {
       this.count = 0;
       this.lastStart = -1;
     }
+    if (target?.minimumTurnRadius !== this.target?.minimumTurnRadius) {
+      this.field = undefined;
+      this.target = null;
+      this.count = 0;
+    }
     if (target?.x !== this.target?.x || target?.z !== this.target?.z || target?.accessYaw !== this.target?.accessYaw) {
       this.target = target;
       this.count = 0;
       this.lastStart = -1;
       this.field?.invalidate();
       if (target && targetLane(this.graph, target, this.end)) {
-        this.field ??= new StreetRouteField(townGpsGraph(this.graph));
+        this.field ??= new StreetRouteField(townGpsGraph(this.graph), undefined, target.minimumTurnRadius);
         this.field.build(this.end.path, this.end.s);
       }
     }

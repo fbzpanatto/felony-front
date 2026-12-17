@@ -27,7 +27,6 @@ export interface TrafficContext {
   heat: number;
   time: number;
   hour: number;
-  onFoot: boolean;
   policeCount: number;
   forEachVehicle: (x: number, y: number, cb: (v: Vehicle) => void, radius?: number) => void;
   forEachVehicleInto: (x: number, y: number, out: Vehicle[], radius?: number) => void;

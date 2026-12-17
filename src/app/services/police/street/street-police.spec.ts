@@ -9,6 +9,7 @@ import { realTopSpeed, Vehicle } from '../../../models/vehicle';
 import { buildStreetLaneGraph, type StreetLaneGraph } from '../../traffic/street/lane-graph';
 import type { ChunkStreaming } from '../../city/streaming';
 import type { Signals } from '../../city/signals';
+import { VehicleFactoryService } from '../../vehicle-factory.service';
 import type { GraphicsService } from '../../graphics.service';
 import type { WorldHitCity } from '../../game/world-hit';
 import { CityCollision } from '../../city/city-collision';
@@ -248,6 +249,15 @@ describe('street police', () => {
     }
     const ride = new Vehicle('traffic', 'van', 0);
     ride.mesh = new THREE.Group();
+    ride.body = new THREE.Group();
+    ride.mesh.add(ride.body);
+    const mat = new THREE.MeshBasicMaterial();
+    const factory = new VehicleFactoryService({
+      geo: { box: new THREE.BoxGeometry() }, mat: { neonRed: mat, dark: mat },
+      matSprite: { glow: new THREE.SpriteMaterial() },
+    } as unknown as GraphicsService);
+    factory.init();
+    rig.police['deps'].vehicleFactory.attachCivilianSiren = factory.attachCivilianSiren.bind(factory);
     ride.pos.set(x - 15, y);
     const traffic = [ride];
     rig.ctx.traffic = { list: () => traffic, extractCar: car => traffic.splice(traffic.indexOf(car), 1) };
@@ -293,10 +303,36 @@ describe('street police', () => {
     expect(rig.cops[0]).toBe(ride);
     expect(ride.role).toBe('police');
     expect(ride.spec).toBe(spec);
+    expect(ride.sirenGlow?.material.opacity).toBeGreaterThan(0);
     expect(ride.speed).toBeGreaterThan(0);
     expect(traffic).toEqual([cruiser]);
     expect(cruiser.parked).toBeTrue();
     expect(cruiser.temporaryPolice).toBeTrue();
+  });
+
+  it('takes a stopped car after losing the cruiser and flashes both roof lights during pursuit', () => {
+    const { rig, officers, ride, traffic } = escapeRig();
+    const cruiser = rig.cops[0]!;
+    expect(rig.police.takeCruiser(cruiser)).toBeTrue();
+    cruiser.pos.copy(rig.player.pos);
+    rig.ctx.player = cruiser;
+    Object.assign(rig.ctx, { entryTarget: ride });
+    rig.run(0.5, false);
+    expect(officers[0]!.ride).toBeUndefined();
+    Object.assign(rig.ctx, { entryTarget: null });
+    const flashes = new Set<string>();
+    rig.run(5, false, () => {
+      if (ride.sirenR?.visible && !ride.sirenB?.visible) flashes.add('red');
+      if (ride.sirenB?.visible && !ride.sirenR?.visible) flashes.add('blue');
+    });
+    expect(officers.length).toBe(0);
+    expect(rig.cops).toEqual([ride]);
+    expect(traffic).toEqual([]);
+    expect(cruiser.role).toBe('player');
+    expect(rig.pool).not.toContain(cruiser);
+    expect(ride.role).toBe('police');
+    expect(ride.speed).toBeGreaterThan(0);
+    expect(flashes.size).toBe(2);
   });
 
   it('reserves a single ride and runs back at full speed if it drives away', () => {
@@ -1828,5 +1864,133 @@ describe('street pursuit maneuvers', () => {
     expect(car.flatTires).toBe(2);
     car.flatTires = 0;
     expect(car.tirePull).toBe(0);
+  });
+});
+
+describe('street pursuit coordination', () => {
+  function convoy() {
+    const rig = new Rig(3, false);
+    rig.player.pos.set(0, 0);
+    rig.player.angle = 0;
+    for (let i = 0; i < 5; i++) {
+      rig.police['makeCop'](0, -12 - 10 * i, graphOf().paths[0]!, 0, 0, 3);
+      rig.cops[i]!.angle = 0;
+    }
+    rig.ctx.forEachVehicleInto = (_x, _z, out) => out.push(...rig.cops, rig.player);
+    return rig;
+  }
+
+  it('opens both flanks without backing up and staggers the restart', () => {
+    const rig = convoy();
+    rig.run(8, false);
+    expect(rig.police.stats.reverses).toBe(0);
+    expect(rig.cops[1]!.pos.x * rig.cops[2]!.pos.x).toBeLessThan(-4);
+    expect(rig.cops[4]!.pos.y).toBeLessThan(rig.cops[3]!.pos.y - 5);
+    rig.player.speed = 7;
+    rig.player.vel.set(0, 7);
+    const move = () => { rig.player.pos.y += 7 * DT; };
+    rig.run(0.2, false, move);
+    expect(rig.cops[0]!.speed).toBeGreaterThan(1);
+    expect(rig.cops[4]!.speed).toBeLessThan(0.4);
+    rig.run(1, false, move);
+    expect(rig.cops.every(c => c.speed > 1)).toBeTrue();
+  });
+
+  it('squeezes past a sedan when the normal passing line hits a wall', () => {
+    const rig = new Rig(3, false), p = rig.police;
+    p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 3);
+    const unit = p['list'][0]!, car = unit.car;
+    car.angle = 0;
+    rig.player.pos.set(0, 55);
+    rig.player.angle = 0;
+    const sedan = new Vehicle('traffic', 'sedan', 0);
+    sedan.pos.set(0, 15);
+    sedan.angle = 0;
+    rig.ctx.forEachVehicleInto = (_x, _z, out) => out.push(sedan, rig.player);
+    const wall = 4.4;
+    p['deps'].city.collideBuildings = (pos, r, n) => Math.abs(pos.x) + r > wall ? n.set(-Math.sign(pos.x), 0) : null;
+    let clearance = Infinity, squeezed = false;
+    rig.run(6, false, () => {
+      squeezed ||= unit.squeezing && unit.passing;
+      const side = Math.abs(Math.cos(car.angle)) * car.spec.wid / 2 + Math.abs(Math.sin(car.angle)) * car.halfLen;
+      clearance = Math.min(clearance, wall - Math.abs(car.pos.x) - side);
+      if (Math.abs(car.pos.y - sedan.pos.y) < car.halfLen + sedan.halfLen) {
+        clearance = Math.min(clearance, Math.abs(car.pos.x) - side - sedan.spec.wid / 2);
+      }
+    });
+    expect(squeezed).toBeTrue();
+    expect(clearance).toBeGreaterThan(0);
+    expect(car.pos.y).toBeGreaterThan(22);
+    expect(p.stats.reverses).toBe(0);
+  });
+
+  it('lets SWAT open a narrow passage but never pushes into a teammate', () => {
+    const rig = new Rig(4), p = rig.police;
+    rig.roll = 0.6;
+    p['makeCop'](0, 0, graphOf().paths[0]!, 0, 0, 4);
+    const unit = p['list'][0]!, car = unit.car;
+    car.angle = 0;
+    car.pursuing = true;
+    unit.onRail = false;
+    unit.direct = true;
+    rig.player.pos.set(0, 50);
+    const sedan = new Vehicle('traffic', 'sedan', 0);
+    sedan.pos.set(0, 9);
+    const traffic = [sedan];
+    rig.ctx.forEachVehicleInto = (_x, _z, out) => out.push(...traffic);
+    p['deps'].city.collideBuildings = (pos, r, n) => Math.abs(pos.x) + r > 2 ? n.set(-Math.sign(pos.x), 0) : null;
+    p['driver']['plan'](unit, DT, rig.ctx, 50);
+    expect(car.type).toBe('swat');
+    expect(policeShove(car, sedan, 1)).toBeTrue();
+    const teammate = new Vehicle('police', 'interceptor', 0);
+    teammate.pos.set(0, 15);
+    traffic.push(teammate);
+    p['driver']['plan'](unit, DT, rig.ctx, 50);
+    expect(policeShove(car, sedan, 1)).toBeFalse();
+  });
+
+  it('waits behind a teammate on a narrow street without repeatedly reversing', () => {
+    const rig = convoy();
+    const city = rig.police['deps'].city;
+    city.isOnRoad = x => Math.abs(x) < 2;
+    city.collideBuildings = (pos, r, n) => Math.abs(pos.x) + r > 2 ? n.set(-Math.sign(pos.x), 0) : null;
+    rig.run(8, false);
+    expect(rig.police.stats.reverses).toBe(0);
+    expect(rig.cops.every(c => Math.abs(c.pos.x) < 1)).toBeTrue();
+    expect(rig.cops[0]!.pos.y).toBeGreaterThan(-8);
+  });
+
+  it('drops the formation when the target disappears or the road bends', () => {
+    const rig = convoy();
+    rig.run(0.4, false);
+    const list = rig.police['list'];
+    expect(list.filter(c => c.wing).length).toBe(2);
+    rig.player.roadCurv = 0.1;
+    rig.run(DT, false);
+    expect(list.every(c => !c.support)).toBeTrue();
+    rig.player.roadCurv = 0;
+    rig.ctx.hidden = true;
+    rig.run(0.4, false);
+    expect(list.every(c => !c.wing)).toBeTrue();
+  });
+
+  it('moves the target along the observed lane without rebuilding the route', () => {
+    const rig = new Rig(3), nav = rig.police['navigation'];
+    const path = graphOf().paths.find(p => p.kind === 'lane' && p.length > 100 && !p.level)!;
+    const k = path.cum.findIndex(d => d > 40) - 1;
+    const x = path.xs[k]! + (40 - path.cum[k]!) * path.fx[k]!;
+    const z = path.zs[k]! + (40 - path.cum[k]!) * path.fz[k]!;
+    rig.police.sense.report(x, z);
+    rig.police.sense.observedVelocity.set(path.fx[k]! * 20, path.fz[k]! * 20);
+    nav.route(1, 3);
+    nav.field.pump(Infinity);
+    const seq = nav.field.seq;
+    expect(nav.field.target).toBe(path.id);
+    expect(nav.field.targetS).toBeCloseTo(54);
+    rig.police.sense.anchorAge = 1;
+    nav.route(1, 3);
+    expect(nav.field.seq).toBe(seq);
+    expect(nav.field.pending).toBeFalse();
+    expect(nav.field.targetS).toBeCloseTo(40);
   });
 });

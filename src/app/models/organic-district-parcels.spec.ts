@@ -62,7 +62,6 @@ describe('organic district parcel placement', () => {
     expect(plan.recovery).toEqual(network.anchors.find(anchor => anchor.role === 'recovery')!);
     expect(plan.facilities.map(facility => facility.role)).toEqual(['workshop', 'police', 'bank', 'home']);
     expect(network.laneReach.smallest).toBe(network.lanes.length);
-    expect(network.walkReach.smallest).toBe(network.walkNodes.length);
     for (const [index, parcel] of plan.parcels.entries()) {
       const lot = parcel.support.bounds;
       const block = plan.blocks.find(candidate => candidate.id === parcel.blockId)!;
@@ -115,7 +114,6 @@ describe('organic district parcel placement', () => {
       }
       expect(contains(workshop.support.bounds, { x: arrival.arrivalBounds.minX, z: arrival.arrivalBounds.minZ })).toBeTrue();
       expect(contains(workshop.support.bounds, { x: arrival.arrivalBounds.maxX, z: arrival.arrivalBounds.maxZ })).toBeTrue();
-      expect(arrival.sidewalk.priority).toBe('pedestrian');
       const allocated = [arrival.sidewalk.bounds, ...arrival.sweptBounds];
       for (const reservation of network.reservations) {
         if (reservation.id === arrival.sidewalk.reservationId || reservation.kind === 'road' && reservation.sourceId === workshop.roadId) continue;

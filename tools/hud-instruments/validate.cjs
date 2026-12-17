@@ -103,14 +103,15 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       await set(`s.boost.set(${value});s.maxHp.set(100);s.hp.set(${value})`);
       await check('nitro and integrity clamp '+value,`document.querySelector('#hud-boostBar').style.width==='${expected}%' && document.querySelector('#hud-hpBar').style.width==='${expected}%' && document.querySelector('[aria-label="Nitro"]').getAttribute('aria-valuenow')==='${expected}'`);
     }
+    await set("s.gear.set('PÉ');s.indicatedSpeed.set(undefined)");
     for (const units of ['metric','imperial']) {
       await set(`s.units.set('${units}')`);
       for (const speed of [0,10,40,83.333333,150]) {
         await set(`s.speed.set(${speed})`);
-        await check('needle '+units+'/'+speed,`(()=>{const max=s.displayUnit().toLowerCase()==='mph'?200:300;const angle=-130+Math.max(0,Math.min(max,s.displaySpeed()))/max*260;return document.querySelector('.needle').getAttribute('transform')==='rotate('+angle+' 150 150)'&&document.querySelectorAll('.scale-label').length===11})()`);
+        await check('needle '+units+'/'+speed,`(()=>{const max=s.displayUnit().toLowerCase()==='mph'?200:300;const angle=(Math.max(0,Math.min(max,s.displaySpeed()))/max-.5)*234;return document.querySelector('.needle').getAttribute('transform')==='rotate('+angle+' 150 150)'&&document.querySelectorAll('.scale-label').length===11})()`);
       }
     }
-    await set("s.units.set('metric')");
+    await set("s.units.set('metric');s.gear.set('D')");
     await set('s.boostExhausted.set(true);s.limiter.set(true);s.wrongWay.set(true);s.hp.set(10)');
     await check('all driving alerts visible',`document.querySelector('#hud-limiter').classList.contains('visible') && document.querySelector('#hud-wrong-way').classList.contains('visible') && document.querySelector('.health-alert').classList.contains('visible') && document.querySelector('.nitro').classList.contains('exhausted')`);
     await shot('critical-alerts');
@@ -126,7 +127,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
           await set(`s.speed.set(${speed});s.gear.set('${gear}')`);
           await check('speed and gear '+w+'/'+gear,`document.querySelector('#hud-speed').textContent==s.displaySpeed() && document.querySelector('#hud-gear').textContent===('${gear}'==='D' ? String(ng.getComponent(document.querySelector('app-speedometer')).engine.gear()) : '${gear}') && document.querySelector('.readout').scrollWidth<=document.querySelector('.readout').clientWidth+1`);
         }
-        await check('speedometer text rows stay separate '+w+'/'+third,`(()=>{const g=document.querySelector('.gear-reading').getBoundingClientRect(),o=document.querySelector('.odometer').getBoundingClientRect(),a=document.querySelector('.aux-meters').getBoundingClientRect();return g.bottom<=o.top+1&&o.bottom<=a.top+1})()`);
+        await check('speedometer text rows stay separate '+w+'/'+third,`(()=>{const g=document.querySelector('.gear-reading').getBoundingClientRect(),o=document.querySelector('.odometer').getBoundingClientRect(),a=document.querySelector('.aux-meters').getBoundingClientRect();return g.bottom<=o.top+1&&a.bottom<=o.top+1})()`);
         for (const wave of [1,27,1000]) {
           await set(`s.wave.set(${wave})`);
           await check('wave '+w+'/'+wave,`document.querySelector('#hud-wave').textContent==='${wave}' && document.querySelector('.console').scrollWidth<=document.querySelector('.console').clientWidth+1`);

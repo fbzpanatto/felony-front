@@ -137,9 +137,7 @@ function attemptSite(recipe: OrganicDistrictRecipe, site: Site) {
   if (!junctions) return { status: 'no-fit', reason: 'turn-clearance' } as const;
   const infrastructure = districtReservations(roads, lanes, nodes, junctions, apron);
   if (!infrastructure) return { status: 'no-fit', reason: 'reservations' } as const;
-  const { reservations, walkNodes, walkLinks } = infrastructure;
-  const walkReach = reachability(walkNodes.map(node => node.id), walkLinks.flatMap(({ from, to }) => [{ from, to }, { from: to, to: from }]));
-  if (walkReach.smallest !== walkReach.total) return { status: 'no-fit', reason: 'walk-connectivity' } as const;
+  const { reservations } = infrastructure;
 
   const descriptor = { id, recipe, region: { id: region.id, coord: { ...region.coord } },
     siteIntent: { ...intent, orientation: { ...intent.orientation } }, center, internalOffset, linkDirection,
@@ -151,7 +149,7 @@ function attemptSite(recipe: OrganicDistrictRecipe, site: Site) {
   const vehicleFit = { scope: 'rigid-body-geometry', envelopes: DISTRICT_VEHICLE_ENVELOPES, elbowVehicles: DISTRICT_ELBOW_VEHICLES,
     excluded: ['attached-trailer', 'dynamic-driving'] } as const;
   return { status: recipe.topology === 'two-way-ring' ? 'control' as const : 'planned' as const,
-    descriptor, nodes, roads, lanes, junctions, ...infrastructure, anchors, cells, laneReach, walkReach, vehicleFit };
+    descriptor, nodes, roads, lanes, junctions, ...infrastructure, anchors, cells, laneReach, vehicleFit };
 }
 
 export type OrganicDistrictPlan = Exclude<ReturnType<typeof attemptSite>, { status: 'no-fit' }>;

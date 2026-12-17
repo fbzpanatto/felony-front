@@ -81,10 +81,10 @@ export class GarageService {
     max: this.maxSlots()
   }));
 
-  public cardexProgress = computed(() => ({
-    registered: this.unlockedVehicles().length,
-    total: this.CATALOG.length
-  }));
+  public cardexProgress = computed(() => {
+    const catalog = this.CATALOG;
+    return { registered: catalog.filter(entry => this.isUnlocked(entry.id)).length, total: catalog.length };
+  });
 
   public isGarageFull = computed(() => this.garageOccupancy().used >= this.garageOccupancy().max);
 

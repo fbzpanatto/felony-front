@@ -35,7 +35,7 @@ export const GPS_ICONS: Record<GpsTarget, string> = {
 export const GPS_LABELS: Record<GpsTarget, string> = { oficina: 'Oficina', cofre: 'Cofre', casa: 'Casa', destino: 'Destino' };
 export const GPS_ARRIVE_M = 25;
 /** `rumo`: compass bearing from the player (0 = N, 90 = E) when the list was built. */
-export interface GpsPoint { key: string; kind: GpsTarget; x: number; z: number; dist: number; rumo: number; accessYaw?: number }
+export interface GpsPoint { key: string; kind: GpsTarget; x: number; z: number; dist: number; rumo: number; accessYaw?: number; minimumTurnRadius?: number }
 
 @Injectable({
   providedIn: 'root'
@@ -98,7 +98,7 @@ export class GameStateService {
   public nearestHomeMarkDist = signal(0);
   public isMapOpen = signal(false);
   public gpsTarget = signal<GpsPoint | null>(null);
-  setStreetGpsTarget(target: (Pick<GpsPoint, 'x' | 'z' | 'accessYaw'> & Partial<Pick<GpsPoint, 'kind'>>) | null): void {
+  setStreetGpsTarget(target: (Pick<GpsPoint, 'x' | 'z' | 'accessYaw' | 'minimumTurnRadius'> & Partial<Pick<GpsPoint, 'kind'>>) | null): void {
     if (!target) {
       this.gpsTarget.set(null);
       return;
@@ -106,7 +106,7 @@ export class GameStateService {
     const { x, z, accessYaw, kind = 'destino' } = target;
     if (!Number.isFinite(x) || !Number.isFinite(z) || (accessYaw !== undefined && !Number.isFinite(accessYaw))) return;
     const dx = x - this.playerX(), dz = z - this.playerZ();
-    this.gpsTarget.set({ key: `street:${x}:${z}`, kind, x, z, accessYaw, dist: Math.hypot(dx, dz), rumo: 180 - Math.atan2(dx, dz) * 180 / Math.PI });
+    this.gpsTarget.set({ key: `street:${x}:${z}`, kind, x, z, accessYaw, minimumTurnRadius: target.minimumTurnRadius, dist: Math.hypot(dx, dz), rumo: 180 - Math.atan2(dx, dz) * 180 / Math.PI });
   }
   /** Destinations offered by the M map, refreshed at HUD rate while it is open. */
   public mapServices = signal<GpsPoint[]>([]);

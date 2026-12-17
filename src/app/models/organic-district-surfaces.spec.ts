@@ -191,12 +191,8 @@ describe('Organic physical junction surfaces', () => {
       }
       const exterior = district.walkLinks.filter(link => !link.from.includes('/corner/') && !link.to.includes('/corner/'));
       expect(physical.walkLinks.slice(0, exterior.length)).toEqual(exterior);
-      const reached = new Set([physical.walkNodes[0].id]);
-      for (const id of reached) for (const { from, to } of physical.walkLinks) {
-        if (from === id) reached.add(to);
-        if (to === id) reached.add(from);
-      }
-      expect(reached.size).toBe(physical.walkNodes.length);
+      const linked = new Set(physical.walkLinks.flatMap(({ from, to }) => [from, to]));
+      expect(physical.walkNodes.every(node => linked.has(node.id))).toBeTrue();
       for (const { points } of physical.walkLinks) for (let i = 1; i < points.length; i++) {
         const a = points[i - 1], b = points[i];
         for (let index = 0; index <= 12; index++) {

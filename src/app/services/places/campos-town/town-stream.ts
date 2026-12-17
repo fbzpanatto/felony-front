@@ -2,6 +2,7 @@ import { squareAt, squarePoint } from './neighborhood-squares';
 import { COURTYARD_REACH, type Lot } from './town-lots';
 import { girardiTrees, parkTrees } from './park-gardens';
 import { chavesTile, capivariTile, gazeboTile } from './park-surfaces';
+import { TownPassengers } from './town-passengers';
 import { townParks } from './town-parks';
 import { townWaterMesh } from './town-water-mesh';
 import { roadView, landscapeView } from '../real-road/road-view';
@@ -33,6 +34,7 @@ import { halfKey, TownWorld } from './town-world';
 type Entry = { i: number; j: number; group: THREE.Group };
 
 export class TownStream {
+  readonly passengers: TownPassengers;
   private readonly mounted = new Map<string, Entry>();
   private job?: Generator<void, Entry, void>;
   private dirty = false;
@@ -67,7 +69,9 @@ export class TownStream {
 
   constructor(readonly world: TownWorld, private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>,
               private readonly assets: ForestAssets | null | undefined,
-              private readonly houses?: Awaited<ReturnType<typeof houseAssets>> | null) {}
+              private readonly houses?: Awaited<ReturnType<typeof houseAssets>> | null) {
+    this.passengers = new TownPassengers(world, scene);
+  }
 
   covered(i: number, j: number) {
     return this.mounted.has(halfKey(i - TOP.x/W, j - TOP.z/D));
@@ -100,7 +104,7 @@ export class TownStream {
         frontages(group, lots, floor, edges);
       }
       yield;
-      townParks(group, tile, floor, this.world.water, edges, pack, lots, overlay);
+      townParks(group, tile, floor, this.world.water, edges, pack, lots, overlay, this.passengers);
       canPlant = plantingArea(pack, tile, overlay);
       verge = townVerge(pack, tile, canPlant, floor);
       yield;

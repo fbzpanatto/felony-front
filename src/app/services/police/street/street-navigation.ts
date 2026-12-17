@@ -30,7 +30,6 @@ const CORNER_BRAKE_SHARE = 0.6;
 const CORNER_FLOOR = 4;
 const CORNER_REACH_M = 80;
 const ROUTE_LOOK_S = 0.25;
-const ROUTE_EVERY_S = 0.5;
 const ROUTE_BUDGET_MS = 2;
 const ROUTE_SNAP_M = 18;
 const SEARCH_SPLIT_LOST_S = 0.5;
@@ -40,7 +39,6 @@ export class StreetNavigation {
   graph: StreetLaneGraph;
   paths: readonly StreetPath[];
   field: StreetRouteField;
-  private routeAge = 0;
   private routeLook = 0;
   private routeFrame?: number;
   searchSplit: { unit: StreetCop; approach: number; exit: number } | null = null;
@@ -64,7 +62,7 @@ export class StreetNavigation {
   }
 
   reset(): void {
-    this.routeAge = this.routeLook = 0;
+    this.routeLook = 0;
     this.routeFrame = undefined;
     this.searchSplit = null;
     this.field.invalidate();
@@ -125,7 +123,6 @@ export class StreetNavigation {
       this.field.invalidate();
       return;
     }
-    this.routeAge += dt;
     this.routeLook -= dt;
     if (frameTime !== undefined && this.routeFrame === frameTime) return;
     const pending = this.field.pending;
@@ -144,14 +141,27 @@ export class StreetNavigation {
     const lead = moving && this.sense.anchorAge === 0 ? Math.min(32, speed * 0.7) : 0;
     const graph = this.graph, y = this.sense.observedY;
     this.interceptPath = -1;
-    if (lead && nearestOnPaths(graph, anchor.x + hx * lead, anchor.y + hz * lead, true, ROUTE_SNAP_M, hx, hz, this.hit, y)) {
-      this.interceptPath = this.hit.path;
-    } else if (!nearestOnPaths(graph, anchor.x, anchor.y, true, ROUTE_SNAP_M, hx, hz, this.hit, y) &&
-      (!moving || !nearestOnPaths(graph, anchor.x, anchor.y, true, ROUTE_SNAP_M, 0, 0, this.hit, y))) return;
-    if (this.field.valid && this.hit.path === this.field.target && this.routeAge < ROUTE_EVERY_S) return;
+    if (!nearestOnPaths(graph, anchor.x, anchor.y, false, ROUTE_SNAP_M, hx, hz, this.hit, y) &&
+      (!moving || !nearestOnPaths(graph, anchor.x, anchor.y, false, ROUTE_SNAP_M, 0, 0, this.hit, y))) return;
+    let path = this.paths[this.hit.path]!;
+    let at = this.hit.s + lead;
+    // Several turns may share an exit. Target that street once the lead crosses the junction.
+    if (path.kind === 'connector' && path.succ.length === 1 && at >= path.length) {
+      at -= path.length;
+      path = this.paths[path.succ[0]!]!;
+    }
+    at = Math.min(path.length, at);
+    if (lead) this.interceptPath = path.id;
+    if (this.field.valid && path.id === this.field.target) {
+      this.field.targetS = at;
+      if (!moving) return;
+      for (const unit of this.list) {
+        if (unit.onRail && unit.path === path.id && this.routed(unit)) this.chooseNext(unit);
+      }
+      return;
+    }
     this.routeFrame = frameTime;
-    this.field.build(this.hit.path, this.hit.s, ROUTE_BUDGET_MS);
-    this.routeAge = 0;
+    this.field.build(path.id, at, ROUTE_BUDGET_MS);
   }
 
   chaseCap(sc: StreetCop): number {
@@ -333,7 +343,11 @@ export class StreetNavigation {
     const limit = this.cornerCap(path, sc.seg, sc.s, 0, reach, g, brake, cap, sc);
     const left = path.length - sc.s;
     if (sc.next < 0 || left >= reach) return limit;
-    return this.cornerCap(this.paths[sc.next]!, 0, 0, left, reach, g, brake, limit, sc);
+    const next = this.paths[sc.next]!;
+    const entry = this.cornerCap(next, 0, 0, left, reach, g, brake, limit, sc);
+    const exit = left + next.length;
+    if (!chase || exit >= reach || next.succ.length !== 1 || next.id === this.field.target) return entry;
+    return this.cornerCap(this.paths[next.succ[0]!]!, 0, 0, exit, reach, g, brake, entry, sc);
   }
 
   private cornerCap(path: StreetPath, seg: number, s: number, offset: number, reach: number, g: number, brake: number, limit: number, sc: StreetCop): number {

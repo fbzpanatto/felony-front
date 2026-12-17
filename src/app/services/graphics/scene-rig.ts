@@ -60,12 +60,15 @@ export function isoHalfHeight(camD: number, aspect: number): number {
   return Math.min(camD, CONFIG.CAM_ISO_D_FAST * CONFIG.CAM_ISO_ZOOM_MAX, CONFIG.CAM_ISO_HALF_WIDTH_MAX / aspect);
 }
 
-export function applyIsoFrustum(cam: THREE.OrthographicCamera, camD: number, aspect: number): void {
+export function applyIsoFrustum(cam: THREE.OrthographicCamera, camD: number, aspect: number, offsetX = 0, offsetY = 0): void {
   camD = isoHalfHeight(camD, aspect);
-  cam.left = -camD * aspect;
-  cam.right = camD * aspect;
-  cam.top = camD;
-  cam.bottom = -camD;
+  const halfWidth = camD * aspect;
+  const centerX = -2 * offsetX * halfWidth;
+  const centerY = 2 * offsetY * camD;
+  cam.left = centerX - halfWidth;
+  cam.right = centerX + halfWidth;
+  cam.top = centerY + camD;
+  cam.bottom = centerY - camD;
   cam.updateProjectionMatrix();
 }
 

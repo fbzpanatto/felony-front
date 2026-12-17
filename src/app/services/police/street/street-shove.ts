@@ -31,13 +31,13 @@ export class StreetShove {
 
   tryPush(car: Vehicle, other: Vehicle, neighbors: readonly Vehicle[], walls: StreetWallSight,
     city: Pick<CityService, 'isOnRoad' | 'collideSignals'>, dt: number): boolean {
-    if (this.cooldown > 0 || car.type !== 'interceptor' || car.stun > 0 || car.onViaduct ||
+    if (this.cooldown > 0 || (car.type !== 'interceptor' && car.type !== 'swat') || car.stun > 0 || car.onViaduct ||
       car.speed < 0 || car.speed > SHOVE_SPEED + 0.4 || other.role !== 'traffic' || !other.alive ||
       other.spec.cls !== 'car' || other.mass > car.mass || other.trailer || other.tractor || other.parked ||
       other.groundSpeed() > SHOVE_SPEED + 0.3 || Math.cos(other.angle - car.angle) < 0.94) return false;
     const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
     const dx = other.pos.x - car.pos.x, dz = other.pos.y - car.pos.y;
-    if (Math.abs(dx * fz - dz * fx) > 0.85 || other.vel.x * fx + other.vel.y * fz < -0.2) return false;
+    if (dx * fx + dz * fz <= 0 || Math.abs(dx * fz - dz * fx) > 0.85 || other.vel.x * fx + other.vel.y * fz < -0.2) return false;
     const radius = other.spec.wid / 2 + 0.2;
     for (let d = 0; d <= 4; d++) {
       const reach = other.halfLen - radius + d;
@@ -48,6 +48,7 @@ export class StreetShove {
     this.probe.copy(other.pos).addScaledVector(this.normal.set(fx, fz), 2);
     for (const v of neighbors) {
       if (v === car || v === other || !v.alive || Math.abs(v.roadY - other.roadY) > VERT_GATE) continue;
+      if (targets.get(v) === other) return false;
       if (checkOBBCollision(this.probe, other.halfLen + 2, radius, car.angle, v.pos, v.halfLen, v.spec.wid / 2, v.angle).collide) return false;
     }
     this.elapsed += dt;

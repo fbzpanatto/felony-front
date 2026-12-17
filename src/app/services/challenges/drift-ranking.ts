@@ -52,7 +52,7 @@ export class DriftRanking {
         this.revision.update(n => n + 1);
         if (this.body !== body) return;
         this.message.set('Validado · ' + result.score + ' pts em ' + raceTime(result.timeMs)
-          + ' · Recorde pessoal · ' + best.score + ' pts em ' + raceTime(best.timeMs));
+          + (best ? ' · Melhor no ranking · ' + best.score + ' pts em ' + raceTime(best.timeMs) : ' · Fora do top 100'));
       },
       error: (error: { status: number }) => {
         if (this.body !== body) return;

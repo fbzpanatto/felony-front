@@ -154,17 +154,27 @@ export class MainMenuComponent {
     this.gameState.isSettingsOpen.set(true);
   }
 
+  @HostListener('window:keydown.arrowleft', ['$event'])
+  @HostListener('window:keydown.arrowright', ['$event'])
+  changeVehicle(event: KeyboardEvent): void {
+    if (event.repeat || this.modalOpen() || this.ownedCars().length < 2) return;
+    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, dialog, app-dev-menu')) return;
+    event.preventDefault();
+    if (event.key === 'ArrowLeft') this.prevCar();
+    else this.nextCar();
+  }
+
   @HostListener('window:keydown.enter', ['$event'])
   onEnter(event: KeyboardEvent) {
     // Enter em um modal aberto (ou em um controle focado) não pode iniciar a
     // partida por trás dele.
     const alvo = event.target instanceof HTMLElement ? event.target : null;
-    if (this.modalOpen() || alvo?.closest('button, input, textarea, select')) return;
+    if (this.modalOpen() || alvo?.closest('button, input, textarea, select, dialog')) return;
     event.preventDefault();
     this.startGame();
   }
 
-  private modalOpen(): boolean {
+  modalOpen(): boolean {
     return this.gameState.isSettingsOpen() || this.gameState.isShopOpen()
       || this.garage.isCardexOpen() || this.garage.isGarageAppOpen();
   }

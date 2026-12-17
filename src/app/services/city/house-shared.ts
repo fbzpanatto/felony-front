@@ -70,7 +70,7 @@ export const PLOT_MARKS = 10;
 export const PROP_STEP = 0.004;
 export const GARAGE_W = 3.4;
 export const GARAGE_H = 3.0;
-/** Folga entre a entrada de veículo e a faixa de pedestre: guia rebaixada não nasce no cruzamento. */
+/** Folga entre a entrada de veículo e a calçada: guia rebaixada não nasce no cruzamento. */
 export const DRIVE_CLEAR = 3.6;
 /** Largura da passagem de pedestre (portão → porta). */
 export const PATH_W = 1.1;
@@ -125,11 +125,11 @@ export function clearOf(fr: Frame, u0: number, u1: number, t0: number, t1: numbe
 }
 
 /**
- * Faixa de pedestre que o CORPO do lote não pode invadir: só as linhas que atravessam o eixo
+ * Calçada que o CORPO do lote não pode invadir: só as linhas que atravessam o eixo
  * da frente (a rua que a fachada encara).
  *
  * Não dá para usar `clearOf(u0..u1, …)` aqui. Num lote de esquina o `plot` ocupa a largura
- * construível INTEIRA e a linha de pedestre da rua perpendicular cai 0,3-0,5 m DENTRO dela
+ * construível INTEIRA e a eixo da calçada da rua perpendicular cai 0,3-0,5 m DENTRO dela
  * (`Lot.FRONT` = 1,5 m contra `SIDEWALK_WIDTH` = 2,8 m): a checagem lateral reprovava os três
  * perfis em 20 de 34 lotes de casa e o lote caía no ramo "sem corpo" (virou quintal vazio) —
  * 59% das casas do quarteirão sumiram, e nada disso aparece no inventário, porque lote vazio

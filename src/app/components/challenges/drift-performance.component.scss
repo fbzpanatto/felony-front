@@ -1,0 +1,9 @@
+:host { display: grid; gap: .9em; font-weight: 700; letter-spacing: .04em; }
+div { --tone: var(--lime); display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
+div:nth-of-type(2) { --tone: var(--ice); }
+div:nth-of-type(3) { --tone: var(--gold); }
+strong { font: 400 1.25em/1 var(--display); transform: skew(-10deg); color: var(--tone); letter-spacing: 0; white-space: nowrap; text-transform: none; }
+@media (max-width: 850px), (max-height: 540px) {
+  :host { font-size: 10px; gap: 6px; letter-spacing: 0; }
+  strong { font-size: 12px; }
+}

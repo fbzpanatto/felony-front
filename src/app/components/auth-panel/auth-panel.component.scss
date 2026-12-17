@@ -1,87 +1,25 @@
-
-
-.auth-panel {
-  margin-top: 0;
-  padding: 0;
+@use '../../styles/menu-ui' as ui;
+.auth-logado, .auth-anon, header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.auth-badge { font-size: 11px; letter-spacing: .08em; font-weight: 700; color: ui.$muted; }
+.online { color: ui.$lime; }
+.offline::first-letter { color: ui.$gold; }
+.auth-user { overflow-wrap: anywhere; }
+button { @include ui.button; }
+.account-open { padding: 4px 12px; min-height: 32px; border-width: 0 0 0 1px; background: transparent; }
+.account {
+  @include ui.surface;
+  padding: 24px; width: min(390px,92vw); max-height: 92dvh;
+  &::backdrop { background: #040810c9; backdrop-filter: blur(6px); }
 }
-
-.auth-logado,
-.auth-anon {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+header { justify-content: space-between; margin-bottom: 22px;
+  h2 { @include ui.title; @include ui.signature; text-transform: uppercase; }
+  button { font-size: 22px; padding: 0; width: 40px; }
 }
-
-.auth-badge {
-  font-size: 0.7rem;
-  letter-spacing: 1px;
-  font-weight: 700;
-
-  &.online { color: #b9c7ba; }
-  &.offline { color: #b5bdca; }
+.auth-form { display: grid; gap: 10px;
+  input { background: #060b14; border: 1px solid #ffffff40; padding: 12px; width: 100%; font: inherit; color: ui.$text; &:focus { outline: 1px solid ui.$ice; } }
 }
-
-.auth-user {
-  color: #e8f6ff;
-  font-weight: 600;
-}
-
-.auth-form {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-
-  input {
-    background: rgba(10, 12, 24, 0.8);
-    border: 1px solid #424b5a;
-    border-radius: 2px;
-    color: #e8f6ff;
-    padding: 6px 10px;
-    font-size: 0.8rem;
-    outline-offset: 3px;
-    width: 150px;
-
-    &:focus { border-color: #ed1534; }
-  }
-}
-
-.auth-btn {
-  border: 1px solid #596170;
-  background: #191f29;
-  color: #f4f5f7;
-  border-radius: 2px;
-  padding: 6px 14px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 1px;
-  cursor: pointer;
-
-  &:hover:not(:disabled) { background: #303947; }
-  &:disabled { opacity: 0.5; cursor: default; }
-
-  &.sair {
-    border-color: #596170;
-    background: transparent;
-    color: #d0d5df;
-  }
-}
-
-.auth-link {
-  background: none;
-  border: none;
-  color: rgba(232, 246, 255, 0.6);
-  font-size: 0.72rem;
-  text-decoration: underline;
-  cursor: pointer;
-
-  &:hover { color: #f4f5f7; }
-}
-
-.auth-erro {
-  width: 100%;
-  color: #ff2b2b;
-  font-size: 0.75rem;
-  margin-top: 4px;
-}
+.entrar { @include ui.button(true); }
+.auth-link { color: ui.$ice; background: none; border: none; min-height: 32px; padding: 4px; }
+.auth-erro { margin-top: 10px; color: #ff8898; }
+[role=status] { margin-top: 10px; color: ui.$lime; }
+app-google-sign-in { justify-self: center; }

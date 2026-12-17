@@ -2,6 +2,7 @@
 @use '../../styles/collectible-palette' as collectible;
 @use './cardex-vehicles';
 @use './cardex-frontier';
+@use './album-menu';
 
 .overlay {
   @include ui.backdrop;

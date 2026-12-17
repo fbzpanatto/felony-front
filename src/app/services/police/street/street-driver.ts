@@ -15,6 +15,7 @@ import { flashSiren } from '../siren';
 import type { PoliceContext } from '../model';
 import type { StreetSense } from './street-sense';
 import { boxSpacing, StreetContainment, TACTIC_PERIOD } from './street-containment';
+import { flankAim, teamSpeed } from './street-team';
 import { isHeadOn } from './street-head-on';
 import { StreetInterception } from './street-interception';
 import { SHOVE_SPEED } from './street-shove';
@@ -163,6 +164,8 @@ export class StreetDriver {
       const cap = this.navigation.chaseCap(sc);
       if (this.interception.unit === sc) {
         sc.want = c.type === 'swat' ? cap : Math.min(cap, c.speed);
+      } else if (sc.support && !sc.radioAim && sc.seenAge === 0 && !sc.grassPursuit && !sc.queueRecovery) {
+        sc.want = teamSpeed(sc, dist, player.groundSpeed(), cap, dt);
       } else if (c.type === 'swat' && !ctx.onFoot && !ctx.hidden && !sc.radioAim) {
         sc.want = isHeadOn(c, player) ? Math.min(cap, REAR_TURN_SPEED) : cap;
       } else {
@@ -190,7 +193,7 @@ export class StreetDriver {
       this.interception.cancel();
     }
     if (leader && ctx.forEachVehicleInto && sc.mode === 'chase' && !sc.passing && !sc.squeezing && !sc.queueRecovery &&
-      !sc.rearTime && !sc.escapeT && !ctx.hidden && !ctx.onFoot && sc.desire > STUCK_WANT && this.passing.scan.gap <= GAP_ENTRY_MIN &&
+      !sc.rearTime && !sc.escapeT && !ctx.hidden && !ctx.onFoot && sc.desire > SHOVE_SPEED && this.passing.scan.gap <= GAP_ENTRY_MIN &&
       sc.shove?.tryPush(c, leader, this.passing.neighbors, this.walls, this.deps.city, dt)) {
       sc.want = sc.desire = SHOVE_SPEED;
       this.aim.x = c.pos.x + Math.sin(c.angle) * 5;
@@ -222,6 +225,10 @@ export class StreetDriver {
         this.planTactic(sc, ctx, wasBoxing);
         if (!sc.pitReady) sc.tacticT = TACTIC_PERIOD;
       }
+    }
+    if (flankAim(sc, player, this.tacticAim) && this.tacticPathClear(c, this.tacticAim)) {
+      this.aim.x = this.tacticAim.x;
+      this.aim.z = this.tacticAim.z;
     }
     const blocker = this.passing.scan.blocker;
     const roomToTurn = !blocker || this.passing.scan.gap > 1 ||
@@ -346,7 +353,7 @@ export class StreetDriver {
       this.walls.blocked(c, c.pos.x + Math.sin(c.angle) * c.halfLen,
         c.pos.y + Math.cos(c.angle) * c.halfLen, c.spec.wid / 2)));
     const queueBlocked = blocked && sc.stuckT >= 0.65 && !!this.passing.scan.blocker && this.passing.scan.blocker.groundSpeed() < STUCK_SPEED;
-    if (noseBlocked || queueBlocked || sc.stuckT > STUCK_S) {
+    if ((noseBlocked || queueBlocked || sc.stuckT > STUCK_S) && this.passing.scan.rearGap > 0.3) {
       const lastSide = sc.escapeSide;
       sc.escapeSide = 0;
       if (noseBlocked) {

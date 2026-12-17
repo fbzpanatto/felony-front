@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
-import { makePlayerPerson, PlayerPerson, posePlayerPerson } from '../game/player-model';
+import { makePlayerPerson, PlayerPerson, placePlayerOnGround } from '../game/player-model';
 import { installPlayerGlb } from '../game/player-glb';
-import { advancePersonPhase } from '../game/person-rig';
 import { streetDeckY } from '../game/vehicle-support';
 import { FootVault } from '../game/foot-vault';
 import { footObstacle } from '../game/place-support';
@@ -13,10 +12,9 @@ import { PoliceContext } from './model';
 interface Officer {
   car: Vehicle;
   ride?: Vehicle;
-  dismounted?: boolean;
+  rejoin?: (ride: Vehicle, ctx: PoliceContext) => void;
   scanIn: number;
   person: PlayerPerson;
-  phase: number;
   cooldown: number;
   strikeRemaining: number;
   unseen: number;
@@ -30,24 +28,6 @@ const strikeDuration = 0.68;
 const strikeContact = 0.4;
 const strikeReach = 1.1;
 const pursuitSpeed = 17 / CONFIG.MS_TO_KMH;
-const batonGeometry = new THREE.CylinderGeometry(0.035, 0.045, 0.55, 6);
-const capGeometry = new THREE.BoxGeometry(0.29, 0.09, 0.32);
-const badgeGeometry = new THREE.BoxGeometry(0.055, 0.075, 0.02);
-const uniformMaterial = new THREE.MeshStandardMaterial({ color: 0x101d38, roughness: 0.85 });
-const badgeMaterial = new THREE.MeshStandardMaterial({ color: 0xffcf55, roughness: 0.5 });
-
-export function makePolicePerson(): PlayerPerson {
-  const person = makePlayerPerson();
-  person.traverse(object => { object.castShadow = false; });
-  const cap = new THREE.Mesh(capGeometry, uniformMaterial);
-  cap.position.set(0, 1.58, 0.035);
-  person.userData.bodyMesh.add(cap);
-  const badge = new THREE.Mesh(badgeGeometry, badgeMaterial);
-  badge.position.set(-0.09, 1.12, 0.14);
-  person.userData.bodyMesh.add(badge);
-  return person;
-}
-
 export class FootPursuit {
   readonly parked = new Set<Vehicle>();
   private readonly officers: Officer[] = [];
@@ -63,6 +43,12 @@ export class FootPursuit {
 
   get active(): boolean { return this.officers.length > 0; }
 
+  get withoutCar(): number {
+    let count = 0;
+    for (const officer of this.officers) if (officer.rejoin) count++;
+    return count;
+  }
+
   clear(scene: THREE.Scene): void {
     for (const officer of this.officers) {
       scene.remove(officer.person);
@@ -73,10 +59,11 @@ export class FootPursuit {
     this.seesPlayer = false;
   }
 
-  loseCar(car: Vehicle): void {
+  loseCar(car: Vehicle, rejoin: NonNullable<Officer['rejoin']>): void {
     const officer = this.officers.find(unit => unit.car === car);
     if (!officer) return;
-    officer.dismounted = true;
+    officer.rejoin = rejoin;
+    officer.scanIn = 0;
     officer.ride = undefined;
     this.parked.delete(car);
   }
@@ -84,11 +71,7 @@ export class FootPursuit {
   private person(): PlayerPerson {
     const cached = this.pool.pop();
     if (cached) return cached;
-    const person = makePolicePerson();
-    const baton = new THREE.Mesh(batonGeometry, uniformMaterial);
-    baton.position.set(0, -0.29, 0.2);
-    baton.rotation.x = Math.PI / 2;
-    person.userData.rightElbowGroup.add(baton);
+    const person = makePlayerPerson();
     void installPlayerGlb(person, 'police-officer').catch(error => console.warn('Police GLB unavailable', error));
     return person;
   }
@@ -114,7 +97,7 @@ export class FootPursuit {
         person.position.set(x, 0, z);
         scene.add(person);
         this.parked.add(car);
-        this.officers.push({ car, person, scanIn: 0, phase: 0, cooldown: 0.8, strikeRemaining: 0, unseen: 0,
+        this.officers.push({ car, person, scanIn: 0, cooldown: 0.8, strikeRemaining: 0, unseen: 0,
           target: player.clone(), path: [], repath: 0 });
       }
     }
@@ -122,7 +105,7 @@ export class FootPursuit {
     for (let i = this.officers.length - 1; i >= 0; i--) {
       const officer = this.officers[i];
       const pos = officer.person.position;
-      if ((!officer.dismounted && (!officer.car.alive || !cars.includes(officer.car))) || Math.hypot(pos.x - player.x, pos.z - player.y) > CONFIG.DESPAWN) {
+      if ((!officer.rejoin && (!officer.car.alive || !cars.includes(officer.car))) || Math.hypot(pos.x - player.x, pos.z - player.y) > CONFIG.DESPAWN) {
         this.remove(i, scene);
         continue;
       }
@@ -139,19 +122,21 @@ export class FootPursuit {
       const sees = direct || (inView && this.route.visiblePastPole(pos.x, pos.z, player.x, player.y));
       if (sees) { officer.unseen = 0; officer.target.copy(player); this.seesPlayer = true; }
       else officer.unseen += dt;
-      const returning = !officer.dismounted && officer.car !== ctx.entryTarget && (!ctx.onFoot || officer.unseen > 7);
-      if (returning) {
+      const seeking = officer.rejoin ? !ctx.onFoot : officer.car !== ctx.entryTarget && (!ctx.onFoot || officer.unseen > 7);
+      const ride = seeking ? this.returnVehicle(officer, ctx, dt) : undefined;
+      const returning = !!ride;
+      if (ride) {
         officer.strikeRemaining = 0;
-        const ride = this.returnVehicle(officer, ctx, dt);
         officer.target.copy(ride.pos);
         if (Math.hypot(pos.x - ride.pos.x, pos.z - ride.pos.y) < 2.5
           && this.route.clear(pos.x, pos.z, ride.pos.x, ride.pos.y)
           && !footObstacle((pos.x+ride.pos.x)/2,(pos.z+ride.pos.y)/2,.6,this.normal)) {
-          if (ride !== officer.car) this.board(officer.car, ride, ctx);
+          if (officer.rejoin) officer.rejoin(ride, ctx);
+          else if (ride !== officer.car) this.board(officer.car, ride, ctx);
           this.remove(i, scene);
           continue;
         }
-      } else {
+      } else if (!seeking) {
         officer.ride = undefined;
         officer.scanIn = 0;
       }
@@ -213,16 +198,16 @@ export class FootPursuit {
       }
       const travel = Math.hypot(pos.x - oldX, pos.z - oldZ);
       const speed = dt > 0 ? travel / dt : 0;
-      officer.phase = advancePersonPhase(officer.phase, travel, speed);
       if (attacking) officer.person.rotation.y = Math.atan2(player.x - pos.x, player.y - pos.z);
-      posePlayerPerson(officer.person, officer.phase, speed, this.city);
+      placePlayerOnGround(officer.person, this.city);
       officer.person.userData.updateModel?.(dt, speed, 0, strikeTime);
       pos.y += streetDeckY(pos.x, pos.z);
     }
   }
 
-  private returnVehicle(officer: Officer, ctx: PoliceContext, dt: number): Vehicle {
-    const { car, person } = officer;
+  private returnVehicle(officer: Officer, ctx: PoliceContext, dt: number): Vehicle | undefined {
+    const { person } = officer;
+    const car = officer.rejoin ? undefined : officer.car;
     if (ctx.onFoot || !ctx.traffic) {
       officer.ride = undefined;
       officer.scanIn = 0;
@@ -231,13 +216,14 @@ export class FootPursuit {
     const { x, z } = person.position;
     const traffic = ctx.traffic.list();
     if (officer.ride && officer.ride !== ctx.entryTarget && traffic.includes(officer.ride) && this.available(officer.ride, ctx.player)
+      && Math.abs(officer.ride.roadY - streetDeckY(x, z)) <= 1.5
       && this.route.clear(x, z, officer.ride.pos.x, officer.ride.pos.y)) return officer.ride;
 
     officer.scanIn -= dt;
     if (!officer.ride && officer.scanIn > 0) return car;
     officer.ride = undefined;
     officer.scanIn = 0.4;
-    const saving = Math.hypot(x - car.pos.x, z - car.pos.y) - pursuitSpeed;
+    const saving = car ? Math.hypot(x - car.pos.x, z - car.pos.y) - pursuitSpeed : 38;
     if (saving <= 0) return car;
     let best = Math.min(38, saving) ** 2;
     const deck = streetDeckY(x, z);

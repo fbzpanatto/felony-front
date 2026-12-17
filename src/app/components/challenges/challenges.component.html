@@ -12,8 +12,8 @@
           <small>SP-123 · Serra completa</small>
           <h2>Campos do Jordão</h2>
           <div class="pair" role="group" aria-label="Sentido">
-            <button [attr.aria-pressed]="game.direction() === 'down'" (click)="game.direction.set('down')">↘ Descida</button>
-            <button [attr.aria-pressed]="game.direction() === 'up'" (click)="game.direction.set('up')">↗ Subida</button>
+            <button [attr.aria-pressed]="game.direction() === 'down'" (click)="game.chooseDirection('down')">↘ Descida</button>
+            <button [attr.aria-pressed]="game.direction() === 'up'" (click)="game.chooseDirection('up')">↗ Subida</button>
           </div>
           @if (profile(); as elevation) {
             @let road = game.routeInfo();
@@ -30,7 +30,14 @@
             </figure>
           } @else { <p role="status">{{ game.notice() || 'Carregando a serra…' }}</p> }
           <p>{{ course.goal }}</p>
-          <p class="note">Só vale o avanço no traçado. Termine em menos de 10 minutos para entrar no ranking.</p>
+          <p class="note">Avance com pelo menos 7° por 0,35 s. Alterne os lados em até 3 s para fazer combo. Batidas e giros cortam o combo. Termine em menos de 10 min para entrar no ranking.</p>
+          <details class="note">
+            <summary>Como ler o desempenho e a pontuação</summary>
+            <p>A distância conta o avanço em drift válido. A velocidade média usa a distância de cada trecho como peso. Batidas e giros descartam a derrapagem em andamento.</p>
+            <p>A partir de 1% do percurso, a previsão de chegada mostra o tempo total se você mantiver o ritmo médio. O bônus de tempo entra na chegada.</p>
+            <p>Pesos da fórmula por metro de drift válido: drift {{ weights.drift }}%, velocidade {{ weights.speed }}% e tempo {{ weights.time }}%. A participação nos pontos varia conforme a pilotagem.</p>
+          </details>
+          <p class="note">Bronze {{ course.targets[0] }} · Prata {{ course.targets[1] }} · Ouro {{ course.targets[2] }}</p>
         </section>
         <section class="setup">
           @let car = game.vehicleEntry();
@@ -65,7 +72,7 @@
       </div>
       <footer>
         <small>Marcos DER-SP · Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><br>Ortofotos IGC-SP 2023/2024 · Relevo Mapzen Terrain Tiles</small>
-        <button class="primary" #primary [disabled]="!game.mountainReady()" (click)="game.start()">Iniciar {{ game.direction() === 'down' ? 'descida' : 'subida' }}</button>
+        <button class="primary" #primary [disabled]="!game.mountainReady() || game.ghost.loading()" (click)="game.start()">Iniciar {{ game.direction() === 'down' ? 'descida' : 'subida' }}</button>
       </footer>
     </section>
   </main>
@@ -73,42 +80,66 @@
   <div class="instruments">
     @let road = game.roadHud();
     <div class="road-hud" aria-label="Perfil da SP-123">
-      <b>SP-123 · {{ road && road.km !== null ? 'km ' + road.km.toFixed(2).replace('.', ',') : 'Fora da pista' }}</b>
-      @if (road) {
-        <span>Altitude {{ road.altitude.toFixed(0) }} m</span>
-        <span>{{ road.grade > 0.05 ? 'Subindo' : road.grade < -0.05 ? 'Descendo' : 'Plano' }} · {{ road.grade > 0.05 ? '+' : '' }}{{ road.grade.toFixed(1).replace('.', ',') }}%</span>
-      }
-      @if (game.screen() === 'drive') {
-        <button type="button" class="camera-experiment" aria-label="Câmera experimental" aria-keyshortcuts="Y"
-          [attr.aria-pressed]="game.cameraExperiment()" (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()">
-          <kbd>Y</kbd> {{ game.cameraExperiment() ? 'Ângulo experimental' : 'Ângulo padrão' }}
-        </button>
-        @if (game.cameraExperiment()) {
-          <button type="button" class="camera-follow" aria-label="Acompanhar curvas" [attr.aria-pressed]="game.cameraFollow()"
-            (mousedown)="$event.preventDefault()" (click)="game.toggleCameraFollow()">
-            {{ game.cameraFollow() ? 'Acompanhar curvas' : 'Câmera manual' }}
-          </button>
+      <svg viewBox="0 0 54 28" aria-hidden="true"><path d="M0 28 18 0 26 12 35 0 54 28H43L35 16 27 28 18 15 10 28Z"/></svg>
+      <div><strong>SP-123</strong> / {{ game.direction() === 'down' ? 'Descida' : 'Subida' }}
+        <div class="name">{{ course.name }}</div>
+      </div>
+      <div class="altitude">
+        <span>{{ road && road.km !== null ? 'km ' + road.km.toFixed(2).replace('.', ',') : 'Fora da pista' }}</span>
+        @if (road) {
+          <span>△ {{ road.altitude.toFixed(0) }} m</span>
+          <strong>{{ road.grade > 0.05 ? '↗' : road.grade < -0.05 ? '↘' : '→' }} {{ road.grade.toFixed(1).replace('.', ',') }}%</strong>
         }
+      </div>
+    </div>
+    @let clock = time(game.timeMs());
+    <div class="race-clock" [class.late]="game.timeMs() >= limit">
+      <strong>{{ clock.slice(0, -4) }}<small>{{ clock.slice(-4) }}</small></strong>
+      <span> / {{ game.timeMs() >= limit ? 'Fora do ranking' : time(limit).slice(0, -4) }}</span>
+      <div class="progress" role="progressbar" aria-label="Percurso" [attr.aria-valuenow]="game.progress() * 100">
+        <i [style.width.%]="game.progress() * 100"></i>
+      </div>
+      <div>Faltam {{ game.remainingKm() }}</div>
+    </div>
+    <div class="drift-score">
+      @for (points of [game.driftPoints()]; track points) {
+        <strong>{{ formatPoints(points) }}</strong>
+      } PTS
+      <div class="target">◆ Ouro <span>{{ formatPoints(course.targets[2]) }}</span></div>
+    </div>
+    <div class="details">
+      @if (game.screen() === 'drive') {
+        <div class="camera-controls">
+          <button type="button" class="camera-experiment" aria-label="Câmera experimental" aria-keyshortcuts="Y"
+            [attr.aria-pressed]="game.cameraExperiment()" (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()">
+            <kbd>Y</kbd> Câmera
+          </button>
+          @if (game.cameraExperiment()) {
+            <button type="button" class="camera-follow" aria-label="Acompanhar curvas" [attr.aria-pressed]="game.cameraFollow()"
+              (mousedown)="$event.preventDefault()" (click)="game.toggleCameraFollow()">
+              {{ game.cameraFollow() ? 'Seguir curvas' : 'Manual' }}
+            </button>
+          }
+        </div>
       }
+      <app-drift-performance />
     </div>
     <app-speedometer [speed]="settings.speedForDisplay(game.speed())" [unit]="settings.displayUnit()"
-      [gear]="game.gear()" [odometer]="settings.formatDistance(game.distance())"
+      [gear]="game.gear()" odometer=""
       [boost]="game.boost()" [exhausted]="game.boostExhausted()" [integrity]="game.health.hpPercentage()"
       [integrityColor]="game.health.hpColor()"
       [critical]="game.health.isHpCritical()" [limiter]="false" [wrongWay]="false" [overLimit]="false" />
-    @if (game.driftState() !== 'off') {
-      <app-drift-meter [state]="game.driftState()" [ratio]="game.driftRatio()" [degrees]="game.degrees()" />
-    }
-    @if (game.screen() === 'drive' && !game.count()) {
-      <div class="drift-score"><strong>{{ game.driftPoints() }} pts</strong> · {{ time(game.timeMs()) }}
-        @if (game.timeMs() >= limit) { · Fora do ranking } @else { · Restam {{ time(limit - game.timeMs()).slice(0, -4) }} }</div>
-    }
+    <app-drift-meter [state]="game.driftState()" [ratio]="game.driftRatio()" [degrees]="game.degrees()"
+      [combo]="game.combo()" [award]="game.award()" />
     @if (game.count()) { <strong class="count" role="status">{{ game.count() }}</strong> }
   </div>
   @if (game.screen() === 'paused') {
     <app-pause-menu>
       <div class="actions">
         <button #primary class="primary" (click)="game.resume()">Continuar</button>
+        @if (game.ghost.active()) {
+          <button (click)="game.ghost.clear()">Desativar ghost</button>
+        }
         <button (click)="game.start()">Reiniciar prova</button>
         <button (click)="game.open()">Escolher prova</button>
       </div>
@@ -119,7 +150,15 @@
     <small>{{ course.name }} · {{ game.vehicleEntry().name }}</small>
     <h1>{{ result.reason ? 'Prova interrompida' : result.stars ? medals[result.stars - 1] : 'Prova concluída' }}</h1>
     <b class="rating" [attr.aria-label]="result.stars + ' estrelas'">{{ '★'.repeat(result.stars) }}{{ '☆'.repeat(3 - result.stars) }}</b>
-    <h2>{{ result.value }} pts · {{ time(game.timeMs()) }}</h2>
+    <h2>{{ formatPoints(result.value) }} pts · {{ time(game.timeMs()) }}</h2>
+    <table class="breakdown" aria-label="Composição da pontuação">
+      <thead><tr><th>Critério</th><th>Pontos</th><th>% do total</th></tr></thead>
+      <tbody>
+        @for (row of breakdown(); track row.name) {
+          <tr><th scope="row">{{ row.name }}</th><td>{{ formatPoints(row.points) }}</td><td>{{ result.value ? row.share + '%' : '—' }}</td></tr>
+        }
+      </tbody>
+    </table>
     <p>{{ result.reason || game.ranking.message() }}</p>
     @if (game.ranking.retry()) { <button (click)="game.ranking.submit()">Reenviar resultado</button> }
     <button #primary class="primary" (click)="game.start()">Tentar de novo</button>

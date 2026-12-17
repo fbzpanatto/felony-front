@@ -10,3 +10,7 @@ html, body {
 body {
   font-family: "Chakra Petch", "Segoe UI", Roboto, system-ui, sans-serif;
 }
+
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(8px); }
+}

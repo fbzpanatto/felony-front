@@ -37,6 +37,7 @@ test('street HTTP payloads survive the backend schema unchanged', async () => {
   await authority.collect(position, direction);
   await authority.toll('sp070-e', pass, 'pay');
   await authority.toll('cacapava-w', pass, 'run');
+  await authority.serveBusStop(0);
   authority.stop();
 
   assert.deepEqual(calls.map(({ body }) => body.action), [
@@ -44,6 +45,7 @@ test('street HTTP payloads survive the backend schema unchanged', async () => {
     { kind: 'progress' }, { kind: 'enter', source: car.id }, { kind: 'pick', origin: position, direction },
     { kind: 'toll', plaza: 'sp070-e', pass, intent: 'pay' },
     { kind: 'toll', plaza: 'cacapava-w', pass, intent: 'run' },
+    { kind: 'busStop', index: 0 },
   ]);
   for (const { url, body } of calls) {
     assert.equal(url, environment.apiUrl + '/runs/' + runId + '/street');

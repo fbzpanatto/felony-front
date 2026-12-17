@@ -51,7 +51,7 @@ export class GameLoopService extends GameSession {
       const arrived = street && target.accessYaw !== undefined
         ? streetServiceGpsArrived(street.lanes, target, px, pz)
         : Math.hypot(target.x - px, target.z - pz) < GPS_ARRIVE_M;
-      if (arrived) {
+      if (arrived && !this.busDriver.owns(target)) {
         this.gameState.gpsTarget.set(null);
         this.gameState.toast(`GPS: ${GPS_LABELS[target.kind].toUpperCase()} À FRENTE`, '#ffc23d');
       }
@@ -119,6 +119,7 @@ export class GameLoopService extends GameSession {
         for (const mesh of this.hiddenChallengeVehicles) mesh.visible = false;
       }
       this.trafficHeadlights.hide();
+      this.city.town?.passengers?.hide();
       this.challenges.frame(dt);
       perfFrameEnd(this.graphics.renderInfo);
       return;
@@ -136,7 +137,14 @@ export class GameLoopService extends GameSession {
 
       const streetInput = this.streetInputAllowed();
       const pickingCollectibles = this.collectibles.picking();
-      if (this.state === 'PLAYING' && this.runs.idAtual) this.streetAuthority.update(streetInput && pickingCollectibles);
+      const streetRun = this.state === 'PLAYING' && this.city.streetWorld ? this.runs.idAtual : null;
+      const bus = streetRun && !this.onFoot && this.player?.type === 'bus' ? this.player : null;
+      const boarding = this.busDriver.update(streetRun, bus, streetInput, dt);
+      const passengers = this.city.town?.passengers;
+      if (this.state === 'PLAYING' && !this.clock.paused) {
+        passengers?.update(dt, this.foot.actorX(), this.foot.actorZ(), bus, this.busDriver);
+      } else if (this.state !== 'PLAYING') passengers?.hide();
+      if (this.state === 'PLAYING' && this.runs.idAtual) this.streetAuthority.update(streetInput && pickingCollectibles, boarding);
       this.graphics.setMouseLook(streetInput && !pickingCollectibles);
       if (streetInput && pickingCollectibles) {
         const collected = this.collectibles.collection();
@@ -217,12 +225,13 @@ export class GameLoopService extends GameSession {
       this.onFoot,
       angle,
       y,
-      this.city.town?.at(x, z) ? y : 0);
+      this.city.town?.at(x, z) ? y : 0, this.state === 'MENU');
     this.traffic.updateVisualLod(px, py, pz);
     if (this.vehicleFactory.lampMatHead.emissiveIntensity > 0) {
-      this.trafficHeadlights.update(this.scene, this.graphics.tex['beam'], x, y, z, this.traffic.list(), this.police.list());
+      this.trafficHeadlights.update(this.scene, this.graphics.tex['beam'], x, y, z,
+        this.traffic.list(), this.police.list(), this.city.town?.at(x, z));
     } else this.trafficHeadlights.hide();
-    this.graphics.updatePlayerMarker(dt, !this.onFoot && !!this.player,
+    this.graphics.updatePlayerMarker(dt, this.state !== 'MENU' && !this.onFoot && !!this.player,
       px, (this.player?.roadY ?? 0) + (this.player?.spec.hgt ?? 0), pz);
     this.copMarks.length = 0;
     for (const cop of this.police.list()) {

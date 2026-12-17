@@ -63,20 +63,17 @@ describe('roadCrossSection', () => {
     }
   });
 
-  it('gives curb access and refuge only to their matching traffic and pedestrian policies', () => {
+  it('gives curb access and refuge only to their matching road profiles', () => {
     const local = ROAD_PROFILES['local-two-way-v1'];
     const boulevard = ROAD_PROFILES['boulevard-v1'];
     const express = ROAD_PROFILES['express-arterial-v1'];
     expect(ROAD_MARKINGS['local-one-way-v1'].directionArrows).toBeTrue();
     expect(ROAD_MARKINGS['local-two-way-v1'].center).toBe('solid');
-    expect(local.pedestrianCrossing).toBe('marked-junction');
     expect(boulevard.median).toEqual({ kind: 'planted', width: 4, openings: 'designated-junctions' });
     expect(boulevard.access).toBe('junctions-only');
-    expect(boulevard.pedestrianCrossing).toBe('marked-with-refuge');
     expect(boulevard.junctionControl).toBe('signal');
     expect(express.median).toEqual({ kind: 'barrier', width: 5, openings: 'none' });
     expect(express.access).toBe('ramps-only');
-    expect(express.pedestrianCrossing).toBe('grade-separated');
     expect(express.junctionControl).toBe('grade-separated');
     expect(express.sidewalk).toBeNull();
   });

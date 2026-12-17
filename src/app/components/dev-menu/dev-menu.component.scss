@@ -1,4 +1,5 @@
 @use '../../styles/fg' as fg;
+@use '../../styles/menu-ui' as ui;
 
 .dev-open-btn {
   @include fg.btn(6px);
@@ -16,8 +17,8 @@
 
   &:hover,
   &.on {
-    border-color: #2ff3ff;
-    color: #2ff3ff;
+    border-color: ui.$ice;
+    color: ui.$ice;
   }
 }
 
@@ -33,9 +34,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  border-radius: 8px;
-  border: 1px solid rgba(47, 243, 255, 0.35);
-  background: rgba(10, 14, 26, 0.92);
+  @include ui.surface;
   color: #fff;
   font-family: 'Chakra Petch', 'Inter', system-ui, -apple-system, sans-serif;
   font-size: 0.8rem;
@@ -49,7 +48,7 @@
   margin: 0;
   font-size: 0.75rem;
   letter-spacing: 2px;
-  color: #2ff3ff;
+  color: ui.$ice;
 }
 
 .dev-row {
@@ -72,7 +71,7 @@
 
   input {
     width: 100%;
-    accent-color: #2ff3ff;
+    accent-color: ui.$ice;
     cursor: pointer;
   }
 }
@@ -82,7 +81,7 @@
   justify-content: space-between;
 
   b {
-    color: #2ff3ff;
+    color: ui.$ice;
     font-variant-numeric: tabular-nums;
   }
 }
@@ -108,7 +107,7 @@
   }
 
   &.on {
-    background: linear-gradient(135deg, #2ff3ff, #3dff9e);
+    background: linear-gradient(135deg, ui.$ice, #3dff9e);
 
     .knob {
       transform: translateX(18px);

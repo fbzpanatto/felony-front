@@ -80,7 +80,8 @@ export class StreetRouteField {
   private indexedSeconds = new Float64Array(0);
   private readonly travelTime = new WeakMap<StreetPath, number>();
 
-  constructor(private readonly graph: StreetLaneGraph, private readonly pursuitSpec?: VehicleSpec) {
+  constructor(private readonly graph: StreetLaneGraph, private readonly pursuitSpec?: VehicleSpec,
+    private readonly minimumTurnRadius = 0) {
     this.version = graph.version ?? 0;
     this.cost = new Float64Array(graph.paths.length);
   }
@@ -195,6 +196,7 @@ export class StreetRouteField {
       if (key > cost[id]!) continue;
       for (let k = start[id]!; k < start[id + 1]!; k++) {
         const q = from[k]!;
+        if ((paths[q]!.turnRadius ?? Infinity) < this.minimumTurnRadius) continue;
         const c = key + this.pathCost(q, paths[q]!);
         if (c >= cost[q]!) continue;
         cost[q] = c;

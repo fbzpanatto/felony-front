@@ -1,0 +1,61 @@
+@use '../../styles/hud-ui' as hud;
+.instruments {
+  @include hud.racing;
+  position: fixed; inset: 0; pointer-events: none;
+  font: 700 clamp(11px, 1vw, 14px)/1.2 'Chakra Petch', sans-serif;
+  text-transform: uppercase; text-shadow: var(--shadow);
+  --top: max(var(--margin), env(safe-area-inset-top));
+  --bottom: max(var(--margin), env(safe-area-inset-bottom));
+  --left: max(var(--margin), env(safe-area-inset-left));
+  --right: max(var(--margin), env(safe-area-inset-right));
+}
+app-speedometer { position: absolute; right: var(--right); bottom: var(--bottom); width: var(--dial-width); }
+.road-hud, .race-clock, .drift-score { position: absolute; top: var(--top); letter-spacing: .08em; }
+.road-hud { left: var(--left); display: grid; grid-template-columns: 3.8em auto; gap: .9em; }
+.road-hud svg { width: 100%; fill: var(--lime); filter: drop-shadow(0 2px 4px #000a); }
+.road-hud strong { color: var(--lime); margin-right: .6em; }
+.name, .race-clock strong, .drift-score strong { display: inline-block; font: 400 1.55em/1 var(--display); transform: skew(-10deg); letter-spacing: -.02em; }
+.name { display: block; margin-top: .25em; }
+.altitude { display: flex; gap: .9em; grid-column: 1 / -1; letter-spacing: 0; }
+.altitude span { border-right: 1px solid #ffffff80; padding-right: .9em; }
+.race-clock { left: 50%; transform: translateX(-50%); width: min(29vw, 350px); text-align: center; white-space: nowrap; }
+.race-clock strong { font-size: 2.25em; }
+.race-clock small { font-size: .65em; color: #e0e7ed; }
+.race-clock span { margin-left: .8em; }
+.late, .late small { color: var(--danger); }
+.progress { height: 3px; position: relative; background: #fff6; margin: 1.1em 1.9em 1em 0; box-shadow: 0 1px 4px #0009; }
+.progress::before { content: ''; position: absolute; inset: -2px 0; background: repeating-linear-gradient(90deg, #fffa 0 1px, transparent 1px 12.5%); }
+.progress::after { content: ''; position: absolute; left: calc(100% + .8em); top: -.35em; width: 1.1em; height: .85em; background: repeating-conic-gradient(#fff 0 25%, #19252c 0 50%) 0 0 / 50% 66.66%; transform: skew(-14deg); }
+.progress i { position: relative; display: block; background: var(--lime); height: 100%; }
+.progress i::after { content: ''; position: absolute; right: -5px; top: -5px; border: 6px solid transparent; border-left: 10px solid white; border-right: none; }
+.drift-score { right: var(--right); text-align: right; color: var(--lime); }
+.drift-score strong { color: white; font-size: 3.25em; letter-spacing: -.05em; margin-right: .2em; }
+.target { color: var(--gold); margin-top: .4em; }
+.target span { color: white; margin-left: .6em; }
+.details { position: absolute; left: var(--left); bottom: var(--bottom); width: var(--dial-width); }
+.camera-controls { display: flex; justify-content: space-between; margin-bottom: .6em; }
+.camera-controls button { pointer-events: auto; padding: 5px 0; min-height: 30px; border: 0; background: transparent; color: white; font: inherit; font-size: .9em; text-shadow: inherit; }
+.camera-controls button:hover, .camera-controls button[aria-pressed=true] { color: var(--lime); box-shadow: none; background: transparent; border: 0; }
+.camera-controls kbd { border: 1px solid #fffb; padding: .1em .45em; font: inherit; margin-right: .5em; }
+.instruments .count { position: absolute; top: 35%; left: 50%; transform: translateX(-50%) skew(-10deg); font: 400 68px var(--display); color: var(--lime); }
+@media (prefers-reduced-motion: no-preference) {
+  .drift-score strong { animation: score-bump .34s ease-out; }
+  @keyframes score-bump { from { transform: skew(-10deg) scale(1.13); color: var(--lime); } }
+}
+@media (max-width: 850px), (max-height: 540px) {
+  .road-hud { gap: .5em; grid-template-columns: 2.7em auto; }
+  .name { font-size: 1.2em; }
+  .altitude { gap: .5em; }
+  .altitude span { padding-right: .5em; }
+  .race-clock strong { font-size: 1.85em; }
+  .drift-score strong { font-size: 2.4em; }
+  .progress { margin-block: .8em; }
+}
+@media (max-width: 670px) {
+  .road-hud { grid-template-columns: auto; letter-spacing: 0; }
+  .road-hud svg { display: none; }
+  .altitude { font-size: .9em; }
+  .race-clock { top: calc(var(--top) + 66px); width: min(70vw, 255px); }
+  .target { font-size: .9em; letter-spacing: 0; }
+  .target span { margin-left: .3em; }
+}

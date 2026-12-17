@@ -24,6 +24,15 @@ describe('Development garage previews', () => {
     return { garage, parts, workshop: injector.get(WorkshopComponent), authenticated };
   }
 
+  it('counts each unlocked album entry once even when the garage includes other vehicles', () => {
+    const { garage } = setup();
+    const total = garage.CATALOG.length;
+    expect(garage.cardexProgress()).toEqual({ registered: total, total });
+    const model = garage.CATALOG[0].id;
+    garage.unlockedVehicles.set([model, model]);
+    expect(garage.cardexProgress()).toEqual({ registered: 1, total });
+  });
+
   it('lets guests install every tier without mileage or money', async () => {
     const { garage, parts, workshop, authenticated } = setup();
     const car = garage.storedCars()[0];

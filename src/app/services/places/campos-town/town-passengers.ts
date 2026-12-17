@@ -1,0 +1,102 @@
+import type { Group, Scene } from 'three';
+import type { Vehicle } from '../../../models/vehicle';
+import { CAMPOS_TOP as TOP } from '../../../models/world-descriptor';
+import { CAPIVARI_LINE } from './bus-line';
+import { PassengerBatch, loadPassengers } from './passenger-batch';
+import type { TownWorld } from './town-world';
+
+interface Queue {
+  x: number; z: number; yaw: number; stop: number; first: number;
+  people: { x: number; y: number; z: number }[];
+}
+
+export interface Boarding {
+  readonly boardingStop: number;
+  readonly boardingSeconds: number;
+  readonly lastServed: number;
+}
+
+export class TownPassengers {
+  private readonly queues = new Set<Queue>();
+  private batch?: PassengerBatch;
+  private loading = false;
+  private elapsed = 0;
+  private refresh = 0;
+  private served = -1;
+
+  constructor(private readonly world: TownWorld, private readonly scene: Scene, batch?: PassengerBatch) {
+    this.batch = batch;
+  }
+
+  shelter(root: Group, x: number, z: number, yaw: number, floor: (x: number, z: number) => number): void {
+    const stop = CAPIVARI_LINE.findIndex(s => Math.hypot(s.x - TOP.x - x, s.z - TOP.z - z) < 8);
+    const first = Math.abs(Math.round(x * 7 + z * 11)) % 6;
+    const queue: Queue = { x: x + TOP.x, z: z + TOP.z, yaw, first, stop, people: [] };
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    const advance = stop < 0 ? 1.32 : this.world.pack.clearance(x, z, 8) - 1.38;
+    for (const u of [-1.15, 0, 1.12]) {
+      const a = x + u*c + advance*s, b = z - u*s + advance*c;
+      const level = stop < 0 ? floor(a,b) : this.world.grade.at(a,b) + .13;
+      queue.people.push({ x: a + TOP.x, y: level + TOP.y, z: b + TOP.z });
+    }
+    this.queues.add(queue);
+    root.addEventListener('removed', () => this.queues.delete(queue));
+  }
+
+  hide(): void {
+    if (this.batch) this.batch.mesh.visible = false;
+  }
+
+  update(dt: number, x: number, z: number, bus: Vehicle | null, service: Boarding): void {
+    this.elapsed += dt;
+    this.refresh -= dt;
+    if (this.refresh > 0 && service.boardingStop < 0 && this.served === service.lastServed) return;
+    this.refresh = service.boardingStop < 0 ? .08 : 0;
+    this.served = service.lastServed;
+    let closest: Queue | undefined;
+    let limit = 65 * 65;
+    for (const q of this.queues) {
+      if (q.stop >= 0 && q.stop === this.served) continue;
+      const d = (x-q.x)**2 + (z-q.z)**2;
+      if (d < limit) { closest = q; limit = d; }
+    }
+    if (!closest) return this.hide();
+    if (!this.batch) {
+      if (!this.loading) {
+        this.loading = true;
+        void loadPassengers().then(asset => {
+          this.batch = new PassengerBatch(asset);
+        }).catch(error => {
+          console.warn('Passenger GLB unavailable', error);
+          this.refresh = 10;
+        }).finally(() => this.loading = false);
+      }
+      return;
+    }
+    const q = closest, batch = this.batch;
+    if (!batch.mesh.parent) this.scene.add(batch.mesh);
+    const boarding = bus && q.stop >= 0 && q.stop === service.boardingStop;
+    const doorX = boarding ? bus.pos.x + 4.55*Math.sin(bus.angle) - 1.47*Math.cos(bus.angle) : 0;
+    const doorZ = boarding ? bus.pos.y + 4.55*Math.cos(bus.angle) + 1.47*Math.sin(bus.angle) : 0;
+    const enter = boarding && Math.sin(q.yaw - bus.angle) > .82 && Math.hypot(doorX-q.x,doorZ-q.z) < 8.5;
+    const roadY = bus?.roadY ?? 0;
+    batch.begin(q.x, q.people[0].y, q.z);
+    for (let i = 0; i < q.people.length; i++) {
+      const p = q.people[i], id = (q.first + i * 5) % 6;
+      const t = enter ? service.boardingSeconds - i * .34 : 0;
+      if (t <= 0) {
+        batch.add(id,p.x,p.y,p.z,q.yaw + (i-1)*.29,this.elapsed);
+        continue;
+      }
+      const duration = 2.16 + i * .05;
+      const step = t - duration;
+      if (step > .52) continue;
+      const dx = doorX-p.x, dz = doorZ-p.z;
+      const fraction = Math.min(1, t / duration);
+      const y = p.y + (roadY - p.y)*fraction;
+      batch.add(id,p.x + dx*fraction,y,p.z + dz*fraction,Math.atan2(dx,dz),
+        this.elapsed, Math.hypot(dx,dz)*fraction, step);
+    }
+    batch.finish();
+  }
+}

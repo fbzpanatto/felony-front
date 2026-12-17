@@ -10,7 +10,7 @@ import { remapOrganicJunctionWalk } from './organic-junction-walk';
 interface Grade { readonly axis: 'x' | 'z'; readonly curb: number; readonly level: number }
 export interface DistrictSurface {
   readonly id: string;
-  readonly kind: 'road' | 'junction' | 'sidewalk' | 'crossing-ramp' | 'driveway' | 'parcel' | 'base';
+  readonly kind: 'road' | 'junction' | 'sidewalk' | 'driveway' | 'parcel' | 'base';
   readonly finish: 'asphalt' | 'paving' | 'grass';
   readonly bounds: DistrictBounds;
   readonly points?: ConvexDistrictPatch;
@@ -57,14 +57,6 @@ export function buildOrganicDistrictPhysicalSurface(district: OrganicDistrictPla
   }
   const roads = new Map(district.roads.map(road => [road.id, road]));
   const replacements: DistrictSurface[] = [];
-  const ramps = district.reservations.filter(part => part.kind === 'ramp');
-  for (const { id, sourceId, bounds } of ramps) {
-    const road = roads.get(sourceId)!;
-    const axis = road.tangent.x ? 'z' : 'x';
-    const [a, b] = axis === 'x' ? [bounds.minX, bounds.maxX] : [bounds.minZ, bounds.maxZ];
-    const [curb, level] = Math.abs(a - road.start[axis]) < Math.abs(b - road.start[axis]) ? [a, b] : [b, a];
-    replacements.push({ id, kind: 'crossing-ramp', bounds, finish: 'paving', y: road.sidewalk.elevation, grade: { axis, curb, level } });
-  }
   for (const { id, roadId, vehicleArrival } of parcels.parcels) {
     if (!vehicleArrival) continue;
     const road = roads.get(roadId)!;

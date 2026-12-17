@@ -1,5 +1,4 @@
 import { TrafficForecast } from './traffic-forecast';
-import { pedestrianGap } from './pedestrian-gap';
 import { signalApproachBrake, STREET_STOP_MARGIN as STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
@@ -35,7 +34,7 @@ export function civilBudget(rush: number, policeCount: number): number {
   return Math.max(CONFIG.TRAFFIC_CIVIL_FLOOR, Math.round(lerp(CONFIG.MIN_TRAFFIC, CONFIG.MAX_TRAFFIC, rush)) - Math.max(0, policeCount - CONFIG.COP_PATROL_UNITS));
 }
 
-export interface StreetTrafficContext extends SensorContext { readonly entryTarget?: Vehicle | null; isActiveVehicle(vehicle: Vehicle): boolean; readonly player: Vehicle; readonly onFoot?: boolean; readonly time: number; readonly heat: number }
+export interface StreetTrafficContext extends SensorContext { readonly entryTarget?: Vehicle | null; isActiveVehicle(vehicle: Vehicle): boolean; readonly player: Vehicle; readonly time: number; readonly heat: number }
 
 export interface StreetTrafficDeps {
   readonly seed?: string;
@@ -520,14 +519,6 @@ export class StreetTraffic {
     if (!state.passing && blocker && blocker.role !== 'traffic' && blocker.speed < 1) target = Math.min(target, safeSpeed(this.scan.gap - DETOUR_STANDOFF, 0, brake, tau));
     target = Math.min(target, this.detourLimit(t, state, path, remaining, dt, ctx));
     target = Math.min(target, this.yieldLimit(t, state, path, ctx));
-    const walker = ctx.player;
-    const gap = ctx.onFoot ? pedestrianGap(t.pos.x, t.roadY, t.pos.y, t.angle, t.halfLen, t.spec.wid / 2,
-      walker.pos.x, walker.roadY, walker.pos.y) : Infinity;
-    if (gap < 1) {
-      state.queued = true;
-      state.yielding = true;
-    }
-    target = Math.min(target, safeSpeed(gap, 0, brake, tau));
     if (t.escapeCd > 0) { t.escapeCd -= dt; target = 0; }
     const redLimit = state.red ? Math.max(0, stop) / dt : Infinity;
     if (t.receivingShove) {
@@ -538,11 +529,10 @@ export class StreetTraffic {
     }
     const decel = t.receivingShove ? CONFIG.ROLLING_RESIST : decelCap;
     const diff = target - t.speed;
-    if (physical) return Math.min(redLimit, gap/dt, Math.max(0,t.speed+clamp(diff,-decel*dt,t.accelCap*dt)));
+    if (physical) return Math.min(redLimit, Math.max(0,t.speed+clamp(diff,-decel*dt,t.accelCap*dt)));
     const previousSpeed = t.speed;
     t.speed = Math.max(0, t.speed + clamp(diff, -decel * dt, t.accelCap * dt));
     if (state.red && !t.receivingShove) t.speed = Math.min(t.speed, redLimit);
-    if (!t.receivingShove) t.speed = Math.min(t.speed, gap / dt);
     t.braking = diff < -1.5 || (state.red && (previousSpeed > t.speed || t.speed < STOPPED));
     return t.speed;
   }

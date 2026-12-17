@@ -53,7 +53,7 @@ function placeSpan(env: PlotEnv, width: number): Span {
 }
 
 /**
- * Lado da garagem que não cai na faixa de pedestre: -1 esquerda, +1 direita, 0 = fica sem
+ * Lado da garagem que não cai na calçada: -1 esquerda, +1 direita, 0 = fica sem
  * garagem. Garagem com guia rebaixada em cima do cruzamento não existe na vida real.
  */
 function garageSide(env: PlotEnv, span: Span): number {
@@ -122,8 +122,8 @@ function yardProfile(roll: Roll): YardProfile {
 
 /**
  * Recuo + profundidade do corpo do lote, com o REBAIXAMENTO obrigatório do perfil: se o
- * perfil sorteado não deixa `MIN_BODY` de profundidade (ou se o corpo encostaria na faixa
- * de pedestre), cai para o próximo mais curto. Sem isso o 'recuado' num lote raso geraria
+ * perfil sorteado não deixa `MIN_BODY` de profundidade (ou se o corpo encostaria na
+ * calçada), cai para o próximo mais curto. Sem isso o 'recuado' num lote raso geraria
  * corpo de 3-4 m — casa inacabada, que é o pior resultado possível para o item de design.
  * Devolve `null` quando nem o 'jardim' cabe (aí o lote vira quintal, como hoje).
  */

@@ -236,9 +236,9 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.playerMarker.update(this.scene, dt, visible, x, topY, z, this.camD * this.userZoomMult);
   }
 
-  updateCamera(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle = 0, py = 0, shadowGroundY = 0) {
+  updateCamera(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle = 0, py = 0, shadowGroundY = 0, menu = false) {
     if (this.floatingOrigin && followOrigin(renderOrigin, px, pz)) this.rebase();
-    this.followPlayer(dt, px, pz, vx, vz, onFoot, angle, py, shadowGroundY);
+    this.followPlayer(dt, px, pz, vx, vz, onFoot, angle, py, shadowGroundY, menu);
 
     const shadowView = this.activeCamera === this.camThirdPerson ? undefined : this.camIso;
     if (this.sunShadow.update(this.sun, this.renderer, this._sunDir, px, pz, shadowView, shadowGroundY)) {

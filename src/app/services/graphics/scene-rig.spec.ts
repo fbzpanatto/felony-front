@@ -4,6 +4,19 @@ import { PILOT_SUN_DIR } from '../../models/pilot-daylight';
 import { applyIsoFrustum, createSceneLights, SunShadowFollow } from './scene-rig';
 
 describe('Isometric view limits', () => {
+  it('frames the menu car off center and clears both offsets on entering play', () => {
+    const camera = new THREE.OrthographicCamera();
+    const center = new THREE.Vector3();
+    applyIsoFrustum(camera, CONFIG.CAM_ISO_D / 1.4, 16 / 9, .16, -.027);
+    const menu = center.clone().project(camera);
+    expect(menu.x).toBeCloseTo(.32);
+    expect(menu.y).toBeCloseTo(.054);
+    applyIsoFrustum(camera, CONFIG.CAM_ISO_D, 16 / 9);
+    const game = center.project(camera);
+    expect(game.x).toBeCloseTo(0);
+    expect(game.y).toBeCloseTo(0);
+  });
+
   it('caps both dimensions even with an old third-person zoom or a wide viewport', () => {
     for (const aspect of [9 / 16, 16 / 9, 21 / 9, 32 / 9]) {
       const cam = new THREE.OrthographicCamera();

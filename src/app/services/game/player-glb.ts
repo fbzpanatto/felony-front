@@ -48,7 +48,6 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
       node.receiveShadow = true;
     }
   });
-  rig.leftLegGroup.visible = rig.rightLegGroup.visible = rig.bodyGroup.visible = false;
   model.name = character;
   person.add(model);
   const strikeAction = character === 'police-officer' ? action('baton-strike') : undefined;

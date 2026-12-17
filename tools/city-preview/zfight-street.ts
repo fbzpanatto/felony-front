@@ -48,7 +48,7 @@ for (const key of keys) {
   if (ground) {
     const world = new THREE.Matrix4().makeTranslation(i * CONFIG.CHUNK, 0, j * CONFIG.CHUNK);
     for (const [mat, list] of step.value.bk.b) {
-      if (!/^(pilotGrass|pilotCurb|pilotPave|pilotAsphalt|pilotPaint|street|parkRock|parkGravel|parkPath|parkTile|parkWater|parkSoil|sidewalk|asphalt|curb|road|grass|lawn|paving|paint|river|water|crosswalk|apron|driveway)/i.test(mat)) continue;
+      if (!/^(pilotGrass|pilotCurb|pilotPave|pilotAsphalt|pilotPaint|street|parkRock|parkGravel|parkPath|parkTile|parkWater|parkSoil|sidewalk|asphalt|curb|road|grass|lawn|paving|paint|river|water|apron|driveway)/i.test(mat)) continue;
       for (const { geo, matrix } of list) ground.add(mat, geo, world.clone().multiply(matrix));
     }
     continue;

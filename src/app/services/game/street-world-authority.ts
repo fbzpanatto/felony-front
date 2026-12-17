@@ -22,6 +22,7 @@ export interface StreetGarageReceipt extends StreetEventReceipt {
 
 type StreetAction =
   | { readonly kind: 'progress' }
+  | { readonly kind: 'busStop'; readonly index: number }
   | { readonly kind: 'deposit' }
   | { readonly kind: 'withdraw'; readonly instanceId: string }
   | { readonly kind: 'temporaryPolice'; readonly position: StreetPoint }
@@ -50,7 +51,16 @@ export interface StreetRequest {
   readonly trail: readonly StreetTrailSample[];
 }
 
+export interface BusReceipt {
+  readonly accepted: boolean;
+  readonly next: number;
+  readonly passengers: number;
+  readonly paidCents: number;
+  readonly completed: boolean;
+}
+
 export interface StreetResponse {
+  readonly bus?: BusReceipt;
   readonly trafficIds?: readonly string[];
   readonly trafficMs?: number;
   readonly frontier?: ApiFrontier | null;
@@ -104,11 +114,19 @@ export class StreetWorldAuthority {
     this.session = null;
   }
 
-  update(picking = false): void {
+  async serveBusStop(index: number): Promise<BusReceipt | null> {
+    return (await this.send({ kind: 'busStop', index }))?.bus ?? null;
+  }
+
+  update(picking = false, boarding = false): void {
     const session = this.session;
     if (!session || session.entering) return;
     const now = performance.now();
     const pose = this.pose();
+    if (boarding) {
+      if (now >= session.nextSample) this.record(session, pose, now, true);
+      return;
+    }
     this.record(session, pose, now);
     if (!session.reporting && now >= session.nextProgress && session.lastSample
         && (picking || session.lastSample !== session.lastProgressAttempt || this.economy.pending())) {
@@ -303,7 +321,7 @@ export class StreetWorldAuthority {
   private send(action: StreetAction, clickTraffic?: readonly TrafficObservation[]): Promise<StreetResponse | null> {
     const session = this.session;
     if (!session) return Promise.resolve(null);
-    const capture = action.kind === 'deposit' || clickTraffic !== undefined;
+    const capture = action.kind === 'busStop' || action.kind === 'deposit' || clickTraffic !== undefined;
     if (capture) this.record(session, this.pose(), performance.now(), true);
     const capturedAt = capture ? session.lastSample : undefined;
     const operation = session.jobs.then(async () => {
