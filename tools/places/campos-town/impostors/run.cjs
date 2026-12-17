@@ -6,9 +6,10 @@ const { build } = require('esbuild');
 const serra = process.argv.includes('--serra');
 const ground = process.argv.includes('--ground');
 const pathData = process.argv.includes('--drive') ? require('./lod-drive.json')[serra ? 'serra' : 'town'] : null;
-const lod = !!pathData || process.argv.includes('--lod');
+const neighborhoods = process.argv.includes('--neighborhoods');
+const lod = neighborhoods || !!pathData || process.argv.includes('--lod');
 const glbOnly = lod || process.argv.includes('--glb-only');
-const out = path.join(__dirname, '../out', (serra ? 'serra' : 'impostors') + (pathData ? '-drive' : lod ? '-lod' : glbOnly ? '-glb-only' : ground ? '-ground' : '-live'));
+const out = neighborhoods ? path.join(__dirname,'..','out','neighborhoods') : path.join(__dirname, '../out', (serra ? 'serra' : 'impostors') + (pathData ? '-drive' : lod ? '-lod' : glbOnly ? '-glb-only' : ground ? '-ground' : '-live'));
 const assets = 'public/assets/places/campos-town/forest';
 const bake = process.argv.includes('--bake');
 const map = 'public/assets/places/campos-town/v1';
@@ -32,7 +33,7 @@ async function run() {
   });
   const files = new Map([
     ['/assets/places/real-road/guard-post.glb', fs.readFileSync('public/assets/places/real-road/guard-post.glb')],
-    ['/', '<body><script src="/bench.js"></script>'],
+    ['/', '<body><script>var vehicleAssets={}</script><script src="/bench.js"></script>'],
     ['/bench.js', bundle.outputFiles[0].contents],
     ['/map', JSON.stringify({ manifest, tiles, serra, ground, glbOnly, lod, pathData })],
   ]);
@@ -43,6 +44,7 @@ async function run() {
   }
   let chrome;
   const server = http.createServer((req, res) => {
+    if (neighborhoods && /^\/assets\/[a-zA-Z0-9_\/-]+\.(glb|png)$/.test(req.url) && fs.existsSync('public'+req.url)) return res.end(fs.readFileSync('public'+req.url));
     if (files.has(req.url)) return res.end(files.get(req.url));
     if (req.method !== 'POST' || !/^\/(result|error|color\.png|normal\.png|[a-z]+-\d+\.png)$/.test(req.url))
       return res.writeHead(404).end();
@@ -60,7 +62,10 @@ async function run() {
       } else if (!bake) {
         fs.writeFileSync(path.join(out, 'result.json'), body);
         try {
-          if (pathData) {
+          if (neighborhoods) {
+            const rows = JSON.parse(body);
+            console.log(rows.length, 'frames, collisions', Math.max(...rows.map(r=>r.hits)));
+          } else if (pathData) {
             const { drive } = JSON.parse(body);
             if (drive.length !== pathData.length || !drive.some(r => r.drift && r.speed > 100))
               throw Error('Incomplete high-speed replay');
@@ -91,7 +96,7 @@ async function run() {
     if (process.env.SOFTWARE) args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader');
     chrome = spawn(
       process.env.CHROME_BIN || 'google-chrome',
-      [...args, 'http://127.0.0.1:' + server.address().port + '/'],
+      [...args, 'http://127.0.0.1:' + server.address().port + (neighborhoods ? '/#neighborhoods' : '/')],
       { stdio: ['ignore', 'ignore', 'inherit'] }
     );
     const timeout = setTimeout(() => chrome.kill(), 300000);

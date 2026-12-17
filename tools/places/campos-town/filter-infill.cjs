@@ -20,7 +20,7 @@ buildSync({
 const { TownPack, TownWorld, townGround, planLot, drain } = require(outfile);
 fs.unlinkSync(outfile);
 fs.rmdirSync(dir);
-const { manifest, tiles, original } = JSON.parse(fs.readFileSync(0,'utf8'));
+const { manifest, tiles, original, review } = JSON.parse(fs.readFileSync(0,'utf8'));
 const pack = new TownPack({ ...manifest, tiles },tiles);
 const world = new TownWorld(pack);
 const floors = new Map();
@@ -62,16 +62,28 @@ function separate(a,b) {
   return false;
 }
 
-const fixed = [], infill = [], rejected = [];
+function levelSite(tile,site) {
+  const [x,y,z] = site;
+  for (let k=0; k<8; k++) {
+    const h = floor(tile)(x/100+3*Math.cos(k*Math.PI/4),z/100+3*Math.sin(k*Math.PI/4));
+    if (Math.abs(h-y/100) >= .025) return false;
+  }
+  return true;
+}
+
+const fixed = [], infill = [], rejected = [], protect = [];
 for (const [i,tile] of tiles.entries()) {
   for (const [j,site] of (tile.terraces ?? []).entries()) {
     const lot = planLot(pack,tile,site,floor(tile));
-    if (j < original[i]) fixed.push(lot);
+    if (j < original[i]) {
+      fixed.push(lot);
+      if (review && (!levelSite(tile,site) || !fits(lot))) protect.push(lot);
+    } else if (review && !levelSite(tile,site)) rejected.push([i,j]);
     else infill.push({lot,i,j});
   }
 }
 for (const {lot,i,j} of infill) {
-  if (fits(lot) && fixed.every(other => separate(lot,other))) fixed.push(lot);
+  if (!protect.some(p => Math.hypot(p.x-lot.x,p.z-lot.z)<23) && fits(lot) && fixed.every(other => separate(lot,other))) fixed.push(lot);
   else rejected.push([i,j]);
 }
 process.stdout.write(JSON.stringify(rejected));

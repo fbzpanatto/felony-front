@@ -5,6 +5,7 @@ import type { Terrace } from './town-earthworks';
 import { hillside } from './hillside-houses';
 import { grove } from './town-habitat';
 import type { TownPack, TownTile } from './town-pack';
+export const COURTYARD_REACH = 15;
 
 export const urbanBuildings = {
   [hillside]: { frontage: 'wood', half: .506, back: .431, front: .478, size: 8, min: 7.5 },
@@ -74,12 +75,23 @@ function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: n
   let neighbors = 0;
   for (let i = tile.i-1; i <= tile.i+1; i++) for (let j = tile.j-1; j <= tile.j+1; j++) {
     for (const other of pack.tile(i,j)?.terraces ?? []) {
-      if (other !== site && (other[0]-site[0])**2 + (other[2]-site[2])**2 < 15000**2) neighbors++;
+      if (other[6] !== COURTYARD_REACH && other !== site && (other[0]-site[0])**2 + (other[2]-site[2])**2 < 15000**2) neighbors++;
     }
   }
   const variant = hash2(site[0] + 17, site[2]);
   const urban = hash2(site[0], site[2] + 93);
   const tourist = capivari < 1100 || /Jaguaribe|Adhemar|Ademar|Emílio Ribas|Engenheiro Gustavo Kaiser/.test(street);
+  if (site[6] === COURTYARD_REACH) {
+    if (shopping || capivari < 450) return variant < .55 ? 'loja-com-arcadas' : 'chocolateria';
+    if (Math.abs(pack.naturalHeight(tile,x,z)-site[1]/100) > 2) return hillside;
+    if (road.highway !== 'residential' || neighbors >= 8) {
+      if (variant < .25) return 'loja-com-apartamentos';
+      if (variant < .42) return 'bloco-residencial';
+      if (variant < .52) return 'mercado-de-bairro';
+    }
+    if (neighbors < 3 && variant < .33) return 'cabana-triangular';
+    return variant < .55 ? 'sobrado-estreito' : variant < .78 ? 'casa-terrea-urbana' : 'sobrado-geminado';
+  }
   if (shopping || capivari < 320) {
     if (roll < .16) return 'chocolateria';
     if (roll < .33) return 'loja-com-arcadas';

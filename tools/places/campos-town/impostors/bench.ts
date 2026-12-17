@@ -1,3 +1,4 @@
+import { neighborhoodDrive } from './neighborhood-drive';
 import { drive, driveSectors } from './lod-drive';
 import { forestStats } from '../../../../src/app/services/places/campos-town/forest-frame';
 import { glbOnlyTrial } from './glb-only';
@@ -76,6 +77,7 @@ async function main() {
     scene.add(sun.target);
     new ShadowCache().install(renderer, sun, scene, cull);
   }
+  if (location.hash === "#neighborhoods") return neighborhoodDrive(world,scene,renderer,sun,materials,assets,cull);
   for (let variant = 0; variant < 2; variant++) {
     const stream = new TownStream(world, scene, materials, variant ? assets : baseline);
     for (const tile of sectors.values()) {

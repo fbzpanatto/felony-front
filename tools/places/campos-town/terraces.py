@@ -31,7 +31,7 @@ def girardi_frontage(tiles, tile_at):
         raise ValueError('Recheck Girardi frontage against the street survey')
 
 
-def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, infill=False, compact=False):
+def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, infill=False, compact=False, courtyard=False):
     """Store one survey anchor per buildable bench. No extra terrain grid."""
     blocked, reserves = defaultdict(list), defaultdict(list)
 
@@ -101,7 +101,10 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
                 for k in range(steps):
                     t = (k+.5)/steps
                     x, n = a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
-                    for offset in ((23,21,25) if compact and local and not wide else (reach,)):
+                    offsets = (23,21,25) if compact and local and not wide else (reach,)
+                    if courtyard:
+                        offsets = (24,27,22,28.5,21) if local and not wide else (reach,reach+2)
+                    for offset in offsets:
                         p = x+offset*dx, n+offset*dy
                         if hypot(*p) < 190 or not inside(p):
                             continue
@@ -130,7 +133,7 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
 
     limit, outer = (3.6, 5.8) if infill else (2, 4)
     if compact:
-        limit, outer = 4.5, 7
+        limit, outer = (6, 8) if courtyard else (4.5, 7)
     planned = []
     for ((x,n), level, way, dx, dy), samples in zip(candidates, heights):
         p = x,n
@@ -141,7 +144,9 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
             continue
         if compact:
             spacing = 17 if streets[way]['highway'] == 'residential' else 20
-            if any(dist(p, q) < (min(32, spacing + abs(level-h)) if dx*u+dy*v > .92 else 26)
+            if courtyard:
+                spacing = 13.5
+            if any(dist(p, q) < (min(32, spacing + abs(level-h)) if dx*u+dy*v > .92 else (20 if courtyard else 26))
                    for q, h, u, v in neighbors[cell]):
                 continue
         owner = tiles.get(tile_at(x,-n))
@@ -151,6 +156,8 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
         if not fits(p, height, cell):
             continue
         site = [round(x*100), round(height*100), round(-n*100), way, round(-dx*1000), round(dy*1000)]
+        if courtyard:
+            site.append(15)
         planned.append((owner, site))
         reserve(p, height, dx, dy)
     valid = [True] * len(planned)

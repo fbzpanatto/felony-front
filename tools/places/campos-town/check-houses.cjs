@@ -24,7 +24,7 @@ function loadModel(T, type, folder) {
   return new T.Mesh(geometry, new T.MeshStandardMaterial());
 }
 
-module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, townHouses, buildings, urbanBuildings, houseLevel, ChunkViewCull, STATIC_SHADOW }, pack) {
+module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, parkingPlan, furniturePlan, townHouses, buildings, urbanBuildings, houseLevel, ChunkViewCull, STATIC_SHADOW }, pack) {
   const models = new Map(Object.keys(buildings).map(type => {
     const folders = type in urbanBuildings ? ['buildings/urban','buildings/urban/lod1','buildings/urban/lod2'] : ['places/campos-town/houses'];
     return [type, folders.map(folder => loadModel(T, type, folder))];
@@ -41,6 +41,7 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
   const counts = {}, floors = new Map(), seamPoints = [];
   const matrix = new T.Matrix4();
   const point = (u, v) => new T.Vector3(u, 0, v).applyMatrix4(matrix);
+  let parked = 0;
   const lots = [], connections = [], normal = new T.Vector2();
   function check(tile, floor, streets, barriers) {
     floors.set(tile, floor);
@@ -55,7 +56,18 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
       }
       assert(streets.parapet(4246.4,-3602) > .8, 'Missing bridge protection');
     }
-    lots.push(...townHouses(root, pack, tile, models, walls, floor, undefined, access));
+    const local = townHouses(root, pack, tile, models, walls, floor, undefined, access);
+    lots.push(...local);
+    const furnitureSites = furniturePlan(pack,tile,local);
+    for (const { x,z,lot } of parkingPlan(pack,tile,local,furnitureSites,floor)) {
+      const { fx,fz } = lot;
+      for (const u of [-1,0,1]) for (const v of [-2.1,0,2.1]) {
+        const a = x+fz*u+fx*v, b = z-fx*u+fz*v;
+        assert(pack.clearance(a,b,10,true) > 3.5, 'Parking on pavement at '+[a,b]);
+        assert(!walls.push(a,b,.25,normal,'foot'), 'Parking inside structure at '+[a,b]);
+      }
+      parked++;
+    }
     for (const i of streets.spans) for (const side of [-1,1]) {
       if (streets.skipEdge(streets.sections[i], side)) continue;
       for (const s of [streets.sections[i], streets.sections[i+1]]) {
@@ -183,6 +195,8 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
     assert(paints.size >= 6);
     assert.equal(counts['capela-da-serra'], 1);
     assert.equal(counts['estacao-da-vila'], 1);
+    assert(parked > 0);
+    console.log('Off-street parking', parked);
     console.log('Campos buildings', counts);
   };
   return check;

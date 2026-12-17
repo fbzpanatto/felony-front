@@ -1,9 +1,12 @@
+import { compactLevels } from './town-geometry';
+import { customers } from './town-customers';
+import { parkedCars, parkingPlan } from './town-forecourts';
 import { paintAccess, paintSquare } from './town-access';
 import { gardenBeds } from './park-gardens';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { parkBatch, parkLevels } from './park-lod';
-import type { Lot } from './town-lots';
+import { buildings, type Lot } from './town-lots';
 import { furniturePlan, furniture, type Item } from './furniture-plan';
 import type { TownPack, TownTile } from './town-pack';
 import { domingosTile, chavesTile, gazeboTile, capivariTile } from './park-surfaces';
@@ -26,6 +29,7 @@ function asset(name: string, waterline: number) {
       console.warn('Keeping full park model', name, error);
       return [mesh.geometry as T.BufferGeometry];
     });
+    compactLevels(levels);
     return { levels, material: mesh.material };
   }).catch((error: unknown) => {
     cache.delete(name);
@@ -51,7 +55,9 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
   const batches = new Map<Item, Placement[]>();
   const ctx = (overlay.image as HTMLCanvasElement).getContext('2d')!;
   paintSquare(ctx,tile);
-  for (const { item,x,z,yaw,platform } of furniturePlan(pack,tile,lots)) {
+  const sites = furniturePlan(pack,tile,lots);
+  const placed: typeof sites = [];
+  for (const { item,x,z,yaw,platform } of sites) {
     const [,w,d] = furniture[item];
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const levels = [-w,w].flatMap(u => [-d,d].map(v => floor(x+u*c+v*s,z-u*s+v*c)));
@@ -60,10 +66,18 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
     if (platform) {
       paintAccess(ctx,tile,platform.lot,pack,platform.side,platform.end);
     }
+    placed.push({ item,x,z,yaw });
     const spots = batches.get(item) ?? [];
     spots.push([x,base-.025,z,yaw]);
     batches.set(item,spots);
   }
+  const stalls = parkingPlan(pack,tile,lots,sites,floor);
+  for (const { lot,side,x,y,z } of stalls) {
+    paintAccess(ctx,tile,lot,pack,side,lot.size*buildings[lot.type].front+6.2);
+    fence(edges,[x,y,z,lot.yaw],.94,2.1);
+  }
+  parkedCars(root,stalls);
+  customers(root,pack,placed,floor);
   if (!plaza && !capivariTile(tile) && !batches.size) return;
   let retired = false;
   root.addEventListener('removed', () => { retired = true; });

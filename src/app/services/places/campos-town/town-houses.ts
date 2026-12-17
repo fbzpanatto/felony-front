@@ -1,3 +1,6 @@
+import { detectMultiDraw, drawFacade, groupFacades } from './facade-batch';
+import { batchTown } from './town-batches';
+import { compactLevels } from './town-geometry';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { hash2 } from '../../../models/utils';
@@ -25,13 +28,19 @@ export function houseAssets(): Promise<Models> {
 async function loadModels(): Promise<Models> {
   const loader = new GLTFLoader();
   const models = new Map<Asset, House[]>();
+  const atlases = new Map<T.Material,Uint8Array>();
   const load = async (path: string, modular: boolean): Promise<House> => {
-    const { scene } = await loader.loadAsync(path);
+    const { scene,parser } = await loader.loadAsync(path);
     const model = scene.getObjectByProperty('isMesh', true);
     if (!(model instanceof T.Mesh) || !(model.material instanceof T.MeshStandardMaterial) || !model.material.map) {
       throw new Error('Invalid Campos building: ' + path);
     }
-    if (modular) hillsideMaterial(model.material);
+    if (modular) {
+      hillsideMaterial(model.material);
+      const image = parser.json.images?.[0]?.bufferView;
+      if (Number.isInteger(image)) atlases.set(model.material,new Uint8Array(await parser.getDependency('bufferView',image)));
+    }
+    compactLevels([model.geometry]);
     model.geometry.computeBoundingSphere();
     return model as House;
   };
@@ -54,9 +63,28 @@ async function loadModels(): Promise<Models> {
     if (result.status === 'rejected') console.warn('Campos building unavailable', result.reason);
   }
   if (!models.size) throw new Error('No Campos buildings available');
+  const ground = models.get(hillside), upper = models.get(upperStorey);
+  if (ground && upper) upper.forEach((floor,i) => {
+    const shared = ground[i]?.material, original = floor.material;
+    const a = shared && atlases.get(shared), b = atlases.get(original);
+    if (!shared || shared === original || !a || !b || a.length !== b.length || !a.every((v,k) => v === b[k]) ||
+        shared.roughness !== original.roughness || shared.metalness !== original.metalness) return;
+    floor.material = shared;
+    original.map?.dispose();
+    original.dispose();
+  });
+  const urbanTypes: Building[] = ['sobrado-estreito','casa-terrea-urbana','loja-com-apartamentos','sobrado-geminado',
+    'loja-com-arcadas','clinica-compacta','bloco-residencial','mercado-de-bairro'];
+  const local: Building[] = ['casa-serrana','casa-hortensias','casa-araucaria','chale-alpino',
+    'residencial-pinhal','residencial-mantiqueira','residencial-serrano','pousada-enxaimel'];
+  for (const level of [2,1,0]) {
+    const choices = level ? urbanTypes : local;
+    groupFacades(choices.flatMap(type => models.get(type)?.[level] ?? []));
+  }
   return models;
 }
 
+const box = new T.Box3();
 const sphere = new T.Sphere();
 const eye = new T.Vector3();
 const tones = [0xfff5e7, 0xe4e5dd, 0xffe6d7, 0xf4f1ff, 0xffffff].map(color => new T.Color(color));
@@ -100,6 +128,7 @@ export function houseLevel(distanceSq: number, previous: number): number {
 
 interface Instance {
   bounds: T.Sphere;
+  box: T.Box3;
   matrix: T.Matrix4;
   color: T.Color;
   level: number;
@@ -116,8 +145,17 @@ function renderLots(root: T.Group, type: Building, models: House[], lots: Lot[],
     for (let floor = 0; floor < count; floor++) {
       const transform = floor ? matrix.clone().setPosition(x, base + floor * vertical * storeyHeight, z) : matrix;
       const color = type === hillside ? facade(lot, floor) : tones[Math.floor(hash2(Math.round(100*z), Math.round(100*x)) * tones.length)];
-      const bounds = (floor ? upper! : models)[0].geometry.boundingSphere!.clone().applyMatrix4(transform);
-      (floor ? floors : ground).push({ bounds, matrix: transform, color, level: -1 });
+      const choices = floor ? upper! : models;
+      const geometry = choices[0].geometry;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      const bounds = geometry.boundingSphere!.clone().applyMatrix4(transform);
+      const box = geometry.boundingBox!.clone();
+      for (const lod of choices) {
+        if (!lod.geometry.boundingBox) lod.geometry.computeBoundingBox();
+        box.union(lod.geometry.boundingBox!);
+      }
+      box.applyMatrix4(transform);
+      (floor ? floors : ground).push({ bounds, box, matrix: transform, color, level: -1 });
     }
   }
   renderInstances(root, type, models, ground);
@@ -129,6 +167,7 @@ function renderInstances(root: T.Group, type: Asset, models: House[], houses: In
     const mesh = new T.InstancedMesh(model.geometry, model.material, houses.length);
     mesh.name = 'Campos · ' + type + (level ? ' · LOD' + level : '');
     mesh.receiveShadow = true;
+    mesh.onBeforeRender = detectMultiDraw;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     houses.forEach(({ matrix, color }, index) => {
       mesh.setMatrixAt(index, matrix);
@@ -143,7 +182,7 @@ function renderInstances(root: T.Group, type: Asset, models: House[], houses: In
   });
   const slots = meshes.map(() => houses.slice());
   const changed = meshes.map(() => false);
-  onChunkView(root, (camera, frustum, offset, focus) => {
+  onChunkView(root, (camera, frustum, offset, focus, _frame, scene) => {
     if (focus) eye.copy(focus);
     else eye.copy(camera.position).sub(offset);
     for (const mesh of meshes) mesh.count = 0;
@@ -153,6 +192,7 @@ function renderInstances(root: T.Group, type: Asset, models: House[], houses: In
       sphere.copy(house.bounds).translate(offset);
       if (!frustum.intersectsSphere(sphere)) continue;
       house.level = meshes.length === 1 ? 0 : houseLevel(distanceSq, house.level);
+      if (!frustum.intersectsBox(box.copy(house.box).translate(offset))) continue;
       const mesh = meshes[house.level];
       const slot = mesh.count++;
       if (slots[house.level][slot] === house) continue;
@@ -164,7 +204,9 @@ function renderInstances(root: T.Group, type: Asset, models: House[], houses: In
     for (let i = 0; i < meshes.length; i++) {
       const mesh = meshes[i];
       mesh.visible = mesh.count > 0;
-      if (!mesh.visible || !changed[i]) continue;
+      if (!mesh.visible) continue;
+      if (!drawFacade(scene,mesh)) batchTown(scene,mesh);
+      if (!changed[i]) continue;
       changed[i] = false;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
