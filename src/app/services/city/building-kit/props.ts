@@ -240,9 +240,3 @@ export function pondGeo(): THREE.BufferGeometry {
     return f.build();
   });
 }
-
-export function parkedCar(glass: boolean): THREE.BufferGeometry {
-  return cached(`parked${glass ? 1 : 0}`, () => (glass
-    ? block(0, 0.9, -0.2, 1.54, 0.34, 2.14)
-    : merged([block(0, 0.48, 0, 1.8, 0.52, 4.2), block(0, 0.9, -0.2, 1.46, 0.46, 2.02)])));
-}

@@ -49,6 +49,13 @@ describe('water surface', () => {
         const still = sample(0), moving = sample(1 / 128);
         expect(moving.some((value, i) => Math.abs(value - still[i]) > 2)).toBeTrue();
       }
+      geometry.setAttribute('waterFlow',new THREE.Float32BufferAttribute([0,1,0,1,0,1,0,1],2));
+      mesh.material = inlandWater();
+      const upstream = sample(0), downstream = sample(1/128);
+      expect(downstream.some((value,i) => Math.abs(value-upstream[i]) > 2)).toBeTrue();
+      const wrapped = sample(1);
+      expect(wrapped).toEqual(upstream);
+      geometry.deleteAttribute('waterFlow');
       const lake = inlandWater(capivariReflection);
       expect(lake).toBe(inlandWater(capivariReflection));
       expect(lake).not.toBe(inlandWater());

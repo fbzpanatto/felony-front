@@ -2,13 +2,12 @@ import { CAMPOS_TOP } from '../../../models/world-descriptor';
 import { CAPIVARI_LINE } from './bus-line';
 import type { TownPassengers } from './town-passengers';
 import { compactLevels } from './town-geometry';
-import { parkedCars, parkingPlan } from './town-forecourts';
 import { paintAccess, paintSquare } from './town-access';
 import { gardenBeds } from './park-gardens';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { parkBatch, parkLevels } from './park-lod';
-import { buildings, type Lot } from './town-lots';
+import type { Lot } from './town-lots';
 import { furniturePlan, furniture, type Item } from './furniture-plan';
 import type { TownPack, TownTile } from './town-pack';
 import { domingosTile, chavesTile, gazeboTile, capivariTile } from './park-surfaces';
@@ -78,12 +77,6 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
     spots.push(spot);
     batches.set(item,spots);
   }
-  const stalls = parkingPlan(pack,tile,lots,sites,floor);
-  for (const { lot,side,x,y,z } of stalls) {
-    paintAccess(ctx,tile,lot,pack,side,lot.size*buildings[lot.type].front+6.2);
-    fence(edges,[x,y,z,lot.yaw],.94,2.1);
-  }
-  parkedCars(root,stalls);
   if (!plaza && !capivariTile(tile) && !batches.size) return;
   let retired = false;
   root.addEventListener('removed', () => { retired = true; });

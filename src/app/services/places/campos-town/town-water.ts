@@ -8,10 +8,10 @@ interface Reach { a: Station; b: Station; inv: number; radius: number; narrow: b
 interface Lake { ring: Point[]; level: number }
 interface Cell { reaches: Reach[]; lakes: Lake[]; stream?: boolean }
 
-const CELL = 32;
+export const CELL = 32;
 const STREAM_MARGIN = 2.6;
 const BANK = 22;
-const key = (i: number, j: number) => i * 65536 + j;
+export const key = (i: number, j: number) => i * 65536 + j;
 
 function joinedLines(pack: TownPack, kind: string) {
   const lines = pack.manifest.features.filter(f => f.kind === kind).map(({ p }) =>
@@ -34,7 +34,7 @@ function joinedLines(pack: TownPack, kind: string) {
   return lines.filter(line => line.length > 1);
 }
 
-function lakeDistance(ring: Point[], x: number, z: number): number {
+export function lakeDistance(ring: Point[], x: number, z: number): number {
   let inside = false, best = Infinity;
   for (let i = 0, j = ring.length-1; i < ring.length; j = i++) {
     const a = ring[j], b = ring[i], dx = b.x-a.x, dz = b.z-a.z;
@@ -48,7 +48,7 @@ function lakeDistance(ring: Point[], x: number, z: number): number {
 }
 
 export class TownWater {
-  private readonly cells = new Map<number, Cell>();
+  readonly cells = new Map<number, Cell>();
 
   constructor(private readonly pack: TownPack) {
     for (const ring of joinedLines(pack, 'water')) {

@@ -1,5 +1,4 @@
 import type { GraphicsService } from '../graphics.service';
-import { parkedCar } from './building-kit';
 import type { Buckets } from './buckets';
 import type { Rect } from './geometry';
 import type { Lot } from './lot';
@@ -14,7 +13,6 @@ type Roll = (salt: number) => number;
 
 const MIN_SIDE = 7;
 const S_YARD = 2400, S_SHRUB = 2500;
-const CAR_KEYS: readonly string[] = ['carRed', 'carBlue', 'carWhite', 'carGrey', 'carYellow'];
 
 const ZONE_YARDS: Readonly<Record<Zone, readonly Yard[]>> = {
   downtown: ['terrace', 'garden', 'parking', 'court'],
@@ -103,18 +101,12 @@ function pool(s: Site): void {
   s.plant(null, s.su / 2 - 1.5, s.sv / 2 - 1.5, 1, 3);
 }
 
-function parking(s: Site, roll: Roll): void {
+function parking(s: Site): void {
   s.floor('lotAsphalt', 0, 0, s.su, s.sv, 'paved');
   const cols = Math.max(2, Math.floor((s.su - 1) / 2.9));
-  const y = GROUND;
   for (let c = 0; c < cols; c++) {
     const u = (c - (cols - 1) / 2) * 2.9;
     s.floor('lotLine', u + 1.45, -s.sv / 2 + 2.8, 0.1, 5.2, 'paved');
-    if (roll(S_YARD + c) < 0.36) continue;
-    const key = CAR_KEYS[Math.floor(roll(S_YARD + 30 + c) * CAR_KEYS.length)];
-    s.geo(key, parkedCar(false), u, y, -s.sv / 2 + 2.8, 1, 1, 1);
-    s.geo('shopGlass', parkedCar(true), u, y, -s.sv / 2 + 2.8, 1, 1, 1);
-    s.block(u, -s.sv / 2 + 2.8, 1.9, 4.3);
   }
 }
 
@@ -132,6 +124,6 @@ export function buildCourtyard(bk: Buckets, lot: Lot, gfx: GraphicsService, r: R
     case 'terrace': terrace(s, style, roll); break;
     case 'court': if (sv >= 12) sportsCourt(s, roll); else garden(s, roll); break;
     case 'pool': if (sv >= 10) pool(s); else garden(s, roll); break;
-    case 'parking': parking(s, roll); break;
+    case 'parking': parking(s); break;
   }
 }

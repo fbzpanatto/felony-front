@@ -346,7 +346,8 @@ export function riverTile(seed: string, rect: DistrictBounds, network: StreetNet
   return { beds, decks, spans };
 }
 
-export function riverGeometry(beds: readonly RiverBed[], origin: DistrictPoint): ReadonlyMap<RiverMaterial, THREE.BufferGeometry> {
+export function riverGeometry(beds: readonly RiverBed[], origin: DistrictPoint, seed: string): ReadonlyMap<RiverMaterial, THREE.BufferGeometry> {
+  const flow: number[] = [];
   const batches = new Map<RiverMaterial, { vertices: number[]; normals: number[]; uv: number[]; indices: number[] }>();
   for (const { polys } of beds) for (const { material, points } of polys) {
     const batch = batches.get(material) ?? { vertices: [], normals: [], uv: [], indices: [] };
@@ -363,6 +364,11 @@ export function riverGeometry(beds: readonly RiverBed[], origin: DistrictPoint):
       batch.vertices.push(x - origin.x, y, z - origin.z);
       batch.normals.push(normal.x, normal.y, normal.z);
       batch.uv.push(x / tile, z / tile);
+      if (material === 'water') {
+        const dz = (riverCentreZ(seed,x*100+300)-riverCentreZ(seed,x*100-300))/600;
+        const speed = .72/Math.hypot(1,dz);
+        flow.push(speed,dz*speed);
+      }
     }
     for (let i = 1; i < points.length - 1; i++) batch.indices.push(start, start + (flip ? i + 1 : i), start + (flip ? i : i + 1));
   }
@@ -371,6 +377,7 @@ export function riverGeometry(beds: readonly RiverBed[], origin: DistrictPoint):
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(batch.vertices, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(batch.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(batch.uv, 2));
+    if (material === 'water') geometry.setAttribute('waterFlow',new THREE.Float32BufferAttribute(flow,2));
     geometry.setIndex(batch.indices);
     return [material, geometry];
   }));

@@ -593,7 +593,7 @@ export class StreetCityChunkSource {
       }
       yield;
       const beds = tiles.flatMap(tile => tile.riverBeds.get(key) ?? []);
-      for (const [material, geometry] of riverGeometry(beds, origin)) {
+      for (const [material, geometry] of riverGeometry(beds, origin, this.seed)) {
         ownedGeos.push(geometry);
         bk.add(material, geometry, identity);
       }

@@ -1,6 +1,6 @@
 import { GREENERY } from '../../models/greenery';
 import type { GraphicsService } from '../graphics.service';
-import { parkedCar, pondGeo, pyramidGeo } from './building-kit';
+import { pondGeo, pyramidGeo } from './building-kit';
 import { fountainGeo, fountainWater } from './park-kit';
 import type { Buckets } from './buckets';
 import { LAYER, Rect } from './geometry';
@@ -37,11 +37,10 @@ const BIG_PARK = 50;
 const BIG_TREE = 1.8;
 const CLUSTER = 4;
 const S_CLEARING = 1300;
-const CAR_KEYS: readonly string[] = ['carRed', 'carBlue', 'carWhite', 'carGrey', 'carYellow'];
 const CAR_W = 2.9;
 const CAR_L = 5.6;
 const AISLE = 6.4;
-const S_TREE_X = 500, S_TREE_Z = 700, S_TREE_SKIP = 900, S_BENCH = 1100, S_MISC = 1200;
+const S_TREE_X = 500, S_TREE_Z = 700, S_TREE_SKIP = 900, S_BENCH = 1100;
 
 function lawn(p: Park): void {
   p.lot.kind = 'park';
@@ -195,7 +194,7 @@ function playground(p: Park): void {
 }
 
 function carLot(p: Park): void {
-  const { bk, lot, f, su, sv, roll } = p;
+  const { bk, lot, f, su, sv } = p;
   lot.kind = 'service';
   lot.paint(bk, 'lotAsphalt', rectOf(f, 0, 0, su, sv), 'paved');
   const cols = Math.max(2, Math.floor((su - 1) / CAR_W));
@@ -209,16 +208,6 @@ function carLot(p: Park): void {
       for (let c = 0; c < cols; c++) {
         const u = (c - (cols - 1) / 2) * CAR_W;
         lot.paint(bk, 'lotLine', rectOf(f, u + CAR_W / 2, v, 0.12, CAR_L), 'paved');
-        if (roll(S_MISC + c * 11 + r * 3 + (side > 0 ? 1 : 0)) < 0.34) continue;
-        const key = CAR_KEYS[Math.floor(roll(S_MISC + 200 + c * 7 + r) * CAR_KEYS.length)];
-        const s = rectOf(f, u, v, 1.9, 4.3);
-        const ry = (f.alongX ? 0 : Math.PI / 2) + (side > 0 ? Math.PI : 0);
-        bk.in(LAYER.mobiliario, () => {
-          bk.geo(key, parkedCar(false), s.x, GROUND, s.z, 1, 1, 1, ry);
-          bk.geo('shopGlass', parkedCar(true), s.x, GROUND, s.z, 1, 1, 1, ry);
-        });
-        lot.surface(s);
-        bk.solid(s.x, s.z, s.sx / 2, s.sz / 2);
       }
     }
   }
