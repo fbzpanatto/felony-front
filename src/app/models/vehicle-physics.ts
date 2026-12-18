@@ -327,6 +327,9 @@ export class VehiclePhysics {
     const transfer = vehicle.role === 'player' && S.cls === 'car' && adapter?.weightTransfer !== false
       && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0 && vehicle.speed > 2 && dt > 0;
     if (!transfer) this.load.reset();
+    const tuning = transfer ? S.suspensionTuning : undefined;
+    const frontBalance = this.load.axleGrip(tuning?.frontBalance);
+    const rearBalance = this.load.axleGrip(tuning?.rearBalance);
     const frontShift = this.load.frontShift;
     const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
     let powerSlipAngle = 0;
@@ -338,9 +341,9 @@ export class VehiclePhysics {
       const maxG = (S.maxLateralG || 0.80) * surfaceGrip;
       const support = Math.sign(rawYaw * vehicle.speed) * bankForce;
       const lateralLimit = Math.max(.001, maxG * 9.81 + support);
-      const maxYaw = lateralLimit / vAbs;
+      const maxYaw = lateralLimit * frontBalance / vAbs;
       const powerOversteer = S.drivetrain === 'rwd' || !S.drivetrain ? S.powerOversteer ?? 0 : 0;
-      yaw = clamp(rawYaw * (1 + frontShift), -maxYaw, maxYaw);
+      yaw = clamp(rawYaw * (1 + frontShift) * frontBalance, -maxYaw, maxYaw);
       if (support > 0) bankForce -= Math.sign(bankForce)*Math.max(0, Math.abs(yaw)*vAbs - maxG*9.81);
       if ((powerOversteer > 0 || S.drivetrain === 'fwd') && vehicle.speed > CONFIG.POWER_SLIP_MIN_SPEED
         && !this.driftContact.blocked && !ctl.handbrake && !vehicle.drifting && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0) {
@@ -459,15 +462,15 @@ export class VehiclePhysics {
     if (dt > 0 && vehicle.drifting && vehicle.role === 'player' && S.cls === 'car' && adapter?.driftAxles !== false) {
       const bodyRate = (vehicle.angle - startAngle) / dt + this.driftYawRate * vehicle.driftCarry * yawScale;
       const limit = (S.maxLateralG || 0.8) * surfaceGrip * 9.81;
-      vl = driftLateralSpeed(vf, vl, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip, grip, limit * this.load.cornerGrip, dt, frontShift);
+      vl = driftLateralSpeed(vf, vl, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip * frontBalance, grip * rearBalance, limit * this.load.cornerGrip, dt, frontShift);
     } else {
-      const rearGrip = grip * (1 - frontShift) * this.load.cornerGrip;
+      const rearGrip = grip * rearBalance * (1 - frontShift) * this.load.cornerGrip;
       const lateralRetention = Math.exp(-rearGrip * dt);
       vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
     }
     if (transfer) {
       const longitudinal = (vehicle.speed - before) / dt + 9.81 * grade;
-      this.load.step(dt, longitudinal, (vl - initialLateral) / dt, S.hgt, vehicle.wheelbase, S.wid);
+      this.load.step(dt, longitudinal, (vl - initialLateral) / dt, S.hgt, vehicle.wheelbase, S.wid, tuning);
     }
     if (vAbs > .05) vl += bankForce * dt;
     vehicle.lateral = vl;

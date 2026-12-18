@@ -1,3 +1,4 @@
+import { suspensionTuning } from '../../models/suspension-tuning';
 import { VehicleType } from '../../models/types';
 import { CatalogService } from '../catalog.service';
 import { PartsService } from '../parts.service';
@@ -120,7 +121,10 @@ export class VehicleSpecs {
     }
     // O desbloqueio poda o avançado na APLICAÇÃO (Fase 2): campo cuja peça
     // saiu do carro não gera efeito — e volta sozinho se a peça retornar.
-    const acerto = modsDoSetup(setup, envelopeDoSetup(tiers), desbloqueiosDoAvancado(tiers));
+    const unlocked = desbloqueiosDoAvancado(tiers);
+    const acerto = modsDoSetup(setup, envelopeDoSetup(tiers), unlocked);
+    const tuning = suspensionTuning(setup, unlocked);
+    if (tuning) spec.suspensionTuning = tuning;
     const tire = preview?.slot === 'tire' ? preview : this.parts.partInSlot(carId, 'tire')?.def;
     applyPartMods(spec, [...this.parts.modsFor(carId, preview), acerto], tire?.mods.grip);
   }
