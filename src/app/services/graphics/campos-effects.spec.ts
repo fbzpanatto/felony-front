@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
 import { CAMPOS_TOP, TILE_DEPTH_M } from '../../models/world-descriptor';
 import { GraphicsService } from '../graphics.service';
-import { beamPose, beamShape, updateTownHeadlights } from '../places/campos-town/town-headlights';
+import { beamPose, beamShape, bodyShape, updateTownHeadlights } from '../places/campos-town/town-headlights';
 import { loadTown } from '../places/campos-town/town-loader';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
 import { ParticleFx } from './particle-fx';
@@ -99,6 +99,9 @@ describe('Campos ground effects', () => {
       updateTownHeadlights(car,null,true);
       expect(beamShape.z).toBe(0);
       expect(car.beam.visible).toBeTrue();
+      expect(bodyShape.z).toBeGreaterThan(0);
+      updateTownHeadlights(car,null,false);
+      expect(bodyShape.z).toBe(0);
     } finally {
       updateTownHeadlights(car,null,false);
     }

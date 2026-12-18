@@ -118,7 +118,7 @@ describe('Traffic headlights', () => {
       groundY: (x, z) => 980 + (x - 6000) * .04 - .12 * Math.abs(z + 47000 - vehicle.halfLen - 5)
         + (drop && z > -46994 ? 5 : 0),
     });
-    const draw = () => lights.update(scene, texture, 6000, 980, -47000, [vehicle], []);
+    const draw = () => lights.update(scene, texture, 6000, 980, -46995, [vehicle], []);
     draw();
     const mesh = batch();
     expect(mesh.visible).toBeTrue();
@@ -131,5 +131,6 @@ describe('Traffic headlights', () => {
     drop = true;
     draw();
     expect(mesh.visible).toBeFalse();
+    expect(lights.incoming.count).toBe(1);
   });
 });

@@ -1,3 +1,4 @@
+import { lightDeclarations, shore } from './reflected-lights';
 import type { WebGLProgramParametersWithUniforms } from 'three';
 
 export const waterPhase = { value: 0 };
@@ -67,6 +68,12 @@ const reflection = `
 
 export function waterSurface(shader: WebGLProgramParametersWithUniforms, coverage: string, finish = ''): void {
   shader.uniforms['waterPhase'] = waterPhase;
+  if (finish) {
+    shader.uniforms['villageCount'] = shore.count;
+    shader.uniforms['villageLights'] = shore.sources;
+    shader.uniforms['villageFacing'] = shore.facing;
+    shader.fragmentShader = lightDeclarations + shader.fragmentShader;
+  }
   shader.vertexShader = 'attribute vec2 waterFlow; varying vec2 vWaterFlow;\n' + shader.vertexShader
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n vWaterFlow = waterFlow;');
   shader.fragmentShader = 'varying vec2 vWaterFlow; uniform float waterPhase;\n' + shader.fragmentShader

@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { SSRPass } from 'three/examples/jsm/postprocessing/SSRPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { sceneOutput } from './graphics/scene-color';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { QualityLevel } from '../models/types';
@@ -48,6 +48,7 @@ export class PostProcessingService {
   private ssrPass: SSRPass | null = null;
   private speedBlurPass!: ShaderPass;
   private speedBlur = 0;
+  private outputPass?: ReturnType<typeof sceneOutput>;
   private gradePass!: ShaderPass;
   public readonly fx: PostFx = { bloom: 1, contrast: 0, saturation: 0, grain: 0 };
   private renderer!: THREE.WebGLRenderer;
@@ -94,7 +95,8 @@ export class PostProcessingService {
     this.composer.addPass(this.speedBlurPass);
     this.profilePass(this.speedBlurPass, 'post.speedBlur');
 
-    this.composer.addPass(new OutputPass());
+    this.outputPass = sceneOutput();
+    this.composer.addPass(this.outputPass);
     this.gradePass = new ShaderPass(GradeShader);
     this.composer.addPass(this.gradePass);
     this.smaaPass = new SMAAPass();
@@ -161,6 +163,7 @@ export class PostProcessingService {
   /** Noite (0…1) escala o bloom: quase apagado de dia, cheio à noite. */
   setNight(night: number): void {
     this.night = night;
+    if (this.outputPass) this.outputPass.uniforms['daylight'].value = 1 - THREE.MathUtils.clamp(night, 0, 1);
     if (this.bloomPass) this.bloomPass.strength = this.bloomStrength();
   }
 
@@ -240,6 +243,8 @@ export class PostProcessingService {
     this.smaaPass?.dispose();
     this.ssrPass?.dispose();
     this.speedBlurPass?.dispose();
+    this.outputPass?.dispose();
+    this.outputPass = undefined;
     this.gradePass?.dispose();
     this.pixels?.dispose();
     this.pixels = undefined;

@@ -26,12 +26,12 @@ class DriveCamera extends CameraRig {
 }
 
 describe('Speed blur', () => {
-  it('ramps above 100 km/h, reserves extra intensity for nitro and skips low quality', () => {
+  it('ramps above 70 km/h, reserves extra intensity for nitro and skips low quality', () => {
     const camera = new DriveCamera();
     try {
-      expect(camera.drive(100)).toBe(0);
-      const mid = camera.drive(140);
-      const full = camera.drive(180);
+      expect(camera.drive(70)).toBe(0);
+      const mid = camera.drive(115);
+      const full = camera.drive(160);
       expect(mid).toBeGreaterThan(0);
       expect(mid).toBeCloseTo(full / 2);
       expect(camera.drive(240)).toBe(full);

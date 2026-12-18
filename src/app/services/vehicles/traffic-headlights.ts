@@ -128,6 +128,8 @@ export class TrafficHeadlights {
     const offset = bike ? 0 : car.spec.wid * .36;
     const width = WIDTH + 2 * offset;
     const nose = bike ? car.spec.len * .39 : car.halfLen;
+    this.incoming.add(origin, p, dx, dz, dir.y / length, Math.min(1.1, car.spec.hgt * .46),
+      nose, offset, LENGTH, WIDTH);
     const startX = p.x + dx * nose, startZ = p.z + dz * nose;
     let previous = p.y + dir.y / length * nose;
     for (let i = 0; i < this.rows.length; i++) {
@@ -144,8 +146,6 @@ export class TrafficHeadlights {
     const fade = 1 - THREE.MathUtils.smoothstep(distanceSq, 24 ** 2, TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
     this.rows[0].setW(slot, offset / WIDTH);
     this.rows[1].setW(slot, fade * .16);
-    this.incoming.add(origin, p, dx, dz, dir.y / length, Math.min(1.1, car.spec.hgt * .46),
-      nose, offset, LENGTH, WIDTH);
     this.matrix.set(
       dz * width, 0, dx * LENGTH, startX - origin.x + dx * LENGTH / 2,
       0, 1, 0, 0,

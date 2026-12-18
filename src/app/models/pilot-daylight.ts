@@ -16,8 +16,8 @@ interface Preset {
   readonly street: number;
 }
 
-const DAY: Preset = { background: 0xc2ccdb, sky: 0xc2d7ff, ground: 0x827d80, sun: 0xffdbaf, ambient: 1.61, sunPower: 3.18, street: 0 };
-const AFTERNOON: Preset = { background: 0xd8ac89, sky: 0xf0dacd, ground: 0xaf815e, sun: 0xffaf71, ambient: 1.21, sunPower: 2.1, street: 0.08 };
+const DAY: Preset = { background: 0xc2ccdb, sky: 0xc4d8f5, ground: 0x827969, sun: 0xffe7c9, ambient: 1.27, sunPower: 3.58, street: 0 };
+const AFTERNOON: Preset = { background: 0xd8ac89, sky: 0xc7d1e3, ground: 0x998271, sun: 0xffbf84, ambient: 1.10, sunPower: 2.47, street: 0.08 };
 const NIGHT: Preset = { background: 0x465777, sky: 0xb7c1d8, ground: 0x847a76, sun: 0xd1dcf5, ambient: 1.17, sunPower: 0.64, street: 1 };
 const DAWN: Preset = { background: 0xb0a8ae, sky: 0xd4cadf, ground: 0x8f7674, sun: 0xffc5ac, ambient: 1.31, sunPower: 1.35, street: 0.31 };
 

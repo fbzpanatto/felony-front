@@ -1,3 +1,4 @@
+import { updateReflectedLights } from './graphics/reflected-lights';
 import type { ImpactSite } from './graphics/impact-particles';
 import { shadowMode } from './graphics/sun-trial';
 import { sunDir } from '../models/daytime';
@@ -40,6 +41,7 @@ import { haussmannOriginSeed } from './graphics/haussmann-surface';
 import { createRenderer, createSceneLights, SunShadowFollow } from './graphics/scene-rig';
 import { PopupOverlays } from './graphics/popup-overlays';
 import { ParticleFx, type WheelSurfaceAt } from './graphics/particle-fx';
+import { VehicleContact } from './graphics/vehicle-contact';
 import { PlayerMarker } from './graphics/player-marker';
 import { SightLines } from './graphics/sight-lines';
 import { TrafficTexturePrewarm } from './graphics/traffic-texture-prewarm';
@@ -66,6 +68,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   public skyMat!: THREE.ShaderMaterial;
 
   public scene!: THREE.Scene;
+  private readonly contact = new VehicleContact();
   private readonly playerMarker = new PlayerMarker();
   readonly sightLines = new SightLines();
   private hemi!: THREE.HemisphereLight;
@@ -203,11 +206,15 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     const drawStart = perfBegin();
     this.chunkViewCull.hide(this.scene, this.activeCamera, this.activeCamera === this.camThirdPerson ? undefined : this.camFocus);
     try {
+      updateReflectedLights(this.scene, vehicle?.mesh.position ?? this.camFocus);
+      this.contact.begin(this.scene);
+      this.contact.add(vehicle);
       this.lampHalo.begin();
       this.lampHalo.add(vehicle, this.activeCamera, this.tier === 'low');
       this.reflections.apply(vehicle?.body, this.skyMat, incoming);
       this.trafficEffects(traffic, vehicle);
       this.trafficEffects(police, vehicle);
+      this.contact.submit();
       this.lampHalo.submit(this.scene);
       this.post.render(dt);
     } finally {
@@ -227,7 +234,10 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       const p = mesh.position;
       const distance = p.distanceToSquared(focus);
       if (distance >= 64 ** 2 || !this.batchCull.inView(p.x, p.y, p.z, car.spec.len)) continue;
-      if (distance < 42 ** 2) this.reflections.apply(car.body, this.skyMat);
+      if (distance < 42 ** 2) {
+        this.contact.add(car, distance);
+        this.reflections.apply(car.body, this.skyMat);
+      }
       const fade = 1 - THREE.MathUtils.smoothstep(distance, 42 ** 2, 64 ** 2);
       this.lampHalo.add(car, this.activeCamera, this.tier === 'low', fade);
     }
@@ -238,7 +248,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     return this.batchCull.inView(x, this.camFocus.y, z, margin);
   }
 
-  ngOnDestroy(): void { this.reflections.dispose(); this.lampHalo.dispose(); }
+  ngOnDestroy(): void { this.reflections.dispose(); this.lampHalo.dispose(); this.contact.dispose(); }
 
   get renderInfo(): PerfRenderInfo | null {
     return this.renderer ? this.renderer.info : null;
@@ -277,7 +287,9 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   }
 
   updatePlayerMarker(dt: number, visible: boolean, x: number, topY: number, z: number): void {
-    this.playerMarker.update(this.scene, dt, visible, x, topY, z, this.camD * this.userZoomMult);
+    const third = this.activeCamera === this.camThirdPerson;
+    const show = visible && (!third || this.gameState.thirdPersonMarker());
+    this.playerMarker.update(this.scene, dt, show, x, topY, z, third ? 7 : this.camD * this.userZoomMult);
   }
 
   updateCamera(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle = 0, py = 0, shadowGroundY = 0, menu = false) {
