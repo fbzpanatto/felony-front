@@ -18,6 +18,7 @@
     "test:street-release": "npm run test:street-contract && node --test tools/street-police/check-network.test.cjs && node tools/street-police/campos.cjs --release --world && node tools/places/campos-town/check-world.cjs && node tools/places/surfaces/check.cjs && node tools/street-police/campos.cjs --release",
     "test:street-contract": "node tools/street-authority/test-contract.cjs",
     "build:drift": "node tools/drift/build.cjs",
+    "handling:measure": "node tools/handling/measure.cjs",
     "test:drift": "node tools/drift/build.cjs --check && cd ../felony-backend && node --import tsx ../game3d_v2/tools/drift/check-replay.cjs",
     "build:street-world": "node tools/street-authority/build-world.cjs"
   },
