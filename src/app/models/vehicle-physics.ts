@@ -26,6 +26,7 @@ function finishOffroad(finish: WheelFinish): number {
 }
 
 export interface VehicleDriveAdapter {
+  readonly steeringInertia?: boolean;
   readonly wheels?: readonly WheelContact[];
   readonly random?: () => number;
   readonly canMove?: (x: number, z: number, angle: number) => boolean;
@@ -87,6 +88,7 @@ export function terrainDrag(offroad: number, multiplier: number, speed: number):
 export class VehiclePhysics {
   readonly driftContact = new DriftContact();
   private carryingBoostSpeed = false;
+  private steeringYawRate = 0;
   private driftYawRate: number = 0;
   private readonly dynamics = new DriftDynamics();
   private prevHandbrake: boolean = false;
@@ -102,6 +104,7 @@ export class VehiclePhysics {
     return driftCharacter(vehicle.spec.driftGrip || CONFIG.GRIP_DRIFT, CONFIG.VEHICLES[vehicle.type]?.driftGrip ?? vehicle.spec.driftGrip);
   }
   public resetDrift(): void {
+    this.steeringYawRate = 0;
     this.driftContact.reset();
     this.dynamics.reset();
     this.driftYawRate = 0;
@@ -114,6 +117,7 @@ export class VehiclePhysics {
   public contactDrift(vehicle: Vehicle, speed: number): void {
     const response = this.driftContact.hit(speed);
     if (response === 'scrape') return;
+    this.steeringYawRate = 0;
     if (response === 'hard') {
       vehicle.traumaTimer = HARD_RECOVERY;
       this.driftRecoverT = 0;
@@ -339,6 +343,14 @@ export class VehiclePhysics {
     if ((vehicle.drifting || (this.driftRecoverT > 0 && !this.driftContact.blocked)) && yaw * vehicle.lateral > 0) {
       const response = vehicle.drifting ? CONFIG.DRIFT_COUNTER_RESPONSE : 0;
       yaw *= 1 - (1 - response) * Math.min(1, Math.abs(vehicle.lateral) / 2);
+    }
+    if (vehicle.role === 'player' && S.cls === 'car' && vehicle.driftSpinT <= 0 && vAbs > 2 && adapter?.steeringInertia !== false) {
+      const reversingYaw = yaw * this.steeringYawRate < 0;
+      const responseTime = (reversingYaw ? 0.085 : 0.03) * Math.min(1, (vAbs - 2) / 12);
+      this.steeringYawRate += (yaw - this.steeringYawRate) * (1 - Math.exp(-dt / responseTime));
+      yaw = this.steeringYawRate;
+    } else {
+      this.steeringYawRate = yaw;
     }
     if (vehicle.driftSpinT > 0) {
       yaw = this.dynamics.spinYaw(dt, vehicle.driftSpinT, yaw, (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip);
