@@ -206,7 +206,7 @@ describe('vehicle contact response', () => {
     expect(player.vel.y).toBeCloseTo(12 - bounce, 1);
   });
 
-  it('spins the player only when a heavier vehicle hits off-centre', () => {
+  it('spins the player after off-centre hits against lighter and heavier vehicles', () => {
     const hit = (type: Vehicle['type']): number => {
       const player = new Vehicle('player', 'sedan', 0);
       const other = new Vehicle('traffic', type, 0);
@@ -217,7 +217,7 @@ describe('vehicle contact response', () => {
       return player.spinRate;
     };
     expect(Math.abs(hit('bus'))).toBeGreaterThan(0);
-    expect(hit('tofu86')).toBe(0);
+    expect(Math.abs(hit('tofu86'))).toBeGreaterThan(0);
   });
 
   it('knocks a cop around when the player hits it off-centre', () => {

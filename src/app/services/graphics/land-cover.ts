@@ -52,10 +52,37 @@ const banks = `
   float earth = max(smoothstep(0.06, 0.75, vEarth + irregular), smoothstep(0.085, 0.24, grade + irregular * 0.52));
   float cliff = max(vRock, smoothstep(0.22, 0.43, grade + irregular * 0.45));
   vec3 dirt = mix(vec3(0.12, 0.062, 0.035), vec3(0.30, 0.169, 0.087), field.g);
-  float strata = texture2D(landFields, vec2((vGround.x + vGround.z) * 0.016, vGround.y * 0.061 + field.g * 0.04)).g;
-  vec3 stone = mix(vec3(0.095, 0.084, 0.071), vec3(0.31, 0.27, 0.225), strata);
   vec3 turf = grass * clamp(0.62 + vColor.rgb * 2.5, vec3(0.68), vec3(1.28));
-  diffuseColor.rgb *= mix(mix(turf, dirt, earth), stone, cliff) * detail;
+  vec2 groundUv = vGround.xz + vGround.y * vec2(0.53, -0.71);
+  vec4 fleck = texture2D(landFields, mat2(.078,.052,-.034,.126)*groundUv + .014*tufts.rg);
+  float dry = smoothstep(.24,.76,field.g*.42 + field.r*.21 + fleck.r*.37);
+  float pastureMix = smoothstep(.27,.76,tufts.r*.53 + fleck.g*.22 + field.b*.25);
+  vec3 pasture = mix(turf,vec3(.078,.116,.044),.35) * mix(vec3(.65,.88,.81),vec3(1.36,1.08,.91),dry);
+  pasture *= .73 + .42*pastureMix + .25*(fleck.g-.5);
+
+  vec2 rockUv = vec2(dot(vGround,vec3(.061,.019,.043)),dot(vGround,vec3(-.033,.060,.051)));
+  vec4 bedding = texture2D(landFields, rockUv + .047*field.gb + .016*tufts.rg);
+  float fracture = abs(bedding.g + .16*(fleck.r-.5) - .47);
+  float seam = 1. - smoothstep(.0,.06,fracture);
+  float mineral = dot(bedding,vec4(.32,.27,.26,.15)) + .19*(fleck.g-.5);
+  vec3 granite = mix(vec3(.075,.068,.062),vec3(.26,.235,.21),smoothstep(.13,.85,mineral));
+  granite *= 1. - .13*seam;
+  float exposed = smoothstep(.08,.86,cliff + .48*(bedding.r-.5) + .25*(fleck.g-.5));
+  vec3 soil = mix(dirt,vec3(.134,.088,.054),.46) * (.71+.54*fleck.r);
+  float blades = dot(fleck.ba - .5, vec2(.54,.28));
+  diffuseColor.rgb *= mix(mix(pasture,soil,earth),granite,exposed) * clamp(.48 + detail*.52 + blades,.54,1.48);
+  float reliefHeight = mix(.024*fleck.b+.04*fleck.g, .105*mineral-.012*seam, exposed);
+`;
+
+const terrainNormals = `
+  #include <normal_fragment_maps>
+  #ifdef USE_MAP
+    vec3 dxGround = dFdx(-vViewPosition), dyGround = dFdy(-vViewPosition);
+    vec3 groundA = cross(dyGround,normal), groundB = cross(normal,dxGround);
+    float denom = dot(dxGround,groundA);
+    vec3 grad = (groundA*dFdx(reliefHeight)+groundB*dFdy(reliefHeight))*sign(denom)/max(abs(denom),.00001);
+    normal = normalize(normal - clamp(grad,vec3(-.31),vec3(.31))*(1.-smoothstep(30.,135.,vViewPosition.z)));
+  #endif
 `;
 
 export function cityLandCover(grass: THREE.Material, water?: THREE.Material): void {
@@ -105,6 +132,7 @@ export function terrainCover(material: THREE.MeshStandardMaterial): void {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vEarth = soilExposure; vRock = rockExposure; vGround = position; vUp = normal.y;');
     shader.fragmentShader = 'uniform sampler2D landFields;\n' + varying + shader.fragmentShader
       .replace('#include <color_fragment>', '#ifdef USE_MAP\n' + meadow + banks + '\n#else\n#include <color_fragment>\n#endif')
+      .replace('#include <normal_fragment_maps>', terrainNormals)
       .replace('#include <map_fragment>', '');
   };
 }

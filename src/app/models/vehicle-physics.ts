@@ -136,7 +136,6 @@ export class VehiclePhysics {
   }
 
   public contactDrift(vehicle: Vehicle, speed: number): void {
-    if (vehicle.role !== 'player') return;
     const response = this.driftContact.hit(speed);
     if (response === 'scrape') return;
     if (response === 'hard') {
@@ -157,24 +156,17 @@ export class VehiclePhysics {
     const dvz = iz * inv;
     const fx = Math.sin(vehicle.angle);
     const fz = Math.cos(vehicle.angle);
-    const along = dvx * fx + dvz * fz;
-
     vehicle.vel.x += dvx;
     vehicle.vel.y += dvz;
-
-    if (vehicle.role === 'player') {
-      const forward = vehicle.vel.x * fx + vehicle.vel.y * fz;
-      vehicle.lateral = vehicle.vel.x * fz - vehicle.vel.y * fx;
-      if (approach !== undefined) this.contactDrift(vehicle, approach);
-      const sliding = vehicle.drifting || vehicle.driftSpinT > 0 || vehicle.driftKickT > 0;
-      vehicle.speed = sliding && vehicle.traumaTimer <= 0
-        ? Math.sign(vehicle.speed) * vehicle.vel.length() : forward;
-      return;
-    }
-
-    vehicle.speed = clamp(vehicle.speed + along, -vehicle.spec.maxSpeed, vehicle.spec.maxSpeed * 1.25);
-    vehicle.push.x += dvx - along * fx;
-    vehicle.push.y += dvz - along * fz;
+    const forward = vehicle.vel.x * fx + vehicle.vel.y * fz;
+    vehicle.lateral = vehicle.vel.x * fz - vehicle.vel.y * fx;
+    const side = dvx * fz - dvz * fx;
+    vehicle.push.x += fz * side;
+    vehicle.push.y -= fx * side;
+    if (approach !== undefined) this.contactDrift(vehicle, approach);
+    const sliding = vehicle.drifting || vehicle.driftSpinT > 0 || vehicle.driftKickT > 0;
+    vehicle.speed = sliding && vehicle.traumaTimer <= 0
+      ? Math.sign(vehicle.speed) * vehicle.vel.length() : forward;
   }
 
   public decayPush(vehicle: Vehicle, dt: number, gripK: number): void {
@@ -259,7 +251,7 @@ export class VehiclePhysics {
     const brakeLoad = (1 + towMassRatio * CONFIG.TRAILER_BRAKE_EFFICIENCY) / (1 + towMassRatio);
     const brake = (S.brake || CONFIG.BRAKE_DECEL) * surfaceGrip * brakeLoad;
     const speedSign = Math.sign(vehicle.speed);
-    if (vehicle.role === 'player') this.driftContact.step(dt);
+    this.driftContact.step(dt);
     const driftHb = ctl.handbrake && vehicle.usesDriftBrake && !this.driftContact.blocked;
     const spaceBrake = ctl.handbrake && !vehicle.usesDriftBrake;
     let a = 0;
@@ -280,6 +272,7 @@ export class VehiclePhysics {
       }
     }
 
+    vehicle.driveForce = vehicle.braking || ctl.handbrake ? 0 : a * vehicle.mass;
     a -= drag * vehicle.speed * Math.abs(vehicle.speed);
 
     // Componente da gravidade ao longo da ladeira (9,81·sen ≈ 9,81·declive).
@@ -502,10 +495,8 @@ export class VehiclePhysics {
       vehicle.driftSide = 0;
     }
 
-    const pushDamping = vehicle.traumaTimer > 0 ? normalGrip * 2.5 : normalGrip * 0.55;
-    vehicle.decayPush(dt, pushDamping);
-    vehicle.vel.x = fx * vf + rx * vl + vehicle.push.x;
-    vehicle.vel.y = fz * vf + rz * vl + vehicle.push.y;
+    vehicle.vel.x = fx * vf + rx * vl;
+    vehicle.vel.y = fz * vf + rz * vl;
 
     if (adapter?.canMove) {
       const angle = vehicle.angle;

@@ -1,3 +1,8 @@
+import { Vector3 } from 'three';
+import { BatchCuller } from '../city/batch-cull';
+import { PostProcessingService } from '../post-processing.service';
+import { CameraRig } from './camera-rig';
+import { renderOrigin } from './render-origin';
 import { minimumDriveElevation } from './mountain-camera';
 
 describe('Drive camera ground coverage', () => {
@@ -16,5 +21,39 @@ describe('Drive camera ground coverage', () => {
         }
       }
     }
+  });
+});
+
+class TestRig extends CameraRig {
+  readonly post = jasmine.createSpyObj<PostProcessingService>('post', ['setCamera', 'setSpeedBlur']);
+  readonly batchCull = jasmine.createSpyObj<BatchCuller>('batch', ['releaseView']);
+  protected pixelRatio(): number { return 1; }
+
+  start(): void {
+    this.initCamera();
+    this.toggleDriveCamera();
+  }
+
+  topRay(): number {
+    this.followPlayer(6, 7908.1, -48815.2, 0, 0, false, 0, 967.7, 967.7);
+    const camera = this.activeCamera;
+    const car = new Vector3(7908.1 - renderOrigin.x, 968.7, -48815.2 - renderOrigin.z).project(camera);
+    expect(Math.abs(car.x)).toBeLessThan(1);
+    expect(Math.abs(car.y)).toBeLessThan(1);
+    return new Vector3(0, 1, 0).unproject(camera).sub(camera.position).normalize().y;
+  }
+}
+
+describe('Manual drive camera in Capivari', () => {
+  it('reveals the sky only past the original tilt range and restores follow mode', () => {
+    const rig = new TestRig();
+    rig.start();
+    expect(rig.topRay()).toBeLessThan(0);
+    rig['rotateCamera'](0, -0.54);
+    expect(rig.topRay()).toBeLessThan(0);
+    rig['rotateCamera'](0, -1);
+    expect(rig.topRay()).toBeGreaterThan(0);
+    rig.mountainCameraFollow.set(true);
+    expect(rig.topRay()).toBeLessThan(0);
   });
 });

@@ -1,3 +1,4 @@
+import type { IncomingHeadlights } from './graphics/incoming-headlights';
 import { renderedYaw } from './graphics/render-interpolator';
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import * as THREE from 'three';
@@ -25,6 +26,10 @@ import { envInfo, glInfo, sceneInfo } from './graphics/graphics-telemetry';
 import { cappedPixelRatio, renderRatioCap } from './graphics/render-scale';
 import { Foliage } from './graphics/foliage';
 import { BaseResourcesContext, buildSprites, buildGeos, buildMats, buildSky } from './graphics/base-resources';
+import { PlayerReflections } from './graphics/player-reflections';
+import { LampHalo } from './graphics/lamp-halo';
+import { camposHaze, mountainWeight, SerraFog } from './graphics/campos-atmosphere';
+import { DriveSky } from './graphics/drive-sky';
 import { ShadowCache, markStaticShadowDirty } from './graphics/shadow-cache';
 import { ChunkViewCull } from './graphics/chunk-view-cull';
 import { followOrigin, pinLightToWorld, renderOrigin, worldOriginUniform } from './graphics/render-origin';
@@ -66,6 +71,9 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   private hemiBase = new THREE.Vector3();
   private moonFillBase = new THREE.Vector3();
 
+  private readonly reflections = new PlayerReflections();
+  private readonly lampHalo = new LampHalo();
+  private readonly driveSky = new DriveSky();
   private readonly sunShadow = new SunShadowFollow();
   private shadowViewMoved = false;
   private readonly shadowCache = new ShadowCache();
@@ -135,6 +143,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
 
     const envScene = new THREE.Scene();
     envScene.add(this.skyDome.clone());
+    this.skyDome.frustumCulled = false;
+    this.scene.add(this.skyDome);
     void this.assets.applyEnvironment(this.renderer, this.scene, undefined, envScene);
 
     this.fx.init();
@@ -170,10 +180,15 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.fx.fluxFlames(x, y, z, angle, groundY);
   }
 
-  render(dt: number = 0.016, vehicle: Vehicle | null = null, traffic?: readonly Vehicle[], police?: readonly Vehicle[]) {
+  render(dt: number = 0.016, vehicle: Vehicle | null = null, traffic?: readonly Vehicle[], police?: readonly Vehicle[],
+      incoming?: IncomingHeadlights) {
     this.shadowCache.setVehicle(vehicle?.mesh?.visible && vehicle.mesh.parent === this.scene ? vehicle : null);
     this.shadowCache.traffic.setSources(traffic, police);
     this.foliageTime.value += dt;
+    const fog = this.scene.fog;
+    const challenge = fog instanceof SerraFog;
+    this.driveSky.prepare(this.activeCamera, this.skyDome, this.skyMat, this.foliageTime.value,
+      challenge ? 1 : mountainWeight(this.camFocus.x, this.camFocus.z), challenge, fog?.color);
     waterPhase.value = (this.foliageTime.value / 128) % 1;
     const probe = perfIsOn();
     this.renderer.info.autoReset = !probe;
@@ -185,12 +200,34 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     const drawStart = perfBegin();
     this.chunkViewCull.hide(this.scene, this.activeCamera, this.activeCamera === this.camThirdPerson ? undefined : this.camFocus);
     try {
+      this.lampHalo.begin();
+      this.lampHalo.add(vehicle, this.activeCamera, this.tier === 'low');
+      this.reflections.apply(vehicle?.body, this.skyMat, incoming);
+      this.trafficEffects(traffic, vehicle);
+      this.trafficEffects(police, vehicle);
+      this.lampHalo.submit(this.scene);
       this.post.render(dt);
     } finally {
+      this.reflections.restore();
       this.chunkViewCull.show();
     }
     perfEnd('gfx.draw', drawStart);
     this.spawnViewReady = true;
+  }
+
+  private trafficEffects(cars: readonly Vehicle[] | undefined, player: Vehicle | null): void {
+    if (!cars) return;
+    const focus = player?.mesh.position ?? this.camFocus;
+    for (const car of cars) {
+      const mesh = car.mesh;
+      if (!mesh?.visible || mesh.parent !== this.scene || mesh === player?.mesh || !car.body?.visible) continue;
+      const p = mesh.position;
+      const distance = p.distanceToSquared(focus);
+      if (distance >= 64 ** 2 || !this.batchCull.inView(p.x, p.y, p.z, car.spec.len)) continue;
+      if (distance < 42 ** 2) this.reflections.apply(car.body, this.skyMat);
+      const fade = 1 - THREE.MathUtils.smoothstep(distance, 42 ** 2, 64 ** 2);
+      this.lampHalo.add(car, this.activeCamera, this.tier === 'low', fade);
+    }
   }
 
   /** Ground point (x, z) in the last frame's camera view, grown by `margin` metres. */
@@ -198,7 +235,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     return this.batchCull.inView(x, this.camFocus.y, z, margin);
   }
 
-  ngOnDestroy(): void {}
+  ngOnDestroy(): void { this.reflections.dispose(); this.lampHalo.dispose(); }
 
   get renderInfo(): PerfRenderInfo | null {
     return this.renderer ? this.renderer.info : null;
@@ -209,12 +246,14 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   private readonly _sunDir = { ...PILOT_SUN_DIR };
   private readonly _bgColor = new THREE.Color();
 
-  /** Porto Norte lighting: hemisphere + fixed sun, four presets over the day, fog in the background tone. */
   updateSky(gameTime: number, x: number, z: number, chunks: ReadonlyMap<string, Chunk>) {
     const d = samplePilotDaylight(gameTime, this._daylight);
     this._bgColor.setHex(d.background);
+    this.driveSky.update(gameTime, this.skyMat, this._bgColor);
     this.scene.background = this._bgColor;
-    this.scene.fog?.color.copy(this._bgColor);
+    if (this.scene.fog instanceof THREE.FogExp2 && !(this.scene.fog instanceof SerraFog)) {
+      camposHaze(this.scene.fog, this._bgColor, mountainWeight(x, z), d.street);
+    }
     this.hemi.color.setHex(d.sky);
     this.hemi.groundColor.setHex(d.ground);
     this.hemi.intensity = d.ambient;

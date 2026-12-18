@@ -250,7 +250,7 @@ export abstract class CameraRig {
     if (this.activeCamera !== this.camThirdPerson && this.mountainYaw !== undefined) {
       this.mountainYaw += yaw;
       this.mountainCameraFollow.set(false);
-      this.mountainPitch = clamp(this.mountainPitch + pitch, -0.54, 0.72);
+      this.mountainPitch = clamp(this.mountainPitch + pitch, -0.90, 0.72);
     } else if (this.activeCamera === this.camIso) this.isoYaw += yaw;
     else this.camThirdPerson?.orbit(yaw, pitch);
     this.spawnViewReady = false;
@@ -377,7 +377,11 @@ export abstract class CameraRig {
     const pullback = THREE.MathUtils.lerp(3, 1, this.mountainBlend);
     const pitch = manual ? this.mountainPitch : 0;
     const horizon = THREE.MathUtils.smoothstep(-pitch, 0, 0.54);
-    const halfHeight = Math.min(this.camIso.top, 32 - 17 * horizon, (54 - 27 * horizon) / aspect);
+    const panorama = THREE.MathUtils.smoothstep(-pitch, 0.54, 0.90);
+    const halfHeight = THREE.MathUtils.lerp(
+      Math.min(this.camIso.top, 32 - 17 * horizon, (54 - 27 * horizon) / aspect),
+      Math.min(8.8, 19 / aspect) * (0.75 + 0.25 * this.userZoomMult), panorama
+    );
     if (driftYaw !== undefined) {
       const limit = 0.38 * halfHeight * Math.min(1, aspect);
       const offset = Math.hypot(this.camFocus.x - px, this.camFocus.z - pz);
@@ -388,10 +392,11 @@ export abstract class CameraRig {
     }
     const shift = 0.26 * horizon;
     if (driftYaw !== undefined) {
-      const radius = Math.hypot(run, cameraHeight);
+      const radius = THREE.MathUtils.lerp(Math.hypot(run, cameraHeight), 14, panorama);
       const floor = minimumDriveElevation(radius * pullback, halfHeight * (1 + shift), halfHeight * aspect, CONFIG.TRAFFIC_DESPAWN - 40);
       const base = Math.max(floor, Math.atan2(cameraHeight, run));
-      const elevation = pitch < 0 ? THREE.MathUtils.lerp(base, floor, -pitch / 0.54) : Math.min(1.4, base + pitch);
+      const tilt = pitch < 0 ? THREE.MathUtils.lerp(base, floor, Math.min(1, -pitch / 0.54)) : Math.min(1.4, base + pitch);
+      const elevation = THREE.MathUtils.lerp(tilt, 0.36, panorama);
       run = radius * Math.cos(elevation);
       cameraHeight = radius * Math.sin(elevation);
     }

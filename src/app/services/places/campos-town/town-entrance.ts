@@ -6,6 +6,12 @@ const OUTBOUND = 258848034;
 const JOIN = 51.63;
 const SLOPE = .70 / JOIN;
 
+const RETURN = new Set([258848030, 266394060, 266394062, 229002360, 266394061, 266394063]);
+
+export function entranceFlare(way: number, x: number): number {
+  return RETURN.has(way) ? .85 * Math.min(1, Math.max(0, (-x - 10) / 12)) : 0;
+}
+
 // OSM joins the two one-way axes at the road centre, not at the lane centres.
 export function entranceLane(way: number, distance: number, halfWidth: number, laneWidth: number) {
   if (way !== INBOUND && way !== OUTBOUND) return;

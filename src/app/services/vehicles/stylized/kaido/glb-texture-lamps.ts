@@ -270,6 +270,15 @@ function intensity(role: Role, d: LampDrivers): number {
   return (role === 'blinkL' ? d.blinkL : d.blinkR)?.visible ? 3 : 0;
 }
 
+export function lampOverlay(root: THREE.Object3D, role: 'head' | 'tail'): THREE.Mesh | undefined {
+  const rig = textureLampRigs.get(root);
+  if (!rig) return undefined;
+  for (const overlay of rig.overlays) {
+    if (overlay.role === role) return overlay.mesh;
+  }
+  return undefined;
+}
+
 export function updateTextureLampVisibility(root: THREE.Object3D, distant: boolean): void {
   const rig = textureLampRigs.get(root);
   if (!rig || (!distant && !rig.distant)) return;

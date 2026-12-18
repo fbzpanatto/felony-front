@@ -66,16 +66,20 @@ export function impostorMaterial(color: T.Texture, surface: T.Texture, rows: num
       vec2 last = first + vec2(1.,step(first.y,1.));
       vec2 pitch = radians(vec2(first.y,last.y)*25.+15.);
       anchor = (vec2(length(facing.xz))-cos(pitch))*(.5/1.44);
-      vec2 coords = vec2(0.,instanceMatrix[1].x)+uv*.992+.004;
+      // Crop transparent atlas margins without stretching the crown.
+      float row = instanceMatrix[1].x;
+      float width = row == 3. ? .60 : (row < 9. ? .88 : 1.);
+      vec2 coords = vec2(0.,row)+(vec2((uv.x-.5)*width+.5,uv.y))*.992+.004;
       vMapUv = (vec2(mod(first.x,16.),first.y)+coords)/vec2(16.,${rows}.);
       nextUv = (vec2(mod(last.x,16.),last.y)+coords)/vec2(16.,${rows}.);
-      visibility = vec2(1.-instanceMatrix[0].w,1.-smoothstep(270.,300.,instanceMatrix[1].z));
+      float fade = instanceMatrix[2].w;
+      visibility = vec2(fade == 0. ? 1.-instanceMatrix[0].w : fade,1.-smoothstep(270.,300.,instanceMatrix[1].z));
     `
         )
         .replace(
           '#include <project_vertex>',
           `
-      vec3 offset=(rightAxis*position.x+upAxis*position.y)*instanceMatrix[1].y*1.44;
+      vec3 offset=(rightAxis*position.x*width+upAxis*position.y)*instanceMatrix[1].y*1.44;
       vec4 mvPosition=modelViewMatrix*vec4(instanceMatrix[3].xyz+offset,1.);
       gl_Position=projectionMatrix*mvPosition;
     `
@@ -99,7 +103,7 @@ export function impostorMaterial(color: T.Texture, surface: T.Texture, rows: num
           '#include <map_fragment>',
           `
         float threshold = ${noise};
-        if(threshold >= visibility.x*visibility.y) discard;
+        if(threshold >= visibility.y || (visibility.x < 0. ? threshold < -visibility.x : threshold >= visibility.x)) discard;
         vec2 a = vMapUv;
         vec2 b = nextUv;
         vec2 shift = anchor/${rows}.;

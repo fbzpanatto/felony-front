@@ -132,6 +132,7 @@ describe('Campos paving', () => {
       expect(error).not.toHaveBeenCalled();
       expect(paved[64*4]).toBeGreaterThan(lawn[64*4]+50);
       expect(paved.slice(0,16)).toEqual(lawn.slice(0,16));
+      expect(paved.slice(24*4,40*4)).toEqual(lawn.slice(24*4,40*4));
       expect(paved[75*4]).toBeLessThan(paved[64*4]/2);
     } finally {
       for (const resource of [ground,pilotGrass,apron,geometry,grass,paving,normal,mask,target,renderer]) resource.dispose();

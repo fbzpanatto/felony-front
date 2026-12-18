@@ -1,4 +1,4 @@
-import { keepsVisibleDetail } from '../../graphics/mountain-camera';
+import { keepsVisibleDetail, MountainCamera } from '../../graphics/mountain-camera';
 import * as T from 'three';
 import { afterChunkViews, onChunkView } from '../../graphics/chunk-view-cull';
 import type { ForestAssets } from './forest-assets';
@@ -37,7 +37,8 @@ class ForestFrame {
   readonly terrain = new Set<FrameBlocks>();
   private readonly previous = new Set<FrameBlocks>();
   private readonly plants: Plant[] = [];
-  private readonly floor: Tree[] = [];
+  private readonly floor: Plant[] = [];
+  private readonly solid: Plant[] = [];
   private readonly plan = transitionPlanner();
   private readonly costs: number[][];
   private readonly facing: ReturnType<typeof facingTriangles>;
@@ -60,7 +61,7 @@ class ForestFrame {
     this.parent.name = 'SP-123 / Campos forest';
     this.draw = treeBatch(assets, this.parent, models);
     this.facing = facingTriangles(models);
-    this.costs = models.map(levels => levels.map(geo => geo.index!.count / 3));
+    this.costs = models.map(levels => [...levels.map(geo => geo.index!.count / 3), 2]);
     scene.add(this.parent);
     afterChunkViews(scene, (camera, frustum) => this.finish(camera, frustum));
   }
@@ -79,7 +80,8 @@ class ForestFrame {
   }
 
   low(t: Tree) {
-    this.floor.push({ ...t, base: t.base.clone().add(this.delta) });
+    this.floor.push({ key: '', origin: t.base.clone().add(this.delta), size: t.height, model: t.model,
+      yaw: t.yaw, tone: t.tone, distance: t.distance, level: 2 });
   }
 
   private groundCover() {
@@ -103,11 +105,12 @@ class ForestFrame {
     mesh.count = count;
     for (let i = 0; i < count; i++) {
       const t = this.floor[i];
-      const m = this.matrix.makeRotationY(t.yaw).setPosition(t.base);
+      const m = this.matrix.makeRotationY(t.yaw).setPosition(t.origin);
+      m.elements[11] = t.coverage ?? 1;
       m.elements[4] = 3 * t.model;
-      m.elements[5] = t.height;
+      m.elements[5] = t.size;
       m.elements[6] = t.distance;
-      m.elements[13] += t.height * .5;
+      m.elements[13] += t.size * .5;
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, t.tone);
     }
@@ -141,12 +144,13 @@ class ForestFrame {
     this.highwayOnly = true;
     const saved = this.clipTerrain(eye);
     this.parent.visible = !!(this.plants.length || this.floor.length);
-    this.groundCover();
+    const ground = this.floor.length;
     const plants = this.plants;
     if (!plants.length) {
+      this.groundCover();
       this.draw([]);
       this.stats = { transition: { starts: 0, finished: 0, immediate: 0, rawChanges: 0, blending: 0 },
-        levels: [0,0,0], bands: [[0,0],[0,0],[0,0]], saved, remaining: 0, total: 0, ground: this.floor.length };
+        levels: [0,0,0], bands: [[0,0],[0,0],[0,0]], saved, remaining: 0, total: 0, ground };
       this.floor.length = this.budget = this.allowance = 0;
       return;
     }
@@ -154,20 +158,23 @@ class ForestFrame {
     this.offset.addVectors(this.parent.position, this.scene.position);
     let budget = this.budget + saved;
     const tight = budget < plants.length * 75;
-    let minimumTotal = 0;
-    for (const plant of plants) {
-      if (tight) {
-        plant.facing = [];
-        plant.facing[2] = this.facing(plant, camera, this.offset, 2);
-      }
-      const minimum = plant.facing ? plant.facing[2].length / 3 : this.costs[plant.model][2];
-      minimumTotal += minimum;
+    if (tight) {
+      for (const plant of plants) plant.facing = [];
     }
+    const minimumTotal = plants.length * 2;
     // Preserve all crowns even when a single sector has no off-screen terrain.
     budget = Math.max(budget, Math.min(minimumTotal, this.allowance + saved)) - minimumTotal;
     const result = this.plan(plants, this.costs, Math.max(0, Math.min(budget, 40000)), true,
-      (plant, level) => this.facing(plant, camera, this.offset, level), keepsVisibleDetail(camera));
-    this.draw(plants.concat(result.transitions), reuse);
+      (plant, level) => this.facing(plant, camera, this.offset, level), keepsVisibleDetail(camera), camera instanceof MountainCamera);
+    for (const list of [plants, result.transitions]) {
+      for (const plant of list) {
+        if (plant.level === 2) this.floor.push(plant);
+        else if (plant.level >= 0) this.solid.push(plant);
+      }
+    }
+    this.groundCover();
+    this.draw(this.solid, reuse);
+    this.solid.length = 0;
     const levels = [0, 0, 0], bands = [[0, 0], [0, 0], [0, 0]];
     for (const t of plants) {
       const band = bands[t.distance < 40 ? 0 : t.distance < 100 ? 1 : 2];
@@ -177,7 +184,7 @@ class ForestFrame {
       band[1]++;
     }
     this.stats = { transition: result.stats, levels, bands, saved, remaining: result.budget,
-      total: plants.length, ground: this.floor.length };
+      total: plants.length, ground };
     plants.length = this.floor.length = this.budget = this.allowance = 0;
   }
 }

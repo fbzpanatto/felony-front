@@ -3,7 +3,7 @@ import { openCorners } from './town-junctions';
 import { smoothAlignment } from './town-alignment';
 import { taperSplits, widenTurns } from './town-turns';
 import { BANK_REACH, bankHeight, TERRACE_REACH, terraceHeight, type Terrace } from './town-earthworks';
-import { entranceLane } from './town-entrance';
+import { entranceLane, entranceFlare } from './town-entrance';
 import { avenueSections, type AvenueSection } from './town-avenues';
 import { MathUtils } from 'three';
 import { EDGE_INSET, LANE_WIDTH } from '../real-road/real-road';
@@ -149,8 +149,8 @@ export class TownPack {
     if (start) x = start.x * 100;
     if (end) u = end.x * 100;
     const normal = road.oneWay ? base : laneWidth * Math.max(2,road.lanes) / 2 + this.widths.avenueEdge;
-    const radius = start?.radius ?? (section ? MathUtils.lerp(base, full, section.start) : normal);
-    const endRadius = end?.radius ?? (section ? MathUtils.lerp(base, full, section.end) : normal);
+    const radius = entranceFlare(way, x / 100) + (start?.radius ?? (section ? MathUtils.lerp(base, full, section.start) : normal));
+    const endRadius = entranceFlare(way, u / 100) + (end?.radius ?? (section ? MathUtils.lerp(base, full, section.end) : normal));
     const dx = (u - x) / 100, dz = (w - z) / 100;
     const span = { a, b, x: x / 100, y: y / 100, z: z / 100, dx, dy: (v - y) / 100, dz,
       invLengthSq: 1 / (dx * dx + dz * dz), radius, endRadius, corridor: section?.corridor,

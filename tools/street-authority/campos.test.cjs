@@ -35,6 +35,16 @@ test('Campos spawn, service respawns and traffic observations agree at road heig
     assert.equal(next.accepted[0]?.firstSeen, 15);
     if (type === 'truck') assert.ok(await ask('stickerId', type, next.accepted[0].livery));
   }
+  for (const [id, type] of [['8:-126:1:5', 'pickup'], ['8:-126:0:9', 'truck']]) {
+    const turn = { id, x: 3811.86, z: -45491.91, y: 985, speed: 0, angle: .32 };
+    const first = await ask('inspectTraffic', turn, 60, [turn], [], id);
+    assert.equal(first.accepted[0]?.type, type, first.reason);
+    const next = await ask('inspectTraffic', turn, 60.4, [turn], first.accepted, id);
+    assert.equal(next.accepted[0]?.firstSeen, 60, next.reason);
+    if (type === 'truck') assert.ok(await ask('stickerId', type, next.accepted[0].livery));
+    const wrongLevel = { ...turn, y: 0 };
+    assert.deepEqual(await ask('validateTraffic', wrongLevel, 60, [wrongLevel], []), []);
+  }
   for (const [id, x, y, z, angle, slope] of [
     ['13:-133:1175:2', 6036.574, 1033.815, -45445.667, 2.805296, .12152],
     ['13:-133:2319:13', 7821.920, 993.429, -47946.407, 3.133102, -.12213],

@@ -108,7 +108,8 @@ describe('StreetTraffic promotion on a raised road', () => {
     car.pos.y = -1.2;
     car.speed = 0;
     car.spinRate = 2;
-    car.push.set(5, 34);
+    car.impactRollingSpeed = 0;
+    car.vel.set(5, 34);
     for (let i = 0; i < 8; i++) {
       traffic.update(.05, ctx, 1, 20);
       const radius = car.spec.wid / 2;

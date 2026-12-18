@@ -1,6 +1,5 @@
-import { separateAlongRoad } from './place-support';
+import { VehicleContact } from './vehicle-contact';
 import { Vehicle } from '../../models/vehicle';
-import { driveLaunchFactor } from '../../models/vehicle-physics';
 import { vehicleContact } from '../traffic/trailer-contact';
 import { CONFIG } from '../../models/constants';
 import { SpatialGrid, clamp } from '../../models/utils';
@@ -11,15 +10,12 @@ import { policeShove } from '../police/street/street-shove';
 import { PoliceService } from '../police.service';
 import { RunService } from '../run.service';
 import { TrafficService } from '../traffic.service';
-import { crashReact, spinKick } from '../traffic/crash-react';
+import { shakeDriver } from '../traffic/crash-react';
 import { primeMultiplierAt } from './economy';
 import { LoopHost } from './loop-host';
 import { Carteira } from './wallet';
 import { WaveHeat } from './wave-heat';
 import { DriveInput } from './player-driving';
-
-const IMPACT_SPEED = 0.5;
-const SHOVE_RESISTANCE = 1.5;
 
 /**
  * T05 — contato exige corpos sobrepostos na VERTICAL: um carro no tabuleiro e outro
@@ -41,6 +37,7 @@ export class VehicleCollisions {
   hitCooldown = 0;
   playerDamageCooldown = 0;
   grid = new SpatialGrid<Vehicle>(24);
+  private readonly contact = new VehicleContact();
   private readonly _allVehicles: Vehicle[] = [];
 
   constructor(
@@ -63,28 +60,6 @@ export class VehicleCollisions {
     const dx = other.pos.x - p.pos.x, dz = other.pos.y - p.pos.y;
     const d = Math.hypot(dx, dz);
     return d > 0 && (p.vel.x * dx + p.vel.y * dz) / d > 1;
-  }
-
-  private shoveMobility(target: Vehicle, nx: number, nz: number): number | null {
-    const player = this.host.player;
-    const ctl = this.input();
-    if (!player.alive || ctl.handbrake || (ctl.brake && player.braking)) return null;
-
-    const reverse = player.spec.cls === 'heavy' ? 0.75 : 0.55;
-    const drive = ctl.throttle * driveLaunchFactor(player.spec, Math.abs(player.speed))
-      - ctl.brake * (ctl.reverseThrottle ?? reverse);
-    const alignment = Math.sin(player.angle) * nx + Math.cos(player.angle) * nz;
-    const thrust = player.mass * player.spec.accel * player.speedMult * drive * alignment;
-    if (thrust <= 0) return null;
-
-    const load = target.mass + (target.trailer?.mass ?? target.tractor?.mass ?? 0);
-    return Math.max(0, 1 - SHOVE_RESISTANCE * load / thrust) * target.mass / load;
-  }
-
-  private spinOnHit(t: Vehicle, other: Vehicle, ix: number, iz: number): void {
-    const player = this.host.player;
-    if (t === player && other.mass > player.mass) spinKick(t, other, ix, iz, CONFIG.PLAYER_SPIN_GAIN);
-    else if (t.role === 'police' && other === player) spinKick(t, other, ix, iz, CONFIG.TRAFFIC_SPIN_GAIN);
   }
 
   /** Grade com o jogador (vivo ou em chamas), o trânsito e a polícia; era repetida duas vezes no `fixedUpdate`. */
@@ -198,51 +173,18 @@ export class VehicleCollisions {
         }
 
         const nx = -coll.nx, nz = -coll.nz;
-        const approach = (v.vel.x - o.vel.x) * nx + (v.vel.y - o.vel.y) * nz;
-
-        const pushV = policeShove(o, v, approach);
-        const pushO = policeShove(v, o, approach);
-        const soft = approach <= IMPACT_SPEED || pushV || pushO;
-        const vMobility = pushV ? 1 : soft && o === this.host.player ? this.shoveMobility(v, -nx, -nz) : null;
-        const oMobility = pushO ? 1 : soft && v === this.host.player ? this.shoveMobility(o, nx, nz) : null;
-        const invV = (vMobility ?? 1) / v.mass;
-        const invO = (oMobility ?? 1) / o.mass;
-        const invSum = invV + invO;
-
-        if (invSum <= 0 || !isFinite(invSum)) return;
-
-        const corr = Math.max(coll.overlap - 0.01, 0) / invSum;
-        if (isFinite(corr)) {
-          separateAlongRoad(v, -nx * corr * invV, -nz * corr * invV);
-          separateAlongRoad(o, nx * corr * invO, nz * corr * invO);
-        }
-
-        if (soft) {
-          if (v === this.host.player || o === this.host.player) this.host.player.softContact(approach);
-          if (approach <= 0 || (vMobility === null && oMobility === null)) return;
-          const jn = approach / invSum;
-          v.applyImpulse(-nx * jn * (vMobility ?? 1), -nz * jn * (vMobility ?? 1));
-          o.applyImpulse(nx * jn * (oMobility ?? 1), nz * jn * (oMobility ?? 1));
-          if (vMobility !== null && vMobility > 0 && v.role === 'traffic') {
-            v.receivingShove = true;
-            spinKick(v, o, -nx * jn * vMobility, -nz * jn * vMobility, CONFIG.TRAFFIC_SHOVE_SPIN_GAIN);
-          }
-          if (oMobility !== null && oMobility > 0 && o.role === 'traffic') {
-            o.receivingShove = true;
-            spinKick(o, v, nx * jn * oMobility, nz * jn * oMobility, CONFIG.TRAFFIC_SHOVE_SPIN_GAIN);
-          }
-          return;
-        }
-
         const playerRam = (v === this.host.player && o.role !== 'police' && this.playerRams(o))
           || (o === this.host.player && v.role !== 'police' && this.playerRams(v));
-        const jn = (1 + CONFIG.VEHICLE_RESTITUTION) * approach / invSum;
-        v.applyImpulse(-nx * jn, -nz * jn, approach);
-        o.applyImpulse(nx * jn, nz * jn, approach);
-        this.spinOnHit(v, o, -nx * jn, -nz * jn);
-        this.spinOnHit(o, v, nx * jn, nz * jn);
-        if (v.role === 'traffic' && o.role !== 'traffic') crashReact(v, o, -nx * jn, -nz * jn, approach);
-        if (o.role === 'traffic' && v.role !== 'traffic') crashReact(o, v, nx * jn, nz * jn, approach);
+        const approach = this.contact.resolve(v, o, nx, nz, coll.overlap);
+        const pushV = policeShove(o, v, approach);
+        const pushO = policeShove(v, o, approach);
+        if (pushV || pushO) {
+          if (approach > 0) (pushV ? v : o).receivingShove = true;
+          return;
+        }
+        if (approach <= CONFIG.IMPACT_SPEED) return;
+        shakeDriver(v, approach);
+        shakeDriver(o, approach);
 
         const reducedMass = (v.mass * o.mass) / (v.mass + o.mass);
         const energy = 0.5 * reducedMass * approach * approach;
@@ -368,13 +310,7 @@ export class VehicleCollisions {
         const coll = vehicleContact(v, o);
         if (!coll?.collide) return;
 
-        const nx = -coll.nx, nz = -coll.nz;
-        const invV = 1 / v.mass;
-        const invO = 1 / o.mass;
-        const corr = Math.max(coll.overlap - 0.01, 0) / (invV + invO);
-
-        separateAlongRoad(v, -nx * corr * invV, -nz * corr * invV);
-        separateAlongRoad(o, nx * corr * invO, nz * corr * invO);
+        this.contact.resolve(v, o, -coll.nx, -coll.nz, coll.overlap, true);
       });
     }
   }

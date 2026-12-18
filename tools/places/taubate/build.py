@@ -255,7 +255,7 @@ town = OUT.parents[1]/'campos-town/v1/t_0_0.json'
 town_rows = json.loads(town.read_bytes())['roads']
 loop = []
 node = 0
-for way in [229002388,229002366,837084846,837084847,772655362,258848034,-229002388]:
+for way in [229002388,229002366,837084846,837084847,258848030,266394060,266394062,229002360,266394061,266394063,258848034,-229002388]:
     segments = [(a,b,p,q) if way>0 else (b,a,q,p) for w,a,b,*xyz in town_rows
                 for p,q in [(xyz[:3],xyz[3:])] if w==abs(way)]
     assert any(a==node for a,b,p,q in segments)
@@ -267,7 +267,23 @@ for way in [229002388,229002366,837084846,837084847,772655362,258848034,-2290023
             loop.append(p)
         loop.append(q)
 check(node==0,'town entrance circulation')
-manifest['townLoopCm'] = loop
+# Fit the coach swept path around the outer island between the two approach tangents.
+start = loop.index([685,298,-9772])
+end = loop.index([-863,298,-9792])
+check(all(y == 300 for _,y,_ in loop[start+1:end]), 'Campos return grade')
+controls = np.array([
+    (685, -9772), (830, -10570), (1024, -11413), (1303, -12232),
+    (1454, -12994), (1238, -13685), (715, -14197), (-101, -14466),
+    (-967, -14846), (-1856, -14917), (-2574, -14501), (-2922, -13793),
+    (-2833, -13032), (-2367, -12435), (-1678, -12162), (-1214, -11772),
+    (-941, -11198), (-908, -10486), (-863, -9792),
+])
+turn = []
+for a,b,c,d in zip(controls, controls[1:], controls[2:], controls[3:]):
+    for t in (0, .25, .5, .75):
+        x,z = ((1-t)**3*a + (3*t**3-6*t*t+4)*b + (-3*t**3+3*t*t+3*t+1)*c + t**3*d) / 6
+        turn.append([round(x),300,round(z)])
+manifest['townLoopCm'] = loop[:start+1] + turn + loop[end-1:]
 manifest['sources']['townEntranceSha256'] = digest(town)
 (OUT/'manifest.json').write_bytes(dump(manifest))
 mountain = ROOT/'src/app/services/challenges/mountain'

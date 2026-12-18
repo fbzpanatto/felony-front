@@ -36,4 +36,17 @@ describe('Campos tree detail', () => {
       expect(result.budget).toBeGreaterThanOrEqual(0);
     }
   });
+
+  it('restores a 3D crown as a distant tree approaches the Y camera', () => {
+    const plan = transitionPlanner();
+    const frame = (distance: number) => {
+      const plant = tree('pine', distance);
+      const result = plan([plant], [[100, 50, 2]], 250, true, () => [], true, true);
+      return [plant.level, ...result.transitions.map(t => t.level)];
+    };
+    expect(frame(150)).toEqual([2]);
+    expect(frame(55)).toEqual([1, 2]);
+    for (let i = 0; i < 3; i++) frame(45);
+    expect(frame(15)).toEqual([0, 1]);
+  });
 });

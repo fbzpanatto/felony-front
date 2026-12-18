@@ -1,3 +1,4 @@
+import { IncomingHeadlights } from '../graphics/incoming-headlights';
 import * as THREE from 'three';
 import type { Vehicle } from '../../models/vehicle';
 import { placeGroundY } from '../game/place-support';
@@ -58,6 +59,7 @@ function createBatch(texture: THREE.Texture, rows: THREE.InstancedBufferAttribut
 }
 
 export class TrafficHeadlights {
+  readonly incoming = new IncomingHeadlights();
   // Pack lamp spacing and fade into the first two rows to stay within WebGL attribute limits.
   private readonly rows = Array.from({ length: 9 }, (_, i) => {
     const size = i < 2 ? 4 : 3;
@@ -70,6 +72,7 @@ export class TrafficHeadlights {
   private batch?: THREE.InstancedMesh;
 
   hide(): void {
+    this.incoming.count = 0;
     if (this.batch) this.batch.visible = false;
     this.nearest.length = 0;
   }
@@ -141,6 +144,8 @@ export class TrafficHeadlights {
     const fade = 1 - THREE.MathUtils.smoothstep(distanceSq, 24 ** 2, TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
     this.rows[0].setW(slot, offset / WIDTH);
     this.rows[1].setW(slot, fade * .16);
+    this.incoming.add(origin, p, dx, dz, dir.y / length, Math.min(1.1, car.spec.hgt * .46),
+      nose, offset, LENGTH, WIDTH);
     this.matrix.set(
       dz * width, 0, dx * LENGTH, startX - origin.x + dx * LENGTH / 2,
       0, 1, 0, 0,

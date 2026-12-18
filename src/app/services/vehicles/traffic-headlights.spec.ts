@@ -52,6 +52,23 @@ describe('Traffic headlights', () => {
     expect(mesh.visible).toBeFalse();
   });
 
+  it('limits incoming light to two nearby beams facing the driver and clears them at dawn', () => {
+    const cars = [car(0), car(1), car(-1)];
+    for (const v of cars) v.mesh.position.z = -7;
+    const update = () => lights.update(scene, texture, 0, 0, 0, cars, []);
+    update();
+    expect(lights.incoming.count).toBe(2);
+    cars[0].mesh.rotation.y = Math.PI;
+    cars[1].mesh.position.z = -28;
+    update();
+    expect(lights.incoming.count).toBe(1);
+    lights.hide();
+    expect(lights.incoming.count).toBe(0);
+    cars[2].mesh.position.x = 9;
+    update();
+    expect(lights.incoming.count).toBe(0);
+  });
+
   it('keeps both beams visible over a changing crossfall between the ends and midpoint', () => {
     const vehicle = car(0);
     const grade = (x: number, z: number) =>

@@ -3,7 +3,7 @@ import { stoneFinish, stoneMaps } from './town-stone';
 import { sidewalkFinish } from './town-sidewalk';
 import * as THREE from 'three';
 import { makeCanvas } from '../../graphics/canvas-texture';
-import { aggregateMap, highwayFinish } from '../real-road/pavement-finish';
+import { aggregateMap, dryPavement, highwayFinish } from '../real-road/pavement-finish';
 import { EDGE_INSET, LANE_WIDTH, type RoadSection } from '../real-road/real-road';
 import { pavementTones } from '../real-road/road-mesh';
 
@@ -72,6 +72,7 @@ const streetFinish = `
     if (vStreet.z < 1.5) {
       vec2 patchUv = (point + 0.17 * vec2(grit,mottling)) / vec2(43.0, 47.0);
       float repair = texture2D(streetRepairs, patchUv).r - 0.502;
+      asphaltWear = 0.94 + 0.26 * grit + 0.20 * mottling - abs(repair);
       float age = 1.0 + 0.81 * grit + 0.29 * mottling + repair * urban * (0.75 + 0.65 * mottling);
       diffuseColor.rgb *= age * mix(vec3(1.), vec3(1.25,1.14,1.06), urban);
     } else {
@@ -80,13 +81,16 @@ const streetFinish = `
     }
     if (distanceIn < 52.) {
       vec3 street = diffuseColor.rgb;
+      float streetWear = asphaltWear;
       diffuseColor.rgb = base;
       float along = dot(point, summit.xy);
       float acrossRoad = dot(point, vec2(summit.y, -summit.x));
       float rim = min(abs(abs(acrossRoad) - 0.12) / 0.06, abs(abs(acrossRoad) - summit.w) / 0.07);
       vec4 vPavement = vec4(acrossRoad, along, vStreet.z < 1.5 ? acrossRoad : rim, vStreet.z < 1.5 ? summit.z : -2.);
       ${highwayFinish}
-      diffuseColor.rgb = mix(diffuseColor.rgb, street, smoothstep(0., 52., distanceIn));
+      float blend = smoothstep(0., 52., distanceIn);
+      diffuseColor.rgb = mix(diffuseColor.rgb, street, blend);
+      asphaltWear = mix(asphaltWear, streetWear, blend);
     }
   }`;
 
@@ -129,6 +133,7 @@ export function townAsphalt(base: THREE.MeshStandardMaterial, summit: RoadSectio
         ${streetLights}
         #include <opaque_fragment>
       `);
+    shader.fragmentShader = dryPavement(shader.fragmentShader);
   };
   finishes.set(summit, material);
   return material;

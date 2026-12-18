@@ -167,6 +167,8 @@ export class TrafficService {
     car.escapeT = 0;
     car.panic = 0;
     car.spinRate = 0;
+    car.impactRollingSpeed = null;
+    car.driveForce = 0;
     car.shakenT = 0;
     if (car.mesh) car.mesh.visible = true;
     // Two seconds of grace so the car does not pull away on the next frame.

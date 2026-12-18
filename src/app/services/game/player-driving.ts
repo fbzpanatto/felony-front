@@ -1,7 +1,6 @@
 import { gutterHeight } from '../graphics/gutter-height';
 import { renderedYaw } from '../graphics/render-interpolator';
 import { fireNitroExhaust } from './nitro-exhaust';
-import { stepSpin } from '../traffic/crash-react';
 import { CONFIG } from '../../models/constants';
 import type { VehicleDriveAdapter } from '../../models/vehicle-physics';
 import { AudioService } from '../audio.service';
@@ -74,7 +73,6 @@ export class PlayerDriving extends DriveControls {
       this.audio.gutter(player.gutter.impact);
       this.graphics.addShake(.08 * player.gutter.impact);
     }
-    stepSpin(player, dt);
     updateVehicleSupport(player);
     if (!player.temporaryPolice) this.host.distance += distance;
 

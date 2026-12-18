@@ -21,6 +21,17 @@ function aggregate(): THREE.DataTexture {
 
 export const aggregateMap = aggregate();
 
+export function dryPavement(fragment: string): string {
+  return fragment
+    .replace('#include <color_fragment>', '#include <color_fragment>\nfloat asphaltWear = 0.0;')
+    .replace('#include <lights_physical_fragment>', `
+      vec3 roadView = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition);
+      float grazing = 1.0 - smoothstep(0.24, 0.76, dot(normal, roadView));
+      roughnessFactor *= 1.0 - 0.22 * grazing * clamp(asphaltWear, 0.0, 1.25);
+      #include <lights_physical_fragment>
+    `);
+}
+
 export const highwayFinish = `
   vec2 metres = vPavement.xy;
   float grit = texture2D(aggregateMap, metres / 6.4).r - 0.5;
@@ -32,6 +43,7 @@ export const highwayFinish = `
     float dust = smoothstep(radius - 0.65, radius, across + 0.22 * mottling);
     float lane = abs(fract(metres.x / laneWidth) - 0.5) * laneWidth;
     float track = 1.0 - smoothstep(0.04, 0.48, abs(lane - 0.78 + 0.09 * streak));
+    asphaltWear = (0.92 + 0.06 * track + 0.26 * grit + 0.18 * streak) * (1.0 - dust);
     float seam = 1.0 - smoothstep(0.01, 0.065, abs(fract((metres.x + 0.11) / laneWidth + 0.5) - 0.5) * laneWidth);
     diffuseColor.rgb *= 1.0 + 0.72 * grit + 0.23 * mottling + 0.13 * streak
       - track * (0.17 + 0.13 * streak) - seam * 0.16;
@@ -53,6 +65,7 @@ export function pavementFinish(base: THREE.MeshStandardMaterial): THREE.MeshStan
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vPavement = pavement;');
     shader.fragmentShader = 'uniform sampler2D aggregateMap; uniform float laneWidth; varying vec4 vPavement;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + highwayFinish);
+    shader.fragmentShader = dryPavement(shader.fragmentShader);
   };
   return material;
 }

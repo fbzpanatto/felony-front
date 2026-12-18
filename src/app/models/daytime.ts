@@ -204,13 +204,10 @@ function writeBody(out: SkyBodyDir, arc: number, elev: number): void {
  */
 export function skyBodyDirs(hour: number, sun: SkyBodyDir, moon: SkyBodyDir): void {
   const h = ((hour % 24) + 24) % 24;
-  // O arco do sol continua para fora de [0,1]: à noite ele fica abaixo do horizonte
-  // (sin negativo), em vez de reaparecer no lado errado.
-  const dayT = (h - SUNRISE) / DAY_SPAN;
-  const nightT = (h >= SUNSET ? h - SUNSET : h + 24 - SUNSET) / NIGHT_SPAN;
-
-  const sunArc = Math.PI * dayT;
-  const moonArc = Math.PI * nightT;
+  const day = h >= SUNRISE && h < SUNSET;
+  const t = day ? (h - SUNRISE) / DAY_SPAN : ((h + 24 - SUNSET) % 24) / NIGHT_SPAN;
+  const sunArc = Math.PI * (day ? t : 1 + t);
+  const moonArc = sunArc + Math.PI;
   writeBody(sun, sunArc, arcElevation(sunArc));
   writeBody(moon, moonArc, arcElevation(moonArc));
 }

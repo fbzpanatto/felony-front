@@ -4,7 +4,6 @@ import { mulberry32, wrapAngle } from '../../src/app/models/utils';
 import { Vehicle } from '../../src/app/models/vehicle';
 import type { VehicleType } from '../../src/app/models/types';
 import { VehicleCollisions } from '../../src/app/services/game/vehicle-collisions';
-import { stepSpin } from '../../src/app/services/traffic/crash-react';
 import { nearestDir } from '../../src/app/services/traffic/grid-dir';
 import { TrafficSensors } from '../../src/app/services/traffic/sensors';
 import { TrafficSpawner } from '../../src/app/services/traffic/spawn';
@@ -131,7 +130,6 @@ export function pushRun(c: PushCase): PushRow {
     for (let f = 0; f < frames; f++) {
       ctx.time = f * dt;
       player.step(dt, coast, true);
-      stepSpin(player, dt);
       traffic.update(dt, ctx, 0, 0);
       collisions.rebuildGrid();
       collisions.buildAllVehicles();

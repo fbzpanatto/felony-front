@@ -9,7 +9,6 @@ import type { Vehicle } from '../../../models/vehicle';
 import { updateVehicleSupport } from '../../game/vehicle-support';
 import { WorldHit } from '../../game/world-hit';
 import type { AimPoint } from '../../traffic/car-step-motion';
-import { stepSpin } from '../../traffic/crash-react';
 import { steeringLook } from '../../traffic/street/street-driver';
 import { scanVehicleGaps, VERT_GATE } from '../../traffic/scan-passes';
 import { clearVehiclePath } from '../clear-vehicle-path';
@@ -491,11 +490,8 @@ export class StreetDriver {
     this.controls.throttle = clamp((target - c.speed) / (c.spec.accel * dt), 0, launch * (1 - Math.abs(recovery)));
     this.controls.brake = clamp((c.speed - target) / ((c.spec.brake || CONFIG.BRAKE_DECEL) * grip * dt), 0, 1);
     sc.trace?.finish(target, sc.wallLimit, this.controls);
-    // Vehicle.step already integrates the impact velocity stored by applyImpulse.
-    c.push.set(0, 0);
     this.terrain.offroad = offroad;
     c.step(dt, this.controls, onRoad, c.roadGrade, this.terrain);
-    stepSpin(c, dt);
     if (target === 0 && Math.abs(c.speed) < 0.4 && c.groundSpeed() < 0.4) {
       c.speed = 0;
       c.vel.set(0, 0);

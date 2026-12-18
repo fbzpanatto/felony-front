@@ -6,8 +6,12 @@ import { StreetPopulation } from '../../traffic/street/street-population';
 import { streetMapRoads } from '../../game/street-map';
 import { destinations, prepareDestination } from '../../game/test-drive';
 import type { CityService } from '../../city.service';
-import { realRoad, type RoadPoint } from '../real-road/real-road';
-import type { Vehicle } from '../../../models/vehicle';
+import { EDGE_INSET, LANE_WIDTH, realRoad, type RoadPoint } from '../real-road/real-road';
+import { TownBarriers } from '../campos-town/town-walls';
+import { townRoad } from '../campos-town/town-road';
+import { minimumRadius } from '../campos-town/town-clearance';
+import { attachTrailer, followTrailer } from '../../traffic/trailer';
+import { Vehicle } from '../../../models/vehicle';
 import { MeshStandardMaterial, Scene, Vector2 } from 'three';
 import { buildStreetStreamTile, type StreetTile } from '../../../models/organic-street-region';
 import { buildStreetTileCity, newStreetTileCityMemo, tileOwnsNode } from '../../../models/organic-street-tile-city';
@@ -56,6 +60,45 @@ describe('Taubaté corridor', () => {
     town = await loadTown();
   }, 300000);
 
+  it('keeps heavy traffic around the Campos island clear of physical barriers', () => {
+    const path = atlas.paths.find(p => !(atlas.flags[p.id]! & GHOST) && p.edgeId.endsWith('|sp123') &&
+      p.zs.some(z => z < CAMPOS_TOP.z - 140))!;
+    const walls = new TownBarriers(), normal = new Vector2();
+    runToEnd(townRoad(town.pack, town.pack.tile(0, 0)!, walls, town.route.sections[1], town.grade));
+    const vehicles = (['pickup', 'truck', 'bus', 'semi'] as const).map(type => new Vehicle('traffic', type, 0));
+    const tractor = vehicles[3]!;
+    let minX = Infinity, radius = Infinity, intrusion = 0;
+    for (let k = 0; k < path.fx.length; k++) {
+      const length = path.cum[k+1] - path.cum[k];
+      const bend = path.angle[k+1] - path.angle[k];
+      if (path.zs[k] < CAMPOS_TOP.z - 100) radius = Math.min(radius, length / Math.abs(bend));
+      for (let s = 0; s < length; s += .25) {
+        const x = path.xs[k] + s * path.fx[k], z = path.zs[k] + s * path.fz[k];
+        if (z > CAMPOS_TOP.z - 80) continue;
+        minX = Math.min(minX, x - CAMPOS_TOP.x);
+        const angle = path.angle[k] + bend * s / length;
+        for (const car of vehicles) {
+          car.pos.set(x, z);
+          car.angle = angle;
+        }
+        if (!tractor.trailer) attachTrailer(tractor);
+        followTrailer(tractor);
+        if (z > CAMPOS_TOP.z - 98) continue;
+        intrusion = Math.max(intrusion, walls.push(x-CAMPOS_TOP.x, z-CAMPOS_TOP.z, LANE_WIDTH/2+EDGE_INSET, normal));
+        for (const car of [...vehicles, tractor.trailer!]) {
+          for (let i = -12; i <= 12; i++) {
+            const d = i * car.halfLen / 12;
+            intrusion = Math.max(intrusion, walls.push(car.pos.x-CAMPOS_TOP.x + d*Math.sin(car.angle),
+              car.pos.y-CAMPOS_TOP.z + d*Math.cos(car.angle), car.radius, normal));
+          }
+        }
+      }
+    }
+    expect(minX).toBeLessThan(-25);
+    expect(radius).toBeGreaterThanOrEqual(Math.max(minimumRadius('bus'), minimumRadius('truck')));
+    expect(intrusion).toBe(0);
+  });
+
   it('places every test drive on the paved route toward Campos', async () => {
     const city = {
       town: { at: () => town, prepare: async () => true },
@@ -97,6 +140,10 @@ describe('Taubaté corridor', () => {
       const ctx = document.createElement('canvas').getContext('2d')!;
       ctx.lineWidth = 10;
       const hit = { path: 0, s: 0, seg: 0, dist: 0 };
+      for (const network of [active, police]) {
+        expect(nearestOnPaths(network, CAMPOS_TOP.x+9.96, CAMPOS_TOP.z-112.53, true, 5, .26, -.96, hit, CAMPOS_TOP.y+3)).toBeTrue();
+        expect(network.paths[hit.path].edgeId.startsWith(network === active ? 'sp070|' : 'campos|')).toBeTrue();
+      }
       for (let m = 30; m <= 4030; m += 100) {
         const { p, tx, tz } = sectionAt(town.route.sections, m);
         const x = CAMPOS_TOP.x + p.x, z = CAMPOS_TOP.z + p.z;

@@ -158,7 +158,7 @@ export class GameLoopService extends GameSession {
       this.quality.track(dt, this.elapsed);
       const _pg = perfBegin();
       this.foot.updateJackingBar();
-      this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list());
+      this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(), this.trafficHeadlights.incoming);
       perfEnd('gfx.render', _pg);
     } catch (e) {
       console.error('[GameLoop] exceção no frame — frame pulado, jogo continua:', e);

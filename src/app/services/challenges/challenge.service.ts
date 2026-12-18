@@ -1,3 +1,4 @@
+import { SerraFog } from '../graphics/campos-atmosphere';
 import { DriftGhost } from './drift-ghost';
 import { gutterHeight } from '../graphics/gutter-height';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
@@ -136,9 +137,8 @@ export class ChallengeService {
     this.notice.set('');
     const scene = this.graphics.scene;
     this.mountainSky = { background: scene.background, fog: scene.fog };
-    const sky = new THREE.Color(0xb6c9c5);
-    scene.background = sky;
-    scene.fog = new THREE.FogExp2(sky, 0.0038);
+    scene.fog = new SerraFog();
+    scene.background = scene.fog.color;
     scene.add(this.stage.mesh);
 
     this.markers = courseMarkers(route, 10);

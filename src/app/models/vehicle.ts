@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VEHICLE_PAINTS } from './vehicle-paints';
 import { BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from './constants';
+import { stepImpactSlide, stepSpin } from './vehicle-impact';
 import { ReverseTurn } from './reverse-turn';
 import { VehiclePhysics, type VehicleControls, type VehicleDriveAdapter } from './vehicle-physics';
 import { GutterContact, type GutterProbe } from './gutter';
@@ -192,6 +193,9 @@ export class Vehicle {
   private readonly reverseTurn = new ReverseTurn();
   private readonly physics = new VehiclePhysics();
   public traumaTimer: number = 0;
+  public impactRollingSpeed: number | null = null;
+  public get impactSliding(): boolean { return this.impactRollingSpeed !== null; }
+  public driveForce = 0;
   public spinRate: number = 0;
   public shakenT: number = 0;
   public signalT: number = 0;
@@ -345,6 +349,13 @@ export class Vehicle {
   }
 
   public step(dt: number, ctl: VehicleControls, isOnRoad: boolean, grade: number = 0, adapter?: VehicleDriveAdapter): number {
+    this.driveForce = 0;
+    if (this.impactSliding) {
+      this.reverseTurn.reset();
+      return stepImpactSlide(this, dt, adapter?.canMove);
+    }
+    stepSpin(this, dt);
+    this.push.set(0, 0);
     const wheels = adapter?.wheels ?? this.visuals.wheelContacts;
     if (this.gutterProbe && this.role === 'player' && dt > 0) {
       (this.gutter ??= new GutterContact()).step(this, wheels, this.gutterProbe, dt);
@@ -399,6 +410,8 @@ export class Vehicle {
     this.stopped = false;
     this.nearMissed = false;
     this.panic = 0;
+    this.impactRollingSpeed = null;
+    this.driveForce = 0;
     this.spinRate = 0;
     this.shakenT = 0;
     this.lane = 0;

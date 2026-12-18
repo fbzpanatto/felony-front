@@ -1,3 +1,4 @@
+import { canopyMap, mountainHorizon, ridgeMap } from './campos-atmosphere';
 import { tireMarkMaterial } from './tire-mark-material';
 import { URBAN_PAVERS } from './urban-surface';
 import * as THREE from 'three';
@@ -70,6 +71,11 @@ export function buildSky(): SkyResources {
     fog: false,
     depthWrite: false,
     uniforms: {
+      ridgeMap: { value: ridgeMap() },
+      canopyMap: { value: canopyMap() },
+      skyOrigin: { value: new THREE.Vector3() },
+      ridgeStrength: { value: 0 },
+      hazeColor: { value: new THREE.Color() },
       topColor: { value: new THREE.Color(0x77bced) },
       bottomColor: { value: new THREE.Color(0xd8ecff) },
       sunDir: { value: new THREE.Vector3(0.4, 0.18, -0.9).normalize() },
@@ -84,10 +90,15 @@ export function buildSky(): SkyResources {
       varying vec3 vDir;
       void main() {
         vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww;
       }
     `,
     fragmentShader: `
+      uniform sampler2D ridgeMap;
+      uniform sampler2D canopyMap;
+      uniform vec3 skyOrigin;
+      uniform float ridgeStrength;
+      uniform vec3 hazeColor;
       uniform vec3 topColor;
       uniform vec3 bottomColor;
       uniform vec3 sunDir;
@@ -207,9 +218,12 @@ export function buildSky(): SkyResources {
         col += moonColor * craters * moonDisc * 2.0;
         col += moonColor * (pow(md, 520.0) * 0.55 + pow(md, 36.0) * 0.06) * moonVis;
 
+        ${mountainHorizon}
         float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
         col += (dither - 0.5) / 255.0;
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `
   });

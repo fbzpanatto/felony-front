@@ -1,4 +1,4 @@
-import { Material, Mesh, MeshStandardMaterial, Vector3, Vector4, type Object3D } from 'three';
+import { Material, Mesh, MeshStandardMaterial, Vector3, Vector4, type Object3D, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Vehicle } from '../../../models/vehicle';
 import { CAMPOS_TOP } from '../../../models/world-descriptor';
 import type { TownWorld } from './town-world';
@@ -53,7 +53,7 @@ export const streetLights = `
     }
   }`;
 
-const bodyLights = `
+export const bodyBeam = `
   if (beamShape.z > 0.) {
     vec3 offset = (cameraPosition + (origin.xyz - source.xyz)) - vViewPosition * mat3(viewMatrix);
     vec2 delta = offset.xz;
@@ -63,23 +63,25 @@ const bodyLights = `
       vec3 lightDir = normalize(mat3(viewMatrix) * -offset);
       float incidence = max(dot(normal,lightDir),0.);
       vec3 reflection = reflect(-lightDir,normal);
-      float shine = pow(max(dot(reflection,geometryViewDir),0.),16.);
-      outgoingLight += flux * cutoff * incidence * (.95 * diffuseColor.rgb + .18 * shine);
+      float alignment = saturate(dot(reflection,geometryViewDir));
+      float shine = .15 * pow4(pow4(alignment)) + .024 * pow2(alignment) + .012 * pow2(incidence);
+      outgoingLight += flux * cutoff * incidence * (.95 * diffuseColor.rgb + shine);
     }
-  }
-  #include <opaque_fragment>`;
+  }`;
+
+export function applyBodyLights(shader: WebGLProgramParametersWithUniforms): void {
+  shader.uniforms['origin'] = worldOriginUniform;
+  shader.uniforms['source'] = { value: source };
+  shader.uniforms['beamPose'] = { value: beamPose };
+  shader.uniforms['beamShape'] = { value: beamShape };
+  shader.fragmentShader = 'uniform vec4 origin, source, beamPose, beamShape;\n' +
+    shader.fragmentShader.replace('#include <opaque_fragment>', bodyBeam + '\n#include <opaque_fragment>');
+}
 
 function receiveLight(material: Material): void {
   if (!(material instanceof MeshStandardMaterial) || material.transparent ||
       material.onBeforeCompile !== Material.prototype.onBeforeCompile) return;
-  material.onBeforeCompile = shader => {
-    shader.uniforms['origin'] = worldOriginUniform;
-    shader.uniforms['source'] = { value: source };
-    shader.uniforms['beamPose'] = { value: beamPose };
-    shader.uniforms['beamShape'] = { value: beamShape };
-    shader.fragmentShader = 'uniform vec4 origin, source, beamPose, beamShape;\n' +
-      shader.fragmentShader.replace('#include <opaque_fragment>',bodyLights);
-  };
+  material.onBeforeCompile = applyBodyLights;
   material.needsUpdate = true;
 }
 

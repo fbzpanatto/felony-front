@@ -41,8 +41,6 @@ export function paintAccess(ctx: CanvasRenderingContext2D, tile: TownTile, lot: 
   ctx.save();
   if (!platformSide) {
     ctx.setTransform(fz, -fx, fx, fz, x - tile.minX + TOWN_TEXTURE_PAD, z - tile.minZ + TOWN_TEXTURE_PAD);
-    ctx.fillStyle = 'rgba(109, 130, 66, .36)';
-    ctx.fillRect(-10, -9, 20, 25);
     ctx.fillStyle = '#534f36';
     ctx.fillRect(-width-.35, -size*back-.35, width*2+.7, size*(front+back)+.7);
   }

@@ -19,7 +19,7 @@ function compact(geo: T.BufferGeometry) {
 type Layout = ReturnType<typeof compact>;
 
 function transform(layout: Layout, plant: Plant) {
-  const { origin, yaw, tone, size, level, model } = plant;
+  const { origin, yaw, tone, size, model } = plant;
   const { geo, ids } = layout;
   const p = geo.getAttribute('position'), n = geo.getAttribute('normal');
   const uv = geo.getAttribute('uv'), color = geo.getAttribute('color');
@@ -38,7 +38,7 @@ function transform(layout: Layout, plant: Plant) {
     out[cursor++] = tone.r * (color ? color.getX(id) : 1);
     out[cursor++] = tone.g * (color ? color.getY(id) : 1);
     out[cursor++] = tone.b * (color ? color.getZ(id) : 1);
-    out[cursor++] = level === 2 ? 3 : model;
+    out[cursor++] = model;
     out[cursor++] = 1;
   }
   return out;
