@@ -1,19 +1,6 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
-import { CONFIG } from '../models/constants';
+import { CONFIG, VEHICLE_SPECS } from '../models/constants';
 import { GameStateService } from './game-state.service';
-import {
-  ENGINE_BREATH_GAIN,
-  ENGINE_HZ_MAX,
-  ENGINE_HZ_MIN,
-  ENGINE_VOICES,
-  ENGINE_VOICE_BY_TYPE,
-  maxSpeedOf,
-  makeEngineSample,
-  resetEngineSample,
-  sampleEngine,
-  voiceOf,
-  type EngineVoice,
-} from '../models/engine-audio';
 import { clamp } from '../models/utils';
 import type { Vehicle } from '../models/vehicle';
 import type { VehicleControls } from '../models/vehicle-physics';
@@ -36,18 +23,9 @@ export interface AudioState {
 
   skid: boolean;
   boosting?: boolean;
-  vType?: string;
-  /** Acelerador, 0..1. É o que diz ao motor a diferença entre acelerar e aliviar. */
-  throttle?: number;
   proceduralEngine?: ProceduralEngineTelemetry;
 }
 
-// Suavização curta aplicada pelo serviço por cima da curva do modelo: a *forma*
-// do som vem toda de `models/engine-audio.ts`; aqui só se absorve o jitter do
-// quadro para o AudioParam não receber degraus.
-const TAU_PITCH = 0.012;
-const TAU_FILTER = 0.02;
-const TAU_GAIN = 0.025;
 /** Volume do barramento mestre — teto de tudo que sai para as caixas. */
 const MASTER_VOLUME = 0.34;
 const SOUND_PREF_KEY = 'game_sound_enabled';
@@ -58,23 +36,10 @@ const MUSIC_PREF_KEY = 'game_music_enabled';
 })
 export class AudioService {
   private readonly gameState = inject(GameStateService);
-  public readonly proceduralEngineEnabled = typeof window !== 'undefined';
   private proceduralEngine: ProceduralEngine | undefined;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private ready = false;
-  private engA!: OscillatorNode;
-  private engB!: OscillatorNode;
-  private engC!: OscillatorNode;
-  private engBGain!: GainNode;
-  private engCGain!: GainNode;
-  private engGain!: GainNode;
-  private engFilter!: BiquadFilterNode;
-  private engPeak!: BiquadFilterNode;
-  private inductFilter!: BiquadFilterNode;
-  private inductGain!: GainNode;
-  private engine = makeEngineSample();
-  private engineVoice: EngineVoice = ENGINE_VOICES.i4;
   private sirenOsc!: OscillatorNode;
   private sirenGain!: GainNode;
   private sirenPan!: StereoPannerNode;
@@ -96,7 +61,6 @@ export class AudioService {
   private windFilter!: BiquadFilterNode;
   
   private lastRevs = -1;
-  private lastVType = '';
   private lastSirenWant = -1;
   private lastSirenCyc = false;
   private lastSkid = false;
@@ -138,8 +102,6 @@ export class AudioService {
     this.skidGain.gain.setTargetAtTime(0, t, tau);
     this.boostGain.gain.setTargetAtTime(0, t, tau);
     this.windGain.gain.setTargetAtTime(0, t, tau);
-    this.engGain.gain.setTargetAtTime(0, t, tau);
-    this.inductGain.gain.setTargetAtTime(0, t, tau);
     this.proceduralEngine?.stop();
   }
 
@@ -212,39 +174,7 @@ export class AudioService {
 
       this.noiseBuf = makeNoise(this.ctx);
 
-      // Motor do jogador: fundamental + harmônico (o que dá a "ordem" do motor)
-      // + um parcial desafinado em uníssono, cujo batimento é o que dá vida;
-      // tudo passa por um passa-baixa e por uma ressonância que acompanha a nota.
-      // Os valores estáticos vêm da voz do motor (seedEngineVoice), não daqui.
-      this.engFilter = this.ctx.createBiquadFilter();
-      this.engFilter.type = 'lowpass';
-      this.engFilter.frequency.value = 900;
-      this.engPeak = this.ctx.createBiquadFilter();
-      this.engPeak.type = 'peaking';
-      this.engPeak.frequency.value = 120;
-      this.engPeak.Q.value = 0.9;
-      this.engGain = this.ctx.createGain();
-      this.engGain.gain.value = 0;
-      this.engFilter.connect(this.engPeak);
-      this.engPeak.connect(this.engGain);
-      this.engGain.connect(this.master);
-
-      this.engA = this.ctx.createOscillator(); this.engA.type = 'sawtooth';
-      this.engB = this.ctx.createOscillator(); this.engB.type = 'sawtooth';
-      this.engC = this.ctx.createOscillator(); this.engC.type = 'sawtooth';
-      this.engBGain = this.ctx.createGain();
-      this.engCGain = this.ctx.createGain();
-      this.engA.connect(this.engFilter);
-      this.engB.connect(this.engBGain); this.engBGain.connect(this.engFilter);
-      this.engC.connect(this.engCGain); this.engCGain.connect(this.engFilter);
-      this.engA.start(); this.engB.start(); this.engC.start();
-
-      this.inductFilter = this.ctx.createBiquadFilter();
-      this.inductFilter.type = 'bandpass';
-      this.inductFilter.Q.value = 0.7;
-      this.inductGain = this.ctx.createGain();
-      this.inductGain.gain.value = 0;
-      this.engA.connect(this.inductFilter).connect(this.inductGain).connect(this.engGain);
+      this.proceduralEngine = new ProceduralEngine(this.ctx, this.master);
 
       this.sirenGain = this.ctx.createGain(); this.sirenGain.gain.value = 0;
       this.sirenOsc = this.ctx.createOscillator(); this.sirenOsc.type = 'triangle';
@@ -266,27 +196,11 @@ export class AudioService {
 
       this.ambience = new PursuitAmbience(this.ctx, this.master, this.noiseBuf);
       this.ready = true;
-      this.seedEngineVoice(ENGINE_VOICES.i4);
       void loadMusicSamples(this.ctx).then(samples => { this.musicSamples = samples; }, () => {});
       this.startMusic();
     } catch (e) {
       this.ctx = null;
     }
-  }
-
-  /**
-   * Aplica os valores estáticos de uma voz de motor ao grafo (forma de onda do
-   * harmônico, misturas, desafinação, ressonância). Chamado na inicialização e a
-   * cada troca de veículo — os valores por quadro vêm de `sampleEngine`.
-   */
-  private seedEngineVoice(voice: EngineVoice) {
-    this.engineVoice = voice;
-    if (!this.ready) return;
-    this.engB.type = voice.waveB;
-    this.engC.detune.value = voice.detuneC;
-    this.engBGain.gain.value = voice.mixB;
-    this.engCGain.gain.value = voice.mixC;
-    this.engPeak.gain.value = voice.peakDb;
   }
 
   resume() {
@@ -356,7 +270,7 @@ export class AudioService {
     sample.id = player.id;
     sample.vehicle = player.type;
     sample.speed = player.speed;
-    sample.forwardSpeedScale = player.spec.maxSpeed / maxSpeedOf(player.type);
+    sample.forwardSpeedScale = player.spec.maxSpeed / VEHICLE_SPECS[player.type].maxSpeed;
     sample.simulationSeconds = elapsed;
     sample.throttle = input.throttle;
     sample.brake = input.brake;
@@ -368,43 +282,9 @@ export class AudioService {
   update(dt: number, s: AudioState) {
     if (!this.ready || !this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
-    // --- motor do jogador ----------------------------------------------------
-    // A voz é re-semeada quando o carro muda: os valores estáticos (forma de onda,
-    // misturas, ressonância) e o estado do motor voltam ao ponto de partida, para
-    // trocar de veículo não dar estalo.
-    const type: VehicleType = s.vType && s.vType in ENGINE_VOICE_BY_TYPE
-      ? (s.vType as VehicleType)
-      : 'sedan';
-    if (type !== this.lastVType) {
-      this.seedEngineVoice(voiceOf(type));
-      resetEngineSample(this.engine, this.engineVoice);
-      this.lastVType = type;
-    }
-
-    // Todo quadro, sem deadband: a rotação continua move a nota mesmo em
-    // velocidade constante. (O portão `rpmDelta > 0.015` de antes só atualizava o
-    // motor quando a velocidade variava mais de 0,9 m/s — em cruzeiro o som
-    // congelava no meio de um deslizamento.) A forma da curva vem do modelo puro;
-    // aqui só se escreve no grafo.
-    const scale = s.proceduralEngine?.forwardSpeedScale ?? 1;
-    const maxSpeed = maxSpeedOf(type) * (Number.isFinite(scale) && scale > 0 && s.speed >= 0 ? scale : 1);
-    const e = sampleEngine(this.engineVoice, maxSpeed, dt, s.speed, s.throttle ?? 0, !!s.driving, this.engine);
-    const voice = this.engineVoice;
-    const f0 = clamp(e.f0, ENGINE_HZ_MIN, ENGINE_HZ_MAX);
-    this.engA.frequency.setTargetAtTime(f0, t, TAU_PITCH);
-    this.engB.frequency.setTargetAtTime(clamp(f0 * voice.ratioB, ENGINE_HZ_MIN, ENGINE_HZ_MAX), t, TAU_PITCH);
-    this.engC.frequency.setTargetAtTime(clamp(f0 * voice.ratioC, ENGINE_HZ_MIN, ENGINE_HZ_MAX), t, TAU_PITCH);
-    this.engFilter.frequency.setTargetAtTime(e.cutoff, t, TAU_FILTER);
-    this.engPeak.frequency.setTargetAtTime(e.peakHz, t, TAU_FILTER);
-    const candidate = this.proceduralEngineEnabled && s.driving && !this.pausado && this.soundEnabled()
-      ? s.proceduralEngine ?? null : null;
-    if (candidate && this.master) this.proceduralEngine ??= new ProceduralEngine(this.ctx, this.master, this.engGain.gain);
-    if (!this.proceduralEngine?.update(candidate, t)) this.engGain.gain.setTargetAtTime(e.gain, t, TAU_GAIN);
-    this.inductFilter.frequency.setTargetAtTime(e.breathHz, t, TAU_FILTER);
-    this.inductGain.gain.setTargetAtTime(e.breath * ENGINE_BREATH_GAIN, t, TAU_GAIN);
-
-    // A rotação do motor também é a referência dos pneus: cantada de pneu sobe com giro.
-    const revs = e.revs;
+    const engine = s.driving && !this.pausado && this.soundEnabled() ? s.proceduralEngine : undefined;
+    this.proceduralEngine?.update(engine ?? null, t);
+    const revs = engine ? clamp(engine.rpm / Math.max(1, this.instruments.redline()), 0, 1) : 0;
 
     const near = s.copDist;
     const sirenAllowed = s.heat >= 1;

@@ -48,34 +48,37 @@ interface PreviewVoice {
 }
 
 export class ProceduralEngine {
-  private module: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private module: 'idle' | 'loading' | 'ready' | 'unavailable' = 'idle';
+  private retryAt = 0;
+  private failures = 0;
+  private loadAttempt = 0;
   private voice: PreviewVoice | null = null;
   private cleanup: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
-    private readonly context: AudioContext,
+    private readonly context: BaseAudioContext,
     private readonly master: GainNode,
-    private readonly legacyGain: AudioParam,
   ) {}
 
-  update(sample: ProceduralEngineTelemetry | null, time: number): boolean {
-    if (sample && sample.rpm <= 0) sample = null;
+  update(sample: ProceduralEngineTelemetry | null, time: number): void {
+    if (sample && (!Number.isFinite(sample.rpm) || sample.rpm <= 0 || !Number.isFinite(sample.load))) sample = null;
     const current = this.voice;
-    if (current && (!sample || sample.id !== current.id || sample.vehicle !== current.vehicle || this.module === 'failed'
+    if (current && (!sample || sample.id !== current.id || sample.vehicle !== current.vehicle
       || sample.simulationSeconds < current.lastSimulationSeconds || time - current.lastUpdate > RECLAIM_AFTER)) {
       this.stop();
     }
     const releasing = this.voice;
     if (releasing && releasing.releaseAt !== null) {
-      if (time < releasing.releaseAt) return true;
+      if (time < releasing.releaseAt) return;
       this.dispose(releasing);
     }
-    if (!sample || this.module === 'failed') return false;
-    if (this.module === 'idle') this.loadModule();
-    if (this.module !== 'ready') return false;
+    if (!sample || time < this.retryAt) return;
+    if (this.module === 'idle') void this.loadModule();
+    if (this.module !== 'ready') return;
 
     const voice = this.voice ?? this.start(sample, time);
-    if (!voice) return false;
+    if (!voice) return;
+    if (time >= this.retryAt + 5) this.failures = 0;
 
     voice.rpm.setValueAtTime(sample.rpm, time);
     voice.load.setValueAtTime(sample.load, time);
@@ -84,7 +87,6 @@ export class ProceduralEngine {
     voice.gate.setValueAtTime(0, time + STALE);
     voice.lastUpdate = time;
     voice.lastSimulationSeconds = sample.simulationSeconds;
-    return true;
   }
 
   stop(): void {
@@ -98,18 +100,29 @@ export class ProceduralEngine {
     this.scheduleCleanup(voice, FADE);
   }
 
-  private loadModule(): void {
+  private retry(): void {
+    this.retryAt = this.context.currentTime + Math.min(5, 0.25 * 2 ** this.failures);
+    this.failures = Math.min(this.failures + 1, 5);
+  }
+
+  private async loadModule(): Promise<void> {
     const url = new URL('pvae/charger-engine.js', document.baseURI);
     if (!globalThis.isSecureContext || !this.context.audioWorklet || typeof AudioWorkletNode !== 'function'
       || url.origin !== location.origin) {
-      this.module = 'failed';
+      this.module = 'unavailable';
       return;
     }
     this.module = 'loading';
-    void this.context.audioWorklet.addModule(url.href).then(
-      () => { this.module = 'ready'; },
-      () => { this.module = 'failed'; },
-    );
+    // Worklets can cache failed module requests by URL.
+    if (this.loadAttempt) url.searchParams.set('retry', String(this.loadAttempt));
+    try {
+      await this.context.audioWorklet.addModule(url.href);
+      this.module = 'ready';
+    } catch {
+      this.loadAttempt++;
+      this.module = 'idle';
+      this.retry();
+    }
   }
 
   private start(sample: ProceduralEngineTelemetry, time: number): PreviewVoice | null {
@@ -120,7 +133,7 @@ export class ProceduralEngine {
         processorOptions: { vehicle: sample.vehicle },
       });
     } catch {
-      this.module = 'failed';
+      this.retry();
       return null;
     }
     const parameters = node.parameters as ReadonlyMap<string, AudioParam>;
@@ -130,18 +143,14 @@ export class ProceduralEngine {
     if (!rpm || !load || !gate) {
       node.port.postMessage('stop');
       node.port.close();
-      this.module = 'failed';
+      this.retry();
       return null;
     }
 
     const output = this.context.createGain();
-    const switchAt = time + FADE;
     output.gain.setValueAtTime(0, time);
-    output.gain.setValueAtTime(0, switchAt);
-    output.gain.linearRampToValueAtTime(0.75, switchAt + FADE);
+    output.gain.linearRampToValueAtTime(0.75, time + FADE);
     node.connect(output).connect(this.master);
-    holdAt(this.legacyGain, time);
-    this.legacyGain.linearRampToValueAtTime(0, switchAt);
 
     const voice: PreviewVoice = {
       id: sample.id, vehicle: sample.vehicle, node, output, rpm, load, gate,
@@ -151,8 +160,8 @@ export class ProceduralEngine {
     this.voice = voice;
     node.onprocessorerror = () => {
       if (this.voice !== voice) return;
-      this.module = 'failed';
-      this.stop();
+      this.dispose(voice);
+      this.retry();
     };
     this.scheduleCleanup(voice, RECLAIM_AFTER);
     return voice;

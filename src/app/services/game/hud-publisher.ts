@@ -1,7 +1,7 @@
 import { kaidoDialSpeed } from './kaido-dial-speed';
 import { Vehicle } from '../../models/vehicle';
 import { CONFIG } from '../../models/constants';
-import { PoliceState, VehicleType } from '../../models/types';
+import { PoliceState } from '../../models/types';
 import { AudioService } from '../audio.service';
 import type { ProceduralEngineTelemetry } from '../audio/procedural-engine';
 import { CityService } from '../city.service';
@@ -47,8 +47,6 @@ export class HudPublisher {
     heat: 0,
     skid: false,
     boosting: false,
-    vType: undefined as VehicleType | undefined,
-    throttle: 0,
     proceduralEngine: undefined as ProceduralEngineTelemetry | undefined,
   };
 
@@ -115,8 +113,6 @@ export class HudPublisher {
     ac.heat = playing ? this.waves.heat : 0;
     ac.skid = !onFoot && player.drifting;
     ac.boosting = this.driving.boosting;
-    ac.vType = onFoot ? undefined : player.type;
-    ac.throttle = onFoot ? 0 : this.driving.input.throttle;
     ac.proceduralEngine = ac.driving && !this.gameState.isShopOpen() && !this.gameState.isGameOver()
       ? this.audio.vehicleTelemetry(player, this.driving.input, this.host.elapsed) : undefined;
     this.audio.update(dt, ac);
