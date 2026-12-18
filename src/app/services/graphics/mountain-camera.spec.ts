@@ -3,7 +3,8 @@ import { BatchCuller } from '../city/batch-cull';
 import { PostProcessingService } from '../post-processing.service';
 import { CameraRig } from './camera-rig';
 import { renderOrigin } from './render-origin';
-import { minimumDriveElevation } from './mountain-camera';
+import { ThirdPersonCamera } from './third-person-camera';
+import { MountainCamera, minimumDriveElevation } from './mountain-camera';
 
 describe('Drive camera ground coverage', () => {
   it('keeps distant corners within range throughout zoom and camera transitions', () => {
@@ -45,6 +46,27 @@ class TestRig extends CameraRig {
 }
 
 describe('Manual drive camera in Capivari', () => {
+  it('cycles through perspective and third person back to the original isometric view', () => {
+    const rig = new TestRig();
+    rig.isoYaw = .7;
+    rig.start();
+    const iso = rig.activeCamera;
+    for (let cycle = 0; cycle < 2; cycle++) {
+      rig.topRay();
+      expect(rig.activeCamera).toBeInstanceOf(MountainCamera);
+      expect(rig.mountainCameraExperiment()).toBeTrue();
+      rig.toggleDriveCamera();
+      rig.topRay();
+      expect(rig.activeCamera).toBeInstanceOf(ThirdPersonCamera);
+      expect(rig.mountainCameraExperiment()).toBeFalse();
+      rig.toggleDriveCamera();
+      rig.topRay();
+      expect(rig.activeCamera).toBe(iso);
+      expect(rig.isoYaw).toBeCloseTo(.7);
+      if (!cycle) rig.toggleDriveCamera();
+    }
+  });
+
   it('reveals the sky only past the original tilt range and restores follow mode', () => {
     const rig = new TestRig();
     rig.start();

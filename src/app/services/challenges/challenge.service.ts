@@ -201,7 +201,7 @@ export class ChallengeService {
     if (this.stage) {
       this.graphics.resetFx();
       this.graphics.fxY = 0;
-      this.graphics.setMountainCamera();
+      this.graphics.resetCamera();
       this.graphics.setNitro(false);
       this.graphics.scene.remove(this.stage.mesh);
       if (this.mountainSky) Object.assign(this.graphics.scene, this.mountainSky);
@@ -317,8 +317,6 @@ export class ChallengeService {
       state.boosting = controls.boosting;
       state.speed = car.speed;
       state.skid = car.drifting;
-      state.throttle = controls.input.throttle;
-      state.vType = car.type;
       state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.input, attempt.time);
       this.audio.update(dt, state);
     }

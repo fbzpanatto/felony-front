@@ -64,6 +64,16 @@
             </button>
           }
         </div>
+        <button type="button" class="setting-row"
+                [class.on]="gameState.thirdPersonMarker()"
+                [attr.aria-pressed]="gameState.thirdPersonMarker()"
+                (click)="gameState.thirdPersonMarker.set(!gameState.thirdPersonMarker())">
+          <span class="row-text">
+            <span class="row-name">MARCADOR EM TERCEIRA PESSOA</span>
+            <span class="row-desc">Mostrar o triângulo verde sobre seu veículo</span>
+          </span>
+          <span class="toggle" [class.on]="gameState.thirdPersonMarker()"><span class="knob"></span></span>
+        </button>
       </section>
 
       </div>

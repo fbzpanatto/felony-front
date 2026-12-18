@@ -16,8 +16,8 @@ const THREAT_SHIFT_MAX = 7;
 const CAM_LEAD_SMOOTH = 2.5;
 const CAM_LEAD_AHEAD = 0.2;
 const CAM_LEAD_FAST = 0.15;
-const SPEED_BLUR_FROM = 100 / CONFIG.MS_TO_KMH;
-const SPEED_BLUR_RANGE = 80 / CONFIG.MS_TO_KMH;
+const SPEED_BLUR_FROM = 70 / CONFIG.MS_TO_KMH;
+const SPEED_BLUR_RANGE = 90 / CONFIG.MS_TO_KMH;
 const CAM_THREAT_SMOOTH = 1.5;
 const CAM_ZOOM_SMOOTH = 1.3;
 
@@ -50,8 +50,14 @@ export abstract class CameraRig {
   private isoYawBeforeMountain?: number;
 
   toggleDriveCamera(): void {
-    this.thirdPersonWanted = false;
-    this.setMountainCamera(this.mountainYaw === undefined ? this.showcasePose.angle : undefined);
+    if (this.thirdPersonWanted) {
+      this.resetCamera();
+    } else if (this.mountainYaw === undefined) {
+      this.setMountainCamera(this.showcasePose.angle);
+    } else {
+      this.setMountainCamera();
+      this.toggleCamera();
+    }
   }
 
   setMountainCamera(heading?: number): void {
@@ -228,6 +234,8 @@ export abstract class CameraRig {
 
   toggleCamera(): void {
     this.thirdPersonWanted = !this.thirdPersonWanted;
+    this.mountainCameraExperiment.set(!this.thirdPersonWanted && this.mountainYaw !== undefined);
+    this.spawnViewReady = false;
   }
 
   resetCamera(): void {

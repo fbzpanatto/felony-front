@@ -204,6 +204,7 @@ export class GameStateService {
   private flashT = 0;
 
   public fps = signal(60);
+  readonly thirdPersonMarker = signal(false);
   public quality = signal('HIGH');
   
   public isGameOver = signal(false);

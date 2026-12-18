@@ -7,7 +7,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, signal } from '@angular/
   template: `
     @if (visible()) {
       <aside role="status">
-        <strong>Câmera em perspectiva · Y para voltar</strong>
+        <strong>Câmera em perspectiva · Y para terceira pessoa</strong>
         <span>Mova o mouse ou arraste com o botão esquerdo</span>
         <span><b>↔</b> Girar · <b>↑</b> Horizonte · <b>↓</b> Chão</span>
         <span><b>Roda</b> Zoom · <b>Clique na roda</b> Restaurar zoom</span>

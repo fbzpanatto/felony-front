@@ -111,8 +111,8 @@
     <div class="details">
       @if (game.screen() === 'drive') {
         <div class="camera-controls">
-          <button type="button" class="camera-experiment" aria-label="Câmera experimental" aria-keyshortcuts="Y"
-            [attr.aria-pressed]="game.cameraExperiment()" (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()">
+          <button type="button" class="camera-experiment" aria-label="Alternar câmera entre isométrica, perspectiva e terceira pessoa" aria-keyshortcuts="Y"
+            (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()">
             <kbd>Y</kbd> Câmera
           </button>
           @if (game.cameraExperiment()) {
