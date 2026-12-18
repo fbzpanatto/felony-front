@@ -264,7 +264,7 @@ export const CONFIG = {
     'sport': { name: 'Pneu Sport', gripMult: 1.10, bonus: 10 },
     'semi-slick': { name: 'Semi-Slick', gripMult: 1.20, bonus: 20, offroadMult: 1.20 },
     'slick': { name: 'Slick de Corrida', gripMult: 1.30, bonus: 30, offroadMult: 1.35 },
-    'drift': { name: 'Pneu de Drift', gripMult: 1.00, driftGripMult: 0.60, bonus: -1, offroadMult: 1.15 },
+    'drift': { name: 'Pneu de Drift', gripMult: 1.00, driftGripMult: 0.80, bonus: -1, offroadMult: 1.15 },
   } as Record<string, { name: string, gripMult: number, driftGripMult?: number, bonus: number, offroadMult?: number }>
 };
 

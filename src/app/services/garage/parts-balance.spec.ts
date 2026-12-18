@@ -5,6 +5,15 @@ import { PART_BY_ID, partsOfSlot } from './parts-catalog';
 import { aplicarPontosPf, emptyUpgradeLevels } from './stored-vehicle';
 
 describe('Organic City cornering parts', () => {
+  it('retains 80% of factory drift grip without changing normal grip', () => {
+    const stock = CONFIG.VEHICLES.tofu86;
+    const spec = { ...stock };
+    applyPartMods(spec, [PART_BY_ID.get('drift')!.mods]);
+    expect(spec.driftGrip).toBeCloseTo(stock.driftGrip * 0.8, 8);
+    expect(spec.grip).toBe(stock.grip);
+    expect(spec.maxLateralG).toBe(stock.maxLateralG);
+  });
+
   it('keeps the Kaido within the neutral setup target at 100 control PF', () => {
     const spec = { ...CONFIG.VEHICLES.kaido, maxLateralG: ORGANIC_LATERAL_G.kaido };
     aplicarPontosPf(spec, { ...emptyUpgradeLevels(), grip: 50, maxLateralG: 50 }, 'kaido');
