@@ -5,7 +5,7 @@ export const BUS_WHEELBASE_RATIO = 0.5170706666666667;
 export const KANJO_WHEELBASE_RATIO = 0.585;
 
 export const VEHICLE_SPECS: Readonly<Record<VehicleType, VehicleSpec>> = {
-  sedan:       { maxSpeed: 38, accel: 5.19,  mass: 1.071, hp: 110, len: 4.95, wid: 2.20, hgt: 1.48, cls: 'car', drivetrain: 'fwd', brake: 6.33, grip: 9.0, steerRate: 4.0, steerMax: 0.52, driftGrip: 2.0, offroadMult: 1.3, maxLateralG: 0.96 },
+  sedan:       { maxSpeed: 38, accel: 5.19,  mass: 1.071, hp: 110, len: 4.95, wid: 2.20, hgt: 1.48, cls: 'car', drivetrain: 'fwd', brake: 6.33, grip: 9.4, steerRate: 4.8, steerMax: 0.57, driftGrip: 2.0, offroadMult: 1.3, maxLateralG: 0.96 },
   hatch:       { maxSpeed: 35, accel: 8.5,  mass: 1.35, hp: 95,  len: 4.50, wid: 2.04, hgt: 1.54, cls: 'car', drivetrain: 'fwd', brake: 10.0, grip: 8.5, steerRate: 4.3, steerMax: 0.54, driftGrip: 2.0, offroadMult: 1.3, maxLateralG: 1.00 },
   muscle:      { maxSpeed: 52, accel: 5.35, mass: 1.746, hp: 140, len: 5.35, wid: 2.32, hgt: 1.46, cls: 'car', drivetrain: 'rwd', brake: 6.28, grip: 11.3, steerRate: 4.8, steerMax: 0.55, driftGrip: 2.1, offroadMult: 1.2, maxLateralG: 1.25, powerOversteer: 0.32 },
   kaido:       { maxSpeed: 46, accel: 7.14, mass: 1.56, hp: 125, len: 4.90, wid: 2.18, hgt: 1.44, cls: 'car', drivetrain: 'awd', brake: 8.29, grip: 11.5, steerRate: 4.6, steerMax: 0.56, driftGrip: 2.6, offroadMult: 1.4, maxLateralG: 1.40 },

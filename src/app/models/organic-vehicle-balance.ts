@@ -18,7 +18,7 @@ export const ORGANIC_LATERAL_G: Readonly<Record<VehicleType, number>> = {
   escort: 0.86,
   dmc: 0.77,
   // Related trims, period tires or vehicle-class estimates.
-  sedan: 0.77,
+  sedan: 0.82,
   hatch: 0.78,
   shogun: 0.90,
   bavarian: 0.94,
