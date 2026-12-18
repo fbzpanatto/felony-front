@@ -29,11 +29,12 @@ export class CamposWorld implements DriveWorld {
     this.jobs.push(this.lanes.remove(key));
   }
 
-  update(): void {
-    if (!this.jobs.length) return;
+  update(): boolean {
+    if (!this.jobs.length) return false;
     const deadline = performance.now() + 3;
     do {
       if (this.jobs[0].next().done) this.jobs.shift();
     } while (this.jobs.length && performance.now() < deadline);
+    return this.jobs.length > 0;
   }
 }

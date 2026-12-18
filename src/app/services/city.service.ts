@@ -91,6 +91,7 @@ export class CityService {
     this.campos = world;
     this.place = new Sp070Stream(sc, this.graphics.mat, sp070ExitX(world.seed), {
       ports: () => [],
+      pumpLanes: () => world.update(),
       add: (key, lanes) => world.addPlaceLanes(key, lanes),
       drop: key => world.dropPlaceLanes(key),
       site: (draw, at) => {

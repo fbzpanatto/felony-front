@@ -1,16 +1,22 @@
+import { CamposWorld } from '../campos-town/campos-world';
+import { Sp070Stream } from '../sp070/sp070-stream';
+import { sectionAt } from '../sp070/sp070-sites';
+import { pursuitNetwork } from '../../police/street/campos-navigation';
+import { StreetPopulation } from '../../traffic/street/street-population';
+import { streetMapRoads } from '../../game/street-map';
 import { destinations, prepareDestination } from '../../game/test-drive';
 import type { CityService } from '../../city.service';
 import { realRoad, type RoadPoint } from '../real-road/real-road';
 import type { Vehicle } from '../../../models/vehicle';
-import { Vector2 } from 'three';
+import { MeshStandardMaterial, Scene, Vector2 } from 'three';
 import { buildStreetStreamTile, type StreetTile } from '../../../models/organic-street-region';
 import { buildStreetTileCity, newStreetTileCityMemo, tileOwnsNode } from '../../../models/organic-street-tile-city';
-import { CAMPOS_TOP, CITY_TILE_RADIUS, TAUBATE } from '../../../models/world-descriptor';
+import { CAMPOS_TOP, CITY_TILE_RADIUS, TAUBATE, TILE_WIDTH_M, TILE_DEPTH_M } from '../../../models/world-descriptor';
 import { DEFAULT_STREET_SEED } from '../../city/street-world';
 import { measure } from '../../city/street-measure';
 import { StreetGps } from '../../game/street-gps';
 import { LaneAtlas } from '../../traffic/street/lane-atlas';
-import { buildStreetTileLanes, GHOST } from '../../traffic/street/lane-graph';
+import { buildStreetTileLanes, GHOST, nearestOnPaths } from '../../traffic/street/lane-graph';
 import { CAMPOS_LANE_KEY, townLanes } from '../campos-town/town-lanes';
 import { pursuitSteps } from '../campos-town/town-pursuit';
 import { CAMPOS_SERVICES } from '../campos-town/town-services';
@@ -64,6 +70,105 @@ describe('Taubaté corridor', () => {
       if (id === 'toll') expect(spot.z).toBeCloseTo(-23035, -2);
     }
   });
+
+  it('loads both SP-123 lanes before leaving Campos without a GPS target', async () => {
+    const graph = runToEnd(pursuitSteps(town));
+    const active = new LaneAtlas();
+    runToEnd(active.add(CAMPOS_LANE_KEY, townLanes(graph.traffic)));
+    const stream = new Sp070Stream(new Scene(), {}, sp070ExitX(seed), {
+      ports: () => [],
+      add: (key, lanes) => runToEnd(active.add(key, lanes)),
+      drop: () => undefined,
+    });
+    try {
+      for (let frame = 0; frame < 1200; frame++) {
+        stream.update(CAMPOS_TOP.x, CAMPOS_TOP.z - 1500 + frame);
+        if (active.paths.length > graph.traffic.paths.length && !active.stats.unstitchedPorts) break;
+        if (!stream.place) await new Promise<void>(resolve => setTimeout(resolve, 4));
+      }
+      expect(stream.failed).toBeFalse();
+      expect(active.paths.length).toBeGreaterThan(graph.traffic.paths.length);
+      expect(active.stats.unstitchedPorts).toBe(0);
+      const police = pursuitNetwork(graph, active);
+      const traffic = new StreetPopulation(active.paths, { seed, laneKey: id => {
+        const slab = active.slabOf(id)!;
+        return [slab.i, slab.j, id - slab.base].join(':');
+      } });
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.lineWidth = 10;
+      const hit = { path: 0, s: 0, seg: 0, dist: 0 };
+      for (let m = 30; m <= 4030; m += 100) {
+        const { p, tx, tz } = sectionAt(town.route.sections, m);
+        const x = CAMPOS_TOP.x + p.x, z = CAMPOS_TOP.z + p.z;
+        const roads = streetMapRoads(active, { x, z, scale: 1 });
+        expect(ctx.isPointInStroke(roads, x, z)).withContext('map ' + m).toBeTrue();
+        for (const direction of [-1, 1]) {
+          expect(nearestOnPaths(police, x, z, true, 5, tx*direction, tz*direction, hit, CAMPOS_TOP.y + p.y))
+            .withContext('police ' + m + '/' + direction).toBeTrue();
+        }
+        traffic.sync(active.coverage(Math.round(x/TILE_WIDTH_M), Math.round(z/TILE_DEPTH_M), 1));
+        traffic.seed(() => 'sedan', x, z);
+        expect(traffic.cars.some(c => Math.hypot(c.x-x, c.z-z) < 200 && active.paths[c.path]!.edgeId.endsWith('|sp123')))
+          .withContext('traffic ' + m).toBeTrue();
+      }
+    } finally {
+      stream.dispose();
+    }
+  }, 30000);
+
+  it('starts at the foot with map, civilian traffic and pursuit on both approaches', async () => {
+    const world = new CamposWorld();
+    const graph = runToEnd(pursuitSteps(town));
+    runToEnd(world.lanes.add(CAMPOS_LANE_KEY, townLanes(graph.traffic)));
+    const grass = new MeshStandardMaterial();
+    const stream = new Sp070Stream(new Scene(), { pilotGrass: grass }, sp070ExitX(seed), {
+      ports: () => [],
+      add: (key, lanes) => world.addPlaceLanes(key, lanes),
+      drop: key => world.dropPlaceLanes(key),
+      pumpLanes: () => world.update(),
+    });
+    try {
+      expect(await stream.prepare('sp123')).not.toBeNull();
+      expect(world.update()).toBeFalse();
+      const active = world.lanes;
+      expect(active.stats.unstitchedPorts).toBe(0);
+      const police = pursuitNetwork(graph, active);
+      expect(police.version).toBe(active.version);
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.lineWidth = 6;
+      const traffic = new StreetPopulation(active.paths, { seed, laneKey: id => {
+        const slab = active.slabOf(id)!;
+        return [slab.i, slab.j, id - slab.base].join(':');
+      } });
+      const hit = { path: 0, s: 0, seg: 0, dist: 0 };
+      const foot = town.route.sections.at(-1)!;
+      for (const sign of [-1, 1]) {
+        const approach = road.frames[sign < 0 ? 'e' : 'w'].road.sections;
+        for (let m = -1000; m <= 1000; m += 50) {
+          const s = m >= 0 ? sectionAt(town.route.sections, foot.meters - m)
+            : sectionAt(approach, sign < 0 ? approach.at(-1)!.meters + m : -m);
+          const x = s.p.x + (m >= 0 ? CAMPOS_TOP.x : 0);
+          const z = s.p.z + (m >= 0 ? CAMPOS_TOP.z : 0);
+          const y = s.p.y + (m >= 0 ? CAMPOS_TOP.y : 0);
+          const dir = m >= 0 ? sign : 1;
+          const label = sign + '/' + m;
+          expect(nearestOnPaths(police, x, z, true, 10, s.tx*dir, s.tz*dir, hit, y)).withContext('police ' + label).toBeTrue();
+          const path = police.paths[hit.path]!;
+          const k = hit.seg;
+          const roads = streetMapRoads(active, { x, z, scale: 1 });
+          expect(ctx.isPointInStroke(roads, (path.xs[k]+path.xs[k+1])/2, (path.zs[k]+path.zs[k+1])/2))
+            .withContext('map ' + label).toBeTrue();
+          traffic.sync(active.coverage(Math.round(x/TILE_WIDTH_M), Math.round(z/TILE_DEPTH_M), 1));
+          traffic.seed(() => 'sedan', x, z);
+          expect(traffic.cars.some(c => Math.hypot(c.x-x, c.z-z) < 200 && Math.cos(c.angle)*s.tz*dir + Math.sin(c.angle)*s.tx*dir > 0))
+            .withContext('traffic ' + label).toBeTrue();
+        }
+      }
+    } finally {
+      stream.dispose();
+      grass.dispose();
+    }
+  }, 60000);
 
   it('routes from every Campos service to the works and back without opening the traffic loop', () => {
     const active = new LaneAtlas();

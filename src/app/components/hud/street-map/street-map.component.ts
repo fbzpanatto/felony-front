@@ -255,6 +255,7 @@ export class StreetMapComponent {
       g.strokeRect(minX, minZ, maxX - minX, maxZ - minZ);
     }
     if (world.tiles && !world.tiles.size) {
+      g.lineCap = g.lineJoin = 'round';
       g.lineWidth = 6;
       g.strokeStyle = '#546274';
       g.stroke(streetMapRoads(world.lanes, this.view()));
