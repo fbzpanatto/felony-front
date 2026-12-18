@@ -53,6 +53,7 @@ export type TrafficBehavior = 'normal' | 'panicked' | 'stopped' | 'waiting' | 'a
 
 export interface VehicleSpec {
   readonly suspensionTuning?: import('./suspension-tuning').SuspensionTuning;
+  readonly differentialLock?: number;
   readonly maxSpeed: number;
   readonly accel: number;
   readonly mass: number;

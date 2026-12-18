@@ -2,6 +2,7 @@ import type { Vector2 } from 'three';
 import { WeightTransfer } from './weight-transfer';
 import { rearWheelspin } from './drift-wheelspin';
 import { driftLateralSpeed } from './drift-axles';
+import { differentialCarry, differentialFwdUndersteer, differentialPowerSlip, differentialSpin, differentialTurn } from './differential';
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
 import { CONFIG } from './constants';
@@ -33,6 +34,7 @@ export interface VehicleDriveAdapter {
   readonly driftAxles?: boolean;
   readonly weightTransfer?: boolean;
   readonly throttleSlip?: boolean;
+  readonly differential?: boolean;
   readonly wheels?: readonly WheelContact[];
   readonly random?: () => number;
   readonly canMove?: (x: number, z: number, angle: number) => boolean;
@@ -331,6 +333,7 @@ export class VehiclePhysics {
     const frontBalance = this.load.axleGrip(tuning?.frontBalance);
     const rearBalance = this.load.axleGrip(tuning?.rearBalance);
     const frontShift = this.load.frontShift;
+    const lock = vehicle.role === 'player' && S.cls === 'car' && adapter?.differential !== false ? S.differentialLock ?? 0 : 0;
     const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
     let powerSlipAngle = 0;
     let yaw = rawYaw;
@@ -343,7 +346,8 @@ export class VehiclePhysics {
       const lateralLimit = Math.max(.001, maxG * 9.81 + support);
       const maxYaw = lateralLimit * frontBalance / vAbs;
       const powerOversteer = S.drivetrain === 'rwd' || !S.drivetrain ? S.powerOversteer ?? 0 : 0;
-      yaw = clamp(rawYaw * (1 + frontShift) * frontBalance, -maxYaw, maxYaw);
+      const scrub = vehicle.drifting ? 1 : differentialTurn(lock, vehicle.steer, vehicle.wheelbase, S.wid, ctl.throttle);
+      yaw = clamp(rawYaw * (1 + frontShift) * frontBalance, -maxYaw, maxYaw) * scrub;
       if (support > 0) bankForce -= Math.sign(bankForce)*Math.max(0, Math.abs(yaw)*vAbs - maxG*9.81);
       if ((powerOversteer > 0 || S.drivetrain === 'fwd') && vehicle.speed > CONFIG.POWER_SLIP_MIN_SPEED
         && !this.driftContact.blocked && !ctl.handbrake && !vehicle.drifting && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0) {
@@ -352,8 +356,8 @@ export class VehiclePhysics {
         const speedWindow = clamp((vAbs - CONFIG.POWER_SLIP_MIN_SPEED) / CONFIG.POWER_SLIP_MIN_SPEED, 0, 1) * (1 - tNorm);
         const combinedLoad = cornerLoad ** 2 * driveLoad * speedWindow;
         const leanLoad = isBike ? clamp(-vehicle.roll * Math.sign(yaw) / BIKE_LEAN_LIMIT, 0, 1) : 1;
-        powerSlipAngle = powerOversteer * combinedLoad * leanLoad;
-        if (S.drivetrain === 'fwd') yaw *= 1 - CONFIG.FWD_POWER_UNDERSTEER * combinedLoad;
+        powerSlipAngle = powerOversteer * combinedLoad * leanLoad * differentialPowerSlip(lock);
+        if (S.drivetrain === 'fwd') yaw *= 1 - CONFIG.FWD_POWER_UNDERSTEER * combinedLoad * differentialFwdUndersteer(lock);
       }
     }
     if ((vehicle.drifting || (this.driftRecoverT > 0 && !this.driftContact.blocked)) && yaw * vehicle.lateral > 0) {
@@ -414,7 +418,8 @@ export class VehiclePhysics {
     const poweredRear = vehicle.role === 'player' && S.cls === 'car' && S.drivetrain !== 'fwd'
       && adapter?.throttleSlip !== false && !driftHb && vehicle.driftKickT <= 0 && wasDrifting;
     const pedal = poweredRear ? 0.65 * driftThrottle + 0.35 * ctl.throttle : ctl.throttle;
-    const throttleCarry = poweredRear ? 1 - (1 - pedal) ** 2 : wasDrifting ? pedal : 0;
+    const driveShare = S.drivetrain === 'awd' ? 0.5 : 1;
+    const throttleCarry = poweredRear ? 1 - (1 - pedal) ** differentialCarry(lock, driveShare) : wasDrifting ? pedal : 0;
     vehicle.driftCarry = driftHb || vehicle.driftKickT > 0 ? 1 : Math.max(throttleCarry, vehicle.driftCarry - dt / CONFIG.DRIFT_RELEASE);
     const crossing = wasDrifting && this.dynamics.crossing(dt, vehicle.driftSide, ctl.steer, slipSigned);
     const sliding = driftHb || vehicle.driftKickT > 0
@@ -445,7 +450,8 @@ export class VehiclePhysics {
       driftGrip *= 1 - CONFIG.DRIFT_BREAKAWAY * edge * driftThrottle;
     }
     const spin = poweredRear && vehicle.drifting
-      ? rearWheelspin(pedal, accel, (S.maxLateralG || 0.8) * surfaceGrip * 9.81, frontShift, S.drivetrain === 'awd')
+      ? rearWheelspin(pedal, accel, (S.maxLateralG || 0.8) * surfaceGrip * 9.81, frontShift, S.drivetrain === 'awd',
+        differentialSpin(lock, this.load.lateralLoad, driveShare))
       : driftThrottle;
     const recoverR = 1 - this.driftRecoverT / CONFIG.DRIFT_GRIP_RECOVER;
     const ease = recoverR * recoverR * (3 - 2 * recoverR);

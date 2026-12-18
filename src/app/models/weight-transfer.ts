@@ -7,8 +7,10 @@ export class WeightTransfer {
 
   get frontShift(): number { return this.pitchLoad; }
 
+  get lateralLoad(): number { return Math.abs(this.rollLoad) / 0.32; }
+
   axleGrip(balance = 0): number {
-    return 1 + balance * Math.abs(this.rollLoad) / 0.32;
+    return 1 + balance * this.lateralLoad;
   }
 
   get cornerGrip(): number {

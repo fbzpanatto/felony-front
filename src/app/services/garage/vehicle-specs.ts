@@ -1,3 +1,4 @@
+import { differentialLock } from '../../models/differential';
 import { suspensionTuning } from '../../models/suspension-tuning';
 import { VehicleType } from '../../models/types';
 import { CatalogService } from '../catalog.service';
@@ -125,6 +126,8 @@ export class VehicleSpecs {
     const acerto = modsDoSetup(setup, envelopeDoSetup(tiers), unlocked);
     const tuning = suspensionTuning(setup, unlocked);
     if (tuning) spec.suspensionTuning = tuning;
+    const lock = differentialLock(setup, unlocked);
+    if (lock) spec.differentialLock = lock;
     const tire = preview?.slot === 'tire' ? preview : this.parts.partInSlot(carId, 'tire')?.def;
     applyPartMods(spec, [...this.parts.modsFor(carId, preview), acerto], tire?.mods.grip);
   }
