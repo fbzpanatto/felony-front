@@ -1,8 +1,10 @@
+import { treeAlbedo } from './tree-canopy';
 import * as T from 'three';
 
 const noise = 'fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))';
 
-export function nearFoliage(material: T.MeshStandardMaterial) {
+export function nearFoliage(material: T.MeshStandardMaterial, tree: boolean) {
+  material.customProgramCacheKey = () => tree ? 'nearTree' : 'nearGround';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying float coverage;\n' +
@@ -28,6 +30,7 @@ export function nearFoliage(material: T.MeshStandardMaterial) {
         gl_Position = projectionMatrix * mvPosition;
       `
         );
+    if (tree) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + treeAlbedo);
     shader.fragmentShader =
       'varying float coverage;\n' +
       shader.fragmentShader.replace(
@@ -79,7 +82,7 @@ export function impostorMaterial(color: T.Texture, surface: T.Texture, rows: num
         .replace(
           '#include <project_vertex>',
           `
-      vec3 offset=(rightAxis*position.x*width+upAxis*position.y)*instanceMatrix[1].y*1.44;
+      vec3 offset=(rightAxis*position.x*width*instanceMatrix[1].w+upAxis*position.y)*instanceMatrix[1].y*1.44;
       vec4 mvPosition=modelViewMatrix*vec4(instanceMatrix[3].xyz+offset,1.);
       gl_Position=projectionMatrix*mvPosition;
     `

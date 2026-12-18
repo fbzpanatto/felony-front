@@ -105,7 +105,23 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
   mesh.geometry.setAttribute('rockExposure', new THREE.Float32BufferAttribute(exposure, 1));
   mesh.geometry.setAttribute('soilExposure', new THREE.Float32BufferAttribute(earth, 1));
   mesh.castShadow = castsShadow;
-  return { mesh, floor };
+  function shadeRoots(plants: ForestPlanting) {
+    const tint = mesh.geometry.getAttribute('color');
+    for (const {base, height, low} of plants.trees) {
+      if (low) continue;
+      const u = (base.x - ix * sizeX) / STEP, v = (base.z - iz * sizeZ) / STEP;
+      const strength = Math.min(.72, height * .065);
+      // Shared border vertices must agree even when only one tile owns the tree.
+      for (let j = Math.floor(v); j <= v + 1; j++) for (let i = Math.floor(u); i <= u + 1; i++) {
+        if (i <= 0 || j <= 0 || i >= countX || j >= countZ) continue;
+        const k = j * (countX + 1) + i;
+        const weight = Math.max(0, 1 - (u-i)**2 - (v-j)**2);
+        const factor = 1 - strength * weight * weight;
+        tint.setXYZ(k, tint.getX(k)*factor, tint.getY(k)*factor, tint.getZ(k)*factor);
+      }
+    }
+  }
+  return { mesh, floor, shadeRoots };
 }
 
 const highway = pavementFinish(material);
@@ -378,6 +394,7 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   landscapeView(root, landscape);
   if (label === 'SP-123' && local?.length && forest) bankCover(road,local,ground.floor).attach(root,forest.assets);
   if (forest) forestTerrain(forest.root ?? tile, ground.mesh, forest.assets);
+  if (plants && label === 'SP-123') ground.shadeRoots(plants);
   if (plants && forest) forestSector(forest.root ?? tile, landscape, plants, forest.assets, 1, forest.highway);
   tile.add(ground.mesh, landscape);
   yield;

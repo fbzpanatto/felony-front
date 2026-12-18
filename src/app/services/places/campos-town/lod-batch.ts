@@ -9,6 +9,7 @@ export interface Plant {
   origin: T.Vector3;
   tone: T.Color;
   size: number;
+  girth?: number;
   yaw: number;
   distance: number;
   level: number;

@@ -8,7 +8,7 @@ import { townParks } from './town-parks';
 import { townWaterMesh } from './town-water-mesh';
 import { roadView, landscapeView } from '../real-road/road-view';
 import { forestTerrain } from './forest-frame';
-import { TownAccess } from './town-access';
+import { shadeFoundations, TownAccess } from './town-access';
 import { frontages } from './town-frontages';
 import { houseAssets, townHouses } from './town-houses';
 import { forestAssets, type ForestAssets } from './forest-assets';
@@ -87,6 +87,7 @@ export class TownStream {
     const { pack, route, chunks } = this.world;
     const tile = pack.tile(i,j);
     let verge: ReturnType<typeof townVerge> | undefined;
+    let shadeRoots: ((plants: ForestPlanting) => void) | undefined;
     let canPlant: ReturnType<typeof plantingArea> | undefined;
     let floor: ((x: number, z: number) => number) | undefined;
     if (tile) {
@@ -96,6 +97,7 @@ export class TownStream {
       const ground = yield* townGround(this.world, tile, material);
       yield;
       floor = ground.floor;
+      shadeRoots = ground.shadeRoots;
       this.world.floors.set(tile, floor);
       const edges = new TownBarriers();
       const access = this.houses ? new TownAccess(tile, floor) : undefined;
@@ -108,6 +110,7 @@ export class TownStream {
       yield;
       townParks(group, tile, floor, this.world.water, edges, pack, lots, overlay, this.passengers);
       canPlant = plantingArea(pack, tile, overlay);
+      if (lots.length) shadeFoundations((overlay.image as HTMLCanvasElement).getContext('2d')!, tile, lots);
       verge = townVerge(pack, tile, canPlant, floor);
       yield;
       const streets = yield* townRoad(pack, tile, edges, route.sections[1], this.world.grade);
@@ -173,6 +176,7 @@ export class TownStream {
             }
             if (ix === 10 && iz === -13) girardiTrees(plants, floor);
             if (gazeboTile(tile) || capivariTile(tile) || chavesTile(tile)) parkTrees(plants,rect,floor,gazeboTile(tile),chavesTile(tile));
+            shadeRoots?.(plants);
             forestSector(group, landscape, plants, this.assets, THREE.MathUtils.smoothstep((iz + .5) * D/2, 0, D));
           }
           group.add(landscape);

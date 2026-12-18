@@ -1,3 +1,4 @@
+import { CAMPOS_TOP } from '../../../models/world-descriptor';
 import type { TownTile } from './town-pack';
 
 export function gazeboTile(tile: TownTile) {
@@ -123,6 +124,29 @@ export const capivariReflection = `
     float wake = (1.-smoothstep(.0,.1,abs(ring-1.47))) + .48*(1.-smoothstep(.0,.09,abs(ring-1.84)));
     waterColor *= .64+.36*smoothstep(.5,1.7,boat);
     waterColor += skyTint*wake*.13;
+    if (villageCount > 0 && stage < .99) {
+      float surfaceY = cameraPosition.y - (vViewPosition * mat3(viewMatrix)).y - ${CAMPOS_TOP.y}.;
+      vec3 eye = transformDirectionByInverseViewMatrix(eyeRay,viewMatrix);
+      vec2 forward = -eye.xz / max(.01,length(eye.xz));
+      float shimmer = .22 + .78 * smoothstep(-.034,.057,waterSlope.x - waterSlope.y);
+      float glow = 0.;
+      for (int k=0;k<villageCount;k++) {
+        vec4 lamp = villageLights[k], face = villageFacing[k];
+        vec2 delta = lamp.xz - waterPoint;
+        float reach = dot(delta,forward);
+        if (reach < 1.) continue;
+        float across = dot(delta,vec2(-forward.y,forward.x)) + dot(waterSlope,forward)*reach*.84;
+        float width = (lamp.w < 0. ? .75 : max(2.,face.z*.85)) + .025*reach;
+        float side = 1. - smoothstep(0.,width,abs(across));
+        float slope = (lamp.y - surfaceY) / reach;
+        float align = max(0.,eye.y - slope) + abs(dot(waterSlope,forward))*.25;
+        float spread = 1. - smoothstep(.0,.58,align);
+        float streak = lamp.w < 0. ? 1. : (.62 + .38*smoothstep(.08,.4,abs(fract(across/2.35 + fract(face.w)*7.)-.5)))
+          * smoothstep(-.1,.35,-dot(forward,face.xy));
+        glow += abs(lamp.w) * side * spread * streak;
+      }
+      waterColor += vec3(.52,.246,.072)*glow*shimmer*(1.-stage)*(1.-.8*bankShade);
+    }
     outgoingLight = mix(waterColor,outgoingLight,smoothstep(110.,140.,length(lakeOffset)));
   }
 `;

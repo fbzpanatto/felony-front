@@ -1,3 +1,4 @@
+import { treeAlbedo } from './tree-canopy';
 import * as T from 'three';
 
 export function foliageMaterial(maps: (T.Texture | null)[]) {
@@ -25,7 +26,8 @@ export function foliageMaterial(maps: (T.Texture | null)[]) {
         if(kind < .5) diffuseColor *= texture2D(map,vMapUv);
         else if(kind < 1.5) diffuseColor *= texture2D(pine,vMapUv);
         else diffuseColor *= texture2D(broad,vMapUv);
-        if(!gl_FrontFacing) diffuseColor.rgb *= .64;
+        ${treeAlbedo}
+        if(!gl_FrontFacing) diffuseColor.rgb *= .83;
       `).replace('#include <normal_fragment_begin>', `
         #include <normal_fragment_begin>
         normal *= faceDirection;

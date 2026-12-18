@@ -1,3 +1,4 @@
+import { prepareCanopy, treeAlbedo } from '../../../../src/app/services/places/campos-town/tree-canopy';
 import { forestNames } from '../../../../src/app/services/places/campos-town/forest-assets';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -18,6 +19,8 @@ export async function trees(renderer: T.WebGLRenderer) {
       T.BufferGeometry,
       T.MeshStandardMaterial
     >;
+    const tree = forestNames.indexOf(name) < 3;
+    if (tree) prepareCanopy(mesh.geometry, name);
     mesh.material.roughness = 1;
     const proxy = new T.Mesh(
       mesh.geometry,
@@ -27,7 +30,9 @@ export async function trees(renderer: T.WebGLRenderer) {
         side: T.DoubleSide,
       })
     );
+    proxy.material.customProgramCacheKey = () => tree ? 'atlasTree' : 'atlasGround';
     proxy.material.onBeforeCompile = (shader) => {
+      if (tree) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + treeAlbedo);
       shader.vertexShader =
         'varying vec3 treeNormal;\n' +
         shader.vertexShader.replace(

@@ -16,6 +16,21 @@ describe('Forest batch uploads', () => {
     return { draw: (plants: Plant[]) => draw(plants, reuse), mesh, buffer, index };
   }
 
+  it('varies width without moving the stem or reuploading unchanged trees', () => {
+    const { draw, buffer, index } = setup();
+    const tree = plant('a', 5);
+    draw([tree]);
+    const height = buffer.array[1], indices = index.version;
+    tree.girth = .8;
+    draw([tree]);
+    expect(buffer.array[0]).toBeCloseTo(4.6);
+    expect(buffer.array[1]).toBe(height);
+    const version = buffer.version;
+    draw([tree]);
+    expect(buffer.version).toBe(version);
+    expect(index.version).toBe(indices);
+  });
+
   it('reuses an unchanged prefix and updates the draw range when trees disappear', () => {
     const { draw, mesh, buffer, index } = setup();
     const a = plant('a', 0), b = plant('b', 5);

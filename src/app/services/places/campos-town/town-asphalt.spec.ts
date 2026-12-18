@@ -1,7 +1,7 @@
 import '../../challenges/mountain/campos-fixture';
 import { TrafficHeadlights } from '../../vehicles/traffic-headlights';
 import { Vehicle } from '../../../models/vehicle';
-import { beamPose, beamShape, receiveHeadlights } from './town-headlights';
+import { beamPose, beamShape, bodyShape, receiveHeadlights } from './town-headlights';
 import { PlayerReflections } from '../../graphics/player-reflections';
 import { buildSky } from '../../graphics/base-resources';
 import * as THREE from 'three';
@@ -122,12 +122,12 @@ describe('Campos pavement transition', () => {
       const sample = (48*96+48)*4;
       const dark = draw(body)[sample];
       beamPose.set(0,0,0,-1);
-      beamShape.set(2,.7,17,4.7);
+      bodyShape.set(2,.7,17,4.7);
       expect(draw(body)[sample]).toBeGreaterThan(dark+5);
       beamPose.w = 1;
       expect(draw(body)[sample]).toBe(dark);
       const paint = new THREE.MeshStandardMaterial({ color: 0x664433 });
-      paint.customProgramCacheKey = () => 'glbPaint';
+      paint.customProgramCacheKey = () => 'glbPaint:crush';
       paint.onBeforeCompile = shader => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', 'vec4 paintSample = vec4(1.0);');
       };
@@ -140,7 +140,7 @@ describe('Campos pavement transition', () => {
       const unlit = draw(panel)[sample];
       beamPose.w = -1;
       expect(draw(panel)[sample]).toBeGreaterThan(unlit + 5);
-      beamShape.z = 0;
+      bodyShape.z = 0;
       expect(draw(panel)[sample]).toBe(unlit);
       reflections.restore();
       const traffic = new TrafficHeadlights();
@@ -174,7 +174,7 @@ describe('Campos pavement transition', () => {
       expect(mismatch).toBeLessThanOrEqual(2);
       expect(changed).toBeGreaterThan(40);
     } finally {
-      beamShape.z = 0;
+      bodyShape.z = beamShape.z = 0;
       street.geometry.dispose();
       highway.geometry.dispose();
       target.dispose();

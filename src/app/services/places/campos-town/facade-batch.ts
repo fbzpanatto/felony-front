@@ -1,3 +1,4 @@
+import { facadeNight } from './facade-night';
 import * as T from 'three';
 import { afterChunkViews } from '../../graphics/chunk-view-cull';
 
@@ -40,6 +41,7 @@ function facadeMaterial(models: House[]) {
         'diffuseColor *= texture2D(map,vMapUv);')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb;');
   };
+  facadeNight(material, models.map(model => model.material.name));
   return material;
 }
 

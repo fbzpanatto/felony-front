@@ -1,3 +1,5 @@
+import { detailFoliage } from './leaf-detail';
+import { prepareCanopy } from './tree-canopy';
 import { treeLevels } from './lod-models';
 import { forestDepth } from './forest-shadows';
 import { nearFoliage, impostorMaterial } from './forest-material';
@@ -47,8 +49,13 @@ async function load() {
           !model.material.map
         )
           throw Error('Invalid forest model: ' + name);
+        const tree = forestNames.indexOf(name) < 3;
+        if (tree) {
+          prepareCanopy(model.geometry, name);
+          detailFoliage(model.material.map, name);
+        }
         model.material.roughness = 1;
-        nearFoliage(model.material);
+        nearFoliage(model.material, tree);
         if (model.geometry.hasAttribute('color')) model.material.vertexColors = true;
         return model as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       })

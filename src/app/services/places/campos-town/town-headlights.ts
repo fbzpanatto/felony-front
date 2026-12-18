@@ -8,26 +8,28 @@ import { worldOriginUniform } from '../../graphics/render-origin';
 const direction = new Vector3();
 const source = new Vector4(0,0,0,0);
 export const beamPose = new Vector4();
+export const bodyShape = new Vector4(0,0,0,0);
 export const beamShape = new Vector4(0,0,0,0);
 
 export function updateTownHeadlights(car: Vehicle, town: TownWorld | null | undefined, enabled: boolean): void {
-  beamShape.z = 0;
+  bodyShape.z = beamShape.z = 0;
   source.set(0,0,0,0);
   const beam = car.beam;
   if (!beam) return;
   beam.visible = enabled && car.role === 'player';
-  if (!town || car.isStored || !beam.visible || !car.mesh?.visible) return;
+  if (car.isStored || !beam.visible || !car.mesh?.visible) return;
   const { position } = car.mesh;
   const x = position.x - CAMPOS_TOP.x, z = position.z - CAMPOS_TOP.z;
-  if (town.pack.clearance(x,z) > 0) return;
   const lamp = beam.children[0];
   if (!lamp) return;
   renderedForward(car.mesh, direction);
   const horizontal = Math.hypot(direction.x, direction.z);
   if (horizontal < 1e-6) return;
   beamPose.set(x,z,direction.x / horizontal,direction.z / horizontal);
-  beamShape.set(beam.position.z, Math.abs(lamp.position.x), lamp.scale.z, lamp.scale.x);
+  bodyShape.set(beam.position.z, Math.abs(lamp.position.x), lamp.scale.z, lamp.scale.x);
   source.set(position.x, position.y + Math.min(1.1,car.spec.hgt*.46), position.z, direction.y / horizontal);
+  if (!town || town.pack.clearance(x,z) > 0) return;
+  beamShape.copy(bodyShape);
   beam.visible = false;
 }
 
@@ -59,7 +61,7 @@ export const bodyBeam = `
     vec2 delta = offset.xz;
     ${profile}
       float height = offset.y - source.w * (ahead + beamShape.x);
-      float cutoff = 1. - smoothstep(.15,.8 + .035*ahead,abs(height+.025*ahead));
+      float cutoff = 1. - smoothstep(.34,1.12 + .055*ahead,abs(height+.012*ahead));
       vec3 lightDir = normalize(mat3(viewMatrix) * -offset);
       float incidence = max(dot(normal,lightDir),0.);
       vec3 reflection = reflect(-lightDir,normal);
@@ -73,7 +75,7 @@ export function applyBodyLights(shader: WebGLProgramParametersWithUniforms): voi
   shader.uniforms['origin'] = worldOriginUniform;
   shader.uniforms['source'] = { value: source };
   shader.uniforms['beamPose'] = { value: beamPose };
-  shader.uniforms['beamShape'] = { value: beamShape };
+  shader.uniforms['beamShape'] = { value: bodyShape };
   shader.fragmentShader = 'uniform vec4 origin, source, beamPose, beamShape;\n' +
     shader.fragmentShader.replace('#include <opaque_fragment>', bodyBeam + '\n#include <opaque_fragment>');
 }

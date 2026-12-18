@@ -1,3 +1,4 @@
+import { facadeNight } from './facade-night';
 import { detectMultiDraw, drawFacade, groupFacades } from './facade-batch';
 import { batchTown } from './town-batches';
 import { compactLevels } from './town-geometry';
@@ -29,7 +30,7 @@ async function loadModels(): Promise<Models> {
   const loader = new GLTFLoader();
   const models = new Map<Asset, House[]>();
   const atlases = new Map<T.Material,Uint8Array>();
-  const load = async (path: string, modular: boolean): Promise<House> => {
+  const load = async (path: string, modular: boolean, type: Asset): Promise<House> => {
     const { scene,parser } = await loader.loadAsync(path);
     const model = scene.getObjectByProperty('isMesh', true);
     if (!(model instanceof T.Mesh) || !(model.material instanceof T.MeshStandardMaterial) || !model.material.map) {
@@ -40,6 +41,8 @@ async function loadModels(): Promise<Models> {
       const image = parser.json.images?.[0]?.bufferView;
       if (Number.isInteger(image)) atlases.set(model.material,new Uint8Array(await parser.getDependency('bufferView',image)));
     }
+    model.material.name = type;
+    facadeNight(model.material, [model.material.name]);
     compactLevels([model.geometry]);
     model.geometry.computeBoundingSphere();
     return model as House;
@@ -49,11 +52,11 @@ async function loadModels(): Promise<Models> {
     const urban = type === upperStorey || type in urbanBuildings;
     const base = urban ? '/assets/buildings/urban/' : '/assets/places/campos-town/houses/';
     const file = type + '.glb';
-    const full = await load(base + file, modular);
+    const full = await load(base + file, modular, type);
     const levels = [full];
     models.set(type, levels);
     if (!urban) return;
-    const reduced = await Promise.allSettled([1, 2].map(level => load(base + 'lod' + level + '/' + file, modular)));
+    const reduced = await Promise.allSettled([1, 2].map(level => load(base + 'lod' + level + '/' + file, modular, type)));
     for (const result of reduced) {
       if (result.status === 'rejected') console.warn('Campos LOD unavailable', result.reason);
       levels.push(result.status === 'fulfilled' ? result.value : levels[levels.length - 1]);

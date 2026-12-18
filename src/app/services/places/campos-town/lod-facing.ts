@@ -24,6 +24,8 @@ export function facingTriangles(models: T.BufferGeometry[][]) {
     if (iso) eye.setFromMatrixColumn(camera.matrixWorld, 2);
     else eye.copy(camera.position).sub(offset).sub(origin).divideScalar(size);
     eye.applyAxisAngle(axis, -yaw);
+    eye.x /= plant.girth ?? 1;
+    eye.z /= plant.girth ?? 1;
     const result: number[] = [];
     const faces = planes[model][level];
     const source = models[model][level].index!.array;

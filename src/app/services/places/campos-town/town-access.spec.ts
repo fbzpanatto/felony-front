@@ -111,7 +111,8 @@ describe('Campos paving', () => {
     };
     const grass = texture([60,100,35]), paving = texture([210,160,120]), normal = texture([128,128,255]);
     const pilotGrass = new THREE.MeshStandardMaterial({map: grass});
-    const apron = new THREE.MeshStandardMaterial({map: paving, normalMap: normal});
+    const placeholder = texture([40,40,40]);
+    const apron = new THREE.MeshStandardMaterial({map: placeholder, normalMap: normal});
     const ground = townGroundMaterial({pilotGrass,apron},mask,tile);
     scene.add(new THREE.AmbientLight(0xffffff,2), new THREE.Mesh(geometry,ground));
     function render() {
@@ -128,14 +129,18 @@ describe('Campos paving', () => {
         x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'chale-alpino',size:11,corners:[],
       },pack);
       mask.needsUpdate = true;
+      const provisional = render();
+      apron.map = paving;
+      apron.needsUpdate = true;
       const paved = render();
+      expect(paved[64*4]).toBeGreaterThan(provisional[64*4]+50);
       expect(error).not.toHaveBeenCalled();
       expect(paved[64*4]).toBeGreaterThan(lawn[64*4]+50);
       expect(paved.slice(0,16)).toEqual(lawn.slice(0,16));
       expect(paved.slice(24*4,40*4)).toEqual(lawn.slice(24*4,40*4));
       expect(paved[75*4]).toBeLessThan(paved[64*4]/2);
     } finally {
-      for (const resource of [ground,pilotGrass,apron,geometry,grass,paving,normal,mask,target,renderer]) resource.dispose();
+      for (const resource of [ground,pilotGrass,apron,geometry,grass,placeholder,paving,normal,mask,target,renderer]) resource.dispose();
     }
   });
 });

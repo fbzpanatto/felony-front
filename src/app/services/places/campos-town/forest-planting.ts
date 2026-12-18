@@ -10,6 +10,7 @@ export interface Tree {
   species: Species;
   model: Species | 3 | 4 | 5 | 6;
   height: number;
+  girth?: number;
   yaw: number;
   tone: T.Color;
   distance: number;
@@ -29,9 +30,9 @@ function tree(species: Species, base: T.Vector3, yaw: number, height: number): T
   const light = 0.71 + 0.48 * seed(z, x) + 0.14 * (1 - patch);
   const tone = new T.Color()
     .setRGB(
-      [1.68, 1.49, 0.88][species] * (0.77 + warm * 0.85),
-      [0.94, 0.97, 0.76][species] * (0.92 + warm * 0.13),
-      0.72 - warm * 0.39
+      [1.22, 1.43, 1.03][species] * (0.82 + warm * 0.48),
+      [0.86, 0.87, 0.69][species] * (0.94 + warm * 0.12),
+      [0.75, 0.72, 0.97][species] * (1.18 - warm * 0.40)
     )
     .multiplyScalar(light);
   return { species, model: species, base, yaw, height, tone, distance: 0, close: false, low: false };
@@ -58,6 +59,7 @@ export class ForestPlanting {
 
   treeAt(species: Species, x: number, y: number, z: number, yaw: number, height: number) {
     const current = tree(species, new T.Vector3(x, y, z), yaw, height);
+    current.girth = .83 + .32 * seed(x + 41, z - 17);
     this.trees.push(current);
     // Keep the original trunk and leaf-card allowance without constructing those meshes.
     this.triangles += 24 + (species === 0 ? 9 : 10) * 22;

@@ -116,7 +116,8 @@ export function forestSector(
       }
       if (coverage > 0) {
         const m = near[t.model]!;
-        matrix.scale(direction.setScalar(t.height));
+        const width = t.height * (t.girth ?? 1);
+        matrix.scale(direction.set(width, t.height, width));
         matrix.elements[3] = coverage;
         m.setColorAt(m.count, t.tone);
         m.setMatrixAt(m.count++, matrix);
@@ -128,6 +129,7 @@ export function forestSector(
         matrix.elements[4] = 3 * t.model;
         matrix.elements[5] = t.height;
         matrix.elements[6] = t.distance;
+        matrix.elements[7] = t.girth ?? 1;
         matrix.elements[13] += t.height * 0.5;
         far.setColorAt(far.count, t.tone);
         far.setMatrixAt(far.count++, matrix);

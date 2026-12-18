@@ -135,3 +135,19 @@ export class TownAccess {
     return MathUtils.smoothstep(best, -.9, .1);
   }
 }
+
+export function shadeFoundations(ctx: CanvasRenderingContext2D, tile: TownTile, lots: readonly Lot[]): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-over';
+  ctx.fillStyle = '#211e18';
+  for (const { x, z, fx, fz, size, type } of lots) {
+    const { half, front, back } = buildings[type];
+    ctx.setTransform(fz, -fx, fx, fz, x - tile.minX + TOWN_TEXTURE_PAD, z - tile.minZ + TOWN_TEXTURE_PAD);
+    for (let i = 0; i < 3; i++) {
+      const border = .65 + i * .52;
+      ctx.globalAlpha = .28 - i * .11;
+      ctx.fillRect(-size*half-border, -size*back-border, size*half*2+2*border, size*(front+back)+2*border);
+    }
+  }
+  ctx.restore();
+}

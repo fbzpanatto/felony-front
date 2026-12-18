@@ -24,16 +24,17 @@ function transform(layout: Layout, plant: Plant) {
   const { geo, ids } = layout;
   const p = geo.getAttribute('position'), n = geo.getAttribute('normal');
   const uv = geo.getAttribute('uv'), color = geo.getAttribute('color');
+  const girth = plant.girth ?? 1, width = size * girth;
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const crown = plant.level === 0 && model < 2 ? branchHeights[model] : Infinity;
   const out = new Float32Array(ids.length * STRIDE);
   let cursor = 0;
   for (const id of ids) {
-    out[cursor++] = origin.x + size * (p.getX(id) * c + p.getZ(id) * s);
+    out[cursor++] = origin.x + width * (p.getX(id) * c + p.getZ(id) * s);
     out[cursor++] = origin.y + size * p.getY(id);
-    out[cursor++] = origin.z + size * (p.getZ(id) * c - p.getX(id) * s);
+    out[cursor++] = origin.z + width * (p.getZ(id) * c - p.getX(id) * s);
     out[cursor++] = n.getX(id) * c + n.getZ(id) * s;
-    out[cursor++] = n.getY(id);
+    out[cursor++] = n.getY(id) * girth;
     out[cursor++] = n.getZ(id) * c - n.getX(id) * s;
     out[cursor++] = uv ? uv.getX(id) : 0;
     out[cursor++] = uv ? uv.getY(id) : 0;
@@ -49,7 +50,7 @@ function transform(layout: Layout, plant: Plant) {
 
 const MAX_VERTEX_BYTES = 8 * 1024 * 1024;
 
-type Entry = Pick<Plant, 'origin' | 'tone' | 'size' | 'yaw'> & {
+type Entry = Pick<Plant, 'origin' | 'tone' | 'size' | 'girth' | 'yaw'> & {
   layout: Layout;
   vertices: Float32Array;
 };
@@ -64,13 +65,13 @@ export function vertexCache(models: T.BufferGeometry[][]) {
     const key = plant.key + '/' + level;
     const hit = cache.get(key);
     if (hit) {
-      if (hit.layout === layout && hit.size === size && hit.yaw === yaw &&
+      if (hit.layout === layout && hit.size === size && hit.girth === plant.girth && hit.yaw === yaw &&
           hit.origin.equals(origin) && hit.tone.equals(tone)) return hit;
       bytes -= hit.vertices.byteLength;
       cache.delete(key);
     }
     const vertices = transform(layout, plant);
-    const entry = { layout, origin, size, yaw, tone, vertices };
+    const entry = { layout, origin, size, girth: plant.girth, yaw, tone, vertices };
     if (vertices.byteLength > MAX_VERTEX_BYTES) return entry;
     bytes += vertices.byteLength;
     while (bytes > MAX_VERTEX_BYTES) {

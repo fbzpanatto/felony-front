@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 
-export const branchHeights = [.46, .08, .22];
+export const branchHeights = [.59, .08, .22];
 
 export async function treeLevels(models: T.Mesh[]) {
   await MeshoptSimplifier.ready;

@@ -1,3 +1,4 @@
+import { townNight } from './town-night';
 import { weatherShelter } from './shelter-finish';
 import { CAMPOS_TOP } from '../../../models/world-descriptor';
 import { CAPIVARI_LINE } from './bus-line';
@@ -79,6 +80,7 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
     spots.push(spot);
     batches.set(item,spots);
   }
+  townNight(root, lots, floor, batches.get('lampiao-da-praca') ?? []);
   if (!plaza && !capivariTile(tile) && !batches.size) return;
   let retired = false;
   root.addEventListener('removed', () => { retired = true; });

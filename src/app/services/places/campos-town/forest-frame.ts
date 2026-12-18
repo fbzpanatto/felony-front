@@ -74,7 +74,7 @@ class ForestFrame {
 
   tree(t: Tree, triangles: number) {
     const origin = t.base.clone().add(this.delta);
-    this.plants.push({ key: (origin.x + this.parent.position.x).toFixed(3) + ',' + (origin.z + this.parent.position.z).toFixed(3), origin, model: t.model, size: t.height,
+    this.plants.push({ key: (origin.x + this.parent.position.x).toFixed(3) + ',' + (origin.z + this.parent.position.z).toFixed(3), origin, model: t.model, size: t.height, girth: t.girth,
       yaw: t.yaw, tone: t.tone, distance: t.distance, level: 2 });
     this.budget += triangles;
   }
@@ -110,6 +110,7 @@ class ForestFrame {
       m.elements[4] = 3 * t.model;
       m.elements[5] = t.size;
       m.elements[6] = t.distance;
+      m.elements[7] = t.girth ?? 1;
       m.elements[13] += t.size * .5;
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, t.tone);

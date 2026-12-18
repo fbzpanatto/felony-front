@@ -1,4 +1,5 @@
 from pathlib import Path
+from shutil import copyfile
 
 import bmesh
 import bpy
@@ -55,7 +56,9 @@ def pine(obj):
         vertex.co.z = (vertex.co.z - bottom) / (top - bottom)
 
 
-for name in ("copa-larga", "araucaria", "pinheiro"):
+# The reduced Tripo v2 araucaria has hollow whorls from above.
+copyfile(SOURCE.parents[1] / "araucaria/otimizado/araucaria-lod0.glb", OUTPUT / "araucaria.glb")
+for name in ("copa-larga", "pinheiro"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     path, = (SOURCE / name).glob("*.glb")
     bpy.ops.import_scene.gltf(filepath=str(path.resolve()), merge_vertices=True)
@@ -63,8 +66,6 @@ for name in ("copa-larga", "araucaria", "pinheiro"):
     bpy.context.view_layer.objects.active = obj
     if name == "pinheiro":
         pine(obj)
-    elif name == "araucaria":
-        preserve_branches(obj, 2200, .57)
     else:
         preserve_branches(obj, 2900, .33)
     assert 0 < len(obj.data.loop_triangles) <= 3000, name
