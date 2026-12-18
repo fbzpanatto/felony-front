@@ -1,3 +1,4 @@
+import { treadMaterial } from '../kaido/merged-wheel-tread';
 import * as THREE from 'three';
 import { mountTruckCab, preloadTruckCab } from '../truck/glb';
 import { CONFIG } from '../../../../models/constants';
@@ -245,7 +246,7 @@ export function buildSemiTrailerRig(lamps: StylizedLampMaterials): SemiTrailerRi
   root.name = 'stylized_semi_trailer';
   const bodyMesh = makeMesh(a.rBody, getBodyMaterial(TRAILER_PAINT, TRAILER_ROUGHNESS), true, true);
   root.add(bodyMesh, makeMesh(a.rTrim, shared.trim, true, false));
-  const back = addWheelSet(root, L.trailerSlots, getWheelGeometry('truckNear'), shared.wheel, WHEEL_TUCK);
+  const back = addWheelSet(root, L.trailerSlots, getWheelGeometry('truckNear'), treadMaterial(shared.wheel), WHEEL_TUCK);
 
   const tailLamp = makeMesh(a.tail, lamps.tail, false, false);
   const reverseLamp = makeMesh(a.reverse, shared.reverse, false, false);

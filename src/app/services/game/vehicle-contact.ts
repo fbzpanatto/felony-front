@@ -53,6 +53,8 @@ function separate(v: Vehicle, x: number, z: number): void {
 }
 
 export class VehicleContact {
+  get tangentOffset(): number { return this.a.arm; }
+
   private readonly a = new ContactBody();
   private readonly b = new ContactBody();
 

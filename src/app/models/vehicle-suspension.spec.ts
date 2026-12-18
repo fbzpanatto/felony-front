@@ -66,6 +66,24 @@ function emCursoMaximo(v: Vehicle): void {
 }
 
 describe('Vehicle.rigSuspension', () => {
+  it('absorbs a curb step without snapping the chassis up or overshooting', () => {
+    const car = carroSintetico();
+    car.rigSuspension();
+    const lamp = new THREE.MeshBasicMaterial();
+    const pivot = car.chassisPivot!, rest = pivot.position.y;
+    car.groundAt = () => 0.2;
+    let previous = 0;
+    for (let i = 0; i < 30; i++) {
+      car.syncMesh(lamp, lamp, 1 / 60);
+      const lift = pivot.position.y - rest;
+      expect(lift - previous).toBeLessThan(0.05);
+      expect(lift).toBeGreaterThanOrEqual(previous);
+      previous = lift;
+    }
+    expect(previous).toBeCloseTo(0.2, 3);
+    lamp.dispose();
+  });
+
   it('reduces distant suspension sampling without changing tire contact and restores full detail', () => {
     const car = carroSintetico();
     car.rigSuspension();

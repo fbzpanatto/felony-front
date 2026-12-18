@@ -1,8 +1,12 @@
+import { VENTED_FIVE_MATERIAL } from './vented-five-wheel';
 import type { GlbConfig } from './kaido/glb';
 import { FIXED_COLORS } from '../factory/vehicle-mix';
 
 export const GOL_GLB: GlbConfig = {
   url: 'assets/cars/gol/model.glb',
+  rim: 'ventedFive',
+  rimRatio: 0.745,
+  rimMaterials: VENTED_FIVE_MATERIAL,
   lenses: false,
   textureLamps: true,
   lampZones: {

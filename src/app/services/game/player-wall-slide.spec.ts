@@ -60,7 +60,7 @@ function drive(solids: Solid[] | null, yaw: number, incidence: number, slide: bo
       smashProps: () => 0,
       isOnRoad: () => true,
     } as unknown as CityService;
-    const graphics = { sparks: () => undefined, addShake: () => undefined, addPopupOverlay: () => undefined, debris: () => undefined } as unknown as GraphicsService;
+    const graphics = { impact: () => undefined, addShake: () => undefined, addPopupOverlay: () => undefined } as unknown as GraphicsService;
     let peakImpact = 0;
     const audio = { crash: (v: number) => { peakImpact = Math.max(peakImpact, v * 18); } } as unknown as AudioService;
     const host = { player, state: 'PLAYING', onFoot: false, keys: {}, distance: 0 };

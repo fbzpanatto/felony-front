@@ -99,8 +99,6 @@ export const capivariReflection = `
   if(length(lakeOffset) < 140.) {
     vec3 eyeRay = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
     vec3 ray = transformDirectionByInverseViewMatrix(reflect(-eyeRay, normal),viewMatrix);
-    float angle = 1.-clamp(dot(eyeRay,normal),0.,1.);
-    float fresnelLake = .09+.48*pow(angle,3.);
     vec2 jitter = waterSlope*8.;
     vec2 direction = ray.xz/max(.08,ray.y);
     direction += mix(vec2(-.0001),vec2(.0001),step(vec2(0.),direction));
@@ -111,24 +109,20 @@ export const capivariReflection = `
     float farHit = min(leave.x,leave.y);
     float roof = 8.4-.38*abs(lakeOffset.y+nearHit*direction.y);
     float stage = smoothstep(.0,.6,farHit-max(.4,nearHit))*(1.-smoothstep(roof-.5,roof+.5,nearHit));
-    float shore = 1.-smoothstep(.05,.97,waterDepth);
     vec3 skyTint = vec3(.31,.48,.58);
     #ifdef USE_FOG
       skyTint *= clamp(fogColor*1.35,vec3(.06),vec3(1.));
     #endif
-    vec3 reflectedLake = mix(skyTint,vec3(.034,.076,.048),shore*.82);
     vec2 face = lakeOffset + jitter + direction*nearHit;
     float timber = .5+.5*cos((face.x+face.y)*6.);
     float eave = smoothstep(roof-1.1,roof-.75,nearHit);
     vec3 building = mix(vec3(.21,.095,.038)*(.72+.28*timber),vec3(.024,.04,.055),eave);
-    reflectedLake = mix(reflectedLake,building,stage*.79);
-    vec3 baseLake = incidentWater/(1.+incidentWater*vec3(4.6,2.85,3.1));
-    vec3 waterColor = mix(baseLake*vec3(.55,1.,1.05),reflectedLake,fresnelLake+.18*stage);
+    vec3 waterColor = mix(outgoingLight, building * skyTint * 2., stage * .68);
     float boat = min(length(lakeOffset-vec2(-18.,-2.)),min(length(lakeOffset-vec2(-13.,14.)),length(lakeOffset-vec2(-25.,8.))));
-    float ring = boat + jitter.y*.27;
+    float ring = boat + jitter.y*.46;
     float wake = (1.-smoothstep(.0,.1,abs(ring-1.47))) + .48*(1.-smoothstep(.0,.09,abs(ring-1.84)));
     waterColor *= .64+.36*smoothstep(.5,1.7,boat);
-    waterColor += skyTint*wake*.22;
+    waterColor += skyTint*wake*.13;
     outgoingLight = mix(waterColor,outgoingLight,smoothstep(110.,140.,length(lakeOffset)));
   }
 `;

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../models/world-descriptor';
 import { capivariReflection } from '../places/campos-town/park-surfaces';
 import { townGroundMaterial } from '../places/campos-town/town-ground';
-import { cityLandCover, inlandWater } from './land-cover';
+import { cityLandCover, inlandWater, seaWater } from './land-cover';
 import { waterPhase } from './water-surface';
 
 describe('water surface', () => {
@@ -25,6 +26,8 @@ describe('water surface', () => {
     map.needsUpdate = true;
     const pilotGrass = new THREE.MeshStandardMaterial({ map });
     const river = new THREE.MeshStandardMaterial();
+    const sea = seaWater();
+    const seaTile = new THREE.PlaneGeometry(TILE_WIDTH_M, TILE_DEPTH_M).rotateX(-Math.PI / 2);
     cityLandCover(pilotGrass, river);
     const coverage = new Uint8Array([2, 13, 255, 255]);
     const mask = new THREE.DataTexture(coverage, 1, 1);
@@ -44,11 +47,13 @@ describe('water surface', () => {
       return pixels;
     };
     try {
-      for (const material of [river, inlandWater()]) {
+      for (const material of [river, inlandWater(), sea]) {
+        mesh.geometry = material === sea ? seaTile : geometry;
         mesh.material = material;
         const still = sample(0), moving = sample(1 / 128);
-        expect(moving.some((value, i) => Math.abs(value - still[i]) > 2)).toBeTrue();
+        expect(moving.some((value, i) => Math.abs(value - still[i]) > 2)).withContext(material === sea ? 'sea' : material === river ? 'river' : 'lake').toBeTrue();
       }
+      mesh.geometry = geometry;
       geometry.setAttribute('waterFlow',new THREE.Float32BufferAttribute([0,1,0,1,0,1,0,1],2));
       mesh.material = inlandWater();
       const upstream = sample(0), downstream = sample(1/128);
@@ -73,7 +78,7 @@ describe('water surface', () => {
       expect(error).not.toHaveBeenCalled();
     } finally {
       waterPhase.value = previous;
-      for (const resource of [target, geometry, river, ground, pilotGrass, map, mask, renderer]) resource.dispose();
+      for (const resource of [target, geometry, river, sea, seaTile, ground, pilotGrass, map, mask, renderer]) resource.dispose();
     }
   });
 });

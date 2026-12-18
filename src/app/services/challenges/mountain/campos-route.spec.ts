@@ -1,4 +1,6 @@
 import './campos-fixture';
+import { Vector2 } from 'three';
+import { TownBarriers } from '../../places/campos-town/town-walls';
 import { CONFIG } from '../../../models/constants';
 import { Vehicle } from '../../../models/vehicle';
 import { Attempt } from '../attempt';
@@ -27,6 +29,36 @@ describe('Campos do Jordão downhill', () => {
       expect([...layouts].every(layout => Math.abs((layout.radius - EDGE_INSET) * 2 / layout.lanes - width) < 0.001)).toBeTrue();
     }
   });
+  it('clears rail joints in one step and tracks both gutter channels through bends', () => {
+    const pos = new Vector2(), normal = new Vector2();
+    const hit = { offset: -Infinity, nx: 0, nz: 0 };
+    for (const direction of ['up', 'down'] as const) {
+      const road = camposRoute(direction), rails = TownBarriers.fromRoad(road);
+      let misses = 0, residual = 0, error = 0, samples = 0;
+      for (let i = 1; i < road.rails.length - 1; i++) {
+        const a = road.sections[i], b = road.sections[i + 1];
+        for (const side of [-1, 1]) {
+          const edge = road.rails[i][side < 0 ? 0 : 1];
+          const scale = side / Math.sqrt(edge.lengthSq);
+          pos.set(edge.x + .99 * edge.dx - .9 * edge.dz * scale, edge.z + .99 * edge.dz + .9 * edge.dx * scale);
+          if (!rails.collide(pos, 1, normal)) misses++;
+          residual = Math.max(residual, rails.push(pos.x, pos.y, 1, normal));
+          if (!a.gutters || a.radius !== b.radius) continue;
+          const offset = side * (a.radius + .35);
+          hit.offset = -Infinity;
+          road.gutterProbe((a.p.x + b.p.x + offset * (a.tz + b.tz)) / 2,
+            (a.p.z + b.p.z - offset * (a.tx + b.tx)) / 2, hit);
+          error = Math.max(error, Math.abs(hit.offset - .35), Math.abs(Math.hypot(hit.nx, hit.nz) - 1));
+          samples++;
+        }
+      }
+      expect(samples).toBeGreaterThan(0);
+      expect(misses).toBe(0);
+      expect(residual).toBeLessThan(.00001);
+      expect(error).toBeLessThan(.001);
+    }
+  });
+
   it('holds the Bavarian against a rail on both sides of roads, bridges and tunnels', () => {
     const route = camposRoute();
     for (const side of [-1, 1]) for (const structure of ['road', 'bridge', 'tunnel']) {

@@ -134,12 +134,16 @@ async function main() {
     const frame = scene.getObjectByName('SP-123 / Campos forest');
     if (!levels || !frame || levels.total !== referenceTrees.size)
       throw Error('Density changed ' + JSON.stringify([levels?.total,referenceTrees.size]));
+    let distant = 0;
     frame.traverseVisible(m => {
-      if (m instanceof T.InstancedMesh) {
-        for (let j = 0; j < m.count; j++)
-          if (m.instanceMatrix.array[16*j+4] < 9) throw Error('Tree print in ground cover');
+      if (!(m instanceof T.InstancedMesh) || m.geometry !== assets.quad) return;
+      const matrix = m.instanceMatrix.array;
+      for (let j = 0; j < m.count * 16; j += 16) {
+        // Negative coverage belongs to the outgoing model during a crossfade.
+        if (matrix[j+4] < 9 && matrix[j+11] > 0) distant++;
       }
     });
+    if (distant !== levels.levels[2]) throw Error('Incorrect distant tree count ' + distant + '/' + levels.levels[2]);
   }
   const render = (camera: T.Camera, trial: boolean) => {
     const start = performance.now();

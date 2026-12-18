@@ -13,6 +13,16 @@ function section(x: number, y: number, z: number, angle: number, structure = 'ro
 describe('roadside profiles', () => {
   const road = { sections: [section(0,0,0,0), section(.04,.12,1,.08), section(.16,.2,2,.16)] };
 
+  it('aligns patina with rail joints while varying consecutive panels', () => {
+    const beam = pavement(road,[0]).children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+    const { map, normalMap } = beam.material;
+    expect(map?.wrapS).toBe(T.RepeatWrapping);
+    expect(map?.repeat.x).toBe(normalMap!.repeat.x / 4);
+    const { data, width } = (map as T.DataTexture).image;
+    const panel = width * map!.repeat.x * 4;
+    expect(data!.slice(0, panel)).not.toEqual(data!.slice(panel, 2 * panel));
+  });
+
   it('shares the same folded edge and UV station across independently streamed bends', () => {
     const first = pavement(road,[0]).children[0] as T.Mesh;
     const next = pavement(road,[1]).children[0] as T.Mesh;

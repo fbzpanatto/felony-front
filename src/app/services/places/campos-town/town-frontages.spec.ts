@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { AmbientLight, Group, OrthographicCamera, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { frontages } from './town-frontages';
 import type { Lot } from './town-lots';
 import { TownBarriers } from './town-walls';
@@ -28,5 +28,31 @@ describe('Campos gardens', () => {
 
   it('omits planting when pavement is too close without removing fences', () => {
     expect(garden(2)).toEqual([]);
+  });
+
+  it('renders the rails and supports together with variation along a board', () => {
+    const scene = new Scene(), group = new Group();
+    frontages(group, lots.slice(0,1), () => 0, new TownBarriers(), { clearance: () => 0 });
+    scene.add(group, new AmbientLight(0xffffff, Math.PI));
+    const camera = new OrthographicCamera(-1,1,.05,-.05,.1,10);
+    camera.position.set(4.1,.76,12);
+    const renderer = new WebGLRenderer();
+    const error = jasmine.createSpy('shaderError');
+    renderer.debug.onShaderError = error;
+    const target = new WebGLRenderTarget(128,8);
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(scene,camera);
+      expect(error).not.toHaveBeenCalled();
+      expect(renderer.info.render.calls).toBe(1);
+      const row = new Uint8Array(128*4);
+      renderer.readRenderTargetPixels(target,0,4,128,1,row);
+      const red = row.filter((_, i) => i % 4 === 0);
+      expect(Math.min(...red)).toBeGreaterThan(0);
+      expect(Math.max(...red) - Math.min(...red)).toBeGreaterThan(8);
+    } finally {
+      target.dispose();
+      renderer.dispose();
+    }
   });
 });

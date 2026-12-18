@@ -47,6 +47,34 @@ function launch(role: VehicleRole, angle: number, speed: number): Vehicle {
 }
 
 describe('WorldHit parity between player and police', () => {
+  it('absorbs light and glancing hits without throwing the car off the wall', () => {
+    for (const angle of [0.015, 0.25, Math.PI / 2]) {
+      const speed = angle === Math.PI / 2 ? 3 : 25;
+      const car = launch('player', angle, speed);
+      car.pos.x += CLEARANCE - car.radius + 0.01;
+      const hit = worldHit(longWall());
+      expect(hit.resolve(car, CONFIG.FIXED_DT)).toBeCloseTo(speed * Math.sin(angle), 5);
+      expect(car.vel.x).toBeCloseTo(0, 6);
+      expect(car.speed).toBeCloseTo(car.vel.y * Math.cos(car.angle), 6);
+    }
+  });
+
+  it('stays stopped under throttle after a frontal impact and charges damage once', () => {
+    const car = launch('player', Math.PI / 2, 20);
+    car.pos.x += CLEARANCE - car.radius + 0.01;
+    const hit = worldHit(longWall());
+    expect(hit.resolve(car, CONFIG.FIXED_DT)).toBeCloseTo(20);
+    const hp = car.hp, x = car.pos.x;
+    let motion = 0;
+    for (let i = 0; i < 120; i++) {
+      car.step(CONFIG.FIXED_DT, { ...COAST, throttle: 1 }, true, 0);
+      hit.resolve(car, CONFIG.FIXED_DT);
+      motion = Math.max(motion, Math.abs(car.pos.x - x), Math.abs(car.speed));
+    }
+    expect(motion).toBeLessThan(0.01);
+    expect(car.hp).toBe(hp);
+  });
+
   it('slides along a long wall with the same speed and heading', () => {
     const out = ROLES.map((role) => {
       const hit = worldHit(longWall());

@@ -3,7 +3,7 @@ import { TownGrade } from './town-grade';
 import { TownCorners } from './town-corners';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
 import { MathUtils, Vector2, Vector3 } from 'three';
-import { EDGE_INSET, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
+import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { ENTRANCE_SPLIT as SPLIT, type TownPack, type TownSpan, type TownTile } from './town-pack';
 import type { TownBarriers } from './town-walls';
 
@@ -64,7 +64,16 @@ function endpoint(pack: TownPack, span: TownSpan, end: boolean, summit?: RoadSec
   return { p, tangent, radius, widthSlope, junction: cap, gap: markingGaps(pack).get(node) ?? 0 };
 }
 
-function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>, span: TownSpan, length: number, index: number, count: number): RoadSection {
+function pavementBands(p: Vector3, tx: number, tz: number, radius: number, grade: TownGrade) {
+  if (radius <= LANE_WIDTH + EDGE_INSET) return 6;
+  const dx = tz*radius, dz = -tx*radius;
+  const center = grade.at(p.x,p.z);
+  const crown = (grade.at(p.x+dx,p.z+dz) + grade.at(p.x-dx,p.z-dz))/2 - center;
+  if (Math.abs(crown) < .03) return 6;
+  return radius > 8 ? 24 : 12;
+}
+
+function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>, span: TownSpan, length: number, index: number, count: number, grade: TownGrade): RoadSection {
   const t = index / count;
   const p = a.p.clone().lerp(b.p, t * t * (3 - 2 * t))
     .addScaledVector(a.tangent, length * t * (1 - t) ** 2)
@@ -76,12 +85,18 @@ function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>,
     ? MathUtils.lerp(a.radius, b.radius, t)
     : MathUtils.lerp(a.radius, b.radius, t*t*(3-2*t)) +
       length*t*(1-t)*((1-t)*a.widthSlope - t*b.widthSlope);
+  const portal = (index === 0 && span.a === 0) || (index === count && span.b === 0);
+  const bands = portal ? 1 : pavementBands(p,tangent.x,tangent.z,radius,grade);
   const meters = span.station + length * t;
   const crossing = t * length < a.gap || Math.max(0, count - index - 1) * length / count < b.gap;
+  const trackWeight = Math.min(
+    a.gap ? MathUtils.smoothstep(t * length - a.gap, 0, 2) : 1,
+    b.gap ? MathUtils.smoothstep((1-t) * length - b.gap, 0, 2) : 1,
+  );
   const lanes = crossing ? 1 : span.road.lanes;
   const divider = span.road.oneWay && span.road.lanes === 2 ? span.laneWidth : 0;
   const layout = { radius, lanes, travelLanes: span.road.oneWay ? lanes : lanes / 2, divider, structure: span.road.bridge && span.road.bridge !== 'no' ? 'bridge' : 'road' };
-  return { p, tx: tangent.x, tz: tangent.z, radius, meters, layout, divider, leftCut: 0, rightCut: 0 };
+  return { p, tx: tangent.x, tz: tangent.z, radius, meters, layout, divider, trackWeight, pavementBands: bands, leftCut: 0, rightCut: 0 };
 }
 
 export interface TownRoad {
@@ -119,11 +134,11 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       : span.road === pack.manifest.roads[258848034] ? forks[1] : undefined;
     const length = 1 / Math.sqrt(span.invLengthSq);
     const count = Math.ceil(length / (span.road.junction === 'roundabout' ? .7 : 1.25));
-    let prev = section(a, b, span, length, 0, count);
+    let prev = section(a, b, span, length, 0, count, grade);
     if (local) sections.push(prev);
     if (local && a.junction && prev.radius > (caps.get(span.a)?.radius ?? 0)) caps.set(span.a, prev);
     for (let i = 1; i <= count; i++) {
-      const next = section(a, b, span, length, i, count);
+      const next = section(a, b, span, length, i, count, grade);
       if (local) {
         spans.push(sections.length - 1);
         sections.push(next);
@@ -149,6 +164,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     }
     if (!blocked.has(start)) continue;
     const a = sections[i], b = sections[i+1];
+    a.trackWeight = b.trackWeight = 0;
     for (const side of sides) {
       if (!skipEdge(a,side)) continue;
       const radius = a.layout.travelLanes === 1 && Math.abs(a.p.y - b.p.y) < .035 ? .87 : .51;
@@ -180,6 +196,11 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     const room = pack.clearance(s.p.x + s.tz*outer, s.p.z - s.tx*outer);
     return MathUtils.lerp(.25, 1.4, MathUtils.smoothstep(room,.1,1.9));
   }
-  return { level: grade.at, sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
+  const level = summit && tile.i === 0 && tile.j === 0 ? (x: number, z: number) => {
+    const y = grade.at(x,z);
+    if (Math.abs(z) > 8 || Math.abs(x) > summit.radius + RAIL_OFFSET + 1.5) return y;
+    return MathUtils.lerp(summit.p.y,y,MathUtils.smoothstep(Math.abs(x*summit.tx+z*summit.tz),0,6));
+  } : grade.at;
+  return { level, sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
     laneCount: s => widths.get(s)!.road.lanes, laneWidth: s => widths.get(s)?.laneWidth ?? 0 };
 }

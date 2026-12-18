@@ -129,6 +129,11 @@ export function pavement(...args: Parameters<typeof pavementSteps>) {
   return drain(pavementSteps(...args));
 }
 
+function bandEdge(radius: number, n: number, divisions: number, bands: number) {
+  const column = divisions === bands ? n : Math.round(n*divisions/bands);
+  return (2*column/divisions - 1)*radius;
+}
+
 export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip,
   streets?: {
     access?: WalkAccess;
@@ -143,7 +148,7 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
   const finish: number[] | undefined = streets ? undefined : [];
   const uv: number[] | undefined = streets ? [] : undefined;
   const flat = streets ? new FlatPavement(vertices, colors, indices, uv) : undefined;
-  function pair(s: RoadSection, left: number, right: number, color: THREE.Color, lift: number, top = lift) {
+  function pair(s: RoadSection, left: number, right: number, color: THREE.Color, lift: number, top: number, laneScale: number) {
     const ax = s.p.x + s.tz * left, az = s.p.z - s.tx * left;
     const bx = s.p.x + s.tz * right, bz = s.p.z - s.tx * right;
     const ay = streets?.level && Math.abs(left) <= s.radius + RAIL_OFFSET + 1.5 ? streets.level(ax,az) : s.p.y;
@@ -152,7 +157,11 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     color.toArray(colors, colors.length);
     color.toArray(colors, colors.length);
     const gutter = color === gutterBank || color === channel;
-    if (uv && gutter) {
+    if (uv && streets && color === asphalt) {
+      // Negative V is reserved for wheel wear. Junction caps and clipped fills default to zero.
+      const wear = laneScale ? -(s.trackWeight ?? 1) : 0;
+      uv.push((left - s.divider) * laneScale, wear, (right - s.divider) * laneScale, wear);
+    } else if (uv && gutter) {
       uv.push(s.meters, 9 + (Math.abs(left)-s.radius)/RAIL_OFFSET,
         s.meters, 9 + (Math.abs(right)-s.radius)/RAIL_OFFSET);
     } else if (uv) {
@@ -171,12 +180,14 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
   const pause = streets?.level && pacer();
   for (const i of spans) {
     if (pause?.()) yield;
-    const a = road.sections[i], b = road.sections[i + 1];
+    const a: RoadSection = road.sections[i], b: RoadSection = road.sections[i + 1];
+    const laneWidth = streets?.laneWidth(a) ?? LANE_WIDTH;
+    const laneScale = laneWidth > 0 ? 1 / laneWidth : 0;
     function strip(l0: number, r0: number, l1: number, r1: number, color: THREE.Color, lift = 0, top = lift, reverse = r0 < l0, endLift = lift, endTop = top,
                    endColor = color, cut?: StripCut) {
       const k = vertices.length / 3;
-      pair(a, l0, r0, color, lift, top);
-      pair(b, l1, r1, endColor, endLift, endTop);
+      pair(a, l0, r0, color, lift, top, laneScale);
+      pair(b, l1, r1, endColor, endLift, endTop, laneScale);
       if (cut) {
         trimStrip(vertices, 6, cut.from, cut.to);
         trimStrip(colors, 6, cut.from, cut.to);
@@ -201,6 +212,8 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
         return;
       }
       if (reverse) indices.push(k, k+1, k+2, k+1, k+3, k+2);
+      else if (color === asphalt && l0 === r0) indices.push(k+1,k+2,k+3);
+      else if (color === asphalt && l1 === r1) indices.push(k,k+2,k+1);
       else indices.push(k, k+2, k+1, k+1, k+2, k+3);
     }
     function verge(side: -1 | 1) {
@@ -219,10 +232,12 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     }
     verge(-1);
     // Adjacent spans must share the same edge vertices through lane tapers.
-    const bands = streets?.level ? 6 : 1;
+    const start = streets?.level ? a.pavementBands ?? 6 : 1;
+    const end = streets?.level ? b.pavementBands ?? 6 : 1;
+    const bands = Math.max(start,end);
     for (let n = 0; n < bands; n++) {
-      const left = 2*n/bands - 1, right = 2*(n+1)/bands - 1;
-      strip(left*a.radius, right*a.radius, left*b.radius, right*b.radius, asphalt);
+      strip(bandEdge(a.radius,n,start,bands), bandEdge(a.radius,n+1,start,bands),
+        bandEdge(b.radius,n,end,bands), bandEdge(b.radius,n+1,end,bands), asphalt);
     }
     verge(1);
     for (const side of [-1, 1] as const) {
@@ -251,7 +266,6 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     for (let lane = 1; lane < a.layout.lanes; lane++) {
       const opposing = lane === a.layout.travelLanes;
       if (streets && !opposing && Math.floor(a.meters / 4) % 2) continue;
-      const laneWidth = streets?.laneWidth(a) ?? LANE_WIDTH;
       const p = a.divider + (lane - a.layout.travelLanes) * laneWidth;
       const q = b.divider + (lane - a.layout.travelLanes) * laneWidth;
       // A disappearing lane must stop before its stripe crosses the solid edge line.
@@ -356,9 +370,9 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials,label === 'SP-123'));
   yield;
   const local = chunks.spans.get(key);
-  const plants = forest && new ForestPlanting(forest.assets.groundCover);
+  const plants = forest && new ForestPlanting(forest.assets.groundCover, forest.highway);
   const trees = plants && (forest?.highway ? highwayTrees(plants) : mountainTrees(plants, forest?.origin));
-  const landscape = roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, forest?.highway ? undefined : plants, post ?? forest?.assets.guardPost);
+  const landscape = roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, plants, post ?? forest?.assets.guardPost);
   const root = forest?.root ?? tile;
   roadView(root, ground.mesh);
   landscapeView(root, landscape);

@@ -1,3 +1,4 @@
+import { prepareDamage, supportsPanelDamage } from '../models/paint-scuffs';
 import { receiveHeadlights } from './places/campos-town/town-headlights';
 import { preloadTruckCab } from './vehicles/stylized/truck/glb';
 import { prepareTrafficLod, supportsTrafficLod } from './vehicles/traffic-lod';
@@ -196,7 +197,13 @@ export class VehicleFactoryService implements OnDestroy {
     scene.add(v.mesh);
     // Chassi passa a balançar sobre as rodas (ver `Vehicle.rigSuspension`).
     v.rigSuspension();
-    this.prepareRigTrafficLod(v, module);
+    if (supportsPanelDamage(v)) {
+      const mesh = v.mesh;
+      void module.ready?.().then(() => {
+        if (v.mesh === mesh) prepareDamage(v);
+      }).catch(error => console.warn('Vehicle damage preparation failed', error));
+    }
+    if (v.role !== 'player') this.prepareRigTrafficLod(v, module);
   }
 
   private prepareRigTrafficLod(v: Vehicle, module?: StylizedRigModule): void {

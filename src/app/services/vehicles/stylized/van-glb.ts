@@ -3,8 +3,8 @@ import { LAMP_MAP_ZONES } from './kaido/glb-lamp-map-zones';
 import type { GlbConfig } from './kaido/glb';
 import { WHEEL_MATERIALS } from './kaido/glb-wheel';
 
-const [rubber, rim, cap] = WHEEL_MATERIALS.map(material => material.clone());
-rubber.color.setHex(0x3c3a39);
+const rim = WHEEL_MATERIALS[1].clone();
+const cap = WHEEL_MATERIALS[2].clone();
 rim.color.setHex(0xc9c5c2);
 cap.color.setHex(0x9c9895);
 
@@ -13,7 +13,7 @@ export const VAN_GLB: GlbConfig = {
   lenses: false,
   rim: 'hubcap',
   rimRatio: 0.56,
-  rimMaterials: [rubber, rim, cap],
+  rimMaterials: [WHEEL_MATERIALS[0], rim, cap],
   paint: true,
   carFinish: true,
   shaderPaint: true,

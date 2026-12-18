@@ -1,8 +1,10 @@
+import { ventedFiveWheel } from '../vented-five-wheel';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RIM_FINISH, TIRE_FINISH } from '../finish';
+import { mapNeutralMetal, mapTireProfile, TIRE_COLOR, TIRE_TEXTURE } from './tire-texture';
 
-export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo' | 'rally';
+export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo' | 'rally' | 'ventedFive';
 
 // Unit wheel for a kit wheel mesh scaled (w, r, r): radius 1 in YZ, width 1 along X, spun by rotation.x.
 // Rim radius over tire radius: 0.66 is a real 18" on the game's tire; above ~0.8 the sidewall vanishes.
@@ -11,7 +13,7 @@ const TIRE_SEGMENTS = 40;
 const RIM_SEGMENTS = 32;
 
 export const WHEEL_MATERIALS = [
-  new THREE.MeshStandardMaterial({ color: 0x1c1d20, ...TIRE_FINISH }),
+  new THREE.MeshStandardMaterial({ color: TIRE_COLOR, map: TIRE_TEXTURE, roughness: 0.78, metalness: 0, envMapIntensity: 0.22 }),
   new THREE.MeshStandardMaterial({ color: 0xd3d7dc, ...RIM_FINISH, roughness: 0.4, metalness: 0.25, side: THREE.DoubleSide }),
   new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.7, metalness: 0.3, side: THREE.DoubleSide }),
 ];
@@ -19,7 +21,7 @@ export const WHEEL_MATERIALS = [
 const cache = new Map<string, THREE.BufferGeometry>();
 
 export const BOLO_WHEEL_MATERIALS = [
-  WHEEL_MATERIALS[0],
+  new THREE.MeshStandardMaterial({ color: 0x1c1d20, map: TIRE_TEXTURE, ...TIRE_FINISH }),
   new THREE.MeshStandardMaterial({ color: 0xc7bda7, roughness: 0.34, metalness: 0.38, side: THREE.DoubleSide }),
   new THREE.MeshStandardMaterial({ color: 0x626872, roughness: 0.46, metalness: 0.32, side: THREE.DoubleSide }),
 ];
@@ -27,7 +29,8 @@ export const BOLO_WHEEL_MATERIALS = [
 function tire(ri: number): THREE.BufferGeometry {
   const profile = [[ri, -0.46], [0.9, -0.5], [0.98, -0.44], [1, -0.32], [1, 0.32], [0.98, 0.44], [0.9, 0.5], [ri, 0.46]]
     .map(([r, x]) => new THREE.Vector2(r, x));
-  return new THREE.LatheGeometry(profile, TIRE_SEGMENTS).rotateZ(-Math.PI / 2);
+  const rubber = new THREE.LatheGeometry(profile, TIRE_SEGMENTS).rotateZ(-Math.PI / 2);
+  return mapTireProfile(rubber, [0, 24, 44, 64, 192, 212, 232, 256]);
 }
 
 function disc(r0: number, r1: number, x: number, side: number, segments = RIM_SEGMENTS): THREE.BufferGeometry {
@@ -41,17 +44,17 @@ function tube(r: number, x0: number, x1: number, segments = RIM_SEGMENTS): THREE
 function hubcapWheel(ri: number, side: number): THREE.BufferGeometry {
   const lathe = (profile: readonly [number, number][]) => new THREE.LatheGeometry(
     profile.map(([r, x]) => new THREE.Vector2(r, x)), TIRE_SEGMENTS,
-  ).rotateZ(-Math.PI / 2).toNonIndexed();
-  const rubber = lathe([
+  ).rotateZ(-Math.PI / 2);
+  const rubber = mapTireProfile(lathe([
     [0.001, -0.43], [ri, -0.49], [0.84, -0.45], [0.95, -0.37], [0.99, -0.25],
     [1, -0.17], [1, 0.17], [0.99, 0.25], [0.95, 0.37], [0.84, 0.45], [0.72, 0.48], [ri, 0.49],
-  ]);
+  ]), [0, 0, 19, 36, 51, 64, 192, 205, 220, 237, 249, 256]);
   const rim = lathe([
     [ri, 0.49], [ri * 0.96, 0.50], [ri * 0.84, 0.42], [ri * 0.70, 0.46],
     [ri * 0.64, 0.47], [ri * 0.48, 0.33], [ri * 0.42, 0.33], [ri * 0.36, 0.37],
-  ]);
+  ]).toNonIndexed();
   const cap = lathe([[ri * 0.36, 0.37], [ri * 0.30, 0.38], [0, 0.405]]);
-  const wheel = mergeGeometries([rubber, rim, cap], true)!;
+  const wheel = mergeGeometries([rubber.toNonIndexed(), rim, cap.toNonIndexed()], true)!;
   return side < 0 ? wheel.rotateY(Math.PI) : wheel;
 }
 
@@ -77,7 +80,10 @@ function boloWheel(ri: number, side: number): THREE.BufferGeometry {
     new THREE.CylinderGeometry(0.17, 0.19, 0.08, 12).rotateZ(-Math.PI / 2).translate(0.43, 0, 0),
   ];
   const backing = new THREE.CircleGeometry(ri, segments).rotateY(Math.PI / 2).translate(0.12, 0, 0);
-  const groups = [[tire(ri), backing, tube(ri, -0.44, 0.44, segments)], trim, face];
+  const barrel = tube(ri, -0.44, 0.44, segments);
+  mapNeutralMetal(backing);
+  mapNeutralMetal(barrel);
+  const groups = [[tire(ri), backing, barrel], trim, face];
   const wheel = mergeGeometries(groups.map(parts => mergeGeometries(parts)!.toNonIndexed()), true)!;
   return side < 0 ? wheel.rotateY(Math.PI) : wheel;
 }
@@ -161,8 +167,8 @@ export function proceduralWheel(style: RimStyle, side: number, widthScale: numbe
   const key = `${style}:${side}:${widthScale.toFixed(4)}:${ri}:${lipColor}`;
   let geo = cache.get(key);
   if (geo) return geo;
-  if (style === 'hubcap' || style === 'bolo' || style === 'rally') {
-    const build = { bolo: boloWheel, hubcap: hubcapWheel, rally: rallyWheel }[style];
+  if (style === 'ventedFive' || style === 'hubcap' || style === 'bolo' || style === 'rally') {
+    const build = { ventedFive: ventedFiveWheel, bolo: boloWheel, hubcap: hubcapWheel, rally: rallyWheel }[style];
     geo = build(ri, side).scale(widthScale, 1, 1);
     cache.set(key, geo);
     return geo;

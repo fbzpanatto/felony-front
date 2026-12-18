@@ -61,7 +61,9 @@ export class TownDeck {
       if (!hit) continue;
       const nx = a.tz + (b.tz-a.tz)*t, nz = -a.tx - (b.tx-a.tx)*t;
       const side = Math.sign(dx*nx + dz*nz);
-      const offset = Math.hypot(dx,dz) - radius + shoulder;
+      const scale = Math.sqrt(nx*nx + nz*nz);
+      if (!scale) continue;
+      const offset = Math.abs(dx*nx + dz*nz) / (scale * scale) - radius + shoulder;
       if (offset <= 0) {
         if (contact) contact.asphalt = true;
         hit.offset = -Infinity;
@@ -69,8 +71,8 @@ export class TownDeck {
       }
       if (level < y) continue;
       if ((a.gutters ?? 0) & (side < 0 ? 1 : 2)) {
-        hit.nx = nx*side;
-        hit.nz = nz*side;
+        hit.nx = nx*side / scale;
+        hit.nz = nz*side / scale;
         hit.offset = offset;
       } else hit.offset = -Infinity;
     }

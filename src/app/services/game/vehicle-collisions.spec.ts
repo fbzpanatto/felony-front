@@ -33,7 +33,7 @@ describe('vehicle contact response', () => {
   function collisionsFor(player: Vehicle, other: Vehicle, input = coast): VehicleCollisions {
     const collisions = new VehicleCollisions({ player }, jasmine.createSpyObj('wallet', ['reset']),
       Object.assign(jasmine.createSpyObj('waves', ['patrolWitness']), { heat: 1 }),
-      jasmine.createSpyObj('state', ['toast']), jasmine.createSpyObj('graphics', ['sparks', 'addShake', 'debris']),
+      jasmine.createSpyObj('state', ['toast']), jasmine.createSpyObj('graphics', ['impact', 'addShake']),
       jasmine.createSpyObj('audio', ['crash']), jasmine.createSpyObj('police', { list: [], stun: undefined, witnessCrime: false }, { abandonedCars: [] }),
       jasmine.createSpyObj('traffic', { list: [other] }), jasmine.createSpyObj('runs', ['enfileirar']), () => input);
     return collisions;

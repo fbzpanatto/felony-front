@@ -6,8 +6,10 @@ module.exports = function scanStreets(world, tiles, api) {
   const ways = new Set(), loaded = new Map();
   const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0,-1,0));
   const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), hit = a.clone();
-  const stats = { tiles: 0, ways: 0, spans: 0, faces: 0, overlaps: 0, mismatches: 0, steps: 0 };
-  let worst = 0, worstStep = 0;
+  const stats = { tiles: 0, ways: 0, spans: 0, faces: 0, samples: 0, overlaps: 0, mismatches: 0, steps: 0 };
+  const edges = process.argv.includes('--edges');
+  const vertices = [a.clone(), b.clone(), c.clone()];
+  let worst = 0, worstStep = 0, peak, peakStep;
   const cell = (x,z) => Math.floor(x/4)*65536 + Math.floor(z/4);
 
   function load(tile) {
@@ -44,7 +46,7 @@ module.exports = function scanStreets(world, tiles, api) {
 
   function check(x,z,y,nearby) {
     const actual = world.groundY(top.x+x,top.z+z) - top.y;
-    stats.faces++;
+    stats.samples++;
     let visible = y;
     if (Math.abs(actual-y) > 1e-5) {
       ray.origin.set(x,y+100,z);
@@ -62,21 +64,19 @@ module.exports = function scanStreets(world, tiles, api) {
     }
     const error = Math.abs(actual-visible);
     if (!Number.isFinite(error) || error > .001) {
-      stats.mismatches++;
-      if (error > worst || !Number.isFinite(error)) {
-        worst = error;
-        console.log('Support mismatch', {x,z,actual,visible});
-      }
+      if (++stats.mismatches <= 30) console.log('Mismatch',x,z,actual,visible);
+    }
+    if (error > worst || !Number.isFinite(error)) {
+      worst = error;
+      peak = { x,z,actual,visible,error };
     }
     if (pack.clearance(x,z) > -.5) return;
     const step = Math.max(Math.abs(world.groundY(top.x+x+.05,top.z+z)-top.y-actual),
       Math.abs(world.groundY(top.x+x,top.z+z+.05)-top.y-actual));
-    if (step > .02) {
-      stats.steps++;
-      if (step > worstStep) {
-        worstStep = step;
-        console.log('Height step', {x,z,step});
-      }
+    if (step > .02 && ++stats.steps <= 30) console.log('Step',x,z,step);
+    if (step > worstStep) {
+      worstStep = step;
+      peakStep = { x,z,step };
     }
   }
 
@@ -99,15 +99,21 @@ module.exports = function scanStreets(world, tiles, api) {
     const { spans,batches } = loaded.get(tile);
     stats.spans += spans;
     for (const { p,index,faces } of batches) for (const k of faces) {
-      a.fromBufferAttribute(p,index[k]);
-      b.fromBufferAttribute(p,index[k+1]);
-      c.fromBufferAttribute(p,index[k+2]);
-      check((a.x+b.x+c.x)/3,(a.z+b.z+c.z)/3,(a.y+b.y+c.y)/3,nearby);
+      stats.faces++;
+      for (let i = 0; i < 3; i++) vertices[i].fromBufferAttribute(p,index[k+i]);
+      const [u,v,w] = vertices;
+      check((u.x+v.x+w.x)/3,(u.z+v.z+w.z)/3,(u.y+v.y+w.y)/3,nearby);
+      if (!edges) continue;
+      for (let i = 0; i < 3; i++) {
+        const first = vertices[i], second = vertices[(i+1)%3], third = vertices[(i+2)%3];
+        hit.addVectors(first,second).multiplyScalar(.499).addScaledVector(third,.002);
+        check(hit.x,hit.z,hit.y,nearby);
+      }
     }
     if (++stats.tiles % 30 === 0) console.log('Tiles', stats.tiles, 'faces',stats.faces);
   }
   stats.ways = ways.size;
-  console.log(stats);
+  console.log({ ...stats, peak, peakStep });
   assert.equal(stats.tiles, pack.manifest.tiles.length);
   assert(stats.faces > 0);
   assert.equal(stats.mismatches,0);

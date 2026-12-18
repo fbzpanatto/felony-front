@@ -1,3 +1,4 @@
+import { repairFinish } from './paint-scuffs';
 import * as THREE from 'three';
 import { VEHICLE_PAINTS } from './vehicle-paints';
 import { BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from './constants';
@@ -149,6 +150,7 @@ export class Vehicle {
   public punctureTimer: number = 0;
   public sinceHit: number = 0;
   public contact: number = 0;
+  readonly wallNormal = new THREE.Vector2();
   private flats?: Map<number, number>;
 
   get wheelContacts() { return this.visuals.wheelContacts; }
@@ -372,6 +374,7 @@ export class Vehicle {
   }
 
   public respawn(): void {
+    repairFinish(this);
     this.hp = this.maxHp;
     this.alive = true;
     this.clearSupport();

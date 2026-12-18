@@ -112,6 +112,13 @@ export function inlandWater(finish = '') {
   return lake;
 }
 
+export function seaWater() {
+  const material = new THREE.MeshStandardMaterial();
+  material.defines = { ...material.defines, OPEN_SEA: 1 };
+  riverFinish(material);
+  return material;
+}
+
 function riverFinish(water: THREE.MeshStandardMaterial, bed = false, finish = '') {
   water.map = fieldMap();
   water.color.set(0xffffff);

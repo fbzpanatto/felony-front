@@ -7,9 +7,49 @@ import { buildStylizedTruckRig } from './stylized-truck-car';
 import { getWheelGeometry } from './stylized/heavy-wheel';
 import { preloadTruckCab } from './stylized/truck/glb';
 import { WHEEL_MATERIALS } from './stylized/kaido/glb-wheel';
+import { getStylizedRigModule } from './stylized/registry';
+import { smoothWheelMaterial } from './stylized/kaido/merged-wheel-tread';
+import { TIRE_TEXTURE } from './stylized/kaido/tire-texture';
 import { buildSemiRig, buildSemiTrailerRig } from './stylized/semi/rig';
 
 describe('traffic LOD', () => {
+  for (const type of ['gol', 'dmc'] as const) {
+    it(`shares the ${type} tread and restores it after switching to simplified wheels`, async () => {
+      const module = getStylizedRigModule(type)!;
+      const spec = CONFIG.VEHICLES[type];
+      const lamp = new THREE.MeshStandardMaterial();
+      const build = () => module.build({
+        spec, slots: wheelSlotsFor(type, spec), bodyColor: 0xffffff,
+        lamps: { head: lamp, tail: lamp, blinker: lamp },
+        sirens: { sirenR: lamp, sirenB: lamp },
+      });
+      const rig = build();
+      const second = build();
+      await module.ready!();
+      const car = new Vehicle('traffic', type, 0xffffff);
+      car.mesh = rig.root;
+      car.wheels = rig.refs.wheels;
+      const wheel = car.wheels[0];
+      const material = wheel.material as THREE.Material;
+      const original = smoothWheelMaterial(material);
+      expect(original).toBeDefined();
+      expect(Array.isArray(material)).toBeFalse();
+      expect(second.refs.wheels[0].material).toBe(material);
+      expect(second.refs.wheels[0].geometry).toBe(wheel.geometry);
+      expect(wheel.geometry.groups.length).toBe(0);
+      expect(wheel.geometry.hasAttribute('uv')).toBeTrue();
+      expect((material as THREE.MeshStandardMaterial).map).toBe(TIRE_TEXTURE);
+      const near = wheel.geometry;
+      await prepareTrafficLod(car);
+      updateTrafficLod(car, 43 ** 2);
+      expect(wheel.material).toBe(original!);
+      expect(wheel.geometry.index!.count).toBeLessThan(near.index?.count ?? near.getAttribute('position').count);
+      updateTrafficLod(car, 35 ** 2);
+      expect(wheel.material).toBe(material);
+      expect(wheel.geometry).toBe(near);
+    });
+  }
+
   it('shares reduced geometry, preserves material groups and restores the near rig', async () => {
     const chassis = new THREE.SphereGeometry(1, 48, 24);
     const tire = new THREE.CylinderGeometry(1, 1, 0.5, 48).toNonIndexed();
@@ -98,7 +138,13 @@ describe('traffic LOD', () => {
     trailer.mesh = cargo.root;
     trailer.wheels = cargo.wheels;
     trailer.tractor = tractor;
+    const trailerMaterial = trailer.wheels[0].material as THREE.Material;
+    expect(smoothWheelMaterial(trailerMaterial)).toBeDefined();
+    expect((trailerMaterial as THREE.MeshStandardMaterial).map).toBe(TIRE_TEXTURE);
+    expect(trailer.wheels.every(w => w.material === trailerMaterial)).toBeTrue();
     const trailerNear = trailer.wheels[0].geometry;
+    expect(trailerNear.groups.length).toBe(0);
+    expect(trailerNear.hasAttribute('uv')).toBeTrue();
     const far = getWheelGeometry('truckFar');
     expect(cab.root.getObjectByName('tractor_chassis')).toBeDefined();
     expect(cargo.root.getObjectByName('tractor_chassis')).toBeUndefined();

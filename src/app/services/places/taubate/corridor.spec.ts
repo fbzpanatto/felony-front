@@ -60,6 +60,16 @@ describe('Taubaté corridor', () => {
     town = await loadTown();
   }, 300000);
 
+  it('supports the outer station apron beyond the centerline grid cell', () => {
+    const x = 2400.0494206542967, z = -12220.787973632812;
+    const sample = road.frames.e.road.surfaceSample(x,z);
+    const height = road.sites.padHeight(x,z,sample.along);
+    expect(height).not.toBeNull();
+    expect(road.sites.onPad(x,z)).toBeTrue();
+    expect(road.onRoad(x,z)).toBeTrue();
+    expect(road.groundY(x,z)).toBeCloseTo(height!, 5);
+  });
+
   it('keeps heavy traffic around the Campos island clear of physical barriers', () => {
     const path = atlas.paths.find(p => !(atlas.flags[p.id]! & GHOST) && p.edgeId.endsWith('|sp123') &&
       p.zs.some(z => z < CAMPOS_TOP.z - 140))!;

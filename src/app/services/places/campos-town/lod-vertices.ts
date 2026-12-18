@@ -1,3 +1,4 @@
+import { branchHeights } from './lod-models';
 import type * as T from 'three';
 import type { Plant } from './lod-batch';
 
@@ -24,6 +25,7 @@ function transform(layout: Layout, plant: Plant) {
   const p = geo.getAttribute('position'), n = geo.getAttribute('normal');
   const uv = geo.getAttribute('uv'), color = geo.getAttribute('color');
   const c = Math.cos(yaw), s = Math.sin(yaw);
+  const crown = plant.level === 0 && model < 2 ? branchHeights[model] : Infinity;
   const out = new Float32Array(ids.length * STRIDE);
   let cursor = 0;
   for (const id of ids) {
@@ -38,7 +40,8 @@ function transform(layout: Layout, plant: Plant) {
     out[cursor++] = tone.r * (color ? color.getX(id) : 1);
     out[cursor++] = tone.g * (color ? color.getY(id) : 1);
     out[cursor++] = tone.b * (color ? color.getZ(id) : 1);
-    out[cursor++] = model;
+    // Use the upper species codes for near crowns without growing the interleaved buffer.
+    out[cursor++] = model + (p.getY(id) >= crown ? 3 : 0);
     out[cursor++] = 1;
   }
   return out;

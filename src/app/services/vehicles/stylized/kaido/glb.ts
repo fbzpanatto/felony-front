@@ -1,3 +1,4 @@
+import { cachePlayerGlass } from '../../../../models/player-glass';
 import { prepareApexRecess } from '../apex/recess';
 import { attachApexTails } from '../apex/tails';
 import { LAMP_MAP_ZONES } from './glb-lamp-map-zones';
@@ -98,7 +99,7 @@ export interface GlbConfig {
   bodyOffsetY?: number;
   // Procedural round wheels (tire + rim of this style) in place of the GLB's own; width from the GLB tire when it has one.
   rim?: RimStyle;
-  rimMaterials?: THREE.Material[];
+  rimMaterials?: THREE.Material | THREE.Material[];
   // Rim radius over tire radius for `rim` (default RIM_RATIO); bigger reads as a larger rim on a lower-profile tire.
   rimLipColor?: number;
   rimRatio?: number;
@@ -382,6 +383,7 @@ export const ESCORT_GLB: GlbConfig = { url: 'assets/cars/escort/model.glb', lens
   lampMapZones: LAMP_MAP_ZONES.escort,
   lampMaps: { head: 'assets/cars/escort/head-lamp-mask.png', tail: 'assets/cars/escort/tail-lamp-mask.png' },
   paint: true, glass: true, glassTexture: true, glassLuma: 90, glassZ: [-0.36, 0.2],
+  glassRegion: (x, y, z) => Math.abs(x) < .16 && y > .30 && y < .36 && Math.abs(z - y + .745) < .008,
   baseColor: 0xd8dadd, neutralPaint: 0xe5e8eb, paintIslands: 1, keepZones: ESCORT_HEADS, liveries: { 0xd8dadd: 'assets/cars/escort/livery.jpg' }, shaderPaint: true,
 };
 export const TAXI_GLB: GlbConfig = {
@@ -912,7 +914,8 @@ function splitGlass(mesh: THREE.Mesh, pixels: ImageData, cfg: GlbConfig): void {
     n.set(0, 0, 0);
     for (let k = 0; k < 3; k++) n.add(v.fromBufferAttribute(nrm, index.getX(t * 3 + k)));
     n.normalize();
-    if (n.y < GLASS_MIN_UP || (Math.abs(n.x) < GLASS_PILLAR_SIDE && n.y < GLASS_PILLAR_UP)) isGlass[t] = 0;
+    const rearWindow = cfg.url === PICKUP_GLB.url && n.z < -.75;
+    if (n.y < GLASS_MIN_UP || (!rearWindow && Math.abs(n.x) < GLASS_PILLAR_SIDE && n.y < GLASS_PILLAR_UP)) isGlass[t] = 0;
   }
   // Slivers bent off a window plane are rail and frame folds, not panes (bavarian: a 3-triangle spike at the roof rail).
   const candidates: number[] = [];
@@ -1575,9 +1578,13 @@ export function loadTemplate(cfg: GlbConfig): Promise<GlbTemplate> {
       const pixels = bakeTexture(m.material, cfg.saturation ?? 1);
       m.geometry.userData['paintIndex'] = m.geometry.getIndex()?.clone();
       if (cfg.textureLamps && pixels && !texLamps) texLamps = buildTextureLamps(m.geometry, pixels, cfg.lampZones, masks, cfg.rearPanelZ, cfg.lampMapZones);
+      if (pixels && (cfg.url === HATCH_GLB.url || cfg.url === KANSAINX_GLB.url) && m.name === 'body') {
+        cachePlayerGlass(m, copy => splitGlass(copy, pixels, { ...cfg, glass: true, glassLuma: 100, glassSat: .55, glassTexture: true }));
+      }
       if (cfg.glass && !authoredGlass && pixels && (!cfg.sirens || m.name === 'body')) splitGlass(m, pixels, cfg);
     }
     const hood = shell.find(m => m.name === 'body') ?? shell[0];
+    if (cfg.url === DMC_GLB.url) hood.name = 'body';
     const popups = cfg.popups ? { body: hood.name, lids: buildPopups(hood, cfg.popups) } : null;
     if (cfg.fixedLivery !== undefined) {
       if (cfg.liveries?.[cfg.fixedLivery]) applySkinPaint(gltf.scene, cfg, cfg.fixedLivery);

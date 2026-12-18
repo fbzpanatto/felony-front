@@ -124,3 +124,54 @@ describe('Nitro smoke', () => {
     expect((scene.children[0] as THREE.InstancedMesh).count).toBe(0);
   });
 });
+
+describe('Collision particles', () => {
+  it('leaves a dissipating smoke plume after the ignition flash', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { spark: new THREE.BoxGeometry(.45, .45, .45) }, mat: {} });
+    fx.init();
+    fx.explosion(0, 0, 0xff2b2b, 30);
+    const solids = scene.children[0] as THREE.InstancedMesh;
+    const plume = scene.children[1] as THREE.InstancedMesh;
+    fx.update(.04);
+    expect(plume.count).toBeGreaterThan(solids.count);
+    fx.update(.6);
+    expect(solids.count).toBe(0);
+    expect(plume.count).toBeGreaterThan(0);
+    fx.update(1);
+    expect(plume.count).toBe(0);
+  });
+
+  it('emits low streaks and chips away from the wall at road elevation and recycles their shapes', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { spark: new THREE.BoxGeometry(.45, .45, .45) }, mat: {} });
+    fx.init();
+    const solids = scene.children[0] as THREE.InstancedMesh;
+    const dust = scene.children[1] as THREE.InstancedMesh;
+    const site = { x: 5, z: 8, floor: 982, nx: -1, nz: 0, speed: 1, slide: 18, wall: true };
+    fx.impact(site);
+    fx.update(.01);
+    expect(solids.count + dust.count).toBe(0);
+    fx.impact({ ...site, speed: 25 });
+    fx.update(.04);
+    expect(solids.count).toBeGreaterThan(0);
+    expect(dust.count).toBeGreaterThan(0);
+    const m = new THREE.Matrix4(), scale = new THREE.Vector3();
+    for (let i = 0; i < solids.count; i++) {
+      solids.getMatrixAt(i, m);
+      expect(m.elements[12]).toBeLessThan(site.x);
+      expect(m.elements[13]).toBeGreaterThan(site.floor);
+      expect(m.elements[13]).toBeLessThan(site.floor + 1);
+      scale.setFromMatrixScale(m);
+      expect(scale.y).toBeLessThan(.03);
+    }
+    fx.update(2);
+    expect(solids.count + dust.count).toBe(0);
+    fx.pickupBurst(0, 0, 0xffffff);
+    fx.update(.01);
+    solids.getMatrixAt(0, m);
+    scale.setFromMatrixScale(m);
+    expect(scale.x).toBeCloseTo(scale.y, 6);
+    expect(scale.y).toBeCloseTo(scale.z, 6);
+  });
+});

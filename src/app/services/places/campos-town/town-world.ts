@@ -11,7 +11,7 @@ import type { PlaceRoad } from '../../game/place-support';
 import { supportAxles } from '../real-road/axle-support';
 import { roadChunks, RAIL_OFFSET, ROAD_BED_M } from '../real-road/real-road';
 import { TownPack, type TownTile } from './town-pack';
-import { pushOut, TownBarriers } from './town-walls';
+import { resolveBarrier, TownBarriers } from './town-walls';
 
 // The tile that owns a corner can be across the seam from the far end of its arc.
 const REACH = 26;
@@ -28,6 +28,7 @@ export class TownWorld implements PlaceRoad {
   readonly decks = new Map<TownTile, TownDeck>();
   readonly barriers = new Map<TownTile, TownBarriers>();
   private readonly rails = TownBarriers.fromRoad(this.route, 1);
+  private readonly townEnd: number;
   private readonly corridor = new Set<number>();
 
   constructor(readonly pack: TownPack) {
@@ -38,6 +39,7 @@ export class TownWorld implements PlaceRoad {
       const i = Math.round(x/W), j = Math.round(z/D);
       for (let a = i-1; a <= i+1; a++) for (let b = j-1; b <= j+1 && b < 37; b++) this.corridor.add(key(a,b));
     }
+    this.townEnd = (Math.max(...pack.manifest.tiles.map(tile => tile.j)) + .5) * D + REACH;
     this.grade = new TownGrade(pack);
     this.water = new TownWater(pack);
     this.blend = new SummitBlend(pack, (i,j) => this.has(i,j));
@@ -93,13 +95,19 @@ export class TownWorld implements PlaceRoad {
     return !Number.isFinite(y) && verge ? this.grade.at(x,z) : y;
   }
 
+  private pastSummit(x: number, z: number) {
+    const summit = this.route.sections[1];
+    return z > 1 || (z >= -1 && x*summit.tx + z*summit.tz >= 0);
+  }
+
   groundY(worldX: number, worldZ: number): number | null {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
     const i = Math.round(x/W), j = Math.round(z/D);
     if (!this.has(i,j)) return null;
     const tile = this.pack.tile(i,j);
-    const near = z >= 0 ? this.route.surfaceSample(x,z) : this.route.sample(x,z);
-    if (z >= 0 && near.offset <= near.radius + RAIL_OFFSET) return TOP.y + near.height;
+    const mountainSide = this.pastSummit(x,z);
+    const near = mountainSide ? this.route.surfaceSample(x,z) : this.route.sample(x,z);
+    if (mountainSide && near.offset <= near.radius + RAIL_OFFSET) return TOP.y + near.height;
     if (!tile) return TOP.y + this.route.terrainHeight(x,z,near);
     const deck = this.deckHeight(x,z,RAIL_OFFSET);
     if (Number.isFinite(deck)) return TOP.y + deck;
@@ -109,8 +117,9 @@ export class TownWorld implements PlaceRoad {
 
   private readonly gutterProbe: GutterProbe = (worldX, worldZ, hit) => {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
-    if (z >= 0) this.route.gutterProbe(x,z,hit);
-    if (z < REACH) this.deckHeight(x,z,RAIL_OFFSET,hit);
+    if (this.pastSummit(x,z)) this.route.gutterProbe(x,z,hit);
+    if (hit.offset > RAIL_OFFSET) hit.offset = -Infinity;
+    if (z < this.townEnd) this.deckHeight(x,z,RAIL_OFFSET,hit);
   };
 
   support(v: Vehicle) {
@@ -139,19 +148,31 @@ export class TownWorld implements PlaceRoad {
     return this.obstacle(worldX,worldZ,radius,out,solidOnly ? true : 'foot',hit);
   }
 
+  private readonly candidate = new Vector2();
+
   private obstacle(worldX: number, worldZ: number, radius: number, out: Vector2, filter: boolean | 'foot', hit?: { top: number }) {
     const x = worldX - TOP.x, z = worldZ - TOP.z;
     let depth = this.rails.push(x,z,radius,out,filter);
-    for (let i = Math.round((x-radius-REACH)/W); !depth && i <= Math.round((x+radius+REACH)/W); i++) {
-      for (let j = Math.round((z-radius-REACH)/D); !depth && j <= Math.round((z+radius+REACH)/D); j++) {
+    if (filter && depth) return depth;
+    for (let i = Math.round((x-radius-REACH)/W); i <= Math.round((x+radius+REACH)/W); i++) {
+      for (let j = Math.round((z-radius-REACH)/D); j <= Math.round((z+radius+REACH)/D); j++) {
         const tile = this.pack.tile(i,j);
-        if (tile) depth = this.barriers.get(tile)?.push(x,z,radius,out,filter,hit) ?? 0;
+        if (!tile) continue;
+        const next = this.barriers.get(tile)?.push(x,z,radius,this.candidate,filter,hit) ?? 0;
+        if (next <= depth) continue;
+        depth = next;
+        out.copy(this.candidate);
+        if (filter) return depth;
       }
     }
     return depth;
   }
 
+  push(x: number, z: number, radius: number, out: Vector2): number {
+    return this.obstacle(x, z, radius, out, false);
+  }
+
   collide(pos: { x: number; y: number }, radius: number, out: Vector2) {
-    return pushOut(pos, out, this.obstacle(pos.x, pos.y, radius, out, false));
+    return resolveBarrier(this, pos, radius, out);
   }
 }

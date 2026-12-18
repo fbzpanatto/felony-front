@@ -1,3 +1,4 @@
+import { emitImpact, type ImpactSite } from './impact-particles';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { Plume, combustionMesh, writePlume } from './combustion';
@@ -9,6 +10,7 @@ const RUBBER = new THREE.Color(0x1b1918);
 const SOIL = new THREE.Color(0x925932);
 
 export interface Particle {
+  shape?: 'spark' | 'chip';
   plume: Plume;
   x: number; y: number; z: number;
   floor: number;
@@ -73,8 +75,15 @@ export class ParticleFx {
         varying float vOpacity;
         void main() {
           vColor = instanceColor;
-          vOpacity = instanceOpacity;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vOpacity = abs(instanceOpacity);
+          vec3 vertex = position;
+          if (instanceOpacity < 0.) {
+            float tip = clamp(.5 + position.z / .45, 0., 1.);
+            vertex.xy *= .17 + .83 * tip;
+            vOpacity *= .04 + .96 * tip;
+            vColor *= vec3(.8 + .35*tip, .5 + .62*tip, .25 + .9*tip);
+          }
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(vertex, 1.0);
         }
       `,
       fragmentShader: `
@@ -182,6 +191,7 @@ export class ParticleFx {
 
   private emitParticle(x: number, y: number, z: number, hex: number, groundY = this.fxY): Particle {
     const p = this.acquireParticle();
+    p.shape = undefined;
     p.plume = Plume.None;
     p.hex = hex;
     p.x = x; p.y = y + groundY; p.z = z;
@@ -204,33 +214,47 @@ export class ParticleFx {
     const n = Math.round((power || 18) * this.quality);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = 10 + Math.random() * 34;
-      const p = this.emitParticle(x, 1.2, z, i % 3 === 0 ? 0xffffff : hex);
-      p.vx = Math.cos(a) * sp; p.vz = Math.sin(a) * sp; p.vy = 9 + Math.random() * 22;
-      p.maxLife = p.life = 0.7 + Math.random() * 0.6;
-      p.scale = 0.8 + Math.random() * 1.2;
-    }
-    for (let i = 0; i < Math.round(5 * this.quality); i++) {
-      const p = this.emitParticle(x, 1.6 + i * 0.5, z, 0xffb03a);
-      p.vx = (Math.random() - 0.5) * 5; p.vz = (Math.random() - 0.5) * 5; p.vy = 5 + Math.random() * 5;
-      p.maxLife = p.life = 0.45;
-      p.scale = 2.6 + Math.random() * 2;
-      p.grav = 6; p.growth = 5; p.spin = 1;
-      p.glow = 2.5;
+      const sp = 1.5 + Math.random() * 6;
+      const p = this.emitParticle(x, .8, z, hex);
+      p.vx = Math.cos(a) * sp;
+      p.vz = Math.sin(a) * sp;
+      if (i % 3 === 0) {
+        p.shape = 'spark';
+        p.hex = 0xffce83;
+        p.scale = .022;
+        p.vy = 2 + Math.random() * 6;
+        p.grav = -9.81;
+        p.maxLife = p.life = .22 + Math.random() * .36;
+      } else {
+        const flame = i % 3 === 1;
+        p.plume = flame ? Plume.Flame : Plume.Soot;
+        p.scale = flame ? 1.2 : .85;
+        p.vy = 1 + Math.random() * 3;
+        p.grav = flame ? 1.5 : .35;
+        p.growth = flame ? 2.3 : 2.9;
+        p.maxLife = p.life = flame ? .24 + Math.random() * .3 : .9 + Math.random() * .65;
+      }
     }
     this.addShake(1.4);
+  }
+
+  private readonly emit = this.emitParticle.bind(this);
+
+  impact(site: ImpactSite): void {
+    emitImpact(site, this.quality, this.emit);
   }
 
   sparks(x: number, z: number, hex?: number, power?: number): void {
     const n = Math.round((power || 8) * this.quality);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = 6 + Math.random() * 18;
+      const sp = 1.5 + Math.random() * 6;
       const p = this.emitParticle(x, 0.9, z, hex || 0xffd23f);
-      p.vx = Math.cos(a) * sp; p.vz = Math.sin(a) * sp; p.vy = 4 + Math.random() * 10;
-      p.maxLife = p.life = 0.25 + Math.random() * 0.3;
-      p.scale = 0.5;
-      p.glow = 2.5;
+      p.vx = Math.cos(a) * sp; p.vz = Math.sin(a) * sp; p.vy = .6 + Math.random() * 3;
+      p.shape = 'spark';
+      p.grav = -9.81;
+      p.maxLife = p.life = .13 + Math.random() * .22;
+      p.scale = .018 + Math.random() * .012;
     }
   }
 
@@ -297,12 +321,13 @@ export class ParticleFx {
     const n = Math.round((power || 5) * this.quality);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = 4 + Math.random() * 12;
+      const sp = 1 + Math.random() * 5;
       const p = this.emitParticle(x, 1.0 + Math.random(), z, Math.random() > 0.5 ? 0x222222 : 0x555555);
-      p.vx = Math.cos(a) * sp; p.vz = Math.sin(a) * sp; p.vy = 5 + Math.random() * 15;
+      p.vx = Math.cos(a) * sp; p.vz = Math.sin(a) * sp; p.vy = .5 + Math.random() * 3;
       p.maxLife = p.life = 0.5 + Math.random() * 0.7;
-      p.scale = 0.5 + Math.random() * 0.8;
-      p.grav = -45; p.spin = 12;
+      p.shape = 'chip';
+      p.scale = .06 + Math.random() * .18;
+      p.grav = -9.81; p.spin = 12;
     }
   }
 
@@ -382,7 +407,7 @@ export class ParticleFx {
         this.freeParticles.push(p);
         continue;
       }
-      if (p.plume === Plume.Exhaust) {
+      if (p.plume === Plume.Exhaust || p.plume === Plume.Soot) {
         p.vx *= exhaustDrag;
         p.vz *= exhaustDrag;
       }
@@ -390,8 +415,9 @@ export class ParticleFx {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      if (p.y < p.floor + 0.15) {
-        p.y = p.floor + 0.15;
+      const floor = p.floor + (p.shape ? .015 : .15);
+      if (p.y < floor) {
+        p.y = floor;
         p.vy = Math.abs(p.vy) * 0.3;
         p.vx *= 0.6;
         p.vz *= 0.6;
@@ -409,8 +435,15 @@ export class ParticleFx {
       const t = p.life / p.maxLife;
 
       this._dummyPart.position.set(p.x, p.y, p.z);
-      this._dummyPart.rotation.set(p.rx, p.ry, p.rz);
-      this._dummyPart.scale.set(p.scale, p.scale, p.scale);
+      if (p.shape === 'spark') {
+        const horizontal = Math.hypot(p.vx, p.vz);
+        const length = Math.min(.53, Math.hypot(horizontal, p.vy) * .039);
+        this._dummyPart.rotation.set(-Math.atan2(p.vy, horizontal), Math.atan2(p.vx, p.vz), 0, 'YXZ');
+        this._dummyPart.scale.set(p.scale, p.scale, Math.max(p.scale, length));
+      } else {
+        this._dummyPart.rotation.set(p.rx, p.ry, p.rz, 'XYZ');
+        this._dummyPart.scale.set(p.scale, p.shape === 'chip' ? p.scale * .16 : p.scale, p.shape === 'chip' ? p.scale * .6 : p.scale);
+      }
       this._dummyPart.updateMatrix();
       this.particleMesh.setMatrixAt(index, this._dummyPart.matrix);
 
@@ -418,9 +451,11 @@ export class ParticleFx {
       const g = (((p.hex >> 8) & 255) / 255) * p.glow;
       const b = ((p.hex & 255) / 255) * p.glow;
       this.particleColors[index * 3] = r;
-      this.particleColors[index * 3 + 1] = g;
-      this.particleColors[index * 3 + 2] = b;
-      this.particleOpacities[index] = t;
+      const hot = p.shape === 'spark';
+      this.particleColors[index * 3 + 1] = hot ? g * (.38 + .8 * t) : g;
+      this.particleColors[index * 3 + 2] = hot ? b * t * t : b;
+      const opacity = p.shape ? Math.min(1, t * 3) : t;
+      this.particleOpacities[index] = hot ? -opacity : opacity;
     }
     if (this.plumes.count) {
       this.plumes.instanceMatrix.needsUpdate = true;

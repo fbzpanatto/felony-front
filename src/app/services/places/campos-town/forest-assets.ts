@@ -15,7 +15,6 @@ export const forestNames = [
   'conjunto-rochas',
   'capim-serrano',
 ];
-export const crownScales = [1.35, 1.44, 1.26, 1, 1, 1, 1];
 export type ForestAssets = Awaited<ReturnType<typeof load>>;
 let pending: Promise<ForestAssets> | undefined;
 
@@ -38,7 +37,7 @@ async function load() {
   const images = new T.TextureLoader();
   const [models, color, surface, guardPost] = await Promise.all([
     Promise.all(
-      forestNames.map(async (name, i) => {
+      forestNames.map(async (name) => {
         const { scene } = await loader.loadAsync(root + name + '.glb');
         const model = scene.getObjectByProperty('isMesh', true);
         if (
@@ -50,8 +49,7 @@ async function load() {
           throw Error('Invalid forest model: ' + name);
         model.material.roughness = 1;
         nearFoliage(model.material);
-        const width = crownScales[i];
-        model.geometry.scale(width, 1, width);
+        if (model.geometry.hasAttribute('color')) model.material.vertexColors = true;
         return model as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       })
     ),

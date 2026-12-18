@@ -1,4 +1,4 @@
-import { crownScales, forestNames } from '../../../../src/app/services/places/campos-town/forest-assets';
+import { forestNames } from '../../../../src/app/services/places/campos-town/forest-assets';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -19,12 +19,11 @@ export async function trees(renderer: T.WebGLRenderer) {
       T.MeshStandardMaterial
     >;
     mesh.material.roughness = 1;
-    const breadth = crownScales[models.length];
-    mesh.geometry.scale(breadth, 1, breadth);
     const proxy = new T.Mesh(
       mesh.geometry,
       new T.MeshBasicMaterial({
         map: mesh.material.map,
+        vertexColors: mesh.geometry.hasAttribute('color'),
         side: T.DoubleSide,
       })
     );

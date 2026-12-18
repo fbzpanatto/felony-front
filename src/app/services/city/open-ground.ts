@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seaWater } from '../graphics/land-cover';
 import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../../models/world-descriptor';
 
 const REACH = 2;
@@ -10,7 +11,7 @@ let water: THREE.MeshStandardMaterial | null = null;
 
 const materials = (): { grass: THREE.MeshStandardMaterial; water: THREE.MeshStandardMaterial } => {
   grass ??= new THREE.MeshStandardMaterial({ color: 0x6f9a52, roughness: 1, metalness: 0 });
-  water ??= new THREE.MeshStandardMaterial({ color: 0x3b79a8, roughness: 0.35, metalness: 0 });
+  water ??= seaWater();
   return { grass, water };
 };
 

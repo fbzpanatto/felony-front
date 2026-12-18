@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { camposStage } from '../../challenges/mountain/campos-scene';
 import { DEFAULT_STREET_SEED } from '../../city/street-world';
 import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
-import { roadTile } from '../real-road/road-mesh';
+import { forestAssets } from '../campos-town/forest-assets';
+import { PILOT_CROWN, PILOT_TRUNK } from '../../city/pilot-flora';
+import { disposeRoadTile, roadTile } from '../real-road/road-mesh';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, runToEnd, HALF_TILE_D, HALF_TILE_W, SP070_LABEL, sp070ExitX, type Sp070Road } from './sp070-road';
 
@@ -102,6 +104,46 @@ describe('SP-070 pack and road', () => {
     }
   });
 
+  it('keeps rail clearance constant up to joints on lane tapers', () => {
+    const out = new THREE.Vector2(), pos = new THREE.Vector2();
+    let worst = 0, samples = 0;
+    east.rails.forEach((pair, i) => {
+      if (Math.abs(east.sections[i]!.radius - east.sections[i + 1]!.radius) < 0.01) return;
+      const r = pair[1]!, length = Math.sqrt(r.lengthSq);
+      if (length < 0.5) return;
+      const nx = -r.dz / length, nz = r.dx / length;
+      for (const t of [0.1, 0.9]) {
+        const x = r.x + t * r.dx, z = r.z + t * r.dz;
+        pos.set(x + nx * 0.8, z + nz * 0.8);
+        if (!road.collide(pos, 1, out)) continue;
+        worst = Math.max(worst, Math.abs((pos.x - x) * nx + (pos.y - z) * nz - 1));
+        samples++;
+      }
+    });
+    expect(samples).toBeGreaterThan(0);
+    expect(worst).toBeLessThan(0.001);
+  });
+
+  it('keeps the car on its own side at convex median joints in both directions', () => {
+    const pos = new THREE.Vector2(), out = new THREE.Vector2();
+    for (const route of [east, west]) {
+      let samples = 0, misses = 0, error = 0;
+      for (let i = 1; i < route.rails.length; i++) {
+        const a = route.rails[i - 1]![1]!, b = route.rails[i]![1]!;
+        const la = Math.sqrt(a.lengthSq), lb = Math.sqrt(b.lengthSq);
+        if (la < 0.5 || lb < 0.5 || (b.dx * a.dz - b.dz * a.dx) / (la * lb) <= 0.0001) continue;
+        pos.set(b.x - 0.45 * (a.dz / la + b.dz / lb), b.z + 0.45 * (a.dx / la + b.dx / lb));
+        if (road.sites.pushOut(pos, 1, out)) continue;
+        samples++;
+        if (!road.collide(pos, 1, out)) misses++;
+        error = Math.max(error, Math.abs(Math.hypot(pos.x - b.x, pos.y - b.z) - 1));
+      }
+      expect(samples).toBeGreaterThan(0);
+      expect(misses).toBe(0);
+      expect(error).toBeLessThan(0.001);
+    }
+  });
+
   it('pushes a car back to the asphalt from either side of a rail', () => {
     const s = east.sections[300]!, side = 1, out = new THREE.Vector2();
     const rail = { x: s.p.x + side * s.tz * (s.radius + RAIL_OFFSET), z: s.p.z - side * s.tx * (s.radius + RAIL_OFFSET) };
@@ -169,6 +211,31 @@ describe('SP-070 pack and road', () => {
     const kinks = [maxRailKinkDegrees(east), maxRailKinkDegrees(west)];
     console.info(`SP-070 max rail kink per 10 m: east ${kinks[0]!.toFixed(2)} west ${kinks[1]!.toFixed(2)} deg, serra ${serra.toFixed(2)} deg`);
     for (const kink of kinks) expect(kink).toBeLessThanOrEqual(3);
+  });
+
+  it('uses the forest atlas and GLBs for highway crowns and roadside shrubs', async () => {
+    const assets = await forestAssets();
+    const p = west.sections[400]!.p;
+    const ix = Math.floor(p.x / HALF_TILE_W), iz = Math.floor(p.z / HALF_TILE_D);
+    const grass = new THREE.MeshStandardMaterial();
+    const tile = roadTile(road.pair, { ix, iz, sizeX: HALF_TILE_W, sizeZ: HALF_TILE_D }, `${ix},${iz}`,
+      road.chunks, { pilotGrass: grass }, SP070_LABEL, { assets, highway: true });
+    try {
+      const models = new Set<number>();
+      tile.traverse(part => {
+        if (!(part instanceof THREE.Mesh)) return;
+        expect(part.geometry).not.toBe(PILOT_CROWN);
+        expect(part.geometry).not.toBe(PILOT_TRUNK);
+        if (part.customDepthMaterial !== assets.depth) return;
+        const crown = part.geometry.getAttribute('crown');
+        for (let i = 0; i < crown.count; i += 4) models.add(crown.getZ(i) / 3);
+      });
+      expect(models.has(1) || models.has(2)).toBeTrue();
+      expect([...models].some(id => id >= 3)).toBeTrue();
+    } finally {
+      disposeRoadTile(tile);
+      grass.dispose();
+    }
   });
 
   it('builds a road half tile with no flora on the asphalt and times it', () => {

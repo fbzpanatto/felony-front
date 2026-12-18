@@ -10,6 +10,8 @@ import { DEFAULT_STREET_SEED as seed } from '../../../src/app/services/city/worl
 import { drain } from '../../../src/app/services/city/street-pacer';
 import { camposRoute } from '../../../src/app/services/challenges/mountain/campos-route';
 import { loadTown } from '../../../src/app/services/places/campos-town/town-loader';
+import { TownDeck } from '../../../src/app/services/places/campos-town/town-deck';
+import { townPavementMeshes } from '../../../src/app/services/places/campos-town/town-pavement';
 import { TownBarriers } from '../../../src/app/services/places/campos-town/town-walls';
 import { townRoad } from '../../../src/app/services/places/campos-town/town-road';
 import { pavement, pavementTones } from '../../../src/app/services/places/real-road/road-mesh';
@@ -17,7 +19,8 @@ import { RAIL_OFFSET, roadChunks, type RealRoad } from '../../../src/app/service
 import { loadCorridor } from '../../../src/app/services/places/taubate/corridor';
 import { assembleSp070, buildCarriageway, sp070ExitX } from '../../../src/app/services/places/sp070/sp070-road';
 import { padMesh, uturnMesh } from '../../../src/app/services/places/sp070/sp070-sites-mesh';
-import { triangles, Audit, selfTest, type Sample } from './oracle';
+import { triangles, Audit, selfTest, type Sample, type Face } from './oracle';
+import { sweep } from './sweep';
 import { organic } from './inventory';
 import { inspectFlyover } from './flyover';
 
@@ -33,6 +36,8 @@ globalThis.fetch = async url => {
 
 const routes: Record<string, Record<string, number[]>> = {};
 const results: ReturnType<Audit['report']>[] = [];
+const extended = process.argv.includes('--sweep');
+const sweeps: ReturnType<typeof sweep>[] = [];
 const tolerance = 0.001;
 const corridor = { reversed: 0, stacked: 0, otherLane: 0, coveredPad: 0 };
 
@@ -54,7 +59,7 @@ function strip(audit: Audit, mesh: Mesh, ids: number[], sector: string, ends: Ma
 }
 
 function route(name: string, road: RealRoad, sectors: Map<string, number[]>, sample: Sample,
-               offset?: typeof CAMPOS_TOP, skip?: Parameters<typeof pavement>[2]) {
+               support: (car: Vehicle) => void, offset?: typeof CAMPOS_TOP, skip?: Parameters<typeof pavement>[2], approach: Face[] = []) {
   const audit = new Audit(name, sample, tolerance);
   const ends = new Map<number, Vector3[]>();
   const owners = new Map<number,string>();
@@ -75,22 +80,51 @@ function route(name: string, road: RealRoad, sectors: Map<string, number[]>, sam
     audit.edge(owners.get(i-1)+'/'+(i-1), [prev[2],prev[3],prev[1]]);
     audit.edge(owners.get(i)+'/'+i, [next[1],next[0],next[2]]);
   }
+  if (extended) sweeps.push(sweep(name,road,owners,ends,support,tolerance,approach));
   results.push(audit.report());
 }
 
 function site(name: string, mesh: Mesh, sample: Sample, count: number) {
   const audit = new Audit(name, sample, tolerance);
   let n = 0;
-  for (const face of triangles(mesh.geometry, pavementTones.asphalt)) audit.center(String(n++), face);
+  for (const face of triangles(mesh.geometry, pavementTones.asphalt)) {
+    const id = String(n++);
+    audit.center(id, face);
+    if (!extended) continue;
+    const [a,b,c] = face;
+    audit.edge(id, face);
+    audit.edge(id, [b,c,a]);
+    audit.edge(id, [c,a,b]);
+  }
   assert.equal(n, count*2, name);
   routes[name] = { mesh: Array.from({ length: count }, (_,i) => i) };
   results.push(audit.report());
   mesh.geometry.dispose();
 }
 
+function summitApproach(town: Awaited<ReturnType<typeof loadTown>>) {
+  const tile = town.pack.tile(0,0)!;
+  const road = drain(townRoad(town.pack,tile,new TownBarriers(),town.route.sections[1],town.grade));
+  const deck = new TownDeck();
+  for (const i of road.spans) deck.add(road.sections[i],road.sections[i+1]);
+  town.decks.set(tile,deck);
+  const faces: Face[] = [];
+  for (const mesh of drain(townPavementMeshes(road,deck))) {
+    for (const face of triangles(mesh.geometry,pavementTones.asphalt)) {
+      if (!face.some(p => Math.abs(p.x) < 6 && Math.abs(p.z) < 6)) continue;
+      for (const p of face) p.add(CAMPOS_TOP);
+      faces.push(face);
+    }
+    mesh.geometry.dispose();
+  }
+  assert(faces.length);
+  return faces;
+}
+
 async function roads() {
   const town = await loadTown();
-  route('mountain', town.route, town.chunks.spans, (x,z) => town.groundY(x,z), CAMPOS_TOP);
+  route('mountain', town.route, town.chunks.spans, (x,z) => town.groundY(x,z), car => town.support(car), CAMPOS_TOP, undefined,
+    extended ? summitApproach(town) : []);
   const scene = readFileSync('src/app/services/challenges/mountain/campos-scene.ts','utf8');
   const size = Number(/^const TILE = (\d+);/m.exec(scene)?.[1]);
   assert(size > 0, 'Check challenge sector size');
@@ -100,7 +134,7 @@ async function roads() {
     route('drift-'+direction+(short ? '-pilot' : ''), road, chunks.spans, (x,z) => {
       const s = road.surfaceSample(x,z);
       return Number.isFinite(s.offset) ? s.height : null;
-    });
+    }, car => road.support(car));
   }
   const pack = await loadCorridor(), exit = sp070ExitX(seed);
   const w = drain(buildCarriageway(pack, 'w', exit, pack.heightAt));
@@ -136,7 +170,7 @@ async function roads() {
         assert(alt.offset <= alt.radius && Math.abs(active-alt.height) <= tolerance, 'Unexplained overlap at '+x+','+z);
       }
       return y;
-    }, undefined, road.sites.skipEdge);
+    }, car => road.support(car), undefined, road.sites.skipEdge);
   }
   const { from, to } = road.sites.station;
   site('station', padMesh(e,road.sites), (x,z) => {
@@ -145,7 +179,9 @@ async function roads() {
     const active = road.groundY(x,z);
     const exposed = s.offset > s.radius + RAIL_OFFSET;
     if (!exposed) corridor.coveredPad++;
-    assert(active !== null && pad !== null && Math.abs(active-(exposed ? pad : s.height)) <= tolerance);
+    assert(active !== null && pad !== null && Math.abs(active-(exposed ? pad : s.height)) <= tolerance,
+      'Station support at '+x+','+z+' active='+active+' pad='+pad);
+    if (exposed) assert(road.sites.onPad(x,z), 'Missing station footprint at '+x+','+z);
     return pad;
   }, e.sections.filter(s => s.meters >= from && s.meters <= to).length-1);
   for (const [id,turn] of Object.entries({ turn: road.uturn, reverse: road.reverseTurn })) {
@@ -183,8 +219,8 @@ async function main() {
 function report(inventory?: object) {
   const totals = Object.entries(routes).map(([name, sectors]) => ({ name, sectors: Object.keys(sectors).length,
     spans: Object.values(sectors).reduce((n,s) => n+s.length, 0) }));
-  console.log(JSON.stringify({ assets: files.length, tolerance, totals, results, corridor, inventory }));
-  if (!process.argv.includes('--baseline') && results.some(r => Object.keys(r.worst).length)) process.exitCode = 1;
+  console.log(JSON.stringify({ assets: files.length, tolerance, totals, results, corridor, sweeps, inventory }));
+  if (!process.argv.includes('--baseline') && (results.some(r => Object.keys(r.worst).length) || sweeps.some(s => s.failures || s.skipped.length))) process.exitCode = 1;
 }
 
 main().catch((err: unknown) => { console.error(err); process.exitCode = 2; });

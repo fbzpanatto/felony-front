@@ -3,13 +3,30 @@ import { LANE_WIDTH } from './real-road';
 
 function aggregate(): THREE.DataTexture {
   const size = 256;
-  const bytes = new Uint8Array(size * size);
+  const bytes = new Uint8Array(size * size * 2);
   let state = 7391;
-  for (let i = 0; i < bytes.length; i++) {
+  for (let i = 0; i < bytes.length; i += 2) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     bytes[i] = state >>> 24;
   }
-  const map = new THREE.DataTexture(bytes, size, size, THREE.RedFormat);
+  // Pack seamless wear into green so existing grain samples carry both scales.
+  const field = (x: number, y: number, step: number) => {
+    const cells = size / step;
+    const value = (u: number, v: number) => bytes[2 * ((u % cells) + (v % cells) * size + step * size)];
+    const u = Math.floor(x / step), v = Math.floor(y / step);
+    const fx = THREE.MathUtils.smoothstep(x % step, 0, step);
+    const fy = THREE.MathUtils.smoothstep(y % step, 0, step);
+    return THREE.MathUtils.lerp(
+      THREE.MathUtils.lerp(value(u,v), value(u+1,v), fx),
+      THREE.MathUtils.lerp(value(u,v+1), value(u+1,v+1), fx), fy);
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      bytes[(y * size + x) * 2 + 1] = Math.round(
+        0.55 * field(x,y,16) + 0.3 * field(x,y,8) + 0.15 * field(x,y,4));
+    }
+  }
+  const map = new THREE.DataTexture(bytes, size, size, THREE.RGFormat);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.generateMipmaps = true;
   map.minFilter = THREE.LinearMipmapLinearFilter;
@@ -32,21 +49,31 @@ export function dryPavement(fragment: string): string {
     `);
 }
 
+export const asphaltAge = `
+  float weathering = patches.g + 0.38 * grain.g + 0.15 * mottling;
+  float faded = smoothstep(0.04, 0.26, weathering);
+  float rubber = 1.0 - smoothstep(-0.22, 0.12, weathering);
+`;
+
 export const highwayFinish = `
   vec2 metres = vPavement.xy;
-  float grit = texture2D(aggregateMap, metres / 6.4).r - 0.5;
-  float mottling = texture2D(aggregateMap, metres / vec2(53.0, 97.0)).r - 0.5;
+  vec2 grain = texture2D(aggregateMap, metres / 6.4).rg - 0.5;
+  float grit = grain.r;
+  vec2 patches = texture2D(aggregateMap, metres / vec2(53.0, 97.0)).rg - 0.5;
+  float mottling = patches.r;
   float streak = texture2D(aggregateMap, metres / vec2(32.0, 743.0)).r - 0.5;
   float radius = vPavement.w;
   if (radius > 0.0) {
+    ${asphaltAge}
     float across = abs(vPavement.z);
     float dust = smoothstep(radius - 0.65, radius, across + 0.22 * mottling);
     float lane = abs(fract(metres.x / laneWidth) - 0.5) * laneWidth;
-    float track = 1.0 - smoothstep(0.04, 0.48, abs(lane - 0.78 + 0.09 * streak));
+    float track = 1.0 - smoothstep(0.04, 0.54, abs(lane - 0.78 + 0.12 * streak + 0.16 * patches.g));
     asphaltWear = (0.92 + 0.06 * track + 0.26 * grit + 0.18 * streak) * (1.0 - dust);
     float seam = 1.0 - smoothstep(0.01, 0.065, abs(fract((metres.x + 0.11) / laneWidth + 0.5) - 0.5) * laneWidth);
     diffuseColor.rgb *= 1.0 + 0.72 * grit + 0.23 * mottling + 0.13 * streak
-      - track * (0.17 + 0.13 * streak) - seam * 0.16;
+      + 0.28 * faded + 0.29 * weathering
+      - track * (0.12 + 0.29 * rubber + 0.17 * streak) - seam * 0.16;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.118, 0.101, 0.081), dust * 0.64);
   } else if (radius < -0.5 && radius > -1.5) {
     diffuseColor.rgb *= 0.55 + 0.47 * grit + 0.31 * mottling;

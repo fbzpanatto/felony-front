@@ -1,14 +1,33 @@
+import '../../challenges/mountain/campos-fixture';
 import { TrafficHeadlights } from '../../vehicles/traffic-headlights';
 import { Vehicle } from '../../../models/vehicle';
 import { beamPose, beamShape, receiveHeadlights } from './town-headlights';
 import { PlayerReflections } from '../../graphics/player-reflections';
 import { buildSky } from '../../graphics/base-resources';
 import * as THREE from 'three';
-import { pavement } from '../real-road/road-mesh';
+import { pavement, pavementTones } from '../real-road/road-mesh';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { townAsphalt } from './town-asphalt';
+import { drain } from '../../city/street-pacer';
+import { loadTown } from './town-loader';
+import { townRoad } from './town-road';
+import { TownBarriers } from './town-walls';
 
 describe('Campos pavement transition', () => {
+  it('keeps wheel wear off junction caps and overlapping returns but on open lanes', async () => {
+    const world = await loadTown();
+    for (const [i,j] of [[9,-10],[6,-13]]) {
+      const tile = world.pack.tile(i,j)!;
+      const road = drain(townRoad(world.pack,tile,new TownBarriers(),world.route.sections[1]));
+      const returns = road.spans.filter(k => road.laneWidth(road.sections[k]) > 0 &&
+        (road.skipEdge(road.sections[k],1) || road.skipEdge(road.sections[k],-1)));
+      expect(returns.length).toBeGreaterThan(0);
+      expect(returns.every(k => !road.sections[k].trackWeight && !road.sections[k+1].trackWeight)).toBeTrue();
+      expect([...road.caps.values()].every(s => s.trackWeight === 0)).toBeTrue();
+      expect(road.sections.some(s => s.trackWeight === 1)).toBeTrue();
+    }
+  });
+
   it('matches the highway at the portal, textures the town and keeps a single draw', () => {
     const radius = LANE_WIDTH + EDGE_INSET;
     const section = (z: number): RoadSection => ({
@@ -17,7 +36,17 @@ describe('Campos pavement transition', () => {
     });
     const road = { sections: [section(-6), section(6)] };
     const highway = pavement(road,[0],() => true);
-    const street = pavement(road,[0],undefined, { laneWidth: () => LANE_WIDTH, walkWidth: () => 1 });
+    const street = pavement(road,[0],undefined, {
+      laneWidth: s => s === road.sections[0] ? LANE_WIDTH : 0, walkWidth: () => 1,
+    });
+    const { position, color, uv } = street.geometry.attributes;
+    const ends = new Set<number>();
+    for (let i = 0; i < position.count; i++) {
+      if (Math.abs(color.getX(i) - pavementTones.asphalt.r) > 1e-6) continue;
+      expect(uv.getX(i)).toBeCloseTo(position.getX(i) / LANE_WIDTH, 5);
+      ends.add(position.getZ(i));
+    }
+    expect(ends.size).toBe(2);
     const portal = section(0);
     const mat = townAsphalt(street.material, portal);
     expect(townAsphalt(street.material, portal)).toBe(mat);
@@ -49,6 +78,21 @@ describe('Campos pavement transition', () => {
       street.geometry.translate(0,0,-350);
       street.position.z = 350;
       const center = draw(street);
+      const crossing = pavement({ sections: road.sections.map(s => ({ ...s, trackWeight: 0 })) }, [0], undefined, {
+        laneWidth: () => LANE_WIDTH, walkWidth: () => 1,
+      });
+      crossing.material = mat;
+      crossing.geometry.translate(0,0,-350);
+      crossing.position.z = 350;
+      const junction = draw(crossing);
+      const { uv: crossingUv, color: crossingColor } = crossing.geometry.attributes;
+      for (let i = 0; i < crossingUv.count; i++) {
+        if (Math.abs(crossingColor.getX(i) - pavementTones.asphalt.r) < 1e-6) crossingUv.setXY(i,0,0);
+      }
+      crossingUv.needsUpdate = true;
+      expect(draw(crossing)).withContext('overlapping cap and approach must shade alike').toEqual(junction);
+      expect(junction.some((value,i) => value > center[i]+2)).toBeTrue();
+      crossing.geometry.dispose();
       const positions = street.geometry.getAttribute('position');
       for (let i = 0; i < positions.count; i++) {
         positions.setY(i, positions.getY(i) + .1*(positions.getZ(i)+350));

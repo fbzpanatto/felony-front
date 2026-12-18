@@ -18,7 +18,7 @@ export class TownBarriers {
   }
 
   collide(pos: { x: number; y: number }, radius: number, out: THREE.Vector2): boolean {
-    return pushOut(pos, out, this.push(pos.x, pos.y, radius, out));
+    return resolveBarrier(this, pos, radius, out);
   }
 
   add(x: number, z: number, u: number, w: number, walkable: Edge['walkable'] = false, top = NaN, endTop = top) {
@@ -58,9 +58,20 @@ export class TownBarriers {
   }
 }
 
-export function pushOut(pos: { x: number; y: number }, normal: THREE.Vector2, depth: number): boolean {
-  if (!depth) return false;
-  pos.x += normal.x * depth;
-  pos.y += normal.y * depth;
+interface BarrierField {
+  push(x: number, z: number, radius: number, out: THREE.Vector2): number;
+}
+
+export function resolveBarrier(field: BarrierField, pos: { x: number; y: number }, radius: number, out: THREE.Vector2): boolean {
+  const x = pos.x, z = pos.y;
+  // At an inside bend the first correction can still overlap the next face.
+  for (let pass = 0; pass < 4; pass++) {
+    const depth = field.push(pos.x, pos.y, radius, out);
+    if (depth <= 1e-7) break;
+    pos.x += out.x * depth;
+    pos.y += out.y * depth;
+  }
+  if (pos.x === x && pos.y === z) return false;
+  out.set(pos.x - x, pos.y - z).normalize();
   return true;
 }

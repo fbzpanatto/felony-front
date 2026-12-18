@@ -1,3 +1,5 @@
+import { TIRE_COLOR } from '../kaido/tire-texture';
+import { TreadWheelBin } from '../kaido/merged-wheel-tread';
 import * as THREE from 'three';
 import { PAINT_CHANNEL_CAP, PAINT_FINISH, TIRE_FINISH, TRIM_FINISH } from '../finish';
 import { PartBin, createReverseMaterial, createTintedGlassMaterial } from '../kit';
@@ -38,7 +40,7 @@ export const C = {
   handleBar: 0xa8b0ba,
   mirrorFace: 0x6f8199,
   towHook: 0x4a5058,
-  tire: 0x111215,
+  tire: TIRE_COLOR,
   rim: 0x2c3038,
   steel: 0x8f97a1,
   hub: 0x9ba3ad,
@@ -127,7 +129,7 @@ export function passengerMaterials(name: string, drawWheel: (bin: PartBin) => vo
     },
     wheel() {
       if (wheelGeo) return wheelGeo;
-      const bin = new PartBin();
+      const bin = name === 'dmc' ? new TreadWheelBin() : new PartBin();
       drawWheel(bin);
       wheelGeo = bin.build();
       return wheelGeo;

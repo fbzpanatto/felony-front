@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import type { Particle } from './particle-fx';
 
-export const enum Plume { None, Tire, Engine, Flame, Exhaust }
+export const enum Plume { None, Tire, Engine, Flame, Exhaust, Dust, Soot }
 
 const vertexShader = `
   attribute vec4 plume;
@@ -54,6 +54,7 @@ const fragmentShader = `
       vec3 tint = tire ? vec3(.69,.73,.76) : vec3(.17,.16,.15);
       if (exhaust) tint = mix(vec3(.36,.57,.93), vec3(.48,.51,.54), smoothstep(0.,.33,age));
       float opacity = exhaust ? .21 : (tire ? .31 : .39);
+      if (kind == 5.) { tint = vec3(.58,.55,.51); opacity = .23; }
       gl_FragColor = vec4(tint * (.69 + n * .58), density * fade * (.45 + n) * opacity);
     }
     gl_FragColor.a *= 1. - smoothstep(.85, 1., max(abs(point.x), abs(point.y)));

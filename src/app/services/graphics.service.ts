@@ -1,3 +1,4 @@
+import type { ImpactSite } from './graphics/impact-particles';
 import { shadowMode } from './graphics/sun-trial';
 import { sunDir } from '../models/daytime';
 import type { IncomingHeadlights } from './graphics/incoming-headlights';
@@ -400,6 +401,10 @@ export class GraphicsService extends CameraRig implements OnDestroy {
 
   explosion(x: number, z: number, hex: number, power?: number) {
     this.fx.explosion(x, z, hex, power);
+  }
+
+  impact(site: ImpactSite): void {
+    this.fx.impact(site);
   }
 
   sparks(x: number, z: number, hex?: number, power?: number) {

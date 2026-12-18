@@ -1,3 +1,4 @@
+import { RiverContact } from './river-contact';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { SIDEWALK_H } from '../../models/city-levels';
@@ -419,6 +420,7 @@ export class StreetCityChunkSource {
   private readonly seed: string;
   private readonly lotContact = new StreetLotContact();
   private spans: readonly RiverSpan[] = [];
+  private readonly contact = new RiverContact();
   private flyovers: readonly StreetFlyover[] = [];
 
   constructor(private readonly graphics: GraphicsService, city: StreetCity, services: readonly StreetServiceSpot[] = [],
@@ -452,7 +454,7 @@ export class StreetCityChunkSource {
   }
 
   riverDeckAt(x: number, z: number, out: DeckSample): boolean {
-    return deckAt(this.spans, x, z, out);
+    return this.contact.sample(x,z,out,deckAt(this.spans,x,z,out));
   }
 
   overpassAt(x: number, z: number, out: OverpassSample): boolean {
@@ -564,6 +566,16 @@ export class StreetCityChunkSource {
     }
   }
 
+  *pavement(key: string, inspection: OrganicChunkInspection, origin: DistrictPoint, tiles = this.tilesAt(key)) {
+    const box = districtCellBounds(inspection.cell);
+    const lift = deckLift(this.spans,box);
+    const batches = yield* organicSurfaceGeometrySteps(inspection.surfaces, tiles.flatMap(tile => tile.physical.cellBoundaries[key] ?? []),
+      tiles.flatMap(tile => tile.paint.get(key) ?? []), box, origin, lift);
+    const asphalt = batches.get('pilotAsphaltTile');
+    if (lift && asphalt) yield* this.contact.attach(inspection.cell.i,inspection.cell.j,asphalt);
+    return batches;
+  }
+
   *prepare(cx: number, cy: number, key: string): Generator<void, PreparoDeChunk, void> {
     const inspection = this.slices.get(key);
     if (!inspection) throw new Error(`Street city cell is outside its descriptor: ${key}`);
@@ -574,13 +586,10 @@ export class StreetCityChunkSource {
     const ownedGeos: THREE.BufferGeometry[] = [];
     let delivered = false;
     try {
-      const cellBox = districtCellBounds(inspection.cell);
-      const spans = tiles.flatMap(tile => tile.riverSpans);
-      const lift = deckLift(spans, cellBox);
+      const spans = this.spans;
       const flyovers = tiles.flatMap(tile => tile.flyovers);
       const offDeck = (x: number, z: number): boolean => !deckAt(spans, x, z, DECK_PROBE) && !flyovers.some(flyover => underFlyover(flyover, x, z));
-      for (const [material, geometry] of yield* organicSurfaceGeometrySteps(inspection.surfaces, tiles.flatMap(tile => tile.physical.cellBoundaries[key] ?? []),
-        tiles.flatMap(tile => tile.paint.get(key) ?? []), cellBox, origin, lift)) {
+      for (const [material, geometry] of yield* this.pavement(key,inspection,origin,tiles)) {
         ownedGeos.push(geometry);
         geometry.userData['organicSupport'] = material === 'pilotPave' || material === 'pilotGrass' || material === 'pilotAsphaltTile';
         bk.add(material, geometry, identity);

@@ -5,9 +5,10 @@ export const sidewalkFinish = `
     float across = clamp(vBorder.y - (2. * band - 1.), 0., 1.);
     vec2 p = vStreet.xy;
     vec2 grain = vec2(texture2D(aggregateMap, p / 7.3).r, texture2D(aggregateMap, p.yx / 12.7).r) - .5;
-    float stain = texture2D(aggregateMap, p / 87.).r - .5;
+    vec2 deposit = texture2D(aggregateMap, p / 87.).rg - .5;
+    float stain = deposit.r;
     float damp = texture2D(aggregateMap, p / 534.).r - .5;
-    float weather = .29 * stain + .23 * damp;
+    float weather = .34 * stain + .23 * damp + .32 * deposit.g;
     float speck = grain.x + .45 * grain.y;
     float edge = min(across, 1. - across);
     if (band > 4.5) {
@@ -29,19 +30,23 @@ export const sidewalkFinish = `
       float seam = abs(fract(course + .5) - .5) * unit;
       float joint = (1. - smoothstep(.018 - halfPixel, .026 + halfPixel, seam))
         * min(1., .029 / halfPixel);
+      float pocket = smoothstep(-.18, .22, deposit.g + .58 * stain + .21 * speck);
+      float crust = 1. - smoothstep(.015, .15, min(seam, edge) + .055 * speck);
       vec3 finish;
       if (slab) {
         float soil = smoothstep(.74, 1., across + .24 * stain + .13 * damp + .06 * speck);
         float moss = smoothstep(-.23,.31, damp + stain);
-        finish = vec3(.317,.298,.264) * (1. + .34 * speck + weather + .135 * tone);
+        finish = vec3(.282,.263,.23) * (1. + .52 * speck + weather + .22 * tone);
         finish = mix(finish, mix(vec3(.146,.117,.078),vec3(.112,.128,.065),moss), .62 * soil);
         finish *= .81 + .19 * smoothstep(0.,.085,edge);
       } else {
         float bevel = 1. - smoothstep(.025,.19,edge);
-        finish = vec3(.355,.351,.333) * (1. + .55 * speck + weather + .19 * tone);
-        finish *= band < 2.5 ? .52 + .28 * across : 1. + bevel * (.16 - .42 * across);
+        finish = vec3(.303,.288,.259) * (1. + .55 * speck + weather + .19 * tone);
+        finish *= band < 2.5 ? .36 + .43 * across : 1. + bevel * (.16 - .42 * across);
       }
-      diffuseColor.rgb = finish * (1. - .42 * joint);
+      vec3 sediment = slab ? vec3(.083,.089,.048) : vec3(.092,.068,.044);
+      finish = mix(finish, sediment, crust * (.12 + .56 * pocket));
+      diffuseColor.rgb = finish * (1. - .45 * joint);
     }
     borderRelief = grain * .21;
   }`;

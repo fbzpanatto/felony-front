@@ -12,6 +12,7 @@ export const WALL_IMPACT_MIN = 2.0;
 export const FATAL_IMPACT = 38;
 
 export function resolveWallImpact(v: Vehicle, normal: THREE.Vector2, dt: number, damage = true): number {
+  v.wallNormal.copy(normal);
   const impact = v.resolveWorldCollision(normal, dt, CONFIG.WALL_SLIDE);
   if (!damage) return impact;
   if (impact <= WALL_IMPACT_MIN) return impact;

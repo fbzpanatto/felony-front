@@ -1,3 +1,4 @@
+import { fenceFinish } from './fence-finish';
 import { Understory } from '../real-road/understory';
 import { hash3, mulberry32 } from '../../../models/utils';
 import type { TownPack } from './town-pack';
@@ -7,14 +8,13 @@ import { buildings, type Lot } from './town-lots';
 import type { TownBarriers } from './town-walls';
 
 const block = new T.BoxGeometry();
-const matte = new T.MeshStandardMaterial({ roughness: 1 });
 const matrix = new T.Matrix4();
 const color = new T.Color();
 
 export function frontages(group: T.Group, lots: readonly Lot[], floor: (x: number, z: number) => number, walls: TownBarriers, pack: Pick<TownPack,'clearance'>) {
   const homes = lots.filter(lot => ['wood', 'stone'].includes(buildings[lot.type].frontage));
   if (!homes.length) return;
-  const mesh = new T.InstancedMesh(block, matte, homes.length * 20);
+  const mesh = new T.InstancedMesh(block, fenceFinish, homes.length * 20);
   mesh.name = 'Campos · Frontages';
   mesh.receiveShadow = true;
   mesh.count = 0;

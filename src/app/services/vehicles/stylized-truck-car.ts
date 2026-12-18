@@ -175,6 +175,8 @@ export function buildProceduralTruckRig(
   const bodyMesh = makeMesh(assets.body, bodyMat, true, true);
   const trim = makeMesh(assets.trim, shared.trim, true, false);
   const glass = makeMesh(assets.glass, shared.glass, false, false);
+  bodyMesh.name = 'cargo_shell';
+  trim.name = 'cargo_trim';
   root.add(bodyMesh, trim, glass);
 
   const { wheels, frontWheelPivots } = addWheelSet(root, wheelSlots, wheelGeo, shared.wheel, WHEEL_TUCK);

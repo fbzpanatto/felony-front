@@ -111,7 +111,11 @@ export class PlayerDriving extends DriveControls {
   private smashEffects(): void {
     const player = this.host.player;
     const fx = Math.sin(player.angle), fz = Math.cos(player.angle);
-    this.graphics.sparks(player.pos.x + fx * player.halfLen, player.pos.y + fz * player.halfLen, 0xffffff, 8);
+    this.graphics.impact({
+      x: player.pos.x + fx * player.halfLen, z: player.pos.y + fz * player.halfLen,
+      floor: player.roadY + player.roadGrade * player.halfLen, nx: fx, nz: fz,
+      speed: Math.min(14, player.groundSpeed()), slide: 0, wall: false,
+    });
     this.graphics.addShake(0.35);
     this.audio.crash(0.4);
   }
@@ -120,7 +124,6 @@ export class PlayerDriving extends DriveControls {
     const player = this.host.player;
     const excess = this.hit.curb(player);
     if (excess <= 0) return;
-    this.graphics.sparks(player.pos.x, player.pos.y, 0xffffff, Math.min(10, excess * 0.6));
     this.graphics.addShake(Math.min(0.6, excess * 0.03));
     this.audio.crash(Math.min(0.5, excess / 40));
   }

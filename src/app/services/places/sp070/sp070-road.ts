@@ -25,7 +25,7 @@ const MEDIAN_MAX_M = 40;
 
 type Plan = { x: number; y: number };
 
-interface RailSegment { x: number; z: number; dx: number; dz: number; lengthSq: number; nx: number; nz: number }
+interface RailSegment { x: number; z: number; dx: number; dz: number; lengthSq: number; nx: number; nz: number; previous?: number }
 
 export interface Sp070Frame {
   readonly road: RealRoad;
@@ -129,11 +129,17 @@ export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: n
 function* railSegments(e: RealRoad, w: RealRoad, sites: Sp070Sites, uturn: Sp070UTurn, reverse?: Sp070UTurn): Generator<void, RailSegment[], void> {
   const segments: RailSegment[] = [];
   for (const road of [e, w]) {
+    const last = [-1, -1];
     road.rails.forEach((pair, i) => {
       const a = road.sections[i]!;
       [-1, 1].forEach((side, k) => {
         const rail = pair[k]!;
-        if (rail.lengthSq > 1e-9 && !sites.skipEdge(a, side as -1 | 1)) segments.push({ ...rail, nx: -side * a.tz, nz: side * a.tx });
+        const previous = last[k]!;
+        last[k] = -1;
+        if (rail.lengthSq <= 1e-9 || sites.skipEdge(a, side as -1 | 1)) return;
+        const scale = side / Math.sqrt(rail.lengthSq);
+        last[k] = segments.length;
+        segments.push({ ...rail, previous, nx: -rail.dz * scale, nz: rail.dx * scale });
       });
     });
     yield;
@@ -263,23 +269,42 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
       const blocked = sites.pushOut(pos, radius, out);
       const list = cells.get(cellKey(pos.x, pos.y));
       if (!list) return blocked;
-      let nx = blocked ? out.x : 0, nz = blocked ? out.y : 0;
+      let nearest = Infinity, nx = 0, nz = 0, depth = 0;
       for (const index of list) {
         const s = segments[index]!;
         const rx = pos.x - s.x, rz = pos.y - s.z;
         const t = (rx * s.dx + rz * s.dz) / s.lengthSq;
-        if (t < 0 || t > 1) continue;
+        if (t > 1) continue;
+        if (t < 0) {
+          // A convex joint can fall outside both face projections.
+          if (s.previous === undefined || s.previous < 0) continue;
+          const prev = segments[s.previous]!;
+          if (rx * prev.dx + rz * prev.dz <= 0) continue;
+          const d2 = rx * rx + rz * rz;
+          if (d2 >= radius * radius || d2 === 0) continue;
+          if (!twoSided && rx * s.nx + rz * s.nz <= 0) continue;
+          const d = Math.sqrt(d2);
+          if (d >= nearest) continue;
+          nearest = d;
+          depth = radius - d;
+          nx = rx / d;
+          nz = rz / d;
+          continue;
+        }
         const signed = rx * s.nx + rz * s.nz;
         if (twoSided ? Math.abs(signed) >= radius : signed <= -RAIL_BEHIND_M || signed >= radius) continue;
+        const distance = !twoSided && signed < 0 ? radius - signed : Math.abs(signed);
+        if (distance >= nearest) continue;
+        nearest = distance;
         const side = twoSided && signed < 0 ? -1 : 1;
-        const push = side * radius - signed;
-        pos.x += s.nx * push;
-        pos.y += s.nz * push;
-        nx += side * s.nx;
-        nz += side * s.nz;
+        depth = radius - side * signed;
+        nx = side * s.nx;
+        nz = side * s.nz;
       }
-      if (!nx && !nz) return blocked;
-      out.set(nx, nz).normalize();
+      if (!depth) return blocked;
+      pos.x += nx * depth;
+      pos.y += nz * depth;
+      out.set(nx, nz);
       return true;
     },
   };

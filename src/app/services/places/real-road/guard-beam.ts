@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { guardPatina } from './guard-patina';
 import { RAIL_OFFSET, type RoadSection } from './real-road';
 
 function galvanizedSteel() {
@@ -27,7 +28,7 @@ function galvanizedSteel() {
   normalMap.minFilter = T.LinearMipmapLinearFilter;
   normalMap.magFilter = T.LinearFilter;
   normalMap.needsUpdate = true;
-  return new T.MeshStandardMaterial({ color: 0xbac1c2, roughness: .52, metalness: .32, normalMap, flatShading: true, side: T.DoubleSide });
+  return new T.MeshStandardMaterial({ color: 0xbac1c2, roughness: .61, metalness: .32, map: guardPatina(), normalMap, flatShading: true, side: T.DoubleSide });
 }
 
 let steel: T.MeshStandardMaterial | undefined;

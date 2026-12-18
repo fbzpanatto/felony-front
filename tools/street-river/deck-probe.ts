@@ -5,7 +5,7 @@ import { buildStreetStreamTile, streetTileOrigin, type StreetTile } from '../../
 import { buildStreetTileCity, newStreetTileCityMemo, type StreetNets, type StreetTileCity } from '../../src/app/models/organic-street-tile-city';
 import { CONFIG } from '../../src/app/models/constants';
 import { Vehicle } from '../../src/app/models/vehicle';
-import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../src/app/models/world-descriptor';
+import { CITY_TILE_RADIUS, TILE_DEPTH_M, TILE_WIDTH_M } from '../../src/app/models/world-descriptor';
 import { deckAt, type DeckSample, type RiverSpan } from '../../src/app/models/world-bridges';
 import { riverBankOfRow } from '../../src/app/models/world-rivers';
 import { organicSurfaceGeometry, type SurfaceLift } from '../../src/app/services/city/organic-district-surfaces';
@@ -24,7 +24,7 @@ const TRACK_RATIO = 0.84;
 interface Point { readonly x: number; readonly z: number }
 interface Frame { readonly x: number; readonly z: number; readonly tx: number; readonly tz: number }
 interface Shape { readonly name: string; readonly wheelbase: number; readonly track: number }
-interface Stats { centre: number; rendered: number; renderedEdge: number; wheel: number; sink: number; miss: number; where: string; whereEdge: string; whereWheel: string }
+interface Stats { poses: number; centre: number; rendered: number; renderedEdge: number; wheel: number; sink: number; miss: number; where: string; whereEdge: string; whereWheel: string }
 interface Surface { height(x: number, z: number): number | null }
 
 const SHAPES: readonly Shape[] = (['sedan', 'bus'] as const).map(name => {
@@ -34,7 +34,7 @@ const SHAPES: readonly Shape[] = (['sedan', 'bus'] as const).map(name => {
 
 const PROBE: DeckSample = { y: 0, dy: 0, tx: 0, tz: 0 };
 
-function frameAt(span: RiverSpan, s: number): Frame {
+export function frameAt(span: RiverSpan, s: number): Frame {
   const { chain, cum } = span;
   const last = chain.length - 2;
   const k = s >= cum[last + 1]! ? last : Math.max(0, cum.findIndex(c => c >= s) - 1);
@@ -43,7 +43,11 @@ function frameAt(span: RiverSpan, s: number): Frame {
   return { x: a.x + tx * t, z: a.z + tz * t, tx, tz };
 }
 
+const surfaces = new WeakMap<readonly RiverSpan[], Surface>();
+
 function surfaceOf(spans: readonly RiverSpan[]): Surface {
+  const existing = surfaces.get(spans);
+  if (existing) return existing;
   const box: DistrictBounds = {
     minX: Math.min(...spans.map(s => s.box.minX)) - MARGIN_M, maxX: Math.max(...spans.map(s => s.box.maxX)) + MARGIN_M,
     minZ: Math.min(...spans.map(s => s.box.minZ)) - MARGIN_M, maxZ: Math.max(...spans.map(s => s.box.maxZ)) + MARGIN_M,
@@ -65,7 +69,7 @@ function surfaceOf(spans: readonly RiverSpan[]): Surface {
       }
     }
   }
-  return {
+  const surface: Surface = {
     height(x, z) {
       for (const t of cells.get(key(Math.floor(x / CELL_M), Math.floor(z / CELL_M))) ?? []) {
         const [i0, i1, i2] = [index[t]!, index[t + 1]!, index[t + 2]!];
@@ -79,9 +83,11 @@ function surfaceOf(spans: readonly RiverSpan[]): Surface {
       return null;
     },
   };
+  surfaces.set(spans, surface);
+  return surface;
 }
 
-const empty = (): Stats => ({ centre: 0, rendered: 0, renderedEdge: 0, wheel: 0, sink: 0, miss: 0, where: '', whereEdge: '', whereWheel: '' });
+const empty = (): Stats => ({ poses: 0, centre: 0, rendered: 0, renderedEdge: 0, wheel: 0, sink: 0, miss: 0, where: '', whereEdge: '', whereWheel: '' });
 const deckY = (spans: readonly RiverSpan[], x: number, z: number): number => (deckAt(spans, x, z, PROBE) ? PROBE.y : 0);
 
 function sweep(spans: readonly RiverSpan[], targets: readonly RiverSpan[], shape: Shape, band: boolean, alone: boolean, stats: Stats): void {
@@ -95,6 +101,7 @@ function sweep(spans: readonly RiverSpan[], targets: readonly RiverSpan[], shape
         const hx = f.tx * dir, hz = f.tz * dir;
         car.pos.set(f.x, f.z);
         car.angle = Math.atan2(hx, hz);
+        stats.poses++;
         rideStreetDeck(car);
         const dk = deckY(spans, f.x, f.z);
         stats.centre = Math.max(stats.centre, Math.abs(car.roadY - dk));
@@ -119,7 +126,7 @@ function sweep(spans: readonly RiverSpan[], targets: readonly RiverSpan[], shape
           if (ground === null) { stats.miss++; continue; }
           if (Math.abs(wheel - ground) > stats.wheel) {
             stats.wheel = Math.abs(wheel - ground);
-            stats.whereWheel = `s-s1 ${(s - span.s1).toFixed(2)} s-s0 ${(s - span.s0).toFixed(2)} dir ${dir} end ${end} side ${side} wheel ${wheel.toFixed(3)} ground ${ground.toFixed(3)} roadY ${car.roadY.toFixed(3)} grade ${car.roadGrade.toFixed(4)}`;
+            stats.whereWheel = `xz ${wx.toFixed(2)},${wz.toFixed(2)} s-s1 ${(s - span.s1).toFixed(2)} s-s0 ${(s - span.s0).toFixed(2)} dir ${dir} end ${end} side ${side} wheel ${wheel.toFixed(3)} ground ${ground.toFixed(3)} roadY ${car.roadY.toFixed(3)} grade ${car.roadGrade.toFixed(4)}`;
           }
           stats.sink = Math.max(stats.sink, ground - wheel);
         }
@@ -137,7 +144,10 @@ function seamDiff(a: readonly RiverSpan[], both: readonly RiverSpan[], sides: re
     for (const side of sides) {
       const x = f.x + f.tz * side * span.halfWidthM, z = f.z - f.tx * side * span.halfWidthM;
       const h0 = alone.height(x, z), h1 = together.height(x, z);
-      if (h0 !== null && h1 !== null) worst = Math.max(worst, Math.abs(h0 - h1));
+      if (h0 === null || h1 === null) throw Error('Missing seam at '+x+','+z);
+      if (Math.abs(h0 - h1) <= worst) continue;
+      worst = Math.abs(h0 - h1);
+      if (process.env['PROBE_WHERE']) console.log('seam', side, worst, x, z);
     }
   }
   return worst;
@@ -156,7 +166,7 @@ function trianglesOf(river: RiverTile): { slab: number; rail: number; pieces: nu
 }
 
 const cm = (m: number): string => (m * 100).toFixed(2).padStart(6);
-const row = (label: string, s: Stats): string => `  ${label.padEnd(22)} centre ${cm(s.centre)} rendered ${cm(s.rendered)} edge ${cm(s.renderedEdge)} wheel ${cm(s.wheel)} sink ${cm(s.sink)} cm miss ${s.miss}${s.where ? `  [${s.where}]` : ''}${process.env['PROBE_WHERE'] ? `\n      edge [${s.whereEdge}]\n      wheel [${s.whereWheel}]` : ''}`;
+const row = (label: string, s: Stats): string => `  ${label.padEnd(22)} centre ${cm(s.centre)} rendered ${cm(s.rendered)} edge ${cm(s.renderedEdge)} wheel ${cm(s.wheel)} sink ${cm(s.sink)} cm poses ${s.poses} miss ${s.miss}${s.where ? `  [${s.where}]` : ''}${process.env['PROBE_WHERE'] ? `\n      edge [${s.whereEdge}]\n      wheel [${s.whereWheel}]` : ''}`;
 
 export function probe(seeds: readonly string[]): void {
   void THREE;
@@ -192,7 +202,8 @@ export function probe(seeds: readonly string[]): void {
     };
     let seam = 0, seamEdge = 0, crossings = 0;
     const tris = { slab: 0, rail: 0, pieces: 0 };
-    for (let i = -1; i <= 1; i++) {
+    const radius = process.env['PROBE_ALL'] ? CITY_TILE_RADIUS : 1;
+    for (let i = -radius; i <= radius; i++) {
       const tiles = rows.map(j => riverTile(seed, rect(i, j), cityOf(i, j).network, cityOf(i, j).geometry));
       const [a, b] = [tiles[0]!.spans, tiles[1]!.spans];
       const both = [...a, ...b];

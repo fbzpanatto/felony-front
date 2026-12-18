@@ -1,3 +1,4 @@
+import { weatherShelter } from './shelter-finish';
 import { CAMPOS_TOP } from '../../../models/world-descriptor';
 import { CAPIVARI_LINE } from './bus-line';
 import type { TownPassengers } from './town-passengers';
@@ -31,6 +32,7 @@ function asset(name: string, waterline: number) {
       return [mesh.geometry as T.BufferGeometry];
     });
     compactLevels(levels);
+    if (name === 'abrigo-de-onibus') weatherShelter(mesh.material);
     return { levels, material: mesh.material };
   }).catch((error: unknown) => {
     cache.delete(name);

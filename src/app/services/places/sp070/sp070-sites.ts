@@ -201,9 +201,12 @@ export function sp070Sites(pack: Sp070Pack, e: RealRoad, w: RealRoad): Sp070Site
   const widen = (sample: Sample, x: number, z: number, contact = false): Sample => {
     const pad = padAt(sample.along);
     if (!pad || !rightOf(sample,x,z)) return sample;
-    const height = contact && sample.offset > sample.radius + RAIL_OFFSET
-      ? padHeight(x,z,sample.along) ?? sample.height : sample.height;
-    return { ...sample, radius: sample.radius + pad, height };
+    const radius = sample.radius + pad;
+    // The outer pad can reach beyond the centerline grid's neighbor ring.
+    const paved = sample.offset > radius || (contact && sample.offset > sample.radius + RAIL_OFFSET)
+      ? padHeight(x,z,sample.along) : null;
+    const offset = paved === null ? sample.offset : Math.min(sample.offset,radius);
+    return { ...sample, radius, offset, height: contact && paved !== null ? paved : sample.height };
   };
   return {
     plazas, station, outline, separator, padAt, padHeight, widen,
@@ -211,7 +214,8 @@ export function sp070Sites(pack: Sp070Pack, e: RealRoad, w: RealRoad): Sp070Site
     capAt: (c, meters) => plazas.some(plaza => plaza.c === c && Math.abs(meters - plaza.meters) <= BOOTH_SLOW_HALF_M) ? BOOTH_CAP_MPS : null,
     onPad: (x, z) => {
       const sample = e.sample(x, z), pad = padAt(sample.along);
-      return pad > 0 && sample.offset <= sample.radius + pad && rightOf(sample, x, z);
+      if (!pad || !rightOf(sample,x,z)) return false;
+      return sample.offset <= sample.radius + pad || padHeight(x,z,sample.along) !== null;
     },
     skipEdge: (section, side) => side < 0 ? windowSet.has(section) : !!pack.townLoopCm &&
       (Math.abs(section.p.z - RETURN_Z) < 29 || Math.abs(section.p.z + 25920) < 43 || section.p.z < -31400),

@@ -5,6 +5,10 @@ import { CONFIG } from './constants';
 import type { VehicleRole, VehicleSpec } from './types';
 import { clamp } from './utils';
 import type { Vehicle } from './vehicle';
+import { BIKE_LEAN_LIMIT, updatePitch, updateRoll } from './vehicle-suspension';
+import { applyWallResponse } from './vehicle-wall-response';
+
+export { SUSPENSION_TRAVEL } from './vehicle-suspension';
 
 export interface VehicleControls {
   throttle: number;
@@ -67,34 +71,6 @@ export function driveLaunchFactor(spec: { cls: string; drivetrain?: VehicleSpec[
   if (role === 'player') return 1 + CONFIG.HEAVY_PLAYER_LAUNCH_GAIN * Math.max(0, 1 - speedMagnitude / CONFIG.HEAVY_PLAYER_LAUNCH_END);
   return 1 - CONFIG.HEAVY_LAUNCH_REDUCTION * (1 - Math.min(1, speedMagnitude / CONFIG.HEAVY_LAUNCH_SPEED));
 }
-
-/**
- * CURSO DA SUSPENSÃO — o quanto o CHASSI mergulha/rola sobre as rodas.
- *
- * Números de carro de rua e DELIBERADAMENTE macios: ~2,3° de pitch e ~3,7° de
- * rolagem no curso nominal. O valor original (0,10/0,13 rad) era ~3× isso e,
- * aplicado ao carro inteiro em torno do chão, enterrava o para-choque no
- * asfalto a cada freada. A rolagem da MOTO é outra: ela inclina inteira.
- */
-export const SUSPENSION_TRAVEL = {
-  /** Pitch por g longitudinal (acelerar/frear). */
-  pitchPerG: 0.030,
-  pitchLimit: 0.040,
-  /** Agachamento extra da traseira com nitro aceso. */
-  nitroSquat: 0.022,
-  /** Rolagem por g lateral (curva). */
-  rollPerG: 0.040,
-  rollLimit: 0.065,
-} as const;
-
-/** Quão rápido o chassi assenta (1/s). Menor = transferência mais macia. */
-const SUSPENSION_PITCH_SETTLE = 4;
-const SUSPENSION_ROLL_SETTLE = 6.5;
-const CHASSIS_PITCH_SCALE = 0.5;
-
-const BIKE_PITCH_SETTLE = 5.5;
-const BIKE_LEAN_PER_G = 0.085;
-const BIKE_LEAN_LIMIT = 0.13;
 
 export function terrainSpeedScale(offroad: number): number {
   return 1 - CONFIG.OFFROAD_SPEED_LOSS * offroad;
@@ -325,16 +301,8 @@ export class VehiclePhysics {
     vehicle.speed += a * dt;
     if (spaceBrake && before * vehicle.speed <= 0) vehicle.speed = 0;
 
-    // Pitch — transferência de peso longitudinal: mergulha no freio, agacha na
-    // arrancada. É o CURSO da suspensão; o chassi gira sobre as rodas (ver
-    // `rigSuspension`), então o carro não tomba inteiro nem entra no asfalto.
     const accelReal = (vehicle.speed - before) / dt;
-    const nitroSquat = vehicle.speedMult > 1 ? SUSPENSION_TRAVEL.nitroSquat * ctl.throttle : 0;
-    const targetPitch = clamp(
-      -(accelReal / 9.81) * SUSPENSION_TRAVEL.pitchPerG - nitroSquat,
-      -SUSPENSION_TRAVEL.pitchLimit - nitroSquat, SUSPENSION_TRAVEL.pitchLimit,
-    ) * (isBike ? 1 : CHASSIS_PITCH_SCALE);
-    vehicle.pitch += (targetPitch - vehicle.pitch) * (isBike ? BIKE_PITCH_SETTLE : SUSPENSION_PITCH_SETTLE) * dt;
+    updatePitch(vehicle, accelReal, ctl.throttle, isBike, dt);
     if (!ctl.throttle && !ctl.brake && before * vehicle.speed < 0) vehicle.speed = 0;
     const revMax = isBike ? CONFIG.REVERSE_BIKE_SPEED : vmax * CONFIG.REVERSE_MAX;
     const forwardCap = this.carryingBoostSpeed && !vehicle.limiter ? Math.max(vmax, before) : vmax;
@@ -461,17 +429,7 @@ export class VehiclePhysics {
     if (vAbs > .05) vl += bankForce * dt;
     vehicle.lateral = vl;
 
-    // Roll — rolagem da carroceria sobre as molas. Moto inclina inteira (e mais);
-    // carro rola só o chassi, com as rodas plantadas.
-    const lateralG = (yaw * vehicle.speed + vehicle.lateral * 0.6) / 9.81;
-    const rollG = vehicle.drifting && vehicle.driftSide !== 0 ? Math.abs(lateralG) * vehicle.driftSide : lateralG;
-    const leanSign = isBike ? -1.6 : 1;
-    const rollTarget = clamp(
-      rollG * (isBike ? BIKE_LEAN_PER_G : SUSPENSION_TRAVEL.rollPerG) * leanSign,
-      isBike ? -BIKE_LEAN_LIMIT : -SUSPENSION_TRAVEL.rollLimit,
-      isBike ? BIKE_LEAN_LIMIT : SUSPENSION_TRAVEL.rollLimit,
-    );
-    vehicle.roll += (rollTarget - vehicle.roll) * (isBike ? 8 : SUSPENSION_ROLL_SETTLE) * dt;
+    updateRoll(vehicle, yaw, isBike, dt);
 
     if (character && vehicle.driftSide !== 0) {
       const shape = into >= 0 ? CONFIG.DRIFT_NEUTRAL + 0.45 * into : CONFIG.DRIFT_NEUTRAL + (CONFIG.DRIFT_NEUTRAL - CONFIG.DRIFT_COUNTER) * into;
@@ -514,7 +472,6 @@ export class VehiclePhysics {
     return Math.abs(vehicle.speed) * dt;
   }
 
-  // Resolve world collision (walls)
   public resolveWorldCollision(vehicle: Vehicle, n: Vector2, dt: number, slide: boolean = false): number {
     const vn = vehicle.vel.x * n.x + vehicle.vel.y * n.y;
     const firstTouch = vehicle.contact <= 0;
@@ -526,48 +483,7 @@ export class VehiclePhysics {
 
     const impact = -vn;
 
-    const pn = vehicle.push.x * n.x + vehicle.push.y * n.y;
-    if (pn < 0) {
-      vehicle.push.x -= pn * n.x;
-      vehicle.push.y -= pn * n.y;
-    }
-
-    const tx = -n.y;
-    const tz = n.x;
-    let vt = vehicle.vel.x * tx + vehicle.vel.y * tz;
-    const grazing = slide && Math.abs(vt) > impact;
-    const velMag = slide ? Math.hypot(vehicle.vel.x, vehicle.vel.y) : 0;
-    if (grazing) this.alignToWall(vehicle, tx, tz, dt);
-
-    if (firstTouch) {
-      const e = 0.685 * Math.exp(-0.1677 * impact);
-      const jn = (1 + e) * impact;
-      let loss = Math.min(Math.abs(vt), CONFIG.WALL_FRICTION * jn);
-      if (slide) loss = Math.min(loss, Math.abs(vt) * (1 - CONFIG.WALL_GRAZE_KEEP));
-      vt -= Math.sign(vt) * loss;
-
-      vehicle.vel.x = n.x * (e * impact) + tx * vt;
-      vehicle.vel.y = n.y * (e * impact) + tz * vt;
-
-      const fx = Math.sin(vehicle.angle);
-      const fz = Math.cos(vehicle.angle);
-      const along = vehicle.vel.x * fx + vehicle.vel.y * fz;
-      const kept = grazing ? Math.sign(along) * Math.abs(vt) : along;
-      vehicle.speed = clamp(kept, -vehicle.spec.maxSpeed * CONFIG.REVERSE_MAX, vehicle.spec.maxSpeed);
-      vehicle.lateral = vehicle.vel.x * fz - vehicle.vel.y * fx;
-    } else {
-      const drag = slide && velMag > 1e-6 ? CONFIG.WALL_DRAG * impact / velMag : CONFIG.WALL_DRAG;
-      vehicle.speed *= Math.exp(-drag * dt);
-      vehicle.vel.x = tx * vt;
-      vehicle.vel.y = tz * vt;
-    }
-
+    applyWallResponse(vehicle, n, dt, slide, impact, firstTouch);
     return firstTouch ? impact : 0;
-  }
-
-  private alignToWall(vehicle: Vehicle, tx: number, tz: number, dt: number): void {
-    const fx = Math.sin(vehicle.angle);
-    const fz = Math.cos(vehicle.angle);
-    vehicle.angle += (tx * fz - tz * fx) * Math.sign(tx * fx + tz * fz) * Math.min(1, CONFIG.WALL_ALIGN * dt);
   }
 }

@@ -22,7 +22,7 @@ export function* triangles(geometry: BufferGeometry, tone?: Color): Generator<Fa
   }
 }
 
-function intersect(face: Face, x: number, z: number, ox = 0, oz = 0): number | null {
+export function intersect(face: Face, x: number, z: number, ox = 0, oz = 0): number | null {
   for (let i = 0; i < 3; i++) {
     const v = face[i];
     local[i].set(v.x - ox, v.y, v.z - oz);

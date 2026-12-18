@@ -1,3 +1,4 @@
+import { clearScuffs, repairFinish } from './paint-scuffs';
 import * as THREE from 'three';
 import { clamp } from './utils';
 import type { Vehicle } from './vehicle';
@@ -26,11 +27,12 @@ export class VehicleVisuals {
   }
 
   public applyDamageTint(vehicle: Vehicle, hpRatio: number): boolean {
+    if (hpRatio >= 1) repairFinish(vehicle);
     const mat = this.ownBodyMat(vehicle);
     if (!mat) return false;
     const t = clamp((0.8 - hpRatio) * 1.5, 0, 1);
-    mat.color.setRGB(1 - t * 0.8, 1 - t * 0.8, 1 - t * 0.8);
-    mat.roughness = 0.35 + t * 0.6;
+    mat.color.setRGB(1 - t * 0.22, 1 - t * 0.22, 1 - t * 0.22);
+    mat.roughness = 0.35 + t * 0.35;
     return true;
   }
 
@@ -186,7 +188,8 @@ export class VehicleVisuals {
     const follow = 1 - Math.exp(-14 * dt);
     this.groundPitch += (pitch - this.groundPitch) * follow;
     this.groundRoll += (roll - this.groundRoll) * follow;
-    this.groundLift = Math.max(this.groundLift + (lift - this.groundLift) * follow, lift - 0.06);
+    const travel = vehicle.gutterProbe ? 0.06 : Math.min(0.16, this.chassisClearance);
+    this.groundLift = Math.max(this.groundLift + (lift - this.groundLift) * follow, lift - travel);
   }
 
   public syncMesh(vehicle: Vehicle, lampMatTail: THREE.Material, lampMatBrake: THREE.Material, dt: number, distantSuspension = false): void {
@@ -301,6 +304,7 @@ export class VehicleVisuals {
   }
 
   public dispose(vehicle: Vehicle, scene: THREE.Scene): void {
+    clearScuffs(vehicle);
     if (vehicle.mesh) {
       scene.remove(vehicle.mesh);
       // Só descartamos o material que é NOSSO: o corpo pode apontar para o material

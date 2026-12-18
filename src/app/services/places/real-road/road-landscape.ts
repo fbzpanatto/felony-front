@@ -39,6 +39,7 @@ export type RoadVerge = (x: number, z: number, kind: 'rock' | 'shrub' | 'sapling
   { x: number; y: number; z: number; size: number } | undefined;
 
 export interface RoadPlantBatch {
+  readonly keepRoadRocks?: boolean;
   low(x: number, y: number, z: number, size: number, yaw: number): void;
 }
 
@@ -122,7 +123,7 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
           if (obscuresRoad(sx, sy, sz, size, size * 0.72)) continue;
           const yaw = roll(salt + 3) * Math.PI * 2, tone = roll(salt + 4);
           if (roll(salt + 5) < 0.18 + patch * 0.2) {
-            if (!plants) place(rock, tone < 0.5 ? 0x857c68 : 0x716f60, sx, sy + 0.06, sz, size * 1.2, size * 0.6, size, yaw);
+            if (!plants || plants.keepRoadRocks) place(rock, tone < 0.5 ? 0x857c68 : 0x716f60, sx, sy + 0.06, sz, size * 1.2, size * 0.6, size, yaw);
           } else {
             place(tuft, tone < 0.4 ? 0x978754 : 0x70783e, sx, sy - 0.06, sz, size, size, size, yaw, 0, tuft.uuid, grass);
           }
@@ -144,12 +145,12 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
       const sx = spot?.x ?? x, sz = spot?.z ?? z;
       const sy = spot?.y ?? y;
       const scale = spot?.size ?? size;
-      if (plants) {
-        if (kind < .37) {
-          plants.low(sx,sy,sz,scale*1.7,yaw);
-        }
-      } else if (kind < .37) pilotShrub(flora, sx, sy, sz, scale * 1.7, x, z);
-      else place(rock, 0x887f70, sx, sy + .18, sz, scale * 3.2, scale * 2.1, scale * 3, yaw);
+      if (kind < .37) {
+        if (plants) plants.low(sx,sy,sz,scale*1.7,yaw);
+        else pilotShrub(flora, sx, sy, sz, scale * 1.7, x, z);
+      } else if (!plants || plants.keepRoadRocks) {
+        place(rock, 0x887f70, sx, sy + .18, sz, scale * 3.2, scale * 2.1, scale * 3, yaw);
+      }
       canopy.finishTree();
       continue;
     }

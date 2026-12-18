@@ -246,9 +246,14 @@ function* build(input: RealRoadInput) {
     const side = (x - a.p.x) * a.tz - (z - a.p.z) * a.tx;
     if (hit && a.gutters) {
       const sign = Math.sign(side);
-      hit.nx = sign * MathUtils.lerp(a.tz,b.tz,t);
-      hit.nz = -sign * MathUtils.lerp(a.tx,b.tx,t);
-      hit.offset = (x-MathUtils.lerp(a.p.x,b.p.x,t))*hit.nx + (z-MathUtils.lerp(a.p.z,b.p.z,t))*hit.nz - MathUtils.lerp(a.radius,b.radius,t);
+      const nx = sign * MathUtils.lerp(a.tz,b.tz,t), nz = -sign * MathUtils.lerp(a.tx,b.tx,t);
+      const scale = Math.sqrt(nx*nx + nz*nz);
+      const lateral = (x-MathUtils.lerp(a.p.x,b.p.x,t))*nx + (z-MathUtils.lerp(a.p.z,b.p.z,t))*nz;
+      if (scale > 0) {
+        hit.nx = nx / scale;
+        hit.nz = nz / scale;
+        hit.offset = lateral / (scale * scale) - MathUtils.lerp(a.radius,b.radius,t);
+      }
     }
     const cut = Math.sign(side) * MathUtils.lerp(a.rightCut - a.leftCut, b.rightCut - b.leftCut, t);
     const radius = a.radius + t * (b.radius - a.radius), offset = Math.sqrt(nearest);
@@ -316,7 +321,7 @@ export function realRoad(input: RealRoadInput): Built {
 }
 
 export type RealRoad = Built;
-export type RoadSection = RealRoad['sections'][number];
+export type RoadSection = RealRoad['sections'][number] & { trackWeight?: number; pavementBands?: number };
 
 export function roadChunks(road: RealRoad, keyOf: (x: number, z: number) => string) {
   const spans = new Map<string, number[]>();

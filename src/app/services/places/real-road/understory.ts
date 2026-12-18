@@ -7,14 +7,19 @@ import { forestFrame } from '../campos-town/forest-frame';
 
 type Floor = (x: number, z: number) => number;
 type Plant = { base: T.Vector3; height: number; model: 4 | 6; yaw: number; tone: T.Color; distance: number };
-const range = 85;
+const spacing = 4;
+const profiles = {
+  garden: { fade: 62, range: 85 },
+  bank: { fade: 30, range: 44 }
+};
 const sphere = new T.Sphere();
+const patchBox = new T.Box3();
 const eye = new T.Vector3();
 
 export class Understory {
   readonly patches = new Map<number, { bounds: T.Box3; plants: Plant[] }>();
 
-  constructor(private readonly floor: Floor) {}
+  constructor(private readonly floor: Floor, private readonly habitat: keyof typeof profiles = 'garden') {}
 
   add(x: number, z: number, height: number, model: 4 | 6) {
     const y = this.floor(x,z);
@@ -40,22 +45,37 @@ export class Understory {
   attach(root: T.Group, assets: ForestAssets) {
     if (!this.patches.size || !assets.levels || !assets.groundCover) return;
     for (const patch of this.patches.values()) patch.bounds.expandByScalar(2);
+    const { fade,range } = profiles[this.habitat];
+    const bank = this.habitat === 'bank';
     onChunkView(root,(camera,frustum,offset,focus,_frame,scene) => {
       const live = forestFrame(scene,assets);
       if (!live) return;
       if (focus) eye.copy(focus);
       else eye.subVectors(camera.position,offset);
+      const view = camera.matrixWorldInverse.elements;
+      const scale = camera.projectionMatrix.elements[5] * .5;
+      const perspective = camera instanceof T.PerspectiveCamera;
       live.sector(offset);
       for (const { bounds,plants } of this.patches.values()) {
-        if (bounds.distanceToPoint(eye) > range) continue;
+        if (bounds.distanceToPoint(eye) > range || !frustum.intersectsBox(patchBox.copy(bounds).translate(offset))) continue;
         for (const plant of plants) {
-          const distance = eye.distanceTo(plant.base);
-          if (distance >= range) continue;
+          const squared = eye.distanceToSquared(plant.base);
+          if (squared >= range*range) continue;
           sphere.center.copy(plant.base).add(offset);
           sphere.radius = plant.height;
           if (!frustum.intersectsSphere(sphere)) continue;
+          const distance = Math.sqrt(squared);
+          let coverage = 1-T.MathUtils.smoothstep(distance,fade,range);
+          if (bank) {
+            const {x,y,z} = sphere.center;
+            const depth = perspective ? -(view[2]*x+view[6]*y+view[10]*z+view[14]) : 1;
+            // The grass occupies about two thirds of its atlas cell.
+            const screenHeight = .66*plant.height*scale/Math.max(.1,depth);
+            coverage *= T.MathUtils.smoothstep(screenHeight,.019,.031);
+            if (coverage <= .01) continue;
+          }
           plant.distance = distance;
-          live.low(plant,1-T.MathUtils.smoothstep(distance,62,range));
+          live.low(plant,coverage);
         }
       }
     });
@@ -64,21 +84,25 @@ export class Understory {
 
 export function bankCover(road: RealRoad, spans: readonly number[], floor: Floor,
   allowed?: (x: number,z: number) => boolean) {
-  const cover = new Understory(floor);
+  const cover = new Understory(floor,'bank');
   for (const i of spans) {
     const a = road.sections[i], b = road.sections[i+1];
     if (a.layout.structure !== 'road' || b.layout.structure !== 'road') continue;
-    for (let m = Math.ceil(a.meters/4)*4; m < b.meters; m+=4) {
+    for (let m = Math.ceil(a.meters/spacing)*spacing; m < b.meters; m+=spacing) {
       for (const side of [-1,1]) {
         const rand = mulberry32(hash3(m,side,184)*4294967296);
-        if (rand() < .35) continue;
-        const reach = RAIL_OFFSET+1.5+rand()**2*5;
-        const scale = .55+rand()*.52;
-        for (let j=0; j<7; j++) {
-          const along = m-a.meters+(rand()-.5)*5;
-          const across = side*(a.radius+reach+(rand()-.5)*2.3);
+        if (rand() < .42) continue;
+        const reach = RAIL_OFFSET+1.7+rand()**2*4;
+        const scale = .85+rand()*.43;
+        const length = 1.25+rand()*1.25;
+        const drift = rand()-.5;
+        const count = 7+Math.floor(rand()*4);
+        for (let j=0; j<count; j++) {
+          const u = rand()+rand()-1;
+          const along = m-a.meters+u*length;
+          const across = side*(a.radius+reach+drift*u+(rand()+rand()-1)*.95);
           const x = a.p.x+a.tz*across+a.tx*along, z = a.p.z-a.tx*across+a.tz*along;
-          const size = scale*(.48+rand()*.82);
+          const size = scale*(.72+rand()*.5)*(1-.42*Math.abs(u));
           if (allowed && !allowed(x,z)) continue;
           const near = road.sample(x,z);
           const gap = near.offset-near.radius;

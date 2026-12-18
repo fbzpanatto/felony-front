@@ -38,7 +38,7 @@ function tree(species: Species, base: T.Vector3, yaw: number, height: number): T
 }
 
 export class ForestPlanting {
-  constructor(private readonly groundCover = true) {}
+  constructor(private readonly groundCover = true, readonly keepRoadRocks = false) {}
 
   readonly trees: Tree[] = [];
   triangles = 0;

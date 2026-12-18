@@ -1,3 +1,5 @@
+import { TIRE_COLOR } from './kaido/tire-texture';
+import { TreadWheelBin } from './kaido/merged-wheel-tread';
 import * as THREE from 'three';
 import { SIDES } from './types';
 import { PartBin, sideDisc } from './kit';
@@ -22,7 +24,7 @@ export function getWheelGeometry(detail: keyof typeof wheelDetails = 'full'): TH
   const cached = wheelGeometries.get(detail);
   if (cached) return cached;
   const segments = wheelDetails[detail];
-  const bin = new PartBin();
+  const bin = detail === 'truckNear' ? new TreadWheelBin() : new PartBin();
 
   const profile = detail === 'truckFar' ? [
     [0.70, -0.50], [0.90, -0.50], [1.00, -0.38], [1.00, 0.38], [0.90, 0.50], [0.70, 0.50], [0.70, -0.50],
@@ -34,7 +36,7 @@ export function getWheelGeometry(detail: keyof typeof wheelDetails = 'full'): TH
     profile.map(([r, a]) => new THREE.Vector2(r, a)),
     segments.tire,
   ).rotateZ(-Math.PI / 2);
-  bin.add(tire, C.tire);
+  bin.add(tire, detail === 'truckNear' ? TIRE_COLOR : C.tire);
 
   bin.add(new THREE.CylinderGeometry(0.63, 0.63, 0.86, segments.rim, 1, true).rotateZ(Math.PI / 2), C.rim);
 

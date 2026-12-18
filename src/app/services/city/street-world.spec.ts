@@ -3,7 +3,7 @@ import { SIDEWALK_H } from '../../models/city-levels';
 import { CONFIG } from '../../models/constants';
 import { DRIVE_SIDE } from '../../models/road-profile';
 import { sampleOrganicDistrictSurface } from '../../models/organic-district-surfaces';
-import type { Vehicle } from '../../models/vehicle';
+import { Vehicle } from '../../models/vehicle';
 import { CityService } from '../city.service';
 import type { GameStateService } from '../game-state.service';
 import { WorldHit } from '../game/world-hit';
@@ -211,6 +211,25 @@ describe('CityService in the street world', () => {
     }
     expect(samples).toBeGreaterThan(1000);
     expect(hits / samples).toBeLessThan(0.01);
+  });
+
+  it('slides along the Organic City boundary without repeated impacts', () => {
+    expect(city.streetWorld).toBe(world);
+    const car = new Vehicle('player', 'sedan', 0);
+    const hit = new WorldHit(city);
+    car.pos.set(world.extent.maxX - 3, world.spawn.z);
+    car.angle = Math.PI / 12;
+    car.speed = 25;
+    car.vel.set(Math.sin(car.angle), Math.cos(car.angle)).multiplyScalar(car.speed);
+    let hits = 0, rebound = 0;
+    for (let i = 0; i < 60; i++) {
+      car.step(CONFIG.FIXED_DT, { throttle: 0, brake: 0, steer: 0, handbrake: false }, true, 0);
+      if (hit.resolve(car, CONFIG.FIXED_DT) > 2) hits++;
+      rebound = Math.max(rebound, -car.vel.x);
+    }
+    expect(hits).toBe(1);
+    expect(rebound).toBeLessThan(0.01);
+    expect(car.vel.y).toBeGreaterThan(20);
   });
 
   it('crosses a curb from road level to sidewalk level', () => {

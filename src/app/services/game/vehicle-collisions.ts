@@ -1,3 +1,4 @@
+import { scuffPaint } from '../../models/paint-scuffs';
 import { VehicleContact } from './vehicle-contact';
 import { Vehicle } from '../../models/vehicle';
 import { vehicleContact } from '../traffic/trailer-contact';
@@ -252,7 +253,6 @@ export class VehicleCollisions {
         if (v === this.host.player || o === this.host.player) {
           if (this.hitCooldown <= 0) {
             const pDmg = v === this.host.player ? dmgV : dmgO;
-            this.graphics.sparks(this.host.player.pos.x, this.host.player.pos.y, 0xff2b2b, Math.min(25, pDmg * 1.5));
             this.audio.crash(clamp(pDmg * 0.05, 0.1, 1.0));
             this.hitCooldown = 0.5;
           }
@@ -282,17 +282,21 @@ export class VehicleCollisions {
 
         const midX = (v.pos.x + o.pos.x) / 2;
         const midY = (v.pos.y + o.pos.y) / 2;
-        this.graphics.sparks(midX, midY, 0xffd23f, Math.min(16, approach));
+        if (approach >= 2) {
+          const fx = Math.sin(v.angle), fz = Math.cos(v.angle);
+          const reach = Math.abs(nx * fx + nz * fz) * v.halfLen + Math.abs(nx * fz - nz * fx) * v.spec.wid * .5;
+          const x = v.pos.x + nx * reach - nz * this.contact.tangentOffset;
+          const z = v.pos.y + nz * reach + nx * this.contact.tangentOffset;
+          const floor = v.roadY + ((x - v.pos.x) * fx + (z - v.pos.y) * fz) * v.roadGrade;
+          const slide = (v.vel.y - o.vel.y) * nx - (v.vel.x - o.vel.x) * nz;
+          if (playerIsV || playerIsO) scuffPaint(this.host.player, x, z, approach, playerIsV ? -nx : nx, playerIsV ? -nz : nz);
+          this.graphics.impact({ x, z, floor, nx, nz, speed: approach, slide, wall: false });
+        }
         if (v === this.host.player || o === this.host.player) this.graphics.addShake(Math.min(1.5, approach * 0.05));
 
-        if (approach > 12) {
-          this.audio.crash(approach / 40);
-          this.graphics.debris(midX, midY, approach * 0.4);
-        }
+        if (approach > 12) this.audio.crash(approach / 40);
 
         if (approach > 22) {
-          if (v['role'] !== 'police' && v !== this.host.player) this.graphics.explosion(v.pos.x, v.pos.y, 0xff8a3d, 14);
-          if (o['role'] !== 'police' && o !== this.host.player) this.graphics.explosion(o.pos.x, o.pos.y, 0xff8a3d, 14);
           this.traffic.panicNear(midX, midY, 45);
         }
       });

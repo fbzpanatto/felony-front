@@ -160,6 +160,7 @@ function dress(rig: StylizedRig, t: MotoTemplate, hex: number): { mesh: THREE.Me
   const place = new THREE.Matrix4().makeTranslation(0, 0, kitRear.z - t.rearHub.z * scale).multiply(new THREE.Matrix4().makeScale(scale, scale, scale));
 
   const body = skinPart(t, 'moto_body', place, hex);
+  body.name = 'body';
   root.add(body);
   // The opening and muffler axis are measured in the installed GLB's coordinates.
   const exhaust = new THREE.Object3D();
@@ -169,6 +170,7 @@ function dress(rig: StylizedRig, t: MotoTemplate, hex: number): { mesh: THREE.Me
   exhaust.scale.set(0.45, 0.45, 0.70);
   root.add(exhaust);
   const steer = skinPart(t, 'moto_steer', rootSpace(root, pivot).invert().multiply(place), hex);
+  steer.name = 'moto_steer';
   pivot.add(steer);
   const drivers = { head: refs.headLamp, tail: refs.tailLamp };
   attachTextureLamps(root, steer, t.head, drivers);

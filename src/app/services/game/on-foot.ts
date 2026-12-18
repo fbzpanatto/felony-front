@@ -1,3 +1,4 @@
+import { prepareDamage } from '../../models/paint-scuffs';
 import { ViaductSupport, pilotViaduct } from '../../models/viaduct';
 import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
@@ -564,6 +565,7 @@ export class OnFoot {
       old.justStolen = true;
 
       this.host.player['role'] = 'player';
+      prepareDamage(target);
       if (!target.temporaryPolice) {
         this.host.player.flatTires = 0;
         this.host.player.punctureTimer = 0;

@@ -1,3 +1,4 @@
+import { smoothWheelMaterial } from './stylized/kaido/merged-wheel-tread';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -120,7 +121,9 @@ export async function prepareTrafficLod(vehicle: Vehicle): Promise<void> {
     const near = mesh.geometry;
     const wheel = mesh !== body;
     const far = simplify(mesh, wheel, wheel ? wheelError : bodyError);
-    if (near !== far) parts.push({ mesh, near, far });
+    const farMaterial = wheel && !Array.isArray(mesh.material) ? smoothWheelMaterial(mesh.material) : undefined;
+    if (farMaterial) parts.push({ mesh, near, far, nearMaterial: mesh.material, farMaterial });
+    else if (near !== far) parts.push({ mesh, near, far });
   }
   if (parts.length) vehicles.set(vehicle, { parts, distant: false });
 }

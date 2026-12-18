@@ -1,3 +1,4 @@
+import { treadMaterial } from '../kaido/merged-wheel-tread';
 import * as THREE from 'three';
 import { AssetCache, addLampOverlays, addWheelSet, assetKey, makeMesh } from '../kit';
 import { StylizedLampMaterials, StylizedRig, StylizedRigContext, StylizedRigModule, StylizedRigSpec, StylizedWheelSlot } from '../types';
@@ -68,7 +69,9 @@ export function passengerRigBuilder(config: PassengerRigConfig): PassengerRigBui
         makeMesh(assets.trim, shared.trim, true, false),
         makeMesh(assets.glass, shared.glass, false, false),
       );
-      const { wheels, frontWheelPivots } = addWheelSet(root, slots, config.materials.wheel(), shared.wheel, config.tuck);
+      const wheel = config.materials.wheel();
+      const finish = wheel.hasAttribute('uv') ? treadMaterial(shared.wheel) : shared.wheel;
+      const { wheels, frontWheelPivots } = addWheelSet(root, slots, wheel, finish, config.tuck);
       const { headLamp, tailLamp, reverseLamp } = addLampOverlays(
         root,
         { head: assets.headOverlay, tail: assets.tailOverlay, reverse: assets.reverseOverlay },

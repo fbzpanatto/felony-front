@@ -27,14 +27,14 @@ const stubs = {
 
 async function main() {
   const built = await esbuild.build({
-    entryPoints: [path.join(__dirname, 'deck-probe.ts')],
+    entryPoints: [path.join(__dirname, process.argv.includes('--preview') ? 'preview.ts' : 'deck-probe.ts')],
     bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'error',
     tsconfig: path.join(ROOT, 'tsconfig.app.json'),
     plugins: [stubs],
   });
   const mod = { exports: {} };
   new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, require);
-  const seeds = process.argv.slice(2);
+  const seeds = process.argv.slice(2).filter(arg => arg !== '--preview');
   mod.exports.probe(seeds.length ? seeds : mod.exports.DEFAULT_SEEDS);
 }
 

@@ -1,3 +1,4 @@
+import { clearScuffs } from '../models/paint-scuffs';
 import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { GraphicsService } from './graphics.service';
@@ -17,7 +18,7 @@ import { nearestDir, removeCarAt } from './traffic/grid-dir';
 import type { TrafficObservation } from './traffic/street/traffic-identity';
 import { civilBudget, StreetTraffic } from './traffic/street/street-traffic';
 import type { StreetLaneGraph } from './traffic/street/lane-graph';
-import { TRAFFIC_LOD_FAR_DISTANCE_SQUARED, updateTrafficLod } from './vehicles/traffic-lod';
+import { prepareTrafficLod, supportsTrafficLod, TRAFFIC_LOD_FAR_DISTANCE_SQUARED, updateTrafficLod } from './vehicles/traffic-lod';
 import { updateTextureLampVisibility } from './vehicles/stylized/kaido/glb-texture-lamps';
 
 export interface TrafficContext {
@@ -155,7 +156,11 @@ export class TrafficService {
     car.vel.set(0, 0);
     car.dir = nearestDir(Math.sin(car.angle), Math.cos(car.angle));
     car.limiter = false;
+    clearScuffs(car);
     car.role = 'traffic';
+    if (supportsTrafficLod(car.type)) {
+      void prepareTrafficLod(car).catch(error => console.warn('Traffic LOD unavailable', car.type, error));
+    }
     car.cruise = 12;
     car.temper = 0.5;
     car.patience = 8;

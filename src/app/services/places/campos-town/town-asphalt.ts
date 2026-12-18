@@ -3,7 +3,7 @@ import { stoneFinish, stoneMaps } from './town-stone';
 import { sidewalkFinish } from './town-sidewalk';
 import * as THREE from 'three';
 import { makeCanvas } from '../../graphics/canvas-texture';
-import { aggregateMap, dryPavement, highwayFinish } from '../real-road/pavement-finish';
+import { asphaltAge, dryPavement, highwayFinish } from '../real-road/pavement-finish';
 import { EDGE_INSET, LANE_WIDTH, type RoadSection } from '../real-road/real-road';
 import { pavementTones } from '../real-road/road-mesh';
 
@@ -66,14 +66,20 @@ const streetFinish = `
     vec2 point = vStreet.xy;
     float distanceIn = length(point);
     float urban = smoothstep(0., 175., distanceIn);
-    float grit = texture2D(aggregateMap, point / 5.6).r - 0.5;
-    float mottling = texture2D(aggregateMap, point / 73.0).r - 0.5;
+    vec2 grain = texture2D(aggregateMap, point / 5.6).rg - 0.5;
+    float grit = grain.r;
+    vec2 patches = texture2D(aggregateMap, point / 73.0).rg - 0.5;
+    float mottling = patches.r;
     vec3 base = diffuseColor.rgb;
     if (vStreet.z < 1.5) {
-      vec2 patchUv = (point + 0.17 * vec2(grit,mottling)) / vec2(43.0, 47.0);
+      ${asphaltAge}
+      float lane = abs(fract(vBorder.x) - 0.5);
+      float track = -vBorder.y * (1.0 - smoothstep(0.01, 0.16, abs(lane - 0.22 + 0.04 * grain.g)));
+      vec2 patchUv = (point + 0.24 * vec2(grain.g,mottling)) / vec2(43.0, 47.0);
       float repair = texture2D(streetRepairs, patchUv).r - 0.502;
       asphaltWear = 0.94 + 0.26 * grit + 0.20 * mottling - abs(repair);
-      float age = 1.0 + 0.81 * grit + 0.29 * mottling + repair * urban * (0.75 + 0.65 * mottling);
+      float age = 1.0 + 0.81 * grit + 0.29 * mottling + repair * urban * (1.16 + 0.65 * mottling)
+        + 0.26 * faded + 0.32 * weathering - track * (0.08 + 0.26 * rubber);
       diffuseColor.rgb *= age * mix(vec3(1.), vec3(1.25,1.14,1.06), urban);
     } else {
       float worn = clamp(0.12 + 0.13 * urban + 0.45 * grit + 0.25 * mottling, 0., 0.7);
@@ -102,7 +108,6 @@ export function townAsphalt(base: THREE.MeshStandardMaterial, summit: RoadSectio
     stoneMaps(shader, paving);
     shader.uniforms['beamPose'] = { value: beamPose };
     shader.uniforms['beamShape'] = { value: beamShape };
-    shader.uniforms['aggregateMap'] = { value: aggregateMap };
     shader.uniforms['streetRepairs'] = { value: repairMap() };
     shader.uniforms['laneWidth'] = { value: LANE_WIDTH };
     shader.uniforms['summit'] = { value: new THREE.Vector4(summit.tx, summit.tz, summit.radius, summit.radius - EDGE_INSET) };
@@ -115,7 +120,7 @@ export function townAsphalt(base: THREE.MeshStandardMaterial, summit: RoadSectio
         vBorder = uv;
         vStreet = vec3(position.xz, kind);
       `);
-    shader.fragmentShader = 'uniform sampler2D aggregateMap, streetRepairs; uniform float laneWidth; uniform vec4 summit, beamPose, beamShape; varying vec3 vStreet; varying vec2 vBorder;\n' + shader.fragmentShader
+    shader.fragmentShader = 'uniform sampler2D streetRepairs; uniform float laneWidth; uniform vec4 summit, beamPose, beamShape; varying vec3 vStreet; varying vec2 vBorder;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `
         #include <color_fragment>
         ${streetFinish}
