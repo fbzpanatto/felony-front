@@ -1,4 +1,5 @@
 import type { Vector2 } from 'three';
+import { driftLateralSpeed } from './drift-axles';
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
 import { CONFIG } from './constants';
@@ -27,6 +28,7 @@ function finishOffroad(finish: WheelFinish): number {
 
 export interface VehicleDriveAdapter {
   readonly steeringInertia?: boolean;
+  readonly driftAxles?: boolean;
   readonly wheels?: readonly WheelContact[];
   readonly random?: () => number;
   readonly canMove?: (x: number, z: number, angle: number) => boolean;
@@ -436,8 +438,14 @@ export class VehiclePhysics {
       this.driftRecoverT = Math.max(0, this.driftRecoverT - dt * rate);
     }
     const lateralTarget = powerSlipAngle > 0 ? -Math.sign(yaw) * vehicle.speed * Math.sin(powerSlipAngle) : 0;
-    const lateralRetention = Math.exp(-grip * dt);
-    vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
+    if (dt > 0 && vehicle.drifting && vehicle.role === 'player' && S.cls === 'car' && adapter?.driftAxles !== false) {
+      const bodyRate = (vehicle.angle - startAngle) / dt + this.driftYawRate * vehicle.driftCarry * yawScale;
+      const limit = (S.maxLateralG || 0.8) * surfaceGrip * 9.81;
+      vl = driftLateralSpeed(vf, vl, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip, grip, limit, dt);
+    } else {
+      const lateralRetention = Math.exp(-grip * dt);
+      vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
+    }
     if (vAbs > .05) vl += bankForce * dt;
     vehicle.lateral = vl;
 
