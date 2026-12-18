@@ -15,7 +15,7 @@ export interface CardexEntry {
  * jogável sem backend.
  */
 const entries: CardexEntry[] = [
-  { num: '#001', id: 'sedan', name: 'Sedan Urbano', category: 'street' },
+  { num: '#001', id: 'sedan', name: 'Hound', category: 'street' },
   { num: '#002', id: 'shogun', name: 'Shogun AWD', category: 'sport' },
   { num: '#003', id: 'charger69', name: 'V8 Charger 69', category: 'sport' },
   { num: '#004', id: 'tofu86', name: 'Tofu 86', category: 'sport' },
@@ -40,9 +40,9 @@ const entries: CardexEntry[] = [
   { num: '#030', id: 'bavarian', name: 'Bavarian M', category: 'sport' },
   { num: '#031', id: 'kansainx', name: 'Kansai NX', category: 'sport' },
   { num: '#032', id: 'escort', name: 'Vau Rally RS', category: 'sport' },
-  { num: '#033', id: 'delta', name: 'Lancia Delta Integrale', category: 'sport' },
-  { num: '#034', id: 'gol', name: 'Gol Quadrado', category: 'street' },
-  { num: '#035', id: 'powerrage', name: 'Power Rage', category: 'sport' },
+  { num: '#033', id: 'delta', name: 'Spear D.', category: 'sport' },
+  { num: '#034', id: 'gol', name: 'Square', category: 'street' },
+  { num: '#035', id: 'powerrage', name: 'Strong Rage', category: 'sport' },
   { num: '#036', id: 'ttrs', name: 'TT RS', category: 'sport' },
   { num: '#037', id: 'ttrscup', name: 'TT RS Cup', category: 'sport' },
 ];

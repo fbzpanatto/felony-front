@@ -30,8 +30,7 @@ export function streetMapRoads(graph: StreetLaneGraph, view: StreetMapView): Pat
   if (cached && cached.version === graph.version && cached.view === view) return cached.roads;
   const roads = new Path2D();
   const dx = STREET_MAP_WIDTH / (2 * view.scale) + 3, dz = STREET_MAP_HEIGHT / (2 * view.scale) + 3;
-  for (const { kind, xs, zs } of graph.paths) {
-    if (kind !== 'lane') continue;
+  for (const { xs, zs } of graph.paths) {
     let drawing = false;
     for (let i = 1; i < xs.length; i++) {
       if (Math.max(xs[i - 1], xs[i]) < view.x - dx || Math.min(xs[i - 1], xs[i]) > view.x + dx ||

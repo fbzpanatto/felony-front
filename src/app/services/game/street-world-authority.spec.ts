@@ -28,7 +28,7 @@ describe('StreetWorldAuthority', () => {
     const apply = jasmine.createSpy('wallet');
     const position = { x: 7919, y: 967.8, z: -48399.3 };
     const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: false }), () => [], () => {}, { ...idle, apply });
-    const bus = { accepted: true, next: 2, passengers: 14, completed: false, paidCents: 6160 };
+    const bus = { accepted: true, next: 2, passengers: 14, onBoard: 25, leg: 1, completed: false, paidCents: 6160 };
     const wallet = { cash: 0, banked: 61.6 };
     api.playStreet.and.returnValues(of(ok), of({ ...ok, bus, wallet }));
     authority.start('run', 0);

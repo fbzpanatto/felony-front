@@ -16,6 +16,7 @@ export type Destination = typeof destinations[number]['id'];
 export interface DriveSettings {
   vehicle: VehicleType;
   upgraded: boolean;
+  startHour: number;
   traffic: boolean;
   police: boolean;
   destination: Destination;

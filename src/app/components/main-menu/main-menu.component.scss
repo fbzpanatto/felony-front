@@ -98,7 +98,11 @@ button {
 }
 .pilot {
   @include ui.surface;
-  margin: auto; width: min(420px, 92vw); padding: 20px 26px; font: 16px 'Chakra Petch', sans-serif;
+  margin: auto; box-sizing: border-box; width: min(980px, 96vw); max-width: none; max-height: 94dvh;
+  padding: clamp(14px, 2.5vw, 28px); text-shadow: none; font: 16px 'Chakra Petch', sans-serif;
   &::backdrop { background: #04070dcc; }
-  > button { @include ui.button; width: 100%; }
+  > button {
+    @include ui.button;
+    position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; padding: 0; font-size: 26px;
+  }
 }

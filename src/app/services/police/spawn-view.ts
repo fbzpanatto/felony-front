@@ -1,3 +1,4 @@
+import { MountainCamera } from '../graphics/mountain-camera';
 import { renderOrigin } from '../graphics/render-origin';
 import * as THREE from 'three';
 
@@ -33,6 +34,7 @@ export class SpawnView {
     this.bounds.max.set(x + r, y + 6, z + r);
     if (!this.frustum.intersectsBox(this.bounds)) return true;
 
+    if (camera instanceof MountainCamera) return false;
     for (const chunk of this.chunks()) {
       for (const box of chunk.spawnOccluders ?? []) {
         if (this.coveredBy(camera, box)) return true;

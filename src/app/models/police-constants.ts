@@ -20,7 +20,7 @@ export const POLICE_CONFIG = {
     { extraUnits: 3, aggrBonus: 0.08, tacticUnlockShift: 1 },
   ],
   WAVE_INTENSITY_TAU: 2.5,
-  MAX_POLICE_HARD: 16,
+  MAX_POLICE_HARD: 8,
   WAVE_UNITS_STEP: 0.5,
   WAVE_AGGR_MAX: 0.20,
   WAVE_COP_SPEED_MAX: 68,
@@ -32,7 +32,7 @@ export const POLICE_CONFIG = {
   COP_SCATTER_RING: 2,
   COP_RESERVE_RING: 3,
 
-  MAX_POLICE: 10,
+  MAX_POLICE: 8,
   COP_VIEW: 150,
   COP_VIEW_ON_FOOT: 0.5,
   COP_VIEW_POINTBLANK: 11,

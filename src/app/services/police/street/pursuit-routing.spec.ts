@@ -263,8 +263,18 @@ describe('pursuit routing', () => {
     const paths = [lane(0,[1,2]),lane(1,[3]),lane(2,[4]),lane(3,[4]),lane(4,[])];
     const flank = new PursuitFlank(), lead = unit(50), wing = unit(40);
     const list = [lead, wing];
+    lead.car.angle = Math.PI / 2;
+    lead.seenAge = 0;
     const nav = { paths, field: { valid: true, target: 3, targetS: 10 }, interceptPath: 3,
       chaseCap: () => 30, chooseNext: (sc: StreetCop) => sc.next = flank.next(sc, paths[sc.path]!)! } as unknown as StreetNavigation;
+    lead.queueRecovery = true;
+    flank.update(0.5, nav, sense, list, false);
+    expect(flank.unit).toBeUndefined();
+    lead.queueRecovery = false;
+    lead.car.pos.set(-70, 0);
+    flank.update(0.5, nav, sense, list, false);
+    expect(flank.unit).toBeUndefined();
+    lead.car.pos.set(0, 0);
     for (const busy of [true,false]) {
       sense.anchorAge = 0;
       wing.next = 1;

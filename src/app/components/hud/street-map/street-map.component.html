@@ -21,6 +21,14 @@
       <button type="button" aria-label="Reenquadrar no jogador" title="Reenquadrar no jogador" (click)="recenter()">◎</button>
     </div>
 
+    @for (pin of stops(); track pin.index) {
+      <button type="button" class="map-pin bus-pin" [class.active]="pin.active" [disabled]="!!bus()?.onBoard()"
+        [style.left.%]="pin.left" [style.top.%]="pin.top" [attr.aria-label]="'Ponto ' + pin.stop.name"
+        (click)="bus()?.select(pin.index)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h14a2 2 0 0 1 2 2v15h-2v3h-3v-3H8v3H5v-3H3V4a2 2 0 0 1 2-2M6 6v6h12V6zm0 9v2h3v-2zm9 0v2h3v-2z" fill-rule="evenodd"/></svg>
+        <span>{{ pin.stop.name }}</span>
+      </button>
+    }
     @for (marker of markers(); track marker.spot) {
       @let selected = target()?.x === marker.spot.x && target()?.z === marker.spot.z;
       <button type="button" class="map-pin" [class.active]="selected"

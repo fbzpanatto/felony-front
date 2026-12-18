@@ -1,3 +1,4 @@
+import { MountainCamera } from '../../graphics/mountain-camera';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import { rushFactor } from '../../../models/daytime';
@@ -329,7 +330,7 @@ describe('StreetTraffic signal gate', () => {
 describe('StreetTraffic population admission', () => {
   const scene = new THREE.Scene();
 
-  function setup(type: Vehicle['type']): { traffic: StreetTraffic; ctx: StreetTrafficContext; cars: Vehicle[]; cops: Vehicle[] } {
+  function setup(type: Vehicle['type'], spawnCamera: THREE.Camera = new THREE.OrthographicCamera()): { traffic: StreetTraffic; ctx: StreetTrafficContext; cars: Vehicle[]; cops: Vehicle[] } {
     spyOn(Math, 'random').and.returnValue(0.5);
     const cars: Vehicle[] = [], cops: Vehicle[] = [];
     const player = new Vehicle('player', 'sedan', 0);
@@ -342,7 +343,7 @@ describe('StreetTraffic population admission', () => {
     };
     const traffic = new StreetTraffic({
       graph, cars, scene, inView: (x: number, z: number): boolean => inView(x, z, 12),
-      graphics: { spawnCamera: true, inView },
+      graphics: { spawnCamera, inView },
       vehicleFactory: { randomTrafficType: () => type },
       sensors: { neighbors: cops, fillNeighbors: () => undefined },
       spawner: {
@@ -364,6 +365,31 @@ describe('StreetTraffic population admission', () => {
     traffic.update(0.01, ctx, 1, 20);
     expect(cars.length).toBe(1);
     expect(cars[0]!.pos.x).toBeCloseTo(135);
+  });
+
+  it('retains the same visible vehicle beyond the distance cutoff even with no spare budget', () => {
+    const { traffic, ctx, cars } = setup('sedan', new MountainCamera());
+    const parked = new Vehicle('traffic', 'sedan', 0);
+    parked.parked = true;
+    parked.pos.x = 175;
+    parked.mesh = new THREE.Group();
+    spyOn(parked, 'syncMesh');
+    spyOn(parked, 'drawEffects');
+    cars.push(parked);
+    ctx.player.pos.x = parked.pos.x + CONFIG.TRAFFIC_DESPAWN + 10;
+    traffic.update(0.01, ctx, 0, 20);
+    expect(cars[0]).toBe(parked);
+    expect(parked.mesh.visible).toBeTrue();
+    expect(parked.syncMesh).toHaveBeenCalled();
+  });
+
+  it('prepares one extra offscreen car for a drive camera turn when slots are free', () => {
+    const { traffic, ctx, cars } = setup('sedan', new MountainCamera());
+    traffic.update(0.01, ctx, 12, 120);
+    const reserve = cars.filter(car => car.pos.x > ctx.player.pos.x + 24);
+    expect(reserve.length).toBe(1);
+    expect(reserve[0]!.pos.x).toBeLessThan(ctx.player.pos.x + 55);
+    expect(traffic.populationRecords.some(record => record.car === reserve[0])).toBeTrue();
   });
 
   it('keeps distant offscreen traffic on its ghost route at walking speed', () => {

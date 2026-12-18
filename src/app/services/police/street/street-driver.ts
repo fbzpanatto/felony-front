@@ -237,7 +237,7 @@ export class StreetDriver {
       sc.trace?.speed(sc.want, 'acompanhar');
     }
     if (braking && !sc.cornering) sc.want = Math.min(sc.want, TURNAROUND_SPEED);
-    if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : REAR_TURN_SPEED - 1);
+    if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : this.returns.approachLimit(sc));
     sc.trace?.speed(sc.want, sc.rearTime > 0 ? 'recuo' : 'retorno');
     sc.desire = sc.want;
     const pursuing = sc.close && !braking && !this.hazardClose && this.interception.unit !== sc &&

@@ -34,8 +34,8 @@ export class SkyClock {
     private readonly vehicleFactory: VehicleFactoryService,
   ) {}
 
-  reset(): void {
-    this.gameTime = this.resetHour;
+  reset(hour = this.resetHour): void {
+    this.gameTime = hour;
     this.wasNight = null;
   }
 

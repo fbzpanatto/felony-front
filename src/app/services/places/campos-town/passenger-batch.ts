@@ -27,7 +27,7 @@ export class PassengerBatch {
     this.mesh = new T.InstancedMesh(first.geometry, first.material, 6);
     this.mesh.name = 'Campos · passageiros';
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    this.mesh.boundingSphere = new T.Sphere(new T.Vector3(), 9);
+    this.mesh.boundingSphere = new T.Sphere(new T.Vector3(), 24);
     const clips = (name: string) => T.AnimationClip.findByName(animations, name)!;
     const tracks = (name: string) => this.actors.map(actor => {
       const track = clips(name).tracks.find(t => t.name === actor.name + '.morphTargetInfluences')!;

@@ -1,3 +1,4 @@
+import { MountainCamera } from '../../graphics/mountain-camera';
 import { TrafficForecast } from './traffic-forecast';
 import { signalApproachBrake, STREET_STOP_MARGIN as STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
 import * as THREE from 'three';
@@ -18,6 +19,7 @@ import { driveTo, routeProgress, steeringLook } from './street-driver';
 import { onPlaceRoad, placeRoadCollide } from '../../game/place-support';
 import { stepSpin } from '../crash-react';
 import { nearestDir, removeCarAt } from '../grid-dir';
+export { YIELD_SIDE } from '../police-yield';
 import { PoliceYield } from '../police-yield';
 import { type FrontScan, recordFrontGap, VERT_GATE } from '../scan-passes';
 import type { SensorContext, TrafficSensors } from '../sensors';
@@ -88,6 +90,8 @@ const ATTACH_M = 6;
 const MIN_APPROACH = 24;
 const MAX_APPROACH = 110;
 const CAMERA_MARGIN = 20;
+const ORBIT_RESERVE_RADIUS = 55;
+const ORBIT_RESERVE_SLOTS = 2;
 const SWITCH_INTERVAL = 0.1;
 const POPULATION_RADIUS = 1;
 const BUBBLE_SEARCH_RANGE = 230;
@@ -130,14 +134,7 @@ const LANE_LOOK_BASE = 10;
 const LANE_LOOK_PER_MPS = 0.8;
 const DETOUR_DONE_LAT = 0.1;
 const DETOUR_DONE_YAW = 0.03;
-const YIELD_RATE = 1.5;
-const YIELD_LANE_HALF = 1.9;
-const YIELD_MARGIN = 0.4;
-const YIELD_FLOOR_SHARE = 0.45;
 const LANE_PACE_JITTER = 0.06;
-
-/** Lateral aim axis is (-fz, fx), the left of travel; traffic drives on the right, so the curb is negative. */
-export const YIELD_SIDE = -DRIVE_SIDE;
 
 class CarState {
   readonly recovery = new MedianRecovery();
@@ -159,7 +156,6 @@ class CarState {
   red = false;
   redStopped = false;
   forceT = 0;
-  strikes = 0;
   seq = 0;
   px = 0;
   pz = 0;
@@ -167,7 +163,8 @@ class CarState {
   detour = 0;
   detourGoal = 0;
   yieldGoal = 0;
-  curbing = false;
+  curbTarget = 0;
+  nextCurbScan = 0;
   blockedT = 0;
   passing: Vehicle | null = null;
   frontBlocker: Vehicle | null = null;
@@ -315,8 +312,8 @@ export class StreetTraffic {
       const cull = cars.length > carBudget && d2 > CONFIG.RUSH_CULL_DIST * CONFIG.RUSH_CULL_DIST;
       const receding = d2 > CONFIG.TRAFFIC_RECEDE_CULL * CONFIG.TRAFFIC_RECEDE_CULL
         && (t.vel.x - player.vel.x) * ddx + (t.vel.y - player.vel.y) * ddz > 0;
-      const farAway = d2 > CONFIG.TRAFFIC_DESPAWN * CONFIG.TRAFFIC_DESPAWN
-        || ((cull || receding) && viewReady && !inView(t.pos.x, t.pos.y));
+      const farAway = (d2 > CONFIG.TRAFFIC_DESPAWN ** 2 || cull || receding)
+        && this.canRecycle(t);
       if (t.isTrailer) {
         if (t.alive && t.parked && (t.keep || !farAway)) continue;
         if (!t.alive) { graphics.explosion(t.pos.x, t.pos.y, 0xff8a3d, 20); audio.explosion(); }
@@ -340,9 +337,9 @@ export class StreetTraffic {
     if (!viewReady || time + 1e-9 < this.switchAt) return;
     this.switchAt = Math.floor((time + 1e-9) / SWITCH_INTERVAL + 1) * SWITCH_INTERVAL;
     const bubble = this.bubble(player);
-    this.demoteOutside(bubble);
+    const reserve = this.demoteOutside(bubble);
     if (cars.length < carBudget) {
-      this.promoteNearby(player, inView, carBudget, Math.max(1, Math.ceil(spawnRate * SWITCH_INTERVAL)), bubble, ctx);
+      this.promoteNearby(player, inView, carBudget, Math.max(1, Math.ceil(spawnRate * SWITCH_INTERVAL)), bubble, ctx, reserve);
     }
   }
 
@@ -373,19 +370,23 @@ export class StreetTraffic {
   }
 
   private recycleOnTombs(atlas: LaneAtlas): void {
-    const { cars, inView } = this.deps;
+    const { cars } = this.deps;
     for (let k = this.list.length - 1; k >= 0; k--) {
       const state = this.list[k]!;
       const t = state.car;
-      if (!atlas.isTomb(state.path) || t.keep || inView(t.pos.x, t.pos.y)) continue;
+      if (!atlas.isTomb(state.path) || t.keep || !this.canRecycle(t)) continue;
       const tr = t.trailer;
-      if (tr && inView(tr.pos.x, tr.pos.y)) continue;
       const index = cars.indexOf(t);
       if (index < 0) continue;
       const trailerIndex = tr ? cars.indexOf(tr) : -1;
       if (trailerIndex >= 0) this.recycleAt(trailerIndex);
       this.recycleAt(cars.indexOf(t));
     }
+  }
+
+  private canRecycle(t: Vehicle): boolean {
+    return !!this.deps.graphics.spawnCamera && !this.deps.inView(t.pos.x, t.pos.y)
+      && (!t.trailer || !this.deps.inView(t.trailer.pos.x, t.trailer.pos.y));
   }
 
   private recycleAt(i: number): void {
@@ -441,7 +442,6 @@ export class StreetTraffic {
     const physical = this.paths[state.path]!.turnRadius !== undefined;
     const oldX = t.pos.x, oldZ = t.pos.y, oldAngle = t.angle;
     const target = this.accelerate(t, state, dt, ctx, physical);
-    this.curb(t, state, dt);
     if (physical) {
       const path = this.paths[state.path]!;
       const backing = state.recovery.step(t, path.fx[state.seg]!, path.fz[state.seg]!, dt, this.deps.sensors, ctx, this.terrain);
@@ -498,7 +498,7 @@ export class StreetTraffic {
   private strand(t: Vehicle, dt: number, ctx: StreetTrafficContext): boolean {
     t.speed = 0;
     t.stopT += dt;
-    if (!this.deps.inView(t.pos.x, t.pos.y)) {
+    if (this.canRecycle(t)) {
       this.stats.evicted++;
       return true;
     }
@@ -526,7 +526,7 @@ export class StreetTraffic {
     const blocker = this.scan.blocker;
     if (!state.passing && blocker && blocker.role !== 'traffic' && blocker.speed < 1) target = Math.min(target, safeSpeed(this.scan.gap - DETOUR_STANDOFF, 0, brake, tau));
     target = Math.min(target, this.detourLimit(t, state, path, remaining, dt, ctx));
-    target = Math.min(target, this.yieldLimit(t, state, path, ctx));
+    target = Math.min(target, this.police.step(t, state, path, ctx, this.deps.city, dt));
     if (t.escapeCd > 0) { t.escapeCd -= dt; target = 0; }
     const redLimit = state.red ? Math.max(0, stop) / dt : Infinity;
     if (t.receivingShove) {
@@ -543,28 +543,6 @@ export class StreetTraffic {
     if (state.red && !t.receivingShove) t.speed = Math.min(t.speed, redLimit);
     t.braking = diff < -1.5 || (state.red && (previousSpeed > t.speed || t.speed < STOPPED));
     return t.speed;
-  }
-
-  private yieldLimit(t: Vehicle, state: CarState, path: StreetPath, ctx: StreetTrafficContext): number {
-    state.curbing = false;
-    const siren = path.kind === 'lane' && !state.passing ? this.police.scan(t, ctx) : null;
-    if (!siren?.policeYield) {
-      t.sirenLatched = false;
-      return Infinity;
-    }
-    if (!t.sirenLatched) {
-      t.sirenLatched = true;
-      t.sirenIgnore = Math.random() < t.temper * 0.15;
-    }
-    if (t.sirenIgnore) return Infinity;
-    state.curbing = true;
-    return siren.sirenClose ? CONFIG.TRAFFIC_YIELD_KEEP : t.cruise * YIELD_FLOOR_SHARE;
-  }
-
-  private curb(t: Vehicle, state: CarState, dt: number): void {
-    const room = Math.max(0, YIELD_LANE_HALF - t.spec.wid / 2 - YIELD_MARGIN);
-    const goal = state.curbing ? YIELD_SIDE * Math.min(CONFIG.TRAFFIC_YIELD_SHIFT, room) : 0;
-    state.yieldGoal += clamp(goal - state.yieldGoal, -YIELD_RATE * dt, YIELD_RATE * dt);
   }
 
   private sensorLimit(t: Vehicle, state: CarState, ctx: StreetTrafficContext, fx: number, fz: number, brake: number, tau: number): number {
@@ -877,7 +855,7 @@ export class StreetTraffic {
       if (state.next < 0) {
         state.s = path.length;
         t.speed = 0;
-        return !this.deps.inView(t.pos.x, t.pos.y);
+        return this.canRecycle(t);
       }
       const next = this.paths[state.next]!;
       if (next.kind === 'connector' && next.ring === null && state.claimed !== state.next) {
@@ -900,7 +878,6 @@ export class StreetTraffic {
       state.claimed = -1;
       state.waitT = 0;
     }
-    if (to.kind === 'lane') state.strikes = 0;
     state.s -= from.length;
     state.nextRoadScan = 0;
     this.assignPath(state, to.id);
@@ -985,7 +962,7 @@ export class StreetTraffic {
     while (k < last && target.cum[k + 1]! < at) k++;
     const span = target.cum[k + 1]! - target.cum[k]!;
     const u = span > 0 ? clamp((at - target.cum[k]!) / span, 0, 1) : 0;
-    const lateral = state.detourGoal + state.yieldGoal;
+    const lateral = state.passing || state.detourGoal ? state.detourGoal : target === path ? state.yieldGoal : 0;
     this.aim.x = target.xs[k]! + (target.xs[k + 1]! - target.xs[k]!) * u - target.fz[k]! * lateral;
     this.aim.z = target.zs[k]! + (target.zs[k + 1]! - target.zs[k]!) * u + target.fx[k]! * lateral;
   }
@@ -1048,11 +1025,10 @@ export class StreetTraffic {
   }
 
   private relieve(t: Vehicle, state: CarState): boolean {
-    if (!this.deps.inView(t.pos.x, t.pos.y) || state.strikes > 0) {
+    if (this.canRecycle(t)) {
       this.stats.evicted++;
       return true;
     }
-    state.strikes++;
     state.forceT = FORCE_SECONDS;
     this.stats.gridlocks++;
     t.stopT = 0;
@@ -1128,10 +1104,12 @@ export class StreetTraffic {
     this.assignPath(state, path);
     state.s = s;
     state.seg = seg;
-    state.waitT = 0; state.boxT = 0; state.forceT = 0; state.strikes = 0;
+    state.waitT = 0; state.boxT = 0; state.forceT = 0;
     state.claimed = -1; state.held = -1;
     state.red = false; state.redStopped = false;
-    state.detour = 0; state.detourGoal = 0; state.yieldGoal = 0; state.curbing = false; state.blockedT = 0; state.passing = null;
+    state.detour = 0; state.detourGoal = 0; state.blockedT = 0; state.passing = null;
+    state.yieldGoal = state.curbTarget = state.nextCurbScan = 0;
+    t.sirenLatched = false;
     state.px = t.pos.x;
     state.pz = t.pos.y;
     state.ringExit = -1;
@@ -1165,7 +1143,8 @@ export class StreetTraffic {
       || this.inApproach(x, z, bubble, margin) || this.deps.graphics.inView(x, z, CAMERA_MARGIN + margin);
   }
 
-  private demoteOutside(bubble: TrafficBubble): void {
+  private demoteOutside(bubble: TrafficBubble): number {
+    let reserve = this.deps.graphics.spawnCamera instanceof MountainCamera ? ORBIT_RESERVE_SLOTS : 0;
     const { cars, inView } = this.deps;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const state = this.list[i]!;
@@ -1175,6 +1154,10 @@ export class StreetTraffic {
       const path = this.paths[state.path]!;
       if (path.kind !== 'lane' || state.claimed >= 0 || state.held >= 0 || t.fireTimer > 0) continue;
       if (this.inside(t.pos.x, t.pos.y, bubble, EXIT_MARGIN)) continue;
+      if ((t.pos.x - bubble.x) ** 2 + (t.pos.y - bubble.z) ** 2 <= (ORBIT_RESERVE_RADIUS + EXIT_MARGIN) ** 2) {
+        reserve--;
+        continue;
+      }
       const tr = t.trailer;
       if (tr && inView(tr.pos.x, tr.pos.y)) continue;
       const index = cars.indexOf(t);
@@ -1188,13 +1171,16 @@ export class StreetTraffic {
       }
       this.recycleAt(cars.indexOf(t));
     }
+    return reserve;
   }
 
-  private promoteNearby(player: Vehicle, visible: Visible, budget: number, count: number, bubble: TrafficBubble, ctx?: StreetTrafficContext): void {
+  private promoteNearby(player: Vehicle, visible: Visible, budget: number, count: number, bubble: TrafficBubble, ctx?: StreetTrafficContext, reserve = 0): void {
     const { cars, graphics } = this.deps;
     const initial = !ctx;
     const waitingForCamera = initial && (!graphics.spawnCamera || !graphics.inView(player.pos.x, player.pos.y, 0));
     const max = Math.min(budget, CONFIG.MAX_TRAFFIC);
+    let warm: PopulationCar | undefined;
+    let warmDistance = ORBIT_RESERVE_RADIUS ** 2;
     const candidates = this.candidates;
     candidates.length = 0;
     for (const c of this.population.cars) {
@@ -1206,7 +1192,13 @@ export class StreetTraffic {
       if (d2 > BUBBLE_SEARCH_RANGE ** 2) continue;
       if (waitingForCamera) {
         if (!visible(c.x, c.z) && d2 > INITIAL_FILL_RANGE ** 2) continue;
-      } else if (!this.inside(c.x, c.z, bubble, 0)) continue;
+      } else if (!this.inside(c.x, c.z, bubble, 0)) {
+        if (reserve > 0 && c.type !== 'semi' && d2 < warmDistance) {
+          warm = c;
+          warmDistance = d2;
+        }
+        continue;
+      }
       if (!initial && graphics.inView(c.x, c.z, 0)) continue;
       candidates.push(c);
     }
@@ -1217,6 +1209,7 @@ export class StreetTraffic {
       const dx = c.x - player.pos.x, dz = c.z - player.pos.y;
       const vx = lane.fx[c.seg]! * c.speed - player.vel.x;
       const vz = lane.fz[c.seg]! * c.speed - player.vel.y;
+      if (graphics.inView(c.x + vx, c.z + vz, 3)) return -1;
       if (dx * vx + dz * vz < 0) return 0;
       return this.inApproach(c.x, c.z, bubble, 0) ? 1 : 2;
     };
@@ -1226,6 +1219,7 @@ export class StreetTraffic {
       if (c.type === 'semi' && cars.length + 2 > max) continue;
       if (this.promote(c, player, ctx)) count--;
     }
+    if (warm && count > 0 && cars.length < max - ORBIT_RESERVE_SLOTS) this.promote(warm, player, ctx);
   }
 
   private promote(c: PopulationCar, player: Vehicle, ctx?: StreetTrafficContext): boolean {

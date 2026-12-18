@@ -17,6 +17,7 @@ import { LoopRuntime } from './loop-runtime';
 const STREET_SPAWN_WAIT_MS = 60000;
 
 export abstract class GameSession extends LoopRuntime {
+  private beforeTest?: { traffic: boolean, police: boolean };
   private lastType = 'sedan';
   private lastColor = 0xff2e88;
   protected scene!: THREE.Scene;
@@ -232,6 +233,7 @@ export abstract class GameSession extends LoopRuntime {
       this.lastColor = color;
       const test = this.testDrive();
       if (test) {
+        this.beforeTest = { traffic: this.traffic.enabled, police: this.police.enabled };
         this.traffic.setEnabled(test.traffic);
         this.police.setEnabled(test.police);
       } else if (onFoot) this.garage.activeVehicleId.set(null);
@@ -317,10 +319,6 @@ export abstract class GameSession extends LoopRuntime {
   }
 
   backToMenu() {
-    if (this.testDrive()) {
-      this.document.location.reload();
-      return;
-    }
     const epoch = this.worldEpoch;
     this.collectibles.picking.set(false);
     this.collectibles.clearReward();
@@ -328,18 +326,34 @@ export abstract class GameSession extends LoopRuntime {
     this.gameState.gameOverReason.set('');
     this.gameState.isGameStarted.set(false);
 
+    if (this.testDrive()) {
+      this.testDrive.set(null);
+      this.teleporting.set(false);
+      this.gameState.isMapOpen.set(false);
+      this.gameState.isShopOpen.set(false);
+      this.mission.closePhone();
+      if (this.beforeTest) {
+        this.traffic.setEnabled(this.beforeTest.traffic);
+        this.police.setEnabled(this.beforeTest.police);
+        this.beforeTest = undefined;
+      }
+      return this.showMenu();
+    }
+
     const street = this.city.streetWorld !== null;
     void sync.encerrarRunAtual(this.runs, this.heat).then(async () => {
       if (epoch !== this.worldEpoch) return;
       if (!street) await this.playerSync.hidratar();
       if (epoch !== this.worldEpoch) return;
-      this.gameState.clearMessages();
-      this.state = 'MENU';
-      this.waves.inHideout = false;
-      this.heat = 0;
-      this.police.reset();
-      this.resetGame(this.scene);
+      this.showMenu();
     });
+  }
+
+  private showMenu(): void {
+    this.state = 'MENU';
+    this.waves.inHideout = false;
+    this.heat = 0;
+    this.resetGame(this.scene);
   }
 
   get currentVehicle(): Vehicle { return this.player; }
@@ -438,7 +452,7 @@ export abstract class GameSession extends LoopRuntime {
     this.tolls.reset();
     this.driving.reset();
     this.collisions.hitCooldown = 0;
-    this.sky.reset();
+    this.sky.reset(test ? test.startHour : undefined);
     this.elapsed = 0;
     this.clock.accum = 0;
     this.stealthMode = false;

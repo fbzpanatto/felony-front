@@ -85,16 +85,20 @@ export class StreetPassing {
       const lane = (this.navigation.solo || lead) && sc.onRail && !sc.direct && sc.mode === 'chase' ? this.navigation.paths[sc.path] : undefined;
       const eligible = lane?.kind === 'lane' && (lead || !sc.support) && !sc.queueRecovery && !sc.pitArmed &&
         !sc.boxing && !sc.rearTime && !sc.escapeT && !c.onViaduct && !ctx.onFoot && !ctx.hidden;
+      const teamPass = lead && eligible && !sc.turnSide && !lane.ring && sc.grip >= 0.95 && Math.abs(sc.bend) <= 0.025 &&
+        !this.neighbors.some(other => other !== c && other.role === 'police' && other.alive &&
+          Math.abs(other.roadY - c.roadY) <= VERT_GATE && other.pos.distanceToSquared(c.pos) < 18 ** 2);
       const approach = this.navigation.solo && eligible;
-      if (approach && !sc.turnSide) releaseDepartingCar(sc, lane, this.aim, scan, this.neighbors, ctx);
-      if (approach && v > SQUEEZE_SPEED && !scan.blocker) {
-        scanBend(sc, lane, this.neighbors, scan, look);
+      const anticipate = approach || teamPass;
+      if (anticipate && !sc.turnSide) releaseDepartingCar(sc, lane, this.aim, scan, this.neighbors, ctx);
+      if (anticipate && v > SQUEEZE_SPEED && !scan.blocker) {
+        scanBend(sc, lane, this.neighbors, scan, teamPass ? Math.min(scan.reach, look + v * PASS_ALIGNMENT_S) : look);
       }
       const blocker = this.scan.blocker;
       const ignored = blocker !== null && sc.direct && blocker === ctx.player;
       if (sc.trace && blocker && !ignored) sc.trace.leader = { id: blocker.id, role: blocker.role, gap: scan.gap };
       const along = blocker ? blocker.vel.x * Math.sin(c.angle) + blocker.vel.y * Math.cos(c.angle) : 0;
-      const alignment = approach && blocker?.role === 'traffic' ? PASS_ALIGNMENT_S + c.spec.wid / OVERTAKE_RATE : PASS_ALIGNMENT_S;
+      const alignment = anticipate && blocker?.role === 'traffic' ? PASS_ALIGNMENT_S + c.spec.wid / OVERTAKE_RATE : PASS_ALIGNMENT_S;
       const passLook = sc.mode === 'chase'
         ? Math.min(scan.reach, look + alignment * Math.max(0, v - along))
         : look;
@@ -121,16 +125,19 @@ export class StreetPassing {
       const bypass = teammate && along < 5 && (heldUp || (sc.direct && sc.wing)) &&
         !teammate.passing && !teammate.turnSide && teammate.mode !== 'reverse' && !teammate.boxing;
       if (eligible && !sc.turnSide && (!blocker || blocker.role === 'traffic') &&
-          (!lead || !this.neighbors.some(other => other !== c && other.role === 'police' &&
-            other.alive && Math.abs(other.roadY - c.roadY) <= VERT_GATE && other.pos.distanceToSquared(c.pos) < 18 * 18))) {
+          (!lead || teamPass)) {
         const planner = sc.passPlan ??= new SoloPass();
         target = planner.plan(sc, lane, this.neighbors, ctx, this.walls, this.deps.city);
         if (target) sc.want = sc.desire = Math.min(sc.want, planner.speed);
       } else sc.passPlan?.reset();
-      if (!target && canPass && (sc.queueRecovery || (slowed && (blocker?.role !== 'police' || bypass)) || sc.passing)) {
-        target = this.freeLane(sc, ctx, passLook, scan.gap);
+      if (sc.queueRecovery && !target && !sc.passing && this.canResume(sc, ctx)) {
+        sc.queueRecovery = false;
+        sc.rebindT = 0;
       }
-      if (approach && sc.passing && Math.abs(sc.offset) >= c.spec.wid && target * sc.offset <= 0 &&
+      if (!target && canPass && (sc.queueRecovery || (slowed && (blocker?.role !== 'police' || bypass)) || sc.passing)) {
+        target = this.freeLane(sc, ctx, passLook, scan.gap, teamPass);
+      }
+      if (anticipate && sc.passing && Math.abs(sc.offset) >= c.spec.wid && target * sc.offset <= 0 &&
           !sc.turnSide && alongsideTraffic(sc, this.neighbors) &&
           bendPassClear(sc, lane, sc.offset, GAP_ENTRY_MIN, this.walls, this.deps.city) &&
           clearVehiclePath(c, this.neighbors, this.aim.x, this.aim.z, false)) {
@@ -154,16 +161,32 @@ export class StreetPassing {
         }
       }
     }
-    if (sc.queueRecovery && !target && !this.scan.blocker) sc.queueRecovery = false;
+    if (sc.queueRecovery && !target && !this.scan.blocker) {
+      sc.queueRecovery = false;
+      if (!this.navigation.solo) sc.rebindT = 0;
+    }
     sc.passing = target !== 0;
     const rate = sc.mode === 'chase' && c.type === 'interceptor-c5' ? OVERTAKE_RATE * 1.15 : OVERTAKE_RATE;
     if (sc.onRail) sc.offset += clamp(target - sc.offset, -rate * dt, rate * dt);
     else sc.offset = target;
   }
 
+  private canResume(sc: StreetCop, ctx: PoliceContext): boolean {
+    const c = sc.car, leader = this.scan.blocker;
+    if (this.navigation.solo || sc.mode !== 'chase' || sc.turnSide || sc.rearTime || sc.escapeT ||
+        sc.pitArmed || sc.boxing || sc.squeezing || ctx.onFoot || ctx.hidden || c.stun > 0 ||
+        c.speed < 0 || !Number.isFinite(sc.passAngle) || Math.cos(c.angle - sc.passAngle) < 0.95 ||
+        leader?.role !== 'traffic' || Math.cos(c.angle - leader.angle) < 0.9) return false;
+    const reach = GAP_ENTRY_MIN + c.speed * c.speed / (2 * c.spec.brake * GAP_BRAKE_SHARE);
+    if (this.scan.gap < reach + c.spec.len || leader.speed < c.speed) return false;
+    const x = c.pos.x + Math.sin(c.angle) * reach, z = c.pos.y + Math.cos(c.angle) * reach;
+    return this.walls.clearPath(c, x, z, c.spec.wid / 2, true, Math.ceil(reach / 2)) &&
+      clearVehiclePath(c, this.neighbors, x, z, false);
+  }
+
   /** Legacy gapPlan on the lane frame: lateral offset (left +) of the free slot nearest the current line, 0 when the own line is free. */
 
-  private freeLane(sc: StreetCop, ctx: PoliceContext, look: number, gap: number): number {
+  private freeLane(sc: StreetCop, ctx: PoliceContext, look: number, gap: number, teamPass: boolean): number {
     const c = sc.car;
     let dx = Math.sin(c.angle), dz = Math.cos(c.angle), ox = c.pos.x, oz = c.pos.y;
     if (sc.onRail && !sc.direct) {
@@ -221,8 +244,9 @@ export class StreetPassing {
       const encounter = Math.min(1.5, Math.max(0.25, fwd / Math.max(1, c.speed - along)));
       const travel = route ? route.dx(encounter) * lx + route.dz(encounter) * lz : lateralSpeed * 0.6;
       if (fits && route && Math.abs(lat) - Math.max(0, -Math.sign(lat) * travel) < ext + c.spec.wid * 0.5) fits = false;
-      const a = lat - ext - pad + Math.min(0, travel);
-      const b = lat + ext + pad + Math.max(0, travel);
+      const drift = teamPass && route ? lateralSpeed * Math.min(encounter, 0.6) : 0;
+      const a = lat - ext - pad + Math.min(0, travel, drift);
+      const b = lat + ext + pad + Math.max(0, travel, drift);
       if (b <= -right || a >= GAP_LEFT_M) continue;
       if (a < GAP_OWN_M && b > -GAP_OWN_M) entryGap = Math.min(entryGap, fwd - c.halfLen - o.halfLen);
       obstacle = o;
@@ -266,7 +290,8 @@ export class StreetPassing {
         const reach = tight ? entry : entry * 0.5;
         if (open > 0 && score < best && clearVehiclePath(c, this.neighbors,
           ox + dx * reach + lx * lat, oz + dz * reach + lz * lat, sc.direct) &&
-          (!sc.cornering || bendPassClear(sc, this.navigation.paths[sc.path]!, lat * DRIVE_SIDE, entry, this.walls, this.deps.city))) {
+          (!(sc.cornering || teamPass) || bendPassClear(sc, this.navigation.paths[sc.path]!, lat * DRIVE_SIDE, entry,
+            this.walls, this.deps.city, teamPass ? pass : 0))) {
           best = score;
           pick = lat;
           sc.squeezing = tight;

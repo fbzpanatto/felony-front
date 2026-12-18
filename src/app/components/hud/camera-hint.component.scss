@@ -1,0 +1,31 @@
+@use '../../styles/hud-ui' as hud;
+
+:host {
+  position: absolute;
+  top: var(--camera-hint-top, max(var(--margin), env(safe-area-inset-top)));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(350px, 94vw);
+  pointer-events: none;
+  z-index: 4;
+}
+
+aside {
+  @include hud.panel;
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  text-align: center;
+  text-transform: none;
+  font-size: clamp(11px, 1vw, 13px);
+  font-weight: 500;
+  line-height: 1.35;
+  border-top-color: var(--lime);
+}
+
+strong { color: var(--lime); text-transform: uppercase; letter-spacing: .06em; }
+b { color: white; }
+@media (prefers-reduced-motion: no-preference) {
+  aside { animation: dismiss .3s 6.7s forwards; }
+  @keyframes dismiss { to { opacity: 0; } }
+}

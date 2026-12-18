@@ -526,9 +526,10 @@ export class StreetPolice {
       const dx = c.pos.x - player.pos.x, dz = c.pos.y - player.pos.y;
       const d2 = dx * dx + dz * dz;
       const cull = over > 0 && d2 > CONFIG.RUSH_CULL_DIST * CONFIG.RUSH_CULL_DIST;
-      if (cull) over--;
       const pursuing = heat > 0 && (this.navigation.solo || (c.onPlaceRoad || heat < 1) && !this.sense.trailCold()) && !this.foot.parked.has(c);
-      if (cull || (!pursuing && d2 > CONFIG.DESPAWN * CONFIG.DESPAWN)) {
+      if ((cull || (!pursuing && d2 > CONFIG.DESPAWN * CONFIG.DESPAWN))
+        && this.deps.hidden(c.pos.x, c.pos.y, HIDDEN_R, c.roadY)) {
+        if (cull) over--;
         this.stats.despawned++;
         this.stow(sc);
         continue;

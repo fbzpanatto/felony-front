@@ -1,3 +1,5 @@
+import type { BusDriver } from '../../../services/game/bus-driver';
+import { BUS_STOPS } from '../../../services/places/campos-town/bus-line';
 import { CAMPOS_TOP, TAUBATE } from '../../../models/world-descriptor';
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { DistrictPoint } from '../../../models/organic-district-geometry';
@@ -28,6 +30,19 @@ const RIM = 0.94;
 })
 export class StreetMapComponent {
   readonly world = input.required<DriveWorld>();
+  readonly bus = input<BusDriver>();
+  protected readonly stops = computed(() => {
+    const driver = this.bus();
+    if (!driver?.stop()) return [];
+    const { x, z, scale } = this.view();
+    return BUS_STOPS.flatMap((stop, index) => {
+      if (!streetMapContains(this.origin(), stop.x, stop.z)) return [];
+      const left = 50 + (stop.x - x) * scale / WIDTH * 100;
+      const top = 50 + (stop.z - z) * scale / HEIGHT * 100;
+      if (left < 2 || left > 98 || top < 3 || top > 97) return [];
+      return [{ stop, index, left, top, active: driver.stop() === stop }];
+    });
+  });
   private readonly state = inject(GameStateService);
   private readonly police = inject(PoliceService);
   private readonly city = inject(CityService);
@@ -255,6 +270,7 @@ export class StreetMapComponent {
       g.strokeRect(minX, minZ, maxX - minX, maxZ - minZ);
     }
     if (world.tiles && !world.tiles.size) {
+      g.lineCap = g.lineJoin = 'round';
       g.lineWidth = 6;
       g.strokeStyle = '#546274';
       g.stroke(streetMapRoads(world.lanes, this.view()));

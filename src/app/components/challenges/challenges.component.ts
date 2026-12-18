@@ -1,3 +1,4 @@
+import { CameraHintComponent } from '../hud/camera-hint.component';
 import { driftBreakdown } from './drift-breakdown';
 import { scoreWeights } from '../../services/challenges/drift-score';
 import { DriftPerformanceComponent } from './drift-performance.component';
@@ -18,7 +19,7 @@ import { MEDALS, RANK_LIMIT_MS } from '../../services/challenges/course';
 @Component({
   selector: 'app-challenges',
   standalone: true,
-  imports: [DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent],
+  imports: [CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent],
   templateUrl: './challenges.component.html',
   styleUrl: './challenges.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

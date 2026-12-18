@@ -3,6 +3,7 @@ import { Breakable } from './breakables';
 import { addDistanceModels, batchModel, type BatchModels } from './building-lod';
 import { STATIC_SHADOW } from '../graphics/shadow-cache';
 import * as THREE from 'three';
+import { installDriveCutaway } from '../graphics/drive-cutaway';
 import { spawnOccluder } from './spawn-occluder';
 import { wallSurfaceAlpha } from '../graphics/wall-surface';
 import { GraphicsService } from '../graphics.service';
@@ -250,6 +251,7 @@ export class ChunkMesh {
 
       if (vertexCount === 0) continue;
 
+      installDriveCutaway(mat, this.graphics.driveTarget);
       const batchMesh = new THREE.BatchedMesh(list.length, vertexCount, indexCount, mat);
       ownedBatches.push(batchMesh);
       if (prep.organic) {

@@ -1,3 +1,4 @@
+import { CameraHintComponent } from './camera-hint.component';
 import { TestDriveComponent } from '../test-drive/test-drive.component';
 import { DriftMeterComponent } from './drift-meter/drift-meter.component';
 import { PauseMenuComponent } from './pause-menu/pause-menu.component';
@@ -30,7 +31,7 @@ const MAPA_RAIO = 250;
 @Component({
   selector: 'app-hud',
   standalone: true,
-  imports: [TestDriveComponent, DriftMeterComponent, PauseMenuComponent, PoliceInstrumentsComponent, SpeedometerComponent, CommonModule, DecimalPipe, MissionPhoneComponent, WorkshopComponent, GarageManagerComponent, GarageAppComponent, CardexComponent, StickerRewardComponent, DevMenuComponent, DevTelemetryDialogComponent, StreetMapComponent],
+  imports: [CameraHintComponent, TestDriveComponent, DriftMeterComponent, PauseMenuComponent, PoliceInstrumentsComponent, SpeedometerComponent, CommonModule, DecimalPipe, MissionPhoneComponent, WorkshopComponent, GarageManagerComponent, GarageAppComponent, CardexComponent, StickerRewardComponent, DevMenuComponent, DevTelemetryDialogComponent, StreetMapComponent],
   templateUrl: './hud.component.html',
   styleUrls: ['./hud.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush

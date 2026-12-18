@@ -84,6 +84,9 @@ canvas:focus-visible + .map-center { display: block; }
   line-height: 1;
 }
 .map-pin svg { width: 15px; height: 15px; fill: currentColor; }
+.bus-pin { padding: 4px; color: #8ceaff; }
+.bus-pin:not(:hover, :focus-visible, .active) span { display: none; }
+.bus-pin:is(:hover, :focus-visible, .active) { z-index: 2; }
 .map-pin.active, .gps-status { color: #ffcc62; }
 .map-pin.active { border-color: #ffcc62; }
 .map-player { position: absolute; z-index: 1; width: 24px; height: 24px; translate: -50% -50%; pointer-events: none; fill: #8ee9ff; stroke: #142733; stroke-width: 2; }

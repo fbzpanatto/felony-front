@@ -57,6 +57,13 @@ export class ThreePointTurn {
   }
 }
 
+export interface TurnOrigin {
+  pos: Vector2;
+  angle: number;
+  speed: number;
+  delay: number;
+}
+
 export class StreetTurnaround {
   context?: PoliceContext;
   private readonly pose = new Vector2();
@@ -66,12 +73,13 @@ export class StreetTurnaround {
 
   constructor(private readonly city: Pick<CityService, 'collideBuildings' | 'collideSignals'>) {}
 
-  clear(car: Vehicle, neighbors: readonly Vehicle[], side: number, sweep: number): boolean {
-    const { angle, pos, spec } = car;
+  clear(car: Vehicle, neighbors: readonly Vehicle[], side: number, sweep: number, origin?: TurnOrigin): boolean {
+    const { spec } = car;
+    const { angle, pos, speed } = origin ?? car;
     const fx = Math.sin(angle), fz = Math.cos(angle);
-    const brakeDistance = car.speed > TURNAROUND_STEER_SPEED
-      ? (car.speed ** 2 - TURNAROUND_SPEED ** 2) / (2 * spec.brake * 0.8) : 0;
-    const brakeTime = brakeDistance / Math.max(1, (car.speed + TURNAROUND_SPEED) / 2);
+    const brakeDistance = speed > TURNAROUND_STEER_SPEED
+      ? (speed ** 2 - TURNAROUND_SPEED ** 2) / (2 * spec.brake * 0.8) : 0;
+    const brakeTime = brakeDistance / Math.max(1, (speed + TURNAROUND_SPEED) / 2);
     const fade = 1 - CONFIG.STEER_SPEED_FADE * (TURNAROUND_SPEED / spec.maxSpeed) ** CONFIG.STEER_SPEED_CURVE;
     const radius = Math.max(car.wheelbase / Math.tan(spec.steerMax * fade), TURNAROUND_SPEED ** 2 / (9.81 * spec.maxLateralG));
     const arcDistance = sweep * radius;
@@ -83,22 +91,24 @@ export class StreetTurnaround {
       this.pose.set(pos.x + fx * straight + side * radius * (fz - Math.cos(yaw)),
         pos.y + fz * straight + side * radius * (Math.sin(yaw) - fx));
       const time = brakeTime * (straight / (brakeDistance || 1)) + arc / TURNAROUND_SPEED;
-      if (!this.poseClear(car, neighbors, yaw, time)) return false;
+      if (!this.poseClear(car, neighbors, yaw, time + (origin?.delay ?? 0))) return false;
     }
     return true;
   }
 
-  threePointClear(car: Vehicle, neighbors: readonly Vehicle[], side: number, phase: 'center' | 'offset' | 'forward' | 'reverse'): boolean {
-    const { spec, angle, speed } = car;
+  threePointClear(car: Vehicle, neighbors: readonly Vehicle[], side: number, phase: 'center' | 'offset' | 'forward' | 'reverse',
+    origin?: TurnOrigin): boolean {
+    const { spec } = car;
+    const { angle, speed, pos } = origin ?? car;
     const radius = car.wheelbase / Math.tan(spec.steerMax);
     const planning = phase === 'center' || phase === 'offset';
     const run = planning ? speed * speed / (1.6 * spec.brake) : 0;
     const steps = Math.ceil(run / STEP_M);
-    this.pose.copy(car.pos);
+    this.pose.copy(pos);
     for (let i = 1; i <= steps; i++) {
       this.pose.x += Math.sin(angle) * run / steps;
       this.pose.y += Math.cos(angle) * run / steps;
-      if (!this.poseClear(car, neighbors, angle, i * run / steps / Math.max(1, speed / 2))) return false;
+      if (!this.poseClear(car, neighbors, angle, (origin?.delay ?? 0) + i * run / steps / Math.max(1, speed / 2))) return false;
     }
     const ends = phase === 'offset' ? OFFSET : CENTERED;
     let start = 0;
@@ -113,7 +123,7 @@ export class StreetTurnaround {
         this.pose.x += r * (Math.cos(yaw) - Math.cos(yaw + arc));
         this.pose.y += r * (Math.sin(yaw + arc) - Math.sin(yaw));
         const time = (start + (i + 1) * Math.abs(arc)) * radius / MANEUVER_SPEED;
-        if (!this.poseClear(car, neighbors, yaw + arc, time)) return false;
+        if (!this.poseClear(car, neighbors, yaw + arc, time + (origin?.delay ?? 0))) return false;
       }
       start = end;
     }

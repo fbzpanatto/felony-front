@@ -18,8 +18,8 @@ import { drawStation, drawTollPlaza, padMesh, sitePlacement, TollArms, tollSign,
 
 const SERRA_HALF_TILE = -144;
 const LOAD_Z = -900;
-// Campos owns the first 12 km from the summit. Leave 9 km to preload the connecting corridor.
-const DESCENT_LOAD_Z = CAMPOS_TOP.z + 3000;
+// Campos renders the summit, but its map and traffic need the corridor lanes before the city exit.
+const DESCENT_LOAD_Z = CAMPOS_TOP.z - 5 * TILE_DEPTH_M;
 const KEEP_TILES = 1;
 const EVICT_TILES = 2;
 const LOOK_AHEAD_M = 400;
@@ -33,6 +33,7 @@ const halfKey = (ix: number, iz: number): string => ix + ',' + iz;
 
 export interface Sp070LaneHost {
   ports(): readonly Sp070Port[] | null;
+  pumpLanes?(): boolean;
   add(key: string, lanes: StreetTileLanes): void;
   drop(key: string): void;
   site?(draw: (bk: Buckets) => void, at: SitePlacement): Chunk;
@@ -145,6 +146,13 @@ export class Sp070Stream {
         await pause();
       }
       if (this.failed) return null;
+      // A direct start skips the normal approach that loads the lane atlas.
+      while (this.streamLanes(x, z)) {
+        this.host?.pumpLanes?.();
+        await pause();
+      }
+      if (this.lanesFailed) return null;
+      while (this.host?.pumpLanes?.()) await pause();
       this.mountSites(x,z);
       markStaticShadowDirty();
       return this.road;

@@ -10,6 +10,16 @@ function available(sc: StreetCop): boolean {
     !sc.squeezing && !sc.pitReady && !sc.pitArmed && !sc.boxing && sc.jamT < 0.3;
 }
 
+function following(sc: StreetCop, sense: StreetSense): boolean {
+  const c = sc.car;
+  if (!sc.close || sc.mode !== 'chase' || !c.alive || c.parked || c.stun > 0 || c.speed < 3 ||
+      sc.jamT > 0.3 || sc.turnSide || sc.queueRecovery || sc.escapeT || sc.rearTime || sc.reverseT) return false;
+  const dx = sense.anchor.x - c.pos.x, dz = sense.anchor.y - c.pos.y;
+  const ahead = dx * Math.sin(c.angle) + dz * Math.cos(c.angle);
+  return ahead > 0 && (sc.seenAge < 0.5 || sc.onRail && ahead * c.speed >
+    dx * sense.observedVelocity.x + dz * sense.observedVelocity.y);
+}
+
 export function straightExit(paths: readonly StreetPath[], lane: StreetPath): number {
   const k = lane.fx.length - 1;
   let best = -1, alignment = -0.25;
@@ -110,25 +120,29 @@ export class PursuitFlank {
       if (lane.kind === 'lane') this.exits.set(exit, distance / speed);
       distance += lane.kind === 'connector' ? lane.length * Math.max(1, speed / 15) : lane.length;
     }
-    if (this.unit) {
-      if (!this.exits.has(this.route[this.route.length - 1]!)) this.reset();
+    if (!this.exits.size) {
+      if (this.unit) this.reset();
       return;
     }
-    if (!this.exits.size) return;
     let leader: StreetCop | undefined, nearest = Infinity;
     for (const sc of list) {
-      if (sc.mode !== 'chase' || !sc.car.alive || sc.jamT > 0.3 || sc.turnSide || sc.car.stun > 0) continue;
+      if (sc === this.unit || !following(sc, sense)) continue;
       const distance = sc.car.pos.distanceToSquared(sense.anchor);
       if (distance < nearest || (distance === nearest && sc.s > (leader?.s ?? 0))) {
         nearest = distance;
         leader = sc;
       }
     }
+    if (this.unit) {
+      if (!leader || !this.exits.has(this.route[this.route.length - 1]!)) this.reset();
+      return;
+    }
     if (!leader) return;
+    const pressure = nearest < 65 ** 2 && leader.seenAge < 0.5;
     let attempts = 0, wing: StreetCop | undefined, route: number[] | undefined;
     for (let i = 0; i < list.length; i++) {
       const sc = list[this.cursor++ % list.length]!;
-      if (sc === leader || sc.coverExit >= 0 || sc.support === 3 || !available(sc) || sc.direct || sc.next < 0) continue;
+      if (sc === leader || (sc.close && !pressure) || sc.coverExit >= 0 || sc.support === 3 || !available(sc) || sc.direct || sc.next < 0) continue;
       const road = paths[sc.path]!;
       const remaining = road.length - sc.s;
       if (road.kind !== 'lane' || !road.succ.length || remaining < 8 || remaining > Math.max(90, Math.min(180, sc.car.speed * 5))) continue;

@@ -1,4 +1,4 @@
-import { CAPIVARI_LINE, BUS_DWELL_MS, BUS_RADIUS } from '../../src/app/services/places/campos-town/bus-line';
+import { BUS_STOPS, BUS_DWELL_MS, BUS_RADIUS } from '../../src/app/services/places/campos-town/bus-line';
 import { parentPort } from 'node:worker_threads';
 import { DEFAULT_STREET_SEED, loadPlaces, makeWorld, stickerId } from './world';
 import { streetServiceAt } from '../../src/app/services/city/street-service-zone';
@@ -16,7 +16,7 @@ globalThis.fetch = (async (url: string) => {
 const world = makeWorld(DEFAULT_STREET_SEED);
 const places = loadPlaces(DEFAULT_STREET_SEED).catch((error: unknown) => console.warn('Street lane loading failed', error));
 const methods = {
-  busLine: () => ({ stops: CAPIVARI_LINE, dwellMs: BUS_DWELL_MS, radius: BUS_RADIUS }),
+  busLine: () => ({ stops: BUS_STOPS.map(({ x, y, z, metres, first, size }) => ({ x, y, z, metres, first, size })), dwellMs: BUS_DWELL_MS, radius: BUS_RADIUS }),
   spawn: () => world.spawn,
   homes: world.garageHomes,
   canDeposit: ({ x, y, z }: { x: number; y: number; z: number }) => {

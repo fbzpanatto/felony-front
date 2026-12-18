@@ -48,6 +48,9 @@ export class StreetCop implements Watcher, PitCop {
   turnSide = 0;
   turnHeading = 0;
   turnScan = 0;
+  openingPath = -1;
+  openingS = 0;
+  openingScan = 0;
   rebindT = 0;
   offset = 0;
   passPlan?: SoloPass;

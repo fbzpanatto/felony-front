@@ -7,10 +7,10 @@
     <nav class="main-navigation" aria-label="Jogar e explorar">
       <button class="start-game-btn" (click)="startGame()"><span>{{ selectedCar() ? 'INICIAR JOGO' : 'INICIAR A PÉ' }}</span><kbd aria-hidden="true">ENTER</kbd></button>
       @if (auth.isTester()) {
-        <button class="menu-link" (click)="pilot.showModal()"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M2 10h7m6 0h7M12 15v7"/></svg><span>PILOTO DE TESTES</span></button>
-        <dialog #pilot (cancel)="panel.busy() && $event.preventDefault()" class="pilot" aria-label="Piloto de testes">
+        <button class="menu-link" (click)="pilot.showModal(); panel.openPicker()"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M2 10h7m6 0h7M12 15v7"/></svg><span>PILOTO DE TESTES</span></button>
+        <dialog #pilot (cancel)="panel.busy() && $event.preventDefault()" (close)="panel.pickerOpen.set(false)" class="pilot" aria-label="Piloto de testes">
           <app-test-drive #panel [cars]="cars" />
-          <button type="button" [disabled]="panel.busy()" (click)="pilot.close()">VOLTAR</button>
+          <button type="button" [disabled]="panel.busy()" (click)="pilot.close()" aria-label="Fechar piloto de testes">×</button>
         </dialog>
       }
       <button class="menu-link" (click)="challenges.open()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 22V3h18l-4 6 4 6H3M9 3v12M15 3v12M3 9h14"/></svg><span>DESAFIOS DRIFT</span></button>

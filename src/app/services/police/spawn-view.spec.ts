@@ -1,3 +1,4 @@
+import { MountainCamera } from '../graphics/mountain-camera';
 import * as THREE from 'three';
 import { renderOrigin } from '../graphics/render-origin';
 import { SpawnView } from './spawn-view';
@@ -15,6 +16,15 @@ describe('Police spawn visibility', () => {
     camera.lookAt(0, 1.5, 0);
     solids = [];
     view = new SpawnView(() => camera, () => [{ spawnOccluders: solids }]);
+  });
+
+  it('keeps drive camera cutaways clear even behind opaque boxes', () => {
+    camera = new MountainCamera(60, 16 / 9, 0.5, 2000);
+    camera.position.set(0, 4, -10);
+    camera.lookAt(0, 1.5, 0);
+    solids.push(box(-10, 0, 30, 10, 20, 50));
+    expect(view.hidden(0, 100, 5)).toBeFalse();
+    expect(view.hidden(0, -100, 5)).toBeTrue();
   });
 
   it('rejects an open street ahead and allows an unseen street behind', () => {

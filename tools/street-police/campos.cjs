@@ -7,6 +7,9 @@ const { outputFiles } = buildSync({
     import './challenges/mountain/campos-fixture';
     export { CONFIG } from '../models/constants';
     export { factorySpec } from './api/vehicle-spec';
+    export { StreetTraffic } from './traffic/street/street-traffic';
+    export { VehicleCollisions } from './game/vehicle-collisions';
+    export { TrafficSensors } from './traffic/sensors';
     export { TrafficForecast } from './traffic/street/traffic-forecast';
     export { loadCorridor } from './places/taubate/corridor';
     export { buildCarriageway, assembleSp070, sp070ExitX } from './places/sp070/sp070-road';
@@ -35,7 +38,7 @@ const { outputFiles } = buildSync({
     export { StreetWallSight } from './police/street/street-wall-sight';
     export { StreetPit } from './police/street/street-pit';
     export { drain } from './city/street-pacer';
-    export { mulberry32 } from '../models/utils';
+    export { mulberry32, checkOBBCollision } from '../models/utils';
     export { Vehicle } from '../models/vehicle';
     export { escalationFor } from '../models/escalation';
     export { WaveHeat } from './game/wave-heat';
@@ -203,6 +206,10 @@ function checkShortcuts() {
   }
   console.log('shortcuts', { rejected, clear });
   assert(rejected > 0 && clear > 0);
+}
+if (process.argv.includes('--yield')) {
+  require('./yield.cjs')({ api, paths, setup, place, dt });
+  return;
 }
 if (process.argv.includes("--replay")) {
   require("./replay.cjs")({ api, paths, place, setup, dt }, process.argv[process.argv.indexOf("--replay") + 1]);

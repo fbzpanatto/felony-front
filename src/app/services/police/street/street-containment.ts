@@ -64,7 +64,8 @@ export class StreetContainment {
       const dx = c.pos.x - player.pos.x, dz = c.pos.y - player.pos.y;
       if (Math.abs(dx * fz - dz * fx) > BOX_LATERAL) continue;
       const along = dx * fx + dz * fz;
-      if (along < -2 && along > -BOX_RANGE) rear = true;
+      if (along < -2 && along > -BOX_RANGE && unit.jamT < 0.3 && !unit.rearTime && !unit.reverseT &&
+        crestClear(player, c)) rear = true;
       if ((!select && unit !== previous) || c.type === 'swat' ||
         along < (unit === previous ? 3 : boxSpacing(player)) || along > BOX_RANGE || !crestClear(player, c)) continue;
       if (unit !== previous && along >= nearest) continue;

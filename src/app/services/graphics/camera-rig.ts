@@ -8,7 +8,7 @@ import { applyIsoFrustum } from './scene-rig';
 import { angleDamp, clamp } from '../../models/utils';
 import { ThreatIndicator, ThreatPoint } from './threat-indicator';
 import { BustMeter } from './bust-meter';
-import { MountainCamera } from './mountain-camera';
+import { MountainCamera, minimumDriveElevation } from './mountain-camera';
 import { ThirdPersonCamera } from './third-person-camera';
 
 const MIN_CAMERA_ZOOM = 0.30;
@@ -39,12 +39,13 @@ export abstract class CameraRig {
   readonly mountainCameraExperiment = signal(false);
   readonly mountainCameraFollow = signal(true);
   private mountainYaw?: number;
+  readonly driveTarget = { value: new THREE.Vector4(0, 0, 0, 0) };
   private readonly mountainView = new MountainCamera(40, 1, 0.5, 2000);
   private readonly cameraBack = new THREE.Vector3();
   private mountainBlend = 0;
   private mountainRoll = 0;
   private travelYaw = 0;
-  private orbitHold = 0;
+  private mountainPitch = 0;
   private draggingOrbit = false;
   private isoYawBeforeMountain?: number;
 
@@ -54,6 +55,7 @@ export abstract class CameraRig {
   }
 
   setMountainCamera(heading?: number): void {
+    this.spawnViewReady = false;
     if (heading === undefined) {
       if (this.mountainYaw !== undefined && this.isoYawBeforeMountain !== undefined) this.isoYaw = this.isoYawBeforeMountain;
       this.mountainYaw = undefined;
@@ -71,7 +73,7 @@ export abstract class CameraRig {
     this.mountainBlend = 0;
     this.mountainRoll = 0;
     this.travelYaw = this.mountainYaw ?? 0;
-    this.orbitHold = 0;
+    this.mountainPitch = 0;
     this.draggingOrbit = false;
   }
   private mouseLookWanted = false;
@@ -160,12 +162,12 @@ export abstract class CameraRig {
       dragX = e.clientX;
       dragY = e.clientY;
       if (!yaw && !pitch) return;
+      if (this.draggingOrbit && (!dragged || document.pointerLockElement === canvas)) return;
       this.rotateCamera(yaw, pitch);
     });
     const endDrag = (e: PointerEvent) => {
       if (e.pointerId !== dragPointer) return;
       dragPointer = undefined;
-      if (this.draggingOrbit && dragged) this.orbitHold = 1.2;
       this.draggingOrbit = false;
     };
     const lockLook = () => this.requestMouseLook();
@@ -175,8 +177,10 @@ export abstract class CameraRig {
         this.camThirdPerson?.resetOrbit();
         return;
       }
-      if (this.mountainYaw !== undefined) this.setMountainCamera(this.showcasePose.angle);
-      else this.isoYaw = 0;
+      if (this.mountainYaw !== undefined) {
+        this.mountainCameraFollow.set(true);
+        this.setMountainCamera(this.showcasePose.angle);
+      } else this.isoYaw = 0;
       this.spawnViewReady = false;
     });
     window.addEventListener('keydown', lockLook);
@@ -227,6 +231,7 @@ export abstract class CameraRig {
   }
 
   resetCamera(): void {
+    this.driveTarget.value.w = 0;
     this.setMountainCamera();
     this.thirdPersonWanted = false;
     this.camThirdPerson?.resetOrbit();
@@ -244,7 +249,8 @@ export abstract class CameraRig {
   private rotateCamera(yaw: number, pitch = 0): void {
     if (this.activeCamera !== this.camThirdPerson && this.mountainYaw !== undefined) {
       this.mountainYaw += yaw;
-      this.orbitHold = 1.2;
+      this.mountainCameraFollow.set(false);
+      this.mountainPitch = clamp(this.mountainPitch + pitch, -0.54, 0.72);
     } else if (this.activeCamera === this.camIso) this.isoYaw += yaw;
     else this.camThirdPerson?.orbit(yaw, pitch);
     this.spawnViewReady = false;
@@ -320,23 +326,20 @@ export abstract class CameraRig {
       }
     }
 
+    const manual = this.mountainYaw !== undefined && !this.mountainCameraFollow();
     if (this.mountainYaw !== undefined) {
       if (spd > 3) {
         const rear = Math.atan2(-vz, -vx);
         this.travelYaw = angleDamp(this.travelYaw, rear, 3, dt);
       }
-      if (!this.draggingOrbit) {
-        const followDt = Math.max(0, dt - this.orbitHold);
-        this.orbitHold = Math.max(0, this.orbitHold - dt);
-        if (this.mountainCameraFollow() && spd > 3 && followDt > 0) {
-          const next = angleDamp(this.mountainYaw, this.travelYaw, 2.3, followDt);
-          this.mountainYaw += clamp(next - this.mountainYaw, -1.5 * followDt, 1.5 * followDt);
-        }
+      if (!this.draggingOrbit && this.mountainCameraFollow() && spd > 3) {
+        const next = angleDamp(this.mountainYaw, this.travelYaw, 2.3, dt);
+        this.mountainYaw += clamp(next - this.mountainYaw, -1.5 * dt, 1.5 * dt);
       }
       const blend = 1 - Math.exp(-2 * dt);
       this.mountainBlend += (1 - this.mountainBlend) * blend;
       const lateralSpeed = vx * Math.cos(angle) - vz * Math.sin(angle);
-      const roll = clamp(lateralSpeed / 15, -1, 1) * 0.022;
+      const roll = manual ? 0 : clamp(lateralSpeed / 15, -1, 1) * 0.022;
       this.mountainRoll += (roll - this.mountainRoll) * blend;
       tx -= 4 * this.mountainBlend * Math.cos(this.mountainYaw);
       tz -= 4 * this.mountainBlend * Math.sin(this.mountainYaw);
@@ -351,7 +354,7 @@ export abstract class CameraRig {
 
     const speedD = CONFIG.CAM_ISO_D * (1 - lead) + CONFIG.CAM_ISO_D_FAST * lead;
     const heatD = CONFIG.CAM_ISO_D + (CONFIG.CAM_ISO_D_FAST - CONFIG.CAM_ISO_D) * this.pursuitHeat01;
-    const baseWantD = Math.max(speedD, onFoot ? CONFIG.CAM_ISO_D : heatD);
+    const baseWantD = manual ? CONFIG.CAM_ISO_D : Math.max(speedD, onFoot ? CONFIG.CAM_ISO_D : heatD);
     const wantD = baseWantD * this.userZoomMult;
     this.camD += (wantD - this.camD) * (1 - Math.exp(-CAM_ZOOM_SMOOTH * dt));
 
@@ -369,12 +372,34 @@ export abstract class CameraRig {
     const cosY = Math.cos(yaw);
     const sinY = Math.sin(yaw);
     const driftYaw = this.mountainYaw;
-    const run = Math.hypot(ox, oz);
+    let run = Math.hypot(ox, oz);
+    let cameraHeight = driftYaw === undefined ? oy : THREE.MathUtils.lerp(oy, CONFIG.CAM_DRIFT_HEIGHT, this.mountainBlend);
+    const pullback = THREE.MathUtils.lerp(3, 1, this.mountainBlend);
+    const pitch = manual ? this.mountainPitch : 0;
+    const horizon = THREE.MathUtils.smoothstep(-pitch, 0, 0.54);
+    const halfHeight = Math.min(this.camIso.top, 32 - 17 * horizon, (54 - 27 * horizon) / aspect);
+    if (driftYaw !== undefined) {
+      const limit = 0.38 * halfHeight * Math.min(1, aspect);
+      const offset = Math.hypot(this.camFocus.x - px, this.camFocus.z - pz);
+      if (offset > limit) {
+        this.camFocus.x = px + (this.camFocus.x - px) * limit / offset;
+        this.camFocus.z = pz + (this.camFocus.z - pz) * limit / offset;
+      }
+    }
+    const shift = 0.26 * horizon;
+    if (driftYaw !== undefined) {
+      const radius = Math.hypot(run, cameraHeight);
+      const floor = minimumDriveElevation(radius * pullback, halfHeight * (1 + shift), halfHeight * aspect, CONFIG.TRAFFIC_DESPAWN - 40);
+      const base = Math.max(floor, Math.atan2(cameraHeight, run));
+      const elevation = pitch < 0 ? THREE.MathUtils.lerp(base, floor, -pitch / 0.54) : Math.min(1.4, base + pitch);
+      run = radius * Math.cos(elevation);
+      cameraHeight = radius * Math.sin(elevation);
+    }
     const cameraX = driftYaw === undefined ? ox * cosY - oz * sinY : run * Math.cos(driftYaw);
     const cameraZ = driftYaw === undefined ? ox * sinY + oz * cosY : run * Math.sin(driftYaw);
     this.camIso.position.set(
       this.camFocus.x - renderOrigin.x + cameraX + this.shakeOffset.x,
-      (driftYaw === undefined ? oy : THREE.MathUtils.lerp(oy, CONFIG.CAM_DRIFT_HEIGHT, this.mountainBlend)) + fy + this.shakeOffset.y,
+      cameraHeight + fy + this.shakeOffset.y,
       this.camFocus.z - renderOrigin.z + cameraZ + this.shakeOffset.z
     );
     this.camIso.lookAt(this.camFocus.x - renderOrigin.x, fy, this.camFocus.z - renderOrigin.z);
@@ -386,20 +411,22 @@ export abstract class CameraRig {
       const camera = this.mountainView;
       const height = this.camIso.position.y - fy;
       const distance = Math.hypot(run, height);
-      const pullback = THREE.MathUtils.lerp(3, 1, this.mountainBlend);
       camera.position.copy(this.camIso.position).addScaledVector(
         this.cameraBack.set(cameraX, height, cameraZ), pullback - 1
       );
       camera.quaternion.copy(this.camIso.quaternion);
       camera.rotateZ(this.mountainRoll);
-      camera.aspect = aspect;
-      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(this.camIso.top / (distance * pullback)));
-      camera.updateProjectionMatrix();
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfHeight / (distance * pullback)));
+      camera.setViewOffset(aspect, 1, 0, -shift, aspect, 1);
       this.setActiveCamera(camera);
     } else if (this.activeCamera !== this.camIso) {
       this.resetCamera();
     }
     this.updateSpeedBlur(dt, px, py, pz, onFoot ? 0 : spd, !onFoot && this.nitroOn);
+    const target = this.driveTarget.value;
+    if (this.activeCamera === this.mountainView && !menu && !onFoot) {
+      target.set(px - renderOrigin.x, py + 1, pz - renderOrigin.z, 1).applyMatrix4(this.activeCamera.matrixWorldInverse);
+    } else target.w = 0;
   }
 
   setNitro(on: boolean) {

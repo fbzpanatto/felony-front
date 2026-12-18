@@ -78,6 +78,7 @@
   </main>
 } @else if (game.screen() === 'drive' || game.screen() === 'paused') {
   <div class="instruments">
+    @if (game.cameraExperiment()) { <app-camera-hint style="--camera-hint-top: calc(var(--top) + 84px)" /> }
     @let road = game.roadHud();
     <div class="road-hud" aria-label="Perfil da SP-123">
       <svg viewBox="0 0 54 28" aria-hidden="true"><path d="M0 28 18 0 26 12 35 0 54 28H43L35 16 27 28 18 15 10 28Z"/></svg>

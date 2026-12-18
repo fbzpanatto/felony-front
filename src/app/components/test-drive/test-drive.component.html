@@ -1,34 +1,59 @@
 <form (ngSubmit)="submit()" (keydown)="!loop.testDrive() && $event.stopPropagation()">
-  <fieldset [disabled]="busy()">
-    @if (!loop.testDrive()) {
+  @if (!loop.testDrive()) {
+    <header>
       <h2>Piloto de testes</h2>
       <p>Todos os veículos e fronteiras liberados. Nada será salvo na conta.</p>
-      <label>Veículo
-        <select name="vehicle" [(ngModel)]="settings.vehicle">
-          @for (car of cars(); track car.id) { <option [value]="car.id">{{ car.name }}</option> }
-          <option value="semi">Cavalo mecânico</option>
-          <option value="interceptor">Patrulha</option>
-          <option value="interceptor-c5">Interceptor C5</option>
-          <option value="swat">Blindado SWAT</option>
-        </select>
-      </label>
-      <label>Preparação
-        <select name="upgraded" [(ngModel)]="settings.upgraded">
-          <option [ngValue]="false">Original de fábrica</option>
-          <option [ngValue]="true">Upgrade máximo · peças e PF</option>
-        </select>
-      </label>
-      <div class="switches">
-        <label><input type="checkbox" name="traffic" [(ngModel)]="settings.traffic"> Trânsito</label>
-        <label><input type="checkbox" name="police" [(ngModel)]="settings.police"> Polícia</label>
-      </div>
+    </header>
+  }
+  <fieldset [disabled]="busy()" [class.setup]="!loop.testDrive()">
+    @if (!loop.testDrive() && pickerOpen()) {
+      <section>
+        <div class="caption" id="pilot-vehicles">Escolha o veículo <span>{{ vehicles().length }} modelos</span></div>
+        <div #grid class="grid" role="radiogroup" aria-labelledby="pilot-vehicles">
+          @for (car of vehicles(); track car.id) {
+            <label class="tile" [title]="car.name">
+              <input type="radio" name="vehicle" [attr.aria-label]="car.name" [value]="car.id" [(ngModel)]="settings.vehicle">
+              <img [src]="photo(car.id)" alt="" width="82" height="82">
+              <span>{{ shortNames[car.id] ?? car.name }}</span>
+            </label>
+          }
+        </div>
+      </section>
     }
-    <label>{{ loop.testDrive() ? 'Destino do teleporte' : 'Ponto de partida' }}
-      <select name="destination" [(ngModel)]="settings.destination">
-        @for (spot of destinations; track spot.id) { <option [value]="spot.id">{{ spot.label }}</option> }
-      </select>
-    </label>
-    @if (error()) { <p role="alert">{{ error() }}</p> }
-    <button type="submit">{{ busy() ? 'CARREGANDO…' : loop.testDrive() ? 'TELEPORTAR' : 'INICIAR TESTE' }}</button>
+    <div class="options">
+      @if (!loop.testDrive()) {
+        @for (car of vehicles(); track car.id) {
+          @if (car.id === settings.vehicle) {
+            <div class="chosen"><img [src]="photo(car.id)" alt="" width="80" height="80">
+              <div><small>Selecionado</small><strong>{{ car.name }}</strong></div>
+            </div>
+          }
+        }
+        <label>Preparação
+          <select name="upgraded" [(ngModel)]="settings.upgraded">
+            <option [ngValue]="false">Original de fábrica</option>
+            <option [ngValue]="true">Upgrade máximo · peças e PF</option>
+          </select>
+        </label>
+      }
+      <label>{{ loop.testDrive() ? 'Destino do teleporte' : 'Ponto de partida' }}
+        <select name="destination" [(ngModel)]="settings.destination">
+          @for (spot of destinations; track spot.id) { <option [value]="spot.id">{{ spot.label }}</option> }
+        </select>
+      </label>
+      @if (!loop.testDrive()) {
+        <label class="time">Hora inicial
+          <select name="startHour" [(ngModel)]="settings.startHour">
+            @for (item of hours; track item.hour) { <option [ngValue]="item.hour">{{ item.label }}</option> }
+          </select>
+        </label>
+        <div class="switches">
+          <label><input type="checkbox" name="traffic" [(ngModel)]="settings.traffic"> Trânsito</label>
+          <label><input type="checkbox" name="police" [(ngModel)]="settings.police"> Polícia</label>
+        </div>
+      }
+      @if (error()) { <p role="alert">{{ error() }}</p> }
+      <button type="submit">{{ busy() ? 'CARREGANDO…' : loop.testDrive() ? 'TELEPORTAR' : 'INICIAR TESTE' }}</button>
+    </div>
   </fieldset>
 </form>

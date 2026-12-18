@@ -54,6 +54,11 @@ describe('Capivari passenger GLB', () => {
       expect(mesh.count).toBe(2);
       board(3.48);
       expect(mesh.visible).toBeFalse();
+      queues.update(.1, stop.x, stop.z, bus, { boardingStop: 0, boardingSeconds: 1, lastServed: 5 });
+      expect(mesh.count).toBe(6);
+      draw();
+      board(3.48);
+      expect(mesh.visible).toBeFalse();
       queues.update(.1, stop.x, stop.z, bus, { ...idle, lastServed: 0 });
       expect(mesh.visible).toBeFalse();
       queues.update(.1, stop.x, stop.z, null, idle);

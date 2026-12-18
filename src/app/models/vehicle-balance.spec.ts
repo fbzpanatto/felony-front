@@ -45,7 +45,7 @@ describe('Vehicle handling balance', () => {
     expect(tofu.spec.maxLateralG).toBe(heavier.spec.maxLateralG);
   });
 
-  it('keeps the stock Power Rage at its Organic City targets', () => {
+  it('keeps the stock Strong Rage at its Organic City targets', () => {
     const spec = factorySpec('powerrage', CONFIG.VEHICLES.powerrage);
     expect(spec.mass).toBe(1.28);
     expect(spec.maxLateralG).toBe(1.02);

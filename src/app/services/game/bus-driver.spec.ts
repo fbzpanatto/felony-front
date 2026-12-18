@@ -1,6 +1,6 @@
 import { Vehicle } from '../../models/vehicle';
 import { GameStateService } from '../game-state.service';
-import { CAPIVARI_LINE } from '../places/campos-town/bus-line';
+import { BUS_STOPS, CAPIVARI_LINE } from '../places/campos-town/bus-line';
 import { BusDriver } from './bus-driver';
 import type { StreetWorldAuthority } from './street-world-authority';
 
@@ -11,8 +11,9 @@ describe('Capivari driver', () => {
     const stop = CAPIVARI_LINE[0];
     bus.pos.set(stop.x, stop.z);
     bus.roadY = stop.y;
+    bus.angle = stop.heading;
     const api = jasmine.createSpyObj<StreetWorldAuthority>('street', ['serveBusStop']);
-    api.serveBusStop.and.resolveTo({ accepted: true, next: 1, passengers: 0, paidCents: 0, completed: false });
+    api.serveBusStop.and.resolveTo({ accepted: true, next: 1, passengers: 0, onBoard: 14, leg: 0, paidCents: 0, completed: false });
     const driver = new BusDriver(state, api);
     const wait = (frames: number) => {
       for (let i = 0; i < frames; i++) driver.update('run', bus, true, 0.1);
@@ -35,6 +36,40 @@ describe('Capivari driver', () => {
     expect(state.gpsTarget()?.x).toBe(CAPIVARI_LINE[1].x);
     driver.update('run', null, true, 0.1);
     expect(state.gpsTarget()).toBeNull();
+  });
+
+  it('picks up at any shelter, checks direction and delivers only at the assigned stop', async () => {
+    const { driver, bus, wait, api, state } = fixture();
+    const move = (i: number) => {
+      const stop = BUS_STOPS[i];
+      bus.pos.set(stop.x, stop.z);
+      bus.roadY = stop.y;
+      bus.angle = stop.heading;
+    };
+    const origin = BUS_STOPS.length - 1, next = BUS_STOPS[origin].first;
+    const gain = spyOn(state, 'pushGain');
+    wait(1);
+    move(origin);
+    bus.angle += Math.PI;
+    wait(38);
+    expect(api.serveBusStop).not.toHaveBeenCalled();
+    api.serveBusStop.and.resolveTo({ accepted: true, next, passengers: 0, onBoard: 20, leg: 0, paidCents: 0, completed: false });
+    move(origin);
+    wait(36);
+    await Promise.resolve();
+    expect(api.serveBusStop).toHaveBeenCalledOnceWith(origin);
+    expect(driver.onBoard()).toBe(20);
+    expect(gain).not.toHaveBeenCalled();
+    move(0);
+    wait(40);
+    expect(api.serveBusStop).toHaveBeenCalledTimes(1);
+    expect(driver.hint()).toContain('Outro ponto');
+    api.serveBusStop.and.resolveTo({ accepted: true, next: next + 1, passengers: 20, onBoard: 10, leg: 1, paidCents: 8800, completed: false });
+    move(next);
+    wait(36);
+    await Promise.resolve();
+    expect(gain).toHaveBeenCalledWith('20 DESEMBARCARAM', '+$88.00 NO COFRE', 'speed');
+    expect(driver.onBoard()).toBe(10);
   });
 
   it('lets the driver pause and resume without serving a stop while paused', () => {

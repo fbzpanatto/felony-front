@@ -55,6 +55,8 @@ export interface BusReceipt {
   readonly accepted: boolean;
   readonly next: number;
   readonly passengers: number;
+  readonly onBoard: number;
+  readonly leg: number;
   readonly paidCents: number;
   readonly completed: boolean;
 }

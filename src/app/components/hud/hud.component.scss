@@ -18,6 +18,14 @@
 .cyan, .pink, .yellow { color: ui.$text; }
 .green { color: #bac7bd; }
 #left-col { position: absolute; top: var(--margin); left: var(--margin); width: var(--side-width); display: grid; gap: 8px; max-height: calc(100% - var(--map-reserve) - 3 * var(--margin)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #596170 ui.$surface; pointer-events: auto; }
+.bus-trip {
+  display: grid; gap: 2px; padding: 7px 10px; color: #fff; font-size: 12px;
+  background: #0b1522eb; border-left: 3px solid var(--lime);
+  .row { color: var(--lime); font-size: 11px; letter-spacing: .06em; }
+  strong { font-size: 16px; }
+  > span { color: #8ceaff; }
+  progress { width: 100%; height: 6px; accent-color: var(--lime); }
+}
 .album-tools {
   display: flex;
   flex-wrap: wrap;

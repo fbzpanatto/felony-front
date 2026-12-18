@@ -1,3 +1,4 @@
+import { Vector2 } from 'three';
 import { approachSeconds } from './pursuit-pressure';
 import type { StreetNavigation } from './street-navigation';
 import { CONFIG } from '../../../models/constants';
@@ -9,7 +10,7 @@ import type { StreetContainment } from './street-containment';
 import type { StreetCop } from './street-cop';
 import { DIRECT_EXIT } from './street-driving-limits';
 import type { StreetSense } from './street-sense';
-import { type StreetTurnaround, TURNAROUND_SCAN_M, TURNAROUND_SPEED } from './street-turnaround';
+import { type StreetTurnaround, type TurnOrigin, TURNAROUND_SCAN_M, TURNAROUND_SPEED } from './street-turnaround';
 import type { StreetWallSight } from './street-wall-sight';
 
 const REAR_REPORT_S = 1.2;
@@ -18,6 +19,8 @@ export const REAR_TURN_SPEED = 14;
 const TURNAROUND_SCAN_S = 0.18;
 
 export class StreetReturnPlanner {
+  private readonly origin: TurnOrigin = { pos: new Vector2(), angle: 0, speed: 0, delay: 0 };
+
   constructor(
     private readonly turnaround: StreetTurnaround,
     private readonly sense: StreetSense,
@@ -29,6 +32,9 @@ export class StreetReturnPlanner {
   trackRearContact(sc: StreetCop, dt: number, ctx: PoliceContext): void {
     const previousRearTime = sc.rearTime;
     const wasRear = previousRearTime > 0;
+    const keepOpening = wasRear && sc.onRail && sc.openingPath === sc.path && sc.s <= sc.openingS + 1;
+    sc.openingPath = -1;
+    sc.openingScan = wasRear ? sc.openingScan - dt : 0;
     const c = sc.car, sense = this.sense, seen = sc.seenAge === 0;
     sc.rearTime = 0;
     sc.rearYield = false;
@@ -41,6 +47,7 @@ export class StreetReturnPlanner {
     const fx = Math.sin(c.angle), fz = Math.cos(c.angle);
     if (dist > (wasRear ? DIRECT_EXIT : CONFIG.COP_PATROL_DETECT) || dx * fx + dz * fz >= -Math.max(3, 0.4 * dist)) return;
     sc.rearTime = previousRearTime + dt;
+    if (keepOpening) sc.openingPath = sc.path;
     const velocity = seen ? ctx.player.vel : sense.observedVelocity;
     const speed = velocity.x * fx + velocity.y * fz;
     sc.rearYield = sc.rearTime < (seen ? REAR_YIELD_S : REAR_REPORT_S) && Math.abs(dx * fz - dz * fx) < 5 &&
@@ -134,9 +141,14 @@ export class StreetReturnPlanner {
         sc.threePoint.start(phase === 'offset');
         break;
       }
-      if (!sc.turnSide) return;
+      if (!sc.turnSide) {
+        if (nav && !nav.solo && sc.onRail && !sc.boxing && !sc.pitReady && !c.drifting &&
+            sc.openingPath < 0 && sc.openingScan <= 0) this.findOpening(sc, nav);
+        return;
+      }
       sc.threePoint.update(c, sc.turnSide, Math.PI, dt);
     }
+    sc.openingPath = -1;
     sc.passAngle = NaN;
     sc.passing = sc.squeezing = sc.queueRecovery = false;
     sc.offset = 0;
@@ -145,6 +157,37 @@ export class StreetReturnPlanner {
     sc.onRail = false;
     sc.wallScan = 0;
     sc.stuckT = 0;
+  }
+
+  approachLimit(sc: StreetCop): number {
+    if (!sc.onRail || sc.openingPath !== sc.path || sc.turnSide || sc.passing || sc.queueRecovery ||
+        sc.boxing || sc.pitArmed || sc.pitReady || sc.rearYield) return REAR_TURN_SPEED - 1;
+    const remaining = Math.max(0, sc.openingS - sc.s - 1);
+    return Math.min(REAR_TURN_SPEED - 1, Math.sqrt(4 ** 2 + 1.2 * sc.car.spec.brake * sc.grip * remaining));
+  }
+
+  private findOpening(sc: StreetCop, nav: StreetNavigation): void {
+    sc.openingScan = 0.5;
+    const lane = nav.paths[sc.path]!, c = sc.car, probe = this.origin;
+    if (lane.ring || lane.kind === 'uturn' || sc.grip < 0.85) return;
+    let k = sc.seg;
+    for (let d = 5; d <= 20 && sc.s + d < lane.length; d += 5) {
+      const at = sc.s + d;
+      while (k + 1 < lane.fx.length && lane.cum[k + 1]! < at) k++;
+      const dx = lane.fx[k]!, dz = lane.fz[k]!;
+      probe.angle = Math.atan2(dx, dz);
+      if (Math.cos(probe.angle - c.angle) < 0.85) break;
+      probe.pos.set(lane.xs[k]! + dx * (at - lane.cum[k]!), lane.zs[k]! + dz * (at - lane.cum[k]!));
+      if (!this.walls.clearPath(c, probe.pos.x, probe.pos.y, c.spec.wid / 2, true, Math.ceil(d / 2))) break;
+      probe.delay = d / Math.max(TURNAROUND_SPEED, c.speed);
+      for (const side of [1, -1]) {
+        if (!this.turnaround.clear(c, this.neighbors, side, Math.PI, probe) &&
+            !this.turnaround.threePointClear(c, this.neighbors, side, 'center', probe)) continue;
+        sc.openingPath = sc.path;
+        sc.openingS = at;
+        return;
+      }
+    }
   }
 
   private endTurn(sc: StreetCop): void {

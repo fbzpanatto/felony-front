@@ -117,17 +117,18 @@ export abstract class LoopRuntime {
 
   async teleportTest(id: Destination): Promise<boolean> {
     if (!this.testDrive() || this.onFoot || this.teleporting()) return false;
+    const epoch = this.worldEpoch;
     this.teleporting.set(true);
     try {
       const at = await prepareDestination(this.city, id);
-      if (!at || !LoopRuntime.moveTo.call(this, at.x, at.z, at.angle)) return false;
+      if (epoch !== this.worldEpoch || !at || !LoopRuntime.moveTo.call(this, at.x, at.z, at.angle)) return false;
       this.city.update(at.x, at.z);
       if (this.clock.paused && !this.document.hidden) this.clock.resume();
       return true;
     } catch {
       return false;
     } finally {
-      this.teleporting.set(false);
+      if (epoch === this.worldEpoch) this.teleporting.set(false);
     }
   }
 
@@ -185,7 +186,7 @@ export abstract class LoopRuntime {
   protected readonly gameState = inject(GameStateService);
   protected readonly audio = inject(AudioService);
   protected readonly garage = inject(GarageService);
-  private readonly mission = inject(MissionService);
+  protected readonly mission = inject(MissionService);
   protected readonly auth = inject(AuthService);
   readonly testDrive = this.auth.testDrive;
   protected readonly api = inject(PlayerApiService);
@@ -201,7 +202,7 @@ export abstract class LoopRuntime {
     apply: wallet => this.reconciliarCarteira(wallet),
   });
 
-  protected readonly busDriver = new BusDriver(this.gameState, this.streetAuthority);
+  readonly busDriver = new BusDriver(this.gameState, this.streetAuthority);
   protected document = inject(DOCUMENT);
 
   private readonly host: LoopHost;
@@ -286,7 +287,7 @@ export abstract class LoopRuntime {
     this.bindings = new KeyBindings(this.document, this.host, this.clock, this.quality, this.roadRage, this.foot, this.waves,
       this.gameState, this.graphics, this.audio, this.mission,
       {
-        restart: () => { void this.restart(true); },
+        restart: () => this.testDrive() ? this.backToMenu() : void this.restart(true),
         backToMenu: () => this.backToMenu(),
         toggleHitch: () => this.toggleHitch(),
         setRespawn: () => { void this.setStreetRespawn(); },
@@ -364,7 +365,7 @@ export abstract class LoopRuntime {
   }
 
   private handleMenuKeys(event: KeyboardEvent): boolean {
-    if (this.teleporting() && event.code !== 'Escape') return true;
+    if (this.teleporting() && event.code !== 'Escape' && event.code !== 'KeyR') return true;
     if (this.challenges.screen() !== 'closed') {
       return !(this.challenges.screen() === 'drive' && ['Digit1', 'Digit2', 'Digit3'].includes(event.code));
     }
