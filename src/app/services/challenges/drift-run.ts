@@ -41,6 +41,7 @@ export class DriftRun {
       steeringInertia: false, // Keep recorded mountain runs deterministic during the handling trial.
       driftAxles: false,
       weightTransfer: false,
+      throttleSlip: false,
       wheels: [-1, 1].flatMap(axle => [-1, 1].map(side => ({
         x: side * spec.wid * .42, z: axle * car.wheelbase / 2, r: .33,
       }))),
