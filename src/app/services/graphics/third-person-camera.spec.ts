@@ -6,6 +6,7 @@ describe('ThirdPersonCamera', () => {
   const shake = new Vector3();
 
   it('follows the vehicle heading and road elevation', () => {
+    camera.resetOrbit();
     camera.follow(10, 7, 20, Math.PI / 2, false, shake);
 
     expect(camera.position.x).toBeLessThan(10);
@@ -42,6 +43,17 @@ describe('ThirdPersonCamera', () => {
     camera.follow(0, 0, 0, 0, false, shake);
     expect(camera.position.z).toBeLessThan(0);
     expect(camera.position.y).toBeCloseTo(behindY);
+  });
+
+  it('follows the travel direction with lag while the body yaws in a drift', () => {
+    camera.resetOrbit();
+    camera.follow(0, 0, 0, 0, false, shake, 1 / 60, 0, 20);
+    camera.follow(0, 0, 0, 0.8, false, shake, 1 / 60, 0, 20);
+    expect(camera.position.x).toBeCloseTo(0);
+
+    camera.follow(0, 0, 0, 0.8, false, shake, 1 / 60, 14, 14);
+    expect(camera.position.x).toBeLessThan(0);
+    expect(camera.position.x).toBeGreaterThan(-1);
   });
 
   it('zooms in and out with limits, and resets the zoom', () => {

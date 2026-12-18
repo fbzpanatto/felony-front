@@ -1,8 +1,10 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { angleDamp } from '../../models/utils';
 
 export class ThirdPersonCamera extends PerspectiveCamera {
   private footYaw?: number;
   private carYaw = 0;
+  private heading?: number;
   private pitch = 0;
   private distanceScale = 1;
 
@@ -22,14 +24,18 @@ export class ThirdPersonCamera extends PerspectiveCamera {
 
   resetOrbit(): void {
     this.footYaw = undefined;
+    this.heading = undefined;
     this.carYaw = 0;
     this.pitch = 0;
     this.distanceScale = 1;
   }
 
-  follow(x: number, y: number, z: number, angle: number, onFoot: boolean, shake: Vector3): void {
+  follow(x: number, y: number, z: number, angle: number, onFoot: boolean, shake: Vector3, dt = 0, vx = 0, vz = 0): void {
     this.footYaw = onFoot ? this.footYaw ?? angle : undefined;
-    const yaw = this.footYaw ?? angle + this.carYaw;
+    const forward = vx * Math.sin(angle) + vz * Math.cos(angle);
+    const target = forward > 3 ? Math.atan2(vx, vz) : angle;
+    this.heading = this.heading === undefined ? target : angleDamp(this.heading, target, 3, dt);
+    const yaw = this.footYaw ?? this.heading + this.carYaw;
     const forwardX = Math.sin(yaw);
     const forwardZ = Math.cos(yaw);
     const baseDistance = onFoot ? 4.6 : 8;

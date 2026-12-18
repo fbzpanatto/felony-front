@@ -418,7 +418,7 @@ export abstract class CameraRig {
     this.camIso.lookAt(this.camFocus.x - renderOrigin.x, fy, this.camFocus.z - renderOrigin.z);
     if (this.thirdPersonWanted && !menu) {
       this.camThirdPerson ??= new ThirdPersonCamera(aspect);
-      this.camThirdPerson.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset);
+      this.camThirdPerson.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset, dt, vx, vz);
       this.setActiveCamera(this.camThirdPerson);
     } else if (driftYaw !== undefined) {
       const camera = this.mountainView;
