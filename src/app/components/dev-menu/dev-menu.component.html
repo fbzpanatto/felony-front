@@ -1,117 +1,151 @@
 @if (gameLoop.devTools) {
-  <button class="dev-open-btn"
-          [class.on]="open()"
-          [attr.aria-expanded]="open()"
-          (click)="open.set(!open())"
+  <button #trigger type="button" class="dev-open-btn" [class.on]="open()" [attr.aria-expanded]="open()"
+          (click)="open.set(!open())" (keydown)="panelKey($event, trigger)"
           title="Controles de desenvolvimento">
-    ⚒ DEV
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+    DEV
   </button>
-
   @if (showPolice() && police.telemetry?.enabled && gameState.isGameStarted()) { <app-dev-police /> }
   @if (open()) {
-    <div class="dev-panel">
-      <h2 class="dev-title">DESENVOLVIMENTO</h2>
-
-      <button type="button" class="dev-row" [attr.aria-pressed]="traffic.enabled"
-              (click)="traffic.setEnabled(!traffic.enabled)">
-        <span>TRÁFEGO</span>
-        <span>{{ traffic.enabled ? 'LIGADO' : 'DESLIGADO' }}</span>
-      </button>
-      <button type="button" class="dev-row" [attr.aria-pressed]="police.enabled"
-              (click)="police.setEnabled(!police.enabled)">
-        <span>POLÍCIA</span>
-        <span>{{ police.enabled ? 'LIGADA' : 'DESLIGADA' }}</span>
-      </button>
-
-      @if (police.telemetry; as rec) {
-        <div class="dev-row-text">
-          <span>TELEMETRIA POLICIAL</span><b>{{rec.enabled ? 'GRAVANDO' : 'INICIAR COM 5★'}}</b>
-        </div>
-        @if (rec.enabled && rec.solo) {
-          <div class="dev-row-text"><span>{{rec.mode === 'solo-air' ? 'SOLO + HELICÓPTERO' : 'PILOTO SOLO'}}</span><b>0★ PARA ENCERRAR</b></div>
-        }
-        <button type="button" class="dev-row" (click)="downloadPolice()" title="Todas as viaturas e motivos dos últimos 10 minutos de perseguição">
-          <span>BAIXAR TUDO · JSON</span><span>10 MIN</span>
+    <aside class="dev-panel" [class.left]="left()" aria-label="Painel de desenvolvimento"
+           (keydown)="panelKey($event, trigger)" (wheel)="$event.stopPropagation()" (pointerdown)="$event.stopPropagation()">
+      <header>
+        <h2>Painel DEV</h2>
+        <button class="icon" type="button" (click)="left.set(!left())"
+                [attr.aria-label]="left() ? 'Mover para a direita' : 'Mover para a esquerda'"
+                [title]="left() ? 'Mover para a direita' : 'Mover para a esquerda'">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/>
+            <path [attr.d]="left() ? 'M16 4v16M7 12h5m-2-2 2 2-2 2' : 'M8 4v16M17 12h-5m2-2-2 2 2 2'"/></svg>
         </button>
-        @if (rec.enabled) {
-          <button type="button" class="dev-row" [attr.aria-pressed]="showPolice()" (click)="showPolice.set(!showPolice())">
-            <span>PAINEL DAS VIATURAS</span><span>{{showPolice() ? 'VISÍVEL' : 'OCULTO'}}</span>
-          </button>
+        <button class="icon" type="button" title="Fechar painel" aria-label="Fechar painel" (click)="open.set(false); trigger.focus()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <nav aria-label="Ferramentas de desenvolvimento">
+        @for (name of tabs; track name) {
+          <button type="button" [attr.aria-pressed]="tab() === name" (click)="tab.set(name); content.scrollTop = 0">{{ name }}</button>
         }
-      }
-      <div class="dev-slider">
-        <span>{{ gameState.isGameStarted() ? 'PROCURADO AGORA' : 'PROCURADO INICIAL' }}</span>
-        <div class="wanted-levels" role="group" aria-label="Nível de procurado">
-          @for (level of wantedLevels; track level) {
-            <button type="button" [attr.aria-pressed]="level === wantedLevel()"
-                    [title]="level ? 'Procurado · ' + level + ' ★' : 'Sem perseguição'"
-                    (keydown)="$event.stopPropagation()" (click)="setWanted(level)">{{ level }}★</button>
+      </nav>
+      <div #content class="content">
+        @switch (tab()) {
+          @case ('Luz') {
+            <button type="button" class="toggle pixel" [attr.aria-pressed]="pixelArt()" (click)="pixelArt.set(!pixelArt())">
+              <span>Pixel Art 3D</span><small>{{ pixelArt() ? 'Ligado' : 'Desligado' }}</small><i aria-hidden="true"></i>
+            </button>
+            <div class="dev-row-text"><label for="dev-clock">Hora do dia</label><output>{{ gameState.clock() }}</output></div>
+            <input id="dev-clock" #hourInput type="range" min="0" max="23.75" step="0.25" [value]="hour()"
+                   [attr.aria-valuetext]="gameState.clock()" (input)="gameLoop.setHour(hourInput.valueAsNumber)">
+            <div class="presets" role="group" aria-label="Horários rápidos">
+              @for (h of hours; track h) {
+                <button type="button" [attr.aria-pressed]="hour() >= h && hour() < h + .25" (click)="gameLoop.setHour(h)">{{ h }}h</button>
+              }
+            </div>
+            <h3>Sombras</h3>
+            <div class="shadows" role="group" aria-label="Modo de sombras">
+              @for (choice of shadows; track choice.id) {
+                <button type="button" [attr.aria-pressed]="shadowMode() === choice.id" (click)="setShadowMode(choice.id)">
+                  <span>{{ choice.name }}<small>{{ choice.detail }}</small></span>
+                  <i aria-hidden="true"></i>
+                </button>
+              }
+            </div>
           }
-        </div>
+          @case ('Trânsito') {
+            <div class="grid">
+              <button type="button" class="toggle" [attr.aria-pressed]="traffic.enabled" (click)="traffic.setEnabled(!traffic.enabled)">Tráfego<i></i></button>
+              <button type="button" class="toggle" [attr.aria-pressed]="police.enabled" (click)="police.setEnabled(!police.enabled)">Polícia<i></i></button>
+            </div>
+            <label class="dev-slider">
+              <span class="dev-row-text">
+                <span>Raiva do trânsito</span>
+                <b>{{ gameLoop.roadRage.level().toFixed(2) }}×</b>
+              </span>
+              <input #rage type="range" min="0.1" max="5" step="0.05"
+                     [value]="gameLoop.roadRage.level()"
+                     (input)="gameLoop.roadRage.setRoadRage(rage.valueAsNumber, false)">
+            </label>
+
+            <div class="dev-slider">
+              <span>{{ gameState.isGameStarted() ? 'Procurado agora' : 'Procurado inicial' }}</span>
+              <div class="wanted-levels" role="group" aria-label="Nível de procurado">
+                @for (level of wantedLevels; track level) {
+                  <button type="button" [attr.aria-pressed]="level === wantedLevel()"
+                          [title]="level ? 'Procurado · ' + level + ' ★' : 'Sem perseguição'"
+                          (click)="setWanted(level)">{{ level }}★</button>
+                }
+              </div>
+            </div>
+
+            <div class="dev-slider">
+              <span>Próxima perseguição com 5★</span>
+              <div class="police-modes" role="group" aria-label="Modo de perseguição">
+                @for (mode of policeModes; track mode.id) {
+                  <button type="button" [attr.aria-pressed]="gameLoop.devPoliceMode === mode.id"
+                          (click)="gameLoop.devPoliceMode = mode.id">{{mode.label}}</button>
+                }
+              </div>
+            </div>
+            @if (police.telemetry; as rec) {
+              <div class="dev-row-text">
+                <span>Telemetria policial</span><b>{{rec.enabled ? 'Gravando' : 'Iniciar com 5★'}}</b>
+              </div>
+              @if (rec.enabled && rec.solo) {
+                <div class="dev-row-text"><span>{{rec.mode === 'solo-air' ? 'SOLO + HELICÓPTERO' : 'PILOTO SOLO'}}</span><b>0★ PARA ENCERRAR</b></div>
+              }
+              <button type="button" class="dev-row" (click)="downloadPolice()" title="Todas as viaturas e motivos dos últimos 10 minutos de perseguição">
+                <span>Baixar tudo · JSON</span><span>10 min</span>
+              </button>
+              @if (rec.enabled) {
+                <button type="button" class="dev-row" [attr.aria-pressed]="showPolice()" (click)="showPolice.set(!showPolice())">
+                  <span>Painel das viaturas</span><span>{{showPolice() ? 'VISÍVEL' : 'OCULTO'}}</span>
+                </button>
+              }
+            }
+          }
+          @case ('Mapa') {
+            <h3>{{ campos.busy() ? 'Carregando Campos…' : 'Campos do Jordão' }}</h3>
+            <div class="grid">
+              @for (spot of destinations; track spot[0]) {
+                <button type="button" [disabled]="campos.busy()" (click)="teleportCampos(spot[0])">{{ spot[1] }}</button>
+              }
+            </div>
+            <h3>Rodovias · SP-070 e SP-123</h3>
+            <div class="grid">
+              @for (spot of highway; track spot[0]) {
+                <button type="button" (click)="teleportSp070(spot[0])">{{ spot[1] }}</button>
+              }
+            </div>
+            <h3>Teleporte por distância</h3>
+            <div class="grid">
+              <button type="button" (click)="teleport(49920)">50 km</button>
+              <button type="button" (click)="teleport(96960)">100 km</button>
+            </div>
+          }
+          @case ('Pintura') {
+            <label class="dev-slider">
+              <span>Veículo de teste</span>
+              <select #model [value]="preview()?.type ?? ''" (change)="showPaintCar(model.value)">
+                <option value="">{{ preview() ? 'Remover veículo de teste' : 'Escolha um veículo' }}</option>
+                @for (car of paintCars; track car.id) {
+                  <option [value]="car.id">{{ car.name }}</option>
+                }
+              </select>
+            </label>
+            @if (preview()) {
+              <div class="paint-colors" role="group" aria-label="Pinturas disponíveis">
+                @for (color of colors(); track color) {
+                  @let hex = '#' + color.toString(16).padStart(6, '0').toUpperCase();
+                  <button type="button" [style.background-color]="hex" [title]="hex"
+                          [attr.aria-label]="'Pintura ' + hex" [attr.aria-pressed]="paint() === color"
+                          (click)="applyPaint(color)"></button>
+                }
+              </div>
+              <button type="button" class="dev-row" (click)="rotatePreview()">Girar 45°</button>
+              <button type="button" class="dev-row" (click)="clearPreview()">Remover veículo</button>
+            }
+          }
+        }
       </div>
-
-      <div class="dev-slider">
-        <span>PRÓXIMO 5★</span>
-        <div class="police-modes" role="group" aria-label="Modo de perseguição">
-          @for (mode of policeModes; track mode.id) {
-            <button type="button" [attr.aria-pressed]="gameLoop.devPoliceMode === mode.id"
-                    (keydown)="$event.stopPropagation()" (click)="gameLoop.devPoliceMode = mode.id">{{mode.label}}</button>
-          }
-        </div>
-      </div>
-      <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('summit')">{{ campos.busy() ? 'CARREGANDO CAMPOS…' : 'CAMPOS · SP-123 KM 46' }}</button>
-      <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('capivari')">CAMPOS · CAPIVARI</button>
-      <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('adhemar')">CAMPOS · ADHEMAR DE BARROS</button>
-      <button class="dev-row" [disabled]="campos.busy()" (click)="teleportCampos('macedo')">CAMPOS · MACEDO SOARES</button>
-      <button class="dev-row" (click)="teleport(49920)">TELEPORTE 50 KM</button>
-      <button class="dev-row" (click)="teleport(96960)">TELEPORTE 100 KM</button>
-      <button class="dev-row" (click)="teleportSp070('exit')">SP-070: SAÍDA DA CIDADE</button>
-      <button class="dev-row" (click)="teleportSp070('toll')">SP-070: PEDÁGIO</button>
-      <button class="dev-row" (click)="teleportSp070('station')">SP-070: POSTO KM 55,3</button>
-      <button class="dev-row" (click)="teleportSp070('junction')">TAUBATÉ · TREVO SP-070 / SP-123</button>
-      <button class="dev-row" (click)="teleportSp070('uturn')">SP-123: RETORNO PARA SP-070</button>
-
-      <label class="dev-slider">
-        <span>TESTAR PINTURA</span>
-        <select #model [value]="preview()?.type ?? ''" (change)="showPaintCar(model.value)"
-                (keydown)="$event.stopPropagation()">
-          <option value="">{{ preview() ? 'Remover veículo de teste' : 'Escolha um veículo' }}</option>
-          @for (car of paintCars; track car.id) {
-            <option [value]="car.id">{{ car.name }}</option>
-          }
-        </select>
-      </label>
-      @if (preview()) {
-        <div class="paint-colors" role="group" aria-label="Pinturas disponíveis">
-          @for (color of colors(); track color) {
-            @let hex = '#' + color.toString(16).padStart(6, '0').toUpperCase();
-            <button type="button" [style.background-color]="hex" [title]="hex"
-                    [attr.aria-label]="'Pintura ' + hex" [attr.aria-pressed]="paint() === color"
-                    (keydown)="$event.stopPropagation()" (click)="applyPaint(color)"></button>
-          }
-        </div>
-        <button type="button" class="dev-row" (keydown)="$event.stopPropagation()" (click)="rotatePreview()">GIRAR 45°</button>
-      }
-
-      <label class="dev-slider">
-        <span class="dev-row-text">
-          <span>RAIVA DO TRÂNSITO</span>
-          <b>{{ gameLoop.roadRage.level().toFixed(2) }}×</b>
-        </span>
-        <input #rage type="range" min="0.1" max="5" step="0.05"
-               [value]="gameLoop.roadRage.level()"
-               (input)="gameLoop.roadRage.setRoadRage(rage.valueAsNumber, false)">
-      </label>
-
-      <label class="dev-slider">
-        <span class="dev-row-text">
-          <span>HORA DO DIA</span>
-          <b>{{ gameState.clock() }}</b>
-        </span>
-        <input #hourInput type="range" min="0" max="23.75" step="0.25"
-               [value]="hour()"
-               (input)="gameLoop.setHour(hourInput.valueAsNumber)">
-      </label>
-    </div>
+    </aside>
   }
 }

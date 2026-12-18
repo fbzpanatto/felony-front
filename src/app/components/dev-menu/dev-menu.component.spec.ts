@@ -35,6 +35,7 @@ describe('Organic City paint preview', () => {
     const fixture = TestBed.createComponent(DevMenuComponent);
     const menu = fixture.componentInstance;
     Object.defineProperty(menu, 'street', { value: true });
+    menu.tab.set('Pintura');
     menu.open.set(true);
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
@@ -80,6 +81,7 @@ describe('Dev wanted level', () => {
     ] });
     const fixture = TestBed.createComponent(DevMenuComponent);
     const menu = fixture.componentInstance;
+    menu.tab.set('Trânsito');
     menu.open.set(true);
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
@@ -121,15 +123,16 @@ describe('Police telemetry controls', () => {
       { provide: TrafficService, useValue: {} },
     ] });
     const fixture = TestBed.createComponent(DevMenuComponent);
+    fixture.componentInstance.tab.set('Trânsito');
     fixture.componentInstance.open.set(true);
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
     const click = (text: string) => Array.from(root.querySelectorAll('button')).find(b => b.textContent?.includes(text))!.click();
     expect(root.querySelector('app-dev-police')).toBeNull();
-    click('BAIXAR TUDO');
+    click('Baixar tudo');
     expect(telemetry.download).toHaveBeenCalledTimes(1);
     expect(telemetry.enabled).toBeTrue();
-    click('PAINEL DAS VIATURAS');
+    click('Painel das viaturas');
     fixture.componentInstance.open.set(false);
     fixture.detectChanges();
     expect(root.querySelector('app-dev-police')).toBeTruthy();
@@ -139,5 +142,58 @@ describe('Police telemetry controls', () => {
     production.componentInstance.showPolice.set(true);
     production.detectChanges();
     expect(production.nativeElement.querySelector('app-dev-police')).toBeNull();
+  });
+});
+
+describe('Developer lighting controls', () => {
+  it('compares all modes in place and retains the selection across tabs and reopening', () => {
+    const loop = { devTools: true, hour: 9, setHour: jasmine.createSpy() };
+    TestBed.configureTestingModule({ imports: [DevMenuComponent], providers: [
+      provideExperimentalZonelessChangeDetection(),
+      { provide: GameLoopService, useValue: loop },
+      { provide: GraphicsService, useValue: {} },
+      { provide: VehicleFactoryService, useValue: {} },
+      { provide: GameStateService, useValue: { clock: () => '09:00', isGameStarted: () => false } },
+      { provide: PoliceService, useValue: {} },
+      { provide: TrafficService, useValue: {} },
+    ] });
+    const fixture = TestBed.createComponent(DevMenuComponent);
+    const menu = fixture.componentInstance;
+    const original = menu.shadowMode();
+    const root: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+    const click = (selector: string, index = 0) => {
+      root.querySelectorAll<HTMLButtonElement>(selector)[index].click();
+      fixture.detectChanges();
+    };
+    try {
+      click('.dev-open-btn');
+      expect(root.querySelector('select')).toBeNull();
+      expect(menu.pixelArt()).toBeFalse();
+      click('.pixel');
+      expect(menu.pixelArt()).toBeTrue();
+      for (const [i, choice] of menu.shadows.entries()) {
+        click('.shadows button', i);
+        expect(menu.shadowMode()).toBe(choice.id);
+        expect(root.querySelectorAll('.shadows [aria-pressed=true]').length).toBe(1);
+      }
+      click('.presets button', 3);
+      expect(loop.setHour).toHaveBeenCalledWith(15);
+      click('nav button', 2);
+      expect(root.querySelectorAll('.grid button').length).toBe(11);
+      click('nav button');
+      click('.icon');
+      expect(root.querySelector('.dev-panel.left')).not.toBeNull();
+      root.querySelector('.shadows button')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(menu.open()).toBeFalse();
+      click('.dev-open-btn');
+      expect(root.querySelector('.pixel')?.getAttribute('aria-pressed')).toBe('true');
+      click('.pixel');
+      expect(menu.pixelArt()).toBeFalse();
+      expect(root.querySelector('.shadows [aria-pressed=true]')?.textContent).toContain('Dinâmica');
+    } finally {
+      menu.setShadowMode(original);
+    }
   });
 });

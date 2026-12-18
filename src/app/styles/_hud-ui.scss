@@ -21,7 +21,7 @@
   --danger: #ff525d;
   --display: 'Russo One', 'Arial Black', sans-serif;
   --shadow: 0 1px 2px #000e, 0 2px 7px #000b;
-  background: linear-gradient(#020710b8, transparent min(22vh, 185px), transparent max(74vh, 100% - 210px), #020710c2);
+  background: linear-gradient(rgba(2, 7, 16, .30), transparent min(22vh, 185px), transparent max(74vh, 100% - 210px), rgba(2, 7, 16, .35));
   color: white;
   font-variant-numeric: tabular-nums;
   --margin: clamp(24px, 3vw, 46px);

@@ -29,7 +29,7 @@ export const SpeedBlurShader = {
       float edge = smoothstep(0.26, 0.5, max(border.x, border.y)) * amount;
       edge *= smoothstep(0.22, 0.42, length(dir * vec2(aspect, 1.0)));
       if (edge < 0.002) { gl_FragColor = texel; return; }
-      vec2 stepUv = dir * edge * 0.012 / float(${SPEED_BLUR_SAMPLES});
+      vec2 stepUv = dir * edge * 0.016 / float(${SPEED_BLUR_SAMPLES});
       vec3 acc = texel.rgb;
       for (int i = 1; i < ${SPEED_BLUR_SAMPLES}; i++) acc += texture2D(tDiffuse, vUv - stepUv * float(i)).rgb;
       gl_FragColor = vec4(acc / float(${SPEED_BLUR_SAMPLES}), texel.a);

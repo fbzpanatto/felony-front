@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { PixelArtPass } from './graphics/pixel-art';
+import { Injectable, signal } from '@angular/core';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -38,6 +39,8 @@ export interface PostFx {
 
 @Injectable({ providedIn: 'root' })
 export class PostProcessingService {
+  readonly pixelArt = signal(false);
+  private pixels?: PixelArtPass;
   private composer!: EffectComposer;
   private renderPass!: RenderPass;
   private bloomPass!: UnrealBloomPass;
@@ -125,6 +128,12 @@ export class PostProcessingService {
   }
 
   render(delta: number): void {
+    if (this.active && this.pixelArt()) {
+      const start = perfBegin();
+      (this.pixels ??= new PixelArtPass()).render(this.renderer, this.scene, this.camera);
+      perfEnd('post.scene', start);
+      return;
+    }
     if (!this.active || !this.hasActivePasses()) {
       const start = perfBegin();
       this.renderer.render(this.scene, this.camera);
@@ -232,6 +241,8 @@ export class PostProcessingService {
     this.ssrPass?.dispose();
     this.speedBlurPass?.dispose();
     this.gradePass?.dispose();
+    this.pixels?.dispose();
+    this.pixels = undefined;
     this.composer.dispose();
     this.active = false;
   }

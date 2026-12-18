@@ -102,6 +102,7 @@ export class SunShadowFollow {
     pz: number,
     view?: THREE.OrthographicCamera,
     groundY = 0,
+    continuous = false,
   ): boolean {
     const SD = 128;
     const shadow = sun.shadow.camera;
@@ -112,7 +113,9 @@ export class SunShadowFollow {
     const snappedPx = Math.round(px / step) * step;
     const snappedPz = Math.round(pz / step) * step;
 
-    const turned = this.lastSun !== sun || dir.x * this.heldX + dir.y * this.heldY + dir.z * this.heldZ < SUN_STEP_COS;
+    const turned = this.lastSun !== sun || (continuous
+      ? dir.x !== this.heldX || dir.y !== this.heldY || dir.z !== this.heldZ
+      : dir.x * this.heldX + dir.y * this.heldY + dir.z * this.heldZ < SUN_STEP_COS);
     const dx = snappedPx - this.baseX;
     const dz = snappedPz - this.baseZ;
     const visible = renderer.shadowMap.enabled ? view : undefined;

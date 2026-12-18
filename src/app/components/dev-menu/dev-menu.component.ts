@@ -1,3 +1,5 @@
+import { PostProcessingService } from '../../services/post-processing.service';
+import { setShadowMode, shadowMode, type ShadowTrial } from '../../services/graphics/sun-trial';
 import { DevPoliceComponent } from './dev-police.component';
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
@@ -32,6 +34,39 @@ export class DevMenuComponent implements OnDestroy {
   readonly campos = inject(TownTeleportService);
   public readonly open = signal(false);
   readonly showPolice = signal(false);
+
+  readonly tabs = ['Luz', 'Trânsito', 'Mapa', 'Pintura'] as const;
+  readonly tab = signal<typeof this.tabs[number]>('Luz');
+  readonly left = signal(false);
+  readonly pixelArt = inject(PostProcessingService).pixelArt;
+  readonly shadowMode = shadowMode;
+  readonly setShadowMode = setShadowMode;
+  readonly shadows = [
+    { id: 'fixed', name: 'Original', detail: 'Luz fixa, limite nítido' },
+    { id: 'stable', name: 'Suave', detail: 'Luz fixa, limite gradual' },
+    { id: 'hybrid', name: 'Híbrida · padrão', detail: 'Sol em movimento, sombras em etapas' },
+    { id: 'dynamic', name: 'Dinâmica', detail: 'Sol e sombras a cada quadro' },
+  ] as const satisfies readonly { id: ShadowTrial; name: string; detail: string }[];
+  readonly hours = [6, 9, 12, 15, 18, 22];
+  readonly destinations = [
+    ['summit', 'SP-123 · km 46'], ['capivari', 'Capivari'],
+    ['adhemar', 'Adhemar de Barros'], ['macedo', 'Macedo Soares'],
+  ] as const;
+  readonly highway = [
+    ['exit', 'Saída da cidade'], ['toll', 'Pedágio'], ['station', 'Posto · km 55,3'],
+    ['junction', 'Trevo de Taubaté'], ['uturn', 'Retorno da SP-123'],
+  ] as const;
+
+  panelKey(event: KeyboardEvent, trigger: HTMLButtonElement): void {
+    if (this.open() && event.key === 'Escape') {
+      event.stopPropagation();
+      this.open.set(false);
+      trigger.focus({ preventScroll: true });
+      return;
+    }
+    if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement ||
+        event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+  }
 
   downloadPolice(): void {
     const recorder = this.police.telemetry;

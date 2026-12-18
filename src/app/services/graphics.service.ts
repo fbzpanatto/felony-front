@@ -1,3 +1,5 @@
+import { shadowMode } from './graphics/sun-trial';
+import { sunDir } from '../models/daytime';
 import type { IncomingHeadlights } from './graphics/incoming-headlights';
 import { renderedYaw } from './graphics/render-interpolator';
 import { Injectable, OnDestroy, inject } from '@angular/core';
@@ -249,6 +251,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   updateSky(gameTime: number, x: number, z: number, chunks: ReadonlyMap<string, Chunk>) {
     const d = samplePilotDaylight(gameTime, this._daylight);
     this._bgColor.setHex(d.background);
+    const mode = shadowMode();
+    if (mode === 'dynamic' || mode === 'hybrid') sunDir(gameTime, this._sunDir);
     this.driveSky.update(gameTime, this.skyMat, this._bgColor);
     this.scene.background = this._bgColor;
     if (this.scene.fog instanceof THREE.FogExp2 && !(this.scene.fog instanceof SerraFog)) {
@@ -279,8 +283,11 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     if (this.floatingOrigin && followOrigin(renderOrigin, px, pz)) this.rebase();
     this.followPlayer(dt, px, pz, vx, vz, onFoot, angle, py, shadowGroundY, menu);
 
-    const shadowView = this.activeCamera === this.camThirdPerson ? undefined : this.camIso;
-    if (this.sunShadow.update(this.sun, this.renderer, this._sunDir, px, pz, shadowView, shadowGroundY)) {
+    const mode = shadowMode();
+    const shadowView = this.activeCamera === this.camIso ||
+      (mode === 'fixed' && this.activeCamera !== this.camThirdPerson) ? this.camIso : undefined;
+    const direction = mode === 'dynamic' || mode === 'hybrid' ? this._sunDir : PILOT_SUN_DIR;
+    if (this.sunShadow.update(this.sun, this.renderer, direction, px, pz, shadowView, shadowGroundY, mode === 'dynamic')) {
       this.shadowViewMoved = true;
     }
   }
