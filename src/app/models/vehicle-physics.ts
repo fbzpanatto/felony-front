@@ -1,4 +1,5 @@
 import type { Vector2 } from 'three';
+import { WeightTransfer } from './weight-transfer';
 import { driftLateralSpeed } from './drift-axles';
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
@@ -29,6 +30,7 @@ function finishOffroad(finish: WheelFinish): number {
 export interface VehicleDriveAdapter {
   readonly steeringInertia?: boolean;
   readonly driftAxles?: boolean;
+  readonly weightTransfer?: boolean;
   readonly wheels?: readonly WheelContact[];
   readonly random?: () => number;
   readonly canMove?: (x: number, z: number, angle: number) => boolean;
@@ -90,6 +92,7 @@ export function terrainDrag(offroad: number, multiplier: number, speed: number):
 export class VehiclePhysics {
   readonly driftContact = new DriftContact();
   private carryingBoostSpeed = false;
+  private readonly load = new WeightTransfer();
   private steeringYawRate = 0;
   private driftYawRate: number = 0;
   private readonly dynamics = new DriftDynamics();
@@ -106,6 +109,7 @@ export class VehiclePhysics {
     return driftCharacter(vehicle.spec.driftGrip || CONFIG.GRIP_DRIFT, CONFIG.VEHICLES[vehicle.type]?.driftGrip ?? vehicle.spec.driftGrip);
   }
   public resetDrift(): void {
+    this.load.reset();
     this.steeringYawRate = 0;
     this.driftContact.reset();
     this.dynamics.reset();
@@ -119,6 +123,7 @@ export class VehiclePhysics {
   public contactDrift(vehicle: Vehicle, speed: number): void {
     const response = this.driftContact.hit(speed);
     if (response === 'scrape') return;
+    this.load.reset();
     this.steeringYawRate = 0;
     if (response === 'hard') {
       vehicle.traumaTimer = HARD_RECOVERY;
@@ -317,6 +322,10 @@ export class VehiclePhysics {
 
     vehicle.driftThrottle += clamp(ctl.throttle - vehicle.driftThrottle, -dt / CONFIG.DRIFT_THROTTLE_RAMP, dt / CONFIG.DRIFT_THROTTLE_RAMP);
 
+    const transfer = vehicle.role === 'player' && S.cls === 'car' && adapter?.weightTransfer !== false
+      && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0 && vehicle.speed > 2 && dt > 0;
+    if (!transfer) this.load.reset();
+    const frontShift = this.load.frontShift;
     const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
     let powerSlipAngle = 0;
     let yaw = rawYaw;
@@ -329,7 +338,7 @@ export class VehiclePhysics {
       const lateralLimit = Math.max(.001, maxG * 9.81 + support);
       const maxYaw = lateralLimit / vAbs;
       const powerOversteer = S.drivetrain === 'rwd' || !S.drivetrain ? S.powerOversteer ?? 0 : 0;
-      yaw = clamp(rawYaw, -maxYaw, maxYaw);
+      yaw = clamp(rawYaw * (1 + frontShift), -maxYaw, maxYaw);
       if (support > 0) bankForce -= Math.sign(bankForce)*Math.max(0, Math.abs(yaw)*vAbs - maxG*9.81);
       if ((powerOversteer > 0 || S.drivetrain === 'fwd') && vehicle.speed > CONFIG.POWER_SLIP_MIN_SPEED
         && !this.driftContact.blocked && !ctl.handbrake && !vehicle.drifting && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0) {
@@ -379,7 +388,8 @@ export class VehiclePhysics {
     const rx = fz, rz = -fx;
 
     let vf = vehicle.vel.x * fx + vehicle.vel.y * fz;
-    let vl = vehicle.vel.x * rx + vehicle.vel.y * rz;
+    const initialLateral = vehicle.vel.x * rx + vehicle.vel.y * rz;
+    let vl = initialLateral;
 
     // No drift a velocidade lateral sai da frontal: |vel| fica em |speed|, sem ganho ao virar de lado.
     const slidingSpeed = vehicle.drifting || vehicle.driftSpinT > 0 || powerSlipAngle > 0;
@@ -441,10 +451,15 @@ export class VehiclePhysics {
     if (dt > 0 && vehicle.drifting && vehicle.role === 'player' && S.cls === 'car' && adapter?.driftAxles !== false) {
       const bodyRate = (vehicle.angle - startAngle) / dt + this.driftYawRate * vehicle.driftCarry * yawScale;
       const limit = (S.maxLateralG || 0.8) * surfaceGrip * 9.81;
-      vl = driftLateralSpeed(vf, vl, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip, grip, limit, dt);
+      vl = driftLateralSpeed(vf, vl, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip, grip, limit * this.load.cornerGrip, dt, frontShift);
     } else {
-      const lateralRetention = Math.exp(-grip * dt);
+      const rearGrip = grip * (1 - frontShift) * this.load.cornerGrip;
+      const lateralRetention = Math.exp(-rearGrip * dt);
       vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
+    }
+    if (transfer) {
+      const longitudinal = (vehicle.speed - before) / dt + 9.81 * grade;
+      this.load.step(dt, longitudinal, (vl - initialLateral) / dt, S.hgt, vehicle.wheelbase, S.wid);
     }
     if (vAbs > .05) vl += bankForce * dt;
     vehicle.lateral = vl;
