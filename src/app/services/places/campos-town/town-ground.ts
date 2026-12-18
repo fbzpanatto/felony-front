@@ -10,8 +10,9 @@ import type { TownTile } from './town-pack';
 import type { TownWorld } from './town-world';
 
 export function townGroundMaterial(materials: Record<string, THREE.Material>, overlay: THREE.Texture, tile: TownTile) {
-  const base = roadGroundMaterial(materials);
+  const base = roadGroundMaterial(materials,true);
   const material = base.clone();
+  material.defines = { ...base.defines };
   const paving = materials['apron'] as THREE.MeshStandardMaterial | undefined;
   const pavingCode = domingosTile(tile) ? domingosPaving : chavesTile(tile) ? chavesPaving : gazeboTile(tile) ? gazeboPaving : capivariTile(tile) ? lakePaving : '';
   material.customProgramCacheKey = () => 'town-ground-' + pavingCode;

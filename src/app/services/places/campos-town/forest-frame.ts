@@ -79,8 +79,8 @@ class ForestFrame {
     this.budget += triangles;
   }
 
-  low(t: Tree) {
-    this.floor.push({ key: '', origin: t.base.clone().add(this.delta), size: t.height, model: t.model,
+  low(t: Pick<Tree,'base' | 'height' | 'yaw' | 'model' | 'tone' | 'distance'>, coverage = 1) {
+    this.floor.push({ key: '', coverage, origin: t.base.clone().add(this.delta), size: t.height, model: t.model,
       yaw: t.yaw, tone: t.tone, distance: t.distance, level: 2 });
   }
 

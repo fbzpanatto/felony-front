@@ -69,6 +69,12 @@ const banks = `
   granite *= 1. - .13*seam;
   float exposed = smoothstep(.08,.86,cliff + .48*(bedding.r-.5) + .25*(fleck.g-.5));
   vec3 soil = mix(dirt,vec3(.134,.088,.054),.46) * (.71+.54*fleck.r);
+  #ifdef CAMPOS_BANKS
+    float fringe = 4.0*earth*(1.0-earth)*smoothstep(.002,.035,max(vEarth,grade));
+    float litter = smoothstep(.26,.72,.53*fleck.g + .47*tufts.g);
+    earth = clamp(earth + fringe*(litter-.5)*.65,0.,1.);
+    pasture = mix(pasture,vec3(.19,.153,.061),fringe*(.18+.48*dry));
+  #endif
   float blades = dot(fleck.ba - .5, vec2(.54,.28));
   diffuseColor.rgb *= mix(mix(pasture,soil,earth),granite,exposed) * clamp(.48 + detail*.52 + blades,.54,1.48);
   float reliefHeight = mix(.024*fleck.b+.04*fleck.g, .105*mineral-.012*seam, exposed);

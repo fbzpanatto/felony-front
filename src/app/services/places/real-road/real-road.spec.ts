@@ -1,3 +1,4 @@
+import { bankCover } from './understory';
 import { kilometerSigns } from './kilometer-signs';
 import { pavement, pavementTones } from './road-mesh';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoad, roadBends, roadChunks, type RoadPoint } from './real-road';
@@ -14,6 +15,27 @@ function straightRoad() {
 }
 
 describe('realRoad on a straight 200 m axis', () => {
+  it('keeps deterministic grass outside rails, bridges and excluded ground', () => {
+    const road = straightRoad();
+    const spans = roadChunks(road, () => 'all').spans.get('all')!;
+    const floor = (x: number,z: number) => .1*x+.2*z;
+    function plant() {
+      const cover = bankCover(road,spans,floor,(_x,z) => z > 0);
+      return [...cover.patches.values()].flatMap(patch => patch.plants);
+    }
+    const plants = plant();
+    expect(plants.length).toBeGreaterThan(0);
+    expect(plants).toEqual(plant());
+    for (const { base: { x,y,z }, height, model } of plants) {
+      expect(model).toBe(6);
+      const sample = road.sample(x,z);
+      expect(z).toBeGreaterThan(0);
+      expect(sample.structure).toBe('road');
+      expect(sample.offset-sample.radius).toBeGreaterThan(RAIL_OFFSET+.8);
+      expect(y+.22*height).toBeCloseTo(floor(x,z),4);
+    }
+  });
+
   it('keeps white and yellow paint above the same grade on highways and town streets', () => {
     const level = (x: number) => 982 + x * 0.08;
     const sections = straightRoad().sections.slice(0, 2);

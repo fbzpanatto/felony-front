@@ -1,3 +1,4 @@
+import { bankCover } from '../real-road/understory';
 import { squareAt, squarePoint } from './neighborhood-squares';
 import { COURTYARD_REACH, type Lot } from './town-lots';
 import { girardiTrees, parkTrees } from './park-gardens';
@@ -101,7 +102,8 @@ export class TownStream {
       let lots: Lot[] = [];
       if (this.houses) {
         lots = townHouses(group, pack, tile, this.houses, edges, floor, overlay, access);
-        frontages(group, lots, floor, edges);
+        const garden = frontages(group, lots, floor, edges, pack);
+        if (this.assets) garden?.attach(group,this.assets);
       }
       yield;
       townParks(group, tile, floor, this.world.water, edges, pack, lots, overlay, this.passengers);
@@ -147,6 +149,7 @@ export class TownStream {
           const forest = townForest(tile, pack.manifest.transform.altitudeOffsetM, this.world.blend, plants);
           const landscape = roadLandscape(route, rect, floor, spans ?? [], this.materials, undefined, canPlant, forest, verge?.(rect), plants, this.assets?.guardPost);
           landscapeView(group, landscape);
+          if (spans?.length && this.assets) bankCover(route,spans,floor,canPlant).attach(group,this.assets);
           if (plants && this.assets) {
             plants.thicken(rect,canPlant,floor);
             for (const site of tile?.terraces ?? []) {

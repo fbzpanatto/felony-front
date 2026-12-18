@@ -1,3 +1,4 @@
+import { bankCover } from './understory';
 import { kilometerSigns } from './kilometer-signs';
 import { ROAD_DEPTH } from '../../graphics/road-depth';
 import { drain, pacer } from '../../city/street-pacer';
@@ -286,15 +287,18 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
   return deck;
 }
 
+const mountainMaterials = new WeakMap<Record<string, THREE.Material>, THREE.MeshStandardMaterial>();
 const groundMaterials = new WeakMap<Record<string, THREE.Material>, THREE.MeshStandardMaterial>();
 
-export function roadGroundMaterial(materials: Record<string, THREE.Material>): THREE.MeshStandardMaterial {
-  const cached = groundMaterials.get(materials);
+export function roadGroundMaterial(materials: Record<string, THREE.Material>, mountain = false): THREE.MeshStandardMaterial {
+  const cache = mountain ? mountainMaterials : groundMaterials;
+  const cached = cache.get(materials);
   if (cached) return cached;
   const grassMaterial = material.clone();
   grassMaterial.map = (materials['pilotGrass'] as THREE.MeshStandardMaterial).map;
   terrainCover(grassMaterial);
-  groundMaterials.set(materials, grassMaterial);
+  if (mountain) grassMaterial.defines = { ...grassMaterial.defines, CAMPOS_BANKS: 1 };
+  cache.set(materials, grassMaterial);
   return grassMaterial;
 }
 
@@ -349,7 +353,7 @@ export function disposeRoadTile(tile: THREE.Group): void {
 export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
   materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip, forest?: MountainForest, post?: GuardPost): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
-  const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials));
+  const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials,label === 'SP-123'));
   yield;
   const local = chunks.spans.get(key);
   const plants = forest && new ForestPlanting(forest.assets.groundCover);
@@ -358,6 +362,7 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   const root = forest?.root ?? tile;
   roadView(root, ground.mesh);
   landscapeView(root, landscape);
+  if (label === 'SP-123' && local?.length && forest) bankCover(road,local,ground.floor).attach(root,forest.assets);
   if (forest) forestTerrain(forest.root ?? tile, ground.mesh, forest.assets);
   if (plants && forest) forestSector(forest.root ?? tile, landscape, plants, forest.assets, 1, forest.highway);
   tile.add(ground.mesh, landscape);

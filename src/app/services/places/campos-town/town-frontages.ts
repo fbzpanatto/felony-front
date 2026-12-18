@@ -1,3 +1,6 @@
+import { Understory } from '../real-road/understory';
+import { hash3, mulberry32 } from '../../../models/utils';
+import type { TownPack } from './town-pack';
 import { roadView } from '../real-road/road-view';
 import * as T from 'three';
 import { buildings, type Lot } from './town-lots';
@@ -8,14 +11,15 @@ const matte = new T.MeshStandardMaterial({ roughness: 1 });
 const matrix = new T.Matrix4();
 const color = new T.Color();
 
-export function frontages(group: T.Group, lots: readonly Lot[], floor: (x: number, z: number) => number, walls: TownBarriers) {
+export function frontages(group: T.Group, lots: readonly Lot[], floor: (x: number, z: number) => number, walls: TownBarriers, pack: Pick<TownPack,'clearance'>) {
   const homes = lots.filter(lot => ['wood', 'stone'].includes(buildings[lot.type].frontage));
   if (!homes.length) return;
   const mesh = new T.InstancedMesh(block, matte, homes.length * 20);
   mesh.name = 'Campos · Frontages';
   mesh.receiveShadow = true;
   mesh.count = 0;
-  for (const { x,z,fx,fz,type } of homes) {
+  const garden = new Understory(floor);
+  for (const { x,z,fx,fz,type,size } of homes) {
     const wood = buildings[type].frontage === 'wood';
     const stone = wood ? 0x9c8973 : 0x978f83;
     const timber = type === 'chale-alpino' ? 0x70462e : 0x85634c;
@@ -32,6 +36,19 @@ export function frontages(group: T.Group, lots: readonly Lot[], floor: (x: numbe
       mesh.setColorAt(mesh.count++,color.setHex(tint));
     }
     for (const side of [-1,1]) {
+      const rand = mulberry32(hash3(x,z,side)*4294967296);
+      if (rand() > .22) {
+        const garage = side < 0 && (type === 'casa-serrana' || type === 'casa-araucaria');
+        const center = garage ? 7.5 : 4.5+rand()*2.6;
+        for (let i=0; i<6; i++) {
+          const u = side*(center+(rand()-.5)*(garage ? 1 : 2.6));
+          const d = front-.9-rand()*.85;
+          const a = x+fx*d+fz*u, b = z+fz*d-fx*u;
+          if (d < buildings[type].front*size+.85 || pack.clearance(a,b,3) < 3) continue;
+          const width = .84+.78*rand();
+          garden.add(a,b,width,4);
+        }
+      }
       const start = side < 0 ? -8.6 : 2.6;
       const points = [point(start),point(start+3),point(start+6)];
       for (let i = 0; i < 2; i++) {
@@ -58,4 +75,5 @@ export function frontages(group: T.Group, lots: readonly Lot[], floor: (x: numbe
     roadView(group, mesh, true);
     group.add(mesh);
   }
+  return garden;
 }
