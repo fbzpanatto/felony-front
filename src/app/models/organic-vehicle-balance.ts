@@ -44,7 +44,7 @@ export const ORGANIC_FACTORY_SPECS: Readonly<Partial<Record<VehicleType, Partial
   tofu86: { accel: 5.6 },
   hatch: { mass: 1.15, accel: 4.6, brake: 8.116 },
   taxi: { mass: 1.84, accel: 4.503, brake: 7.199 },
-  pickup: { mass: 2.16, accel: 4.62, brake: 6.618 },
+  pickup: { mass: 2.16, accel: 7.22, brake: 6.618 },
   van: { mass: 2.35, accel: 5.05, brake: 5.691 },
   truck: { mass: 8.2, accel: 1.938, brake: 4.764 },
   semi: { mass: 8.1, accel: 2.593, brake: 5.944 },

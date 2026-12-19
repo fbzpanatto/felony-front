@@ -56,7 +56,7 @@ describe('Vehicle handling balance', () => {
     const targets = [
       ['kaido', 5], ['kanjo', 5.9], ['esprit', 6], ['tofu86', 8.2],
       ['fuoco', 4.1], ['countach', 4.5], ['sedan', 8], ['apex', 5.3], ['powerrage', 4.8], ['ttrscup', 3.55],
-      ['ronin', 4.6], ['kansainx', 6.7], ['moto', 3.5], ['muscle', 6.6],
+      ['ronin', 4.6], ['kansainx', 6.7], ['moto', 3.5], ['muscle', 4.6], ['pickup', 6.2],
       ['charger69', 6.5], ['bavarian', 4.7], ['escort', 5.7], ['gol', 10.3], ['delta', 5.85], ['dmc', 10.5],
       ['shogun', 4.9], ['interceptor', 5.5]
     ] as const;
