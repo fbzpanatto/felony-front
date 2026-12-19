@@ -72,7 +72,11 @@ export function* pursuitSteps(world: TownWorld): Generator<void, TownGraph> {
           points[points.length-1] = { ...tip, x: tip.x+edge.endRadius/2 };
         }
         approaches.push({ points, start, end, shift: shift ? edge.laneWidth / 2 : 0 });
-        add(points, shift, { start, end, first, last: node });
+        // Police routes link every arm at a node, so an arm eased off the node must still reach its centre.
+        const head = world.pack.anchors.get(start), tail = world.pack.anchors.get(end);
+        const route = [...(head && Math.hypot(head.x-points[0].x,head.z-points[0].z) > .01 ? [head] : []), ...points,
+          ...(tail && Math.hypot(tail.x-points.at(-1)!.x,tail.z-points.at(-1)!.z) > .01 ? [tail] : [])];
+        add(route, shift, { start, end, first, last: node });
         return;
       }
       const arms = streets.get(end)!;

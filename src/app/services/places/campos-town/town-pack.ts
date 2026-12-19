@@ -1,6 +1,6 @@
 import { capivariGateMargin, squareSiteAt } from './square-sites';
 import { openCorners } from './town-junctions';
-import { smoothAlignment } from './town-alignment';
+import { alignSplits, smoothAlignment } from './town-alignment';
 import { taperSplits, widenTurns } from './town-turns';
 import { BANK_REACH, bankHeight, TERRACE_REACH, terraceHeight, type Terrace } from './town-earthworks';
 import { entranceLane, entranceFlare } from './town-entrance';
@@ -91,6 +91,7 @@ export class TownPack {
   private readonly circles = new Set<number>();
   readonly connections = new Map<number, TownSpan[]>();
   readonly degree = new Map<number, number>();
+  readonly anchors = new Map<number, { x: number; y: number; z: number }>();
 
   constructor(readonly manifest: TownManifest, tiles: readonly TownTile[], readonly widths: Readonly<typeof TOWN_WIDTHS> = TOWN_WIDTHS) {
     if (manifest.place !== 'campos-town' || manifest.version !== 1) throw new Error('Unsupported Campos pack');
@@ -118,6 +119,7 @@ export class TownPack {
       for (const row of tile.roads) spans.push(this.index(row, avenues?.get(row)));
     }
     smoothAlignment(this.connections, ENTRANCE_SPLIT);
+    alignSplits(this.connections, this.anchors, ENTRANCE_SPLIT);
     openCorners(this.connections);
     widenTurns(this.connections, widths.avenueEdge);
     taperSplits(this.connections,manifest.roads);

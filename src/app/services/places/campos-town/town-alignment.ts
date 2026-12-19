@@ -1,3 +1,4 @@
+import { MathUtils } from 'three';
 import type { TownSpan } from './town-pack';
 
 type Leg = { -readonly [K in keyof TownSpan]: TownSpan[K] };
@@ -62,6 +63,74 @@ export function smoothAlignment(connections: ReadonlyMap<number, Leg[]>, split: 
         s.dy += sign * dy;
         s.dz += sign * dz;
         s.invLengthSq = 1 / (s.dx*s.dx + s.dz*s.dz);
+      }
+    }
+  }
+}
+
+const SPLIT_RUN = 32;
+
+// A dual carriageway mapped onto a wider avenue's centre leaves each kerb a lane short; ease each half out to the avenue edge.
+export function alignSplits(connections: ReadonlyMap<number, Leg[]>, anchors: Map<number, { x: number; y: number; z: number }>, split: number) {
+  const move = (s: Leg, node: number, x: number, z: number) => {
+    if (s.a === node) {
+      s.x += x;
+      s.z += z;
+      s.dx -= x;
+      s.dz -= z;
+    } else {
+      s.dx += x;
+      s.dz += z;
+    }
+    s.invLengthSq = 1 / (s.dx*s.dx + s.dz*s.dz);
+  };
+  const out = (s: Leg, node: number) => {
+    const sign = s.a === node ? 1 : -1, length = Math.sqrt(s.invLengthSq);
+    return [s.dx*sign*length, s.dz*sign*length];
+  };
+  for (const [node, arms] of connections) {
+    if (node === split) continue;
+    const halves = arms.filter(s => s.road.oneWay && s.road.junction !== 'roundabout');
+    if (halves.length !== 2) continue;
+    const [u, v] = halves.map(s => out(s,node));
+    if (u[0]*v[0] + u[1]*v[1] < .5) continue;
+    const mx = u[0] + v[0], mz = u[1] + v[1], ml = Math.hypot(mx,mz);
+    const wide = arms.find(s => {
+      if (s.road.oneWay || halves.includes(s)) return false;
+      const [wx,wz] = out(s,node);
+      return (wx*mx + wz*mz) / ml < -.85;
+    });
+    if (!wide) continue;
+    const reach = wide.a === node ? wide.radius : wide.endRadius;
+    for (const first of halves) {
+      const own = first.a === node ? first.radius : first.endRadius;
+      const shift = reach - own;
+      if (shift < 1) continue;
+      const [fx,fz] = out(first,node);
+      const side = Math.sign(fx*mz - fz*mx) || 1;
+      const nx = mz / ml * side, nz = -mx / ml * side;
+      if (!anchors.has(node)) anchors.set(node, first.a === node ? { x: first.x, y: first.y, z: first.z }
+        : { x: first.x + first.dx, y: first.y + first.dy, z: first.z + first.dz });
+      const chain: [Leg, Leg, number, number][] = [];
+      let from = node, span = first, distance = 0, run = SPLIT_RUN;
+      while (distance < SPLIT_RUN) {
+        distance += 1 / Math.sqrt(span.invLengthSq);
+        from = span.a === from ? span.b : span.a;
+        const links = connections.get(from)!;
+        if (links.length !== 2) {
+          run = Math.min(run, distance);
+          break;
+        }
+        const next = links[0] === span ? links[1] : links[0];
+        chain.push([span, next, from, distance]);
+        span = next;
+      }
+      const amount = (d: number) => shift * (1 - MathUtils.smoothstep(d, 0, run));
+      move(first, node, nx * amount(0), nz * amount(0));
+      for (const [a, b, at, d] of chain) {
+        const k = amount(d);
+        move(a, at, nx * k, nz * k);
+        move(b, at, nx * k, nz * k);
       }
     }
   }
