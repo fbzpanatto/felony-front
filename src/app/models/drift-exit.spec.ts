@@ -1,0 +1,26 @@
+import { CONFIG } from './constants';
+import { Vehicle } from './vehicle';
+
+const dt = CONFIG.FIXED_DT;
+
+describe('Drift exit', () => {
+  it('straightens the body no faster than the exit slip rate after a front-drive slide ends', () => {
+    const car = new Vehicle('player', 'kansainx', 0xffffff);
+    car.speed = 25;
+    car.vel.set(0, car.speed);
+    let ended = false;
+    let fastest = 0;
+    let previous = 0;
+    for (let i = 0; i < 120; i++) {
+      const sliding = i < 50;
+      car.step(dt, sliding ? { throttle: 1, brake: 0, steer: 1, handbrake: i < 15 } : { throttle: 0, brake: 0, steer: 0, handbrake: false }, true, 0, {});
+      const slip = Math.abs(car.slipAngle);
+      if (ended) fastest = Math.max(fastest, (previous - slip) / dt);
+      ended ||= !sliding && !car.drifting;
+      previous = slip;
+    }
+    expect(ended).toBeTrue();
+    expect(fastest).toBeLessThanOrEqual(CONFIG.DRIFT_EXIT_SLIP_RATE * 1.01);
+    expect(previous).toBeLessThan(CONFIG.DRIFT_EXIT_SLIP);
+  });
+});

@@ -104,6 +104,7 @@ export class VehiclePhysics {
   private driftRecoverT = 0;
   private recoverGrip = 0;
   private exitYaw = 0;
+  private exitEase = false;
 
   public driftSpinSlip(vehicle: Vehicle): number {
     return this.driftChar(vehicle).spinSlip;
@@ -121,7 +122,19 @@ export class VehiclePhysics {
     this.driftRecoverT = 0;
     this.recoverGrip = 0;
     this.exitYaw = 0;
+    this.exitEase = false;
     this.prevHandbrake = false;
+  }
+
+  private easeExitSlip(vl: number, previousSlip: number, vf: number, dt: number): number {
+    const floor = Math.abs(previousSlip) - CONFIG.DRIFT_EXIT_SLIP_RATE * dt;
+    if (floor <= CONFIG.DRIFT_EXIT_SLIP / 2) {
+      this.exitEase = false;
+      return vl;
+    }
+    const min = Math.max(1, Math.abs(vf)) * Math.tan(floor);
+    const side = -Math.sign(previousSlip);
+    return Math.sign(vl) === side && Math.abs(vl) >= min ? vl : side * min;
   }
 
   public contactDrift(vehicle: Vehicle, speed: number): void {
@@ -138,6 +151,7 @@ export class VehiclePhysics {
     vehicle.drifting = false;
     vehicle.driftSpinT = vehicle.driftKickT = vehicle.driftCarry = vehicle.driftSide = 0;
     this.driftYawRate = this.exitYaw = 0;
+    this.exitEase = false;
     this.dynamics.reset();
   }
 
@@ -407,6 +421,7 @@ export class VehiclePhysics {
 
     if (vehicle.traumaTimer > 0) vehicle.traumaTimer -= dt;
 
+    if (this.exitEase) vl = this.easeExitSlip(vl, vehicle.slipAngle, vf, dt);
     const slipSigned = Math.atan2(-vl, Math.max(1, Math.abs(vf)));
     const previousSlip = vehicle.slipAngle;
     vehicle.slipAngle = slipSigned;
@@ -430,12 +445,16 @@ export class VehiclePhysics {
       if (wasDrifting && vehicle.traumaTimer <= 0) {
         this.driftRecoverT = CONFIG.DRIFT_GRIP_RECOVER;
         this.exitYaw = this.driftYawRate * vehicle.driftCarry * yawScale;
+        this.exitEase = vehicle.role === 'player' && S.cls === 'car';
       }
       vehicle.driftCarry = 0;
       vehicle.driftSide = 0;
       this.driftYawRate = 0;
       if (vehicle.driftSpinT <= 0) this.dynamics.reset();
-    } else this.exitYaw = 0;
+    } else {
+      this.exitYaw = 0;
+      this.exitEase = false;
+    }
     let normalGrip = (S.grip || CONFIG.GRIP_NORMAL) * surfaceGrip;
     let driftGrip = (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip;
 
@@ -498,6 +517,7 @@ export class VehiclePhysics {
     }
     if (character && this.dynamics.losesGrip(slipSigned, character.spinSlip, previousSlip, dt)) {
       vehicle.driftSpinT = CONFIG.DRIFT_SPIN_TIME;
+      this.exitEase = false;
       this.dynamics.beginSpin((vehicle.angle - startAngle) / dt);
       vehicle.driftKickT = 0;
       vehicle.drifting = false;
@@ -532,6 +552,7 @@ export class VehiclePhysics {
     this.contactDrift(vehicle, -vn);
     if (vn >= 0) return 0;
     this.exitYaw = 0;
+    this.exitEase = false;
 
     const impact = -vn;
 
