@@ -15,6 +15,13 @@ Paths start at the project root. Town runtime files below live in `src/app/servi
 - Check `town-road.ts`, `town-turns.ts`, `town-corners.ts` and `town-walls.ts` together. Compare barrier endpoints across all loaded tiles. Test driveways and park openings against collision. Use `town-grade.ts`, `town-deck.ts` and `check-junction-grade.cjs` for unexpected wheel lift.
 - Run `node tools/places/campos-town/check-world.cjs` from the repository root. It prepares the world and walls before heavy-vehicle checks. Running the full turn suite with only the reported tile loaded produces unrelated failures. Inspect the failing site before attributing a failure to the edit.
 
+## Kerb smoothness
+
+- Baseline before you edit: `node tools/places/campos-town/scan-kinks.cjs 0 --json` writes `tools/places/campos-town/out/kinks.json`. Copy it outside the project and compare by location afterwards.
+- Inner kerbs on mid-block bends are opened in `town-cross-sections.ts` (`roundInnerKerbs`), which runs from `town-road.ts` on all runs, including context spans, before `TownCorners.add`. The disc radius, reach, maximum push, fade and blend constants sit at the top of that file. A larger disc rounds more but adds wiggles, so re-measure after any change.
+- Junction returns and island noses are built in `town-corners.ts` `finish` and `bend`. `NOSE_REACH`, `NOSE_WIDTH` and `NOSE_TRIM` control nose rounding. The kinks where a kerb meets a junction return, visible in the owner's screenshots, are not solved yet. Measure them with the scanner's `joint` kind and confirm the outcome in game.
+- Debug a specific nose by logging, for each trim attempt, which `bend` exit rejected it. Strip the logging before running `check-world`. A failed radius probe on a narrow fork means the paving reach is too short. It does not mean the cut is wrong.
+
 ## Lots, furniture and rendering
 
 - Check `terraces.py`, `town-lots.ts`, `town-houses.ts` and `check-houses.cjs` for road-class exclusions, inaccessible frontages and fallback bias. Preserve anchors, reserve neighboring roads and inspect both sides of divided avenues. Use the optimized GLB catalog and existing instancing, collision, shadow and streaming paths.
