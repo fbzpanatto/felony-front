@@ -1,7 +1,7 @@
 import type { VehicleSpec, VehicleType } from './types';
 
 export const ORGANIC_LATERAL_G: Readonly<Record<VehicleType, number>> = {
-  kaido: 0.89,
+  kaido: 0.93,
   interceptor: 2.55,
   'interceptor-c5': 2.55,
   kanjo: 0.88,
@@ -15,12 +15,12 @@ export const ORGANIC_LATERAL_G: Readonly<Record<VehicleType, number>> = {
   kansainx: 0.88,
   delta: 0.89,
   gol: 0.79,
-  escort: 0.86,
+  escort: 0.88,
   dmc: 0.77,
   // Related trims, period tires or vehicle-class estimates.
   sedan: 0.82,
   hatch: 0.78,
-  shogun: 0.90,
+  shogun: 0.95,
   bavarian: 0.98,
   esprit: 0.88,
   tofu86: 0.78,
