@@ -1,6 +1,7 @@
 import { Injector, signal } from '@angular/core';
 import { of } from 'rxjs';
 import { CONFIG } from '../../models/constants';
+import { ORGANIC_LATERAL_G } from '../../models/organic-vehicle-balance';
 import type { VehicleSpec } from '../../models/types';
 import type { Vehicle } from '../../models/vehicle';
 import type { ApiCatalog, ApiGarage, ApiStoredVehicle, ApiVehicleSpec } from '../api/api.types';
@@ -97,7 +98,7 @@ describe('Vehicle balance through the garage', () => {
       expect(garage.getBaseVehicleSpec(type).accel).toBeCloseTo(base.accel * 1.15, 8);
       const stock = spawn();
       if (type === 'kaido') {
-        expect(stock.spec.maxLateralG).toBeCloseTo(1.068, 8);
+        expect(stock.spec.maxLateralG).toBeCloseTo(ORGANIC_LATERAL_G.kaido * 1.2, 8);
         const original = spawn();
         original.spec = injector.get(CatalogService).specDe(type);
         const turn = (car: Vehicle): number => {
