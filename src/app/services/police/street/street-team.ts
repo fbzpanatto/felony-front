@@ -7,6 +7,7 @@ import { flyoverLevelCut } from '../../game/street-overpass-support';
 import { VERT_GATE } from '../../traffic/scan-passes';
 import type { PoliceContext } from '../model';
 import { TACTIC_PERIOD } from './street-containment';
+import { delayed } from './pursuit-priority';
 import type { StreetCop } from './street-cop';
 
 const COVER_MEMORY_S = 2.5;
@@ -17,7 +18,7 @@ export class StreetTeam {
   private coverTime = 0;
   private replanTime = 0;
 
-  update(list: readonly StreetCop[], ctx: PoliceContext, dt: number, busy: boolean, interceptor?: StreetCop, routing = false): void {
+  update(list: readonly StreetCop[], ctx: PoliceContext, dt: number, busy: boolean, interceptor?: StreetCop, nav?: StreetNavigation): void {
     const p = ctx.player;
     this.timer -= dt;
     if (busy || list.length < 2 || ctx.heat < 1 || ctx.onFoot || ctx.hidden || p.speed < -1 ||
@@ -32,17 +33,18 @@ export class StreetTeam {
     const cover = list.find(sc => sc.support === 3);
     // Keep the assignment, never the old steering target, during a short route change.
     this.replanTime = cover && cover.coverExit >= 0 ? 1.2 : Math.max(0, this.replanTime - dt);
-    if (routing && cover?.car.onPlaceRoad) this.replanTime = Math.max(this.replanTime, TACTIC_PERIOD);
+    if (nav?.field.pending && cover?.car.onPlaceRoad) this.replanTime = Math.max(this.replanTime, TACTIC_PERIOD);
     this.coverTime = cover && this.replanTime > 0 ? this.coverTime + dt : 0;
-    if (this.timer > 0) return;
+    if (this.timer > 0 && !list.some(sc => sc.support === 1 && (sc.mode !== 'chase' || !sc.car.alive || delayed(sc, 0.5)))) return;
     const holding = cover && this.replanTime > 0 && this.coverTime < 7 && cover !== interceptor &&
       cover.seenAge <= COVER_MEMORY_S && cover.mode === 'chase' && !cover.turnSide && !cover.pitArmed &&
-      !cover.boxing && !cover.queueRecovery && cover.car.stun <= 0;
+      !cover.boxing && !delayed(cover);
     this.timer = TACTIC_PERIOD;
     const heading = p.drifting ? Math.atan2(p.vel.x, p.vel.y) : p.angle;
     const fx = Math.sin(heading), fz = Math.cos(heading);
     const rear = this.rear;
     rear.length = 0;
+    let reserve: StreetCop | undefined, nearest = 90;
     for (const sc of list) {
       if (holding && sc === cover) continue;
       const c = sc.car, dx = p.pos.x - c.pos.x, dz = p.pos.y - c.pos.y;
@@ -50,15 +52,25 @@ export class StreetTeam {
       const prior = sc.support;
       if (!prior) sc.reactionT = 0;
       sc.support = sc.wing = 0;
-      if (sc === interceptor || (ctx.heat >= 5 && (sc.jamT > 0.5 || sc.pitReady || sc.boxing)) || sc.seenAge !== 0 || sc.mode !== 'chase' || !c.alive || sc.turnSide || sc.escapeT > 0 ||
-        sc.queueRecovery || sc.pitArmed || c.stun > 0 || gap < 1 || gap > 65 ||
+      if (sc === interceptor || delayed(sc, 0.5) || sc.pitReady || sc.boxing || sc.pitArmed ||
+        sc.seenAge !== 0 || sc.mode !== 'chase' || !c.alive || c.parked || sc.turnSide || sc.escapeT > 0 || gap < 1 ||
         Math.abs(dx * fz - dz * fx) > 8 || Math.cos(c.angle - heading) < 0.7 ||
         Math.abs(c.roadY - p.roadY) > VERT_GATE || flyoverLevelCut(c, p)) continue;
+      if (gap > 65) {
+        if (ctx.heat >= 5 && !holding && gap < nearest && c.onPlaceRoad && sc.onRail && !sc.passing && !sc.squeezing &&
+            !sc.rearTime && sc.reverseT <= 0 && !sc.pitReady && !sc.boxing && sc.jamT < 0.3) {
+          nearest = gap;
+          reserve = sc;
+        }
+        continue;
+      }
       sc.rankD = gap - (prior === 1 ? 7 : prior === 2 ? 2 : 0);
       rear.push(sc);
     }
     if (rear.length < 2) return;
     rear.sort(byDistance);
+    if (rear.length === 2 && reserve && nav?.field.valid && !nav.field.pending && nav.interceptPath >= 0 &&
+        coverageExit(reserve, nav) >= 0) rear.push(reserve);
     const second = rear[1]!.car;
     const third = ctx.heat >= 5 ? rear[2]?.car : undefined;
     const lateral = (second.pos.x - (third ?? p).pos.x) * fz - (second.pos.y - (third ?? p).pos.y) * fx;
@@ -98,9 +110,9 @@ export function coverTurn(sc: StreetCop, nav: StreetNavigation): boolean {
   const continuing = sc.coverExit >= 0;
   sc.coverExit = -1;
   if (sc.support !== 3 || !sc.car.onPlaceRoad || (!sc.onRail && !sc.trackingRoad) ||
-    sc.mode !== 'chase' || sc.seenAge > COVER_MEMORY_S || sc.turnSide || sc.queueRecovery || sc.passing ||
-    sc.squeezing || sc.pitReady || sc.pitArmed || sc.boxing || sc.escapeT || sc.jamT > 0.3 ||
-    sc.car.stun > 0 || nav.flank.unit === sc || !nav.field.valid || nav.interceptPath < 0) return false;
+    sc.mode !== 'chase' || sc.seenAge > COVER_MEMORY_S || sc.turnSide || delayed(sc) || sc.passing ||
+    sc.squeezing || sc.pitReady || sc.pitArmed || sc.boxing || sc.escapeT ||
+    nav.flank.unit === sc || !nav.field.valid || nav.interceptPath < 0) return false;
   const path = nav.paths[sc.path]!;
   const bend = path.kind === 'connector' ? path : nav.paths[sc.next];
   const exit = coverageExit(sc, nav);
@@ -109,7 +121,11 @@ export function coverTurn(sc: StreetCop, nav: StreetNavigation): boolean {
     (path === bend || path.length - sc.s < 12 && path.succ.includes(bend.id))) {
     // Finish the committed bend while the next route is being resolved.
     sc.coverExit = bend.succ[0]!;
-  } else return false;
+  } else {
+    sc.trace?.decision('cover', 'saída fora da rota ou distante');
+    return false;
+  }
+  sc.trace?.decision('cover', 'saída confirmada');
   sc.onRail = true;
   sc.trackingRoad = false;
   return true;

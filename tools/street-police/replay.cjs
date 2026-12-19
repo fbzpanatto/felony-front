@@ -3,6 +3,8 @@ const fs = require('node:fs');
 
 module.exports = function replay({api, paths, place, setup, dt}, file) {
   const {frames} = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const team = process.argv.indexOf('--recorded-team');
+  if (team >= 0) return require('./team-replay.cjs')({api, paths, place, setup, dt}, frames, +process.argv[team+1]);
   const start = frames.find(f => f.heat === 5 && f.units.length);
   assert(start && start.paths === paths.length, 'Expected a Campos five-star recording on this graph');
   const run = frames.filter(f => f.pursuit === start.pursuit && f.time >= start.time);

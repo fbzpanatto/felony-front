@@ -6,12 +6,14 @@ import type { PoliceContext } from '../model';
 export class TrafficConflict {
   private until = -Infinity;
   private cap = Infinity;
+  private passing?: Vehicle;
 
   reset(): void { this.until = -Infinity; }
 
-  speedLimit(car: Vehicle, neighbors: readonly Vehicle[], ctx: PoliceContext, want: number): number {
+  speedLimit(car: Vehicle, neighbors: readonly Vehicle[], ctx: PoliceContext, want: number, passing?: Vehicle): number {
     if (!ctx.traffic?.forecast || want <= 0 || car.speed < 0) return Infinity;
-    if (ctx.time < this.until) return this.cap;
+    if (ctx.time < this.until && passing === this.passing) return this.cap;
+    this.passing = passing;
     this.until = ctx.time + 0.1;
     this.cap = Infinity;
     const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
@@ -22,6 +24,8 @@ export class TrafficConflict {
       const ahead = x * fx + z * fz;
       const side = x * fz - z * fx;
       const width = (car.spec.wid + other.spec.wid) / 2;
+      // The swept bend already checked this parallel car. A straight projection cuts across its lane.
+      if (other === passing && Math.abs(side) > width + 0.3 && Math.cos(car.angle - other.angle) > 0.65) continue;
       if (ahead <= 0 || Math.abs(side) <= width || Math.abs(side) > other.speed * FORECAST_HORIZON + other.halfLen + width) continue;
       const route = ctx.traffic.forecast(other, ctx.time);
       if (!route) continue;

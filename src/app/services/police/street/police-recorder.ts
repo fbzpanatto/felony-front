@@ -58,7 +58,7 @@ function sample(sc: StreetCop, ctx: PoliceContext, nav: StreetNavigation, interc
     gap: round(c.pos.distanceTo(ctx.player.pos)), seenAge: sc.seenAge, radio: sc.radioAim,
     path: sc.path, station: sc.s, edge: path?.edgeId, kind: path?.kind, junction: path?.junction,
     exits: path ? Array.from(path.succ) : [], next: sc.next, fieldSeq: sc.fieldSeq, route: preview(sc, nav),
-    lastChoice: t.route, lastCancel: t.cancellation, events: t.drain(), aim: [sc.aimX, sc.aimZ],
+    decisions: t.takeDecisions(), lastChoice: t.route, lastCancel: t.cancellation, events: t.drain(), aim: [sc.aimX, sc.aimZ],
     bend: sc.bend, bendDistance: sc.bendDistance, railOffset: t.railOffset,
     speed: c.speed, target: t.limits.at(-1)?.mps, limits: t.limits.slice(), brake: t.brake,
     lastBrake: t.lastBrake, throttle: t.throttle, steer: t.steer, grip: sc.grip, wall: sc.wallContact,

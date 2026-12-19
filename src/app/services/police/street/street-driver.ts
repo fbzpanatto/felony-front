@@ -116,7 +116,8 @@ export class StreetDriver {
     else if (sc.onRail && this.navigation.rerouteDue(sc)) this.navigation.chooseNext(sc);
     this.plan(sc, dt, ctx, dist, alongside);
     if (sc.mode === 'chase' && !sc.turnSide && ctx.forEachVehicleInto && sc.want > 0) {
-      sc.want = Math.min(sc.want, sc.conflict.speedLimit(c, this.passing.neighbors, ctx, sc.want));
+      const passing = sc.passing ? sc.bendPass?.target : undefined;
+      sc.want = Math.min(sc.want, sc.conflict.speedLimit(c, this.passing.neighbors, ctx, sc.want, passing));
     } else sc.conflict.reset();
     sc.trace?.speed(sc.want, 'conflito de tráfego');
     sc.aimX = this.aim.x;
@@ -239,7 +240,7 @@ export class StreetDriver {
     if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : this.returns.approachLimit(sc));
     sc.trace?.speed(sc.want, sc.rearTime > 0 ? 'recuo' : 'retorno');
     sc.desire = sc.want;
-    const pursuing = sc.close && !braking && !this.hazardClose && this.interception.unit !== sc &&
+    const pursuing = (sc.close || !!sc.bendPass?.target && sc.passing) && !braking && !this.hazardClose && this.interception.unit !== sc &&
       this.containment.front !== sc && this.navigation.flank.unit !== sc;
     this.passing.limitByLeader(sc, dt, ctx, passLook, pursuing);
     sc.trace?.speed(sc.want, 'veículo à frente');
@@ -247,9 +248,13 @@ export class StreetDriver {
     if (this.interception.unit === sc && (sc.passing || sc.squeezing || (leader && leader !== player))) {
       this.interception.cancel('veículo ou ultrapassagem');
     }
-    if (leader && !sc.cornering && ctx.forEachVehicleInto && sc.mode === 'chase' && !sc.passing && !sc.squeezing && !sc.queueRecovery &&
+    const resumePush = !this.navigation.solo && sc.queueRecovery && sc.seenAge === 0 && !braking && !this.hazardClose &&
+      !sc.support && !sc.pitArmed && !wasBoxing && !pursuingPit && !sc.rearYield && c.speed <= SHOVE_SPEED &&
+      Math.cos(c.angle - sc.passAngle) > 0.97 && this.navigation.flank.unit !== sc && this.interception.unit !== sc;
+    if (leader && !sc.cornering && ctx.forEachVehicleInto && sc.mode === 'chase' && !sc.passing && !sc.squeezing && (!sc.queueRecovery || resumePush) &&
       !sc.rearTime && !sc.escapeT && !ctx.hidden && !ctx.onFoot && sc.desire > SHOVE_SPEED && this.passing.scan.gap <= GAP_ENTRY_MIN &&
       !sc.pitArmed && !sc.boxing && sc.shove?.tryPush(c, leader, this.passing.neighbors, this.walls, this.deps.city, dt, sc.desire)) {
+      if (resumePush) { sc.queueRecovery = false; sc.rebindT = 0; }
       sc.want = sc.desire = sc.shove.speed;
       sc.trace?.speed(sc.want, 'bulldozer');
       this.aim.x = c.pos.x + Math.sin(c.angle) * 5;
@@ -345,16 +350,19 @@ export class StreetDriver {
       }
     } else {
       const pit = this.deps.pit;
-      if (!pit || !sc.cls.pit || !sc.close || this.containment.front || (this.passing.scan.blocker && this.passing.scan.blocker !== player)) return;
+      if (!pit || !sc.cls.pit) return sc.trace?.decision('pit', 'classe');
+      if (!sc.close || this.containment.front) return sc.trace?.decision('pit', 'outra função');
+      if (this.passing.scan.blocker && this.passing.scan.blocker !== player) return sc.trace?.decision('pit', 'veículo à frente');
       const side = (c.pos.x - player.pos.x) * fz - (c.pos.y - player.pos.y) * fx >= 0 ? 1 : -1;
       let speed = pit.approach(sc, player, ctx.heat, aim, side);
       if (speed === undefined) return;
       if (!this.tacticPathClear(c, aim)) {
-        if (sc.pitArmed) return;
+        if (sc.pitArmed) return sc.trace?.decision('pit', 'trajeto obstruído');
         speed = pit.approach(sc, player, ctx.heat, aim, -side);
-        if (speed === undefined || !this.tacticPathClear(c, aim)) return;
+        if (speed === undefined || !this.tacticPathClear(c, aim)) return sc.trace?.decision('pit', 'trajeto obstruído');
       }
       sc.want = clamp(speed, 0, c.spec.maxSpeed);
+      sc.trace?.decision('pit', 'aproximação');
       sc.pitReady = true;
     }
     this.aim.x = aim.x;

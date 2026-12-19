@@ -14,9 +14,9 @@ import { StreetTurnaround } from './street-turnaround';
 import { StreetWallSight } from './street-wall-sight';
 
 describe('team pursuit decisions', () => {
-  function setup(solo = false) {
+  function setup(solo = false, type: 'interceptor' | 'interceptor-c5' = 'interceptor') {
     const sc = new StreetCop();
-    sc.car = new Vehicle('police', 'interceptor', 0);
+    sc.car = new Vehicle('police', type, 0);
     sc.car.speed = 22;
     sc.car.angle = 0;
     sc.onRail = true;
@@ -38,9 +38,10 @@ describe('team pursuit decisions', () => {
       forEachVehicleInto: (_x,_z,out) => out.push(lead)};
     const city = {isOnRoad: () => true, collideBuildings: () => null, collideSignals: () => null};
     const walls = new StreetWallSight(city);
-    const passing = new StreetPassing({city} as unknown as StreetPoliceDeps, new Map(), walls, nav, {x:0,z:12});
+    const states = new Map<Vehicle,StreetCop>();
+    const passing = new StreetPassing({city} as unknown as StreetPoliceDeps, states, walls, nav, {x:0,z:12});
     const drive = () => passing.limitByLeader(sc, 1/60, ctx, passing.observe(sc, ctx), true);
-    return {sc,lead,ctx,nav,walls,drive,city};
+    return {sc,lead,ctx,nav,walls,drive,city,states};
   }
 
   it('caps mobile pursuit units even in late waves', () => {
@@ -48,12 +49,43 @@ describe('team pursuit decisions', () => {
   });
 
   it('starts moving aside before braking and rejects a gap with no exit', () => {
-    for (const blocked of [false, true]) {
-      const {sc,drive,walls} = setup();
+    for (const type of ['interceptor', 'interceptor-c5'] as const) for (const blocked of [false, true]) {
+      const {sc,drive,walls} = setup(false, type);
       spyOn(walls, 'blocked').and.callFake((_car,_x,z) => blocked && z > 35);
       drive();
       expect(sc.passing).toBe(!blocked);
       expect(sc.car.speed).toBe(22);
+    }
+  });
+
+  it('keeps the C5 on its approach line before a bend', () => {
+    const {sc,drive,walls} = setup(false, 'interceptor-c5');
+    sc.bendDistance = 28;
+    spyOn(walls, 'blocked').and.returnValue(false);
+    drive();
+    expect(sc.passing).toBeFalse();
+  });
+
+  it('takes the open side of a crashed cruiser and brakes if both sides are blocked', () => {
+    for (const blocked of [false,true]) for (const corner of [false,true]) {
+      const {sc,ctx,states,walls,drive} = setup();
+      const front = new StreetCop();
+      front.car = new Vehicle('police','interceptor',0);
+      front.car.pos.set(0,18);
+      front.car.angle = 0;
+      front.car.speed = 9;
+      front.car.vel.set(0,9);
+      front.car.softContact(14);
+      front.mode = 'chase';
+      front.support = 1;
+      sc.support = 2;
+      sc.cornering = corner;
+      states.set(front.car,front);
+      ctx.forEachVehicleInto = (_x,_z,out) => out.push(front.car);
+      spyOn(walls,'blocked').and.callFake((_car,x) => x < 0 || blocked);
+      drive();
+      expect(sc.passing).toBe(!blocked && !corner);
+      if (blocked || corner) expect(sc.want).toBeLessThan(sc.car.speed);
     }
   });
 
@@ -84,6 +116,22 @@ describe('team pursuit decisions', () => {
       expect(sc.queueRecovery).toBe(solo || wall);
       expect(sc.rebindT).toBe(solo || wall ? 0.2 : 0);
       expect(sc.car.speed).toBe(5);
+    }
+  });
+
+  it('uses the tight paved line only when the far end stays open', () => {
+    for (const blocked of [false,true]) {
+      const {sc,lead,drive,walls} = setup();
+      sc.car.speed = 5;
+      lead.pos.y = 17;
+      lead.speed = 0;
+      lead.vel.set(0,0);
+      const limit = (sc.car.spec.wid + lead.spec.wid) / 2 + 0.4;
+      spyOn(walls, 'blocked').and.callFake((_car,x,z) => Math.abs(x) > limit || (blocked && z > 18));
+      drive();
+      expect(sc.squeezing).toBe(!blocked);
+      expect(sc.passing).toBe(!blocked);
+      if (!blocked) expect(sc.want).toBeLessThanOrEqual(5);
     }
   });
 

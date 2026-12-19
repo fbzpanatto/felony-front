@@ -102,6 +102,29 @@ describe('pursuit routing', () => {
     expect(remoteBackup([sc,local],nav,sense)).toBe(sc);
   });
 
+  it('replaces a late chase car even if another unit is moving but cannot engage', () => {
+    const distant = unit(10), moving = unit(30);
+    const nav = { paths: [lane(0,[1])], flank: {}, chaseCap: () => 35,
+      field: { valid:true, target: 2, targetS: 5, cost: [30,25,0] } } as unknown as StreetNavigation;
+    moving.car.pos.set(-180,0);
+    moving.next = 2;
+    distant.car.pos.set(-500,0);
+    expect(remoteBackup([moving,distant],nav,sense)).toBe(distant);
+    distant.next = 2;
+    expect(remoteBackup([moving,distant],nav,sense)).toBe(distant);
+    sense.observedVelocity.set(0,0);
+    expect(remoteBackup([moving,distant],nav,sense)).toBeUndefined();
+    sense.observedVelocity.set(15,0);
+    distant.car.vel.set(55,0);
+    expect(remoteBackup([moving,distant],nav,sense)).toBeUndefined();
+    distant.car.vel.set(10,0);
+    distant.coverExit = 2;
+    expect(remoteBackup([moving,distant],nav,sense)).toBeUndefined();
+    distant.coverExit = -1;
+    distant.seenAge = 2;
+    expect(remoteBackup([moving,distant],nav,sense)).toBeUndefined();
+  });
+
   it('keeps a single covering unit through a bend and yields to a priority tactic', () => {
     const paths = [lane(0,[1]),{ ...lane(1,[2]), kind:'connector' },lane(2,[])];
     const nav = { paths, flank: {}, interceptPath: 1,
@@ -135,6 +158,30 @@ describe('pursuit routing', () => {
     expect(coverTurn(third,nav)).toBeFalse();
   });
 
+  it('only brings in a distant third car when it can reach the confirmed turn', () => {
+    const paths = [lane(0,[1]),{ ...lane(1,[2]), kind:'connector' },lane(2,[])];
+    const nav = { paths, flank: {}, interceptPath: 1, field: { valid:true, target:1 } } as unknown as StreetNavigation;
+    const player = new Vehicle('player','sedan',0);
+    player.angle = 0;
+    const ctx = { player, heat:5, time:1, playerBaseTop:40 };
+    const cars = [unit(45),unit(30),unit(5)];
+    cars.forEach((sc,i) => {
+      sc.seenAge = 0;
+      sc.car.angle = 0;
+      sc.car.pos.set(0,-[15,40,82][i]!);
+      sc.car.onPlaceRoad = true;
+    });
+    const team = new StreetTeam(), third = cars[2]!;
+    third.next = -1;
+    team.update(cars,ctx,0.3,false,undefined,nav);
+    expect(third.support).toBe(0);
+    third.next = 1;
+    team.update(cars,ctx,0.3,false,undefined,nav);
+    expect(cars.map(sc => sc.support)).toEqual([1,2,3]);
+    expect(coverTurn(third,nav)).toBeTrue();
+    expect(third.coverExit).toBe(2);
+  });
+
   it('keeps the first pair together and sends only one spare down a competitive branch', () => {
     const paths = [lane(0,[1,2]),lane(1,[3]),lane(2,[4]),lane(3,[]),lane(4,[])].map((p,id) =>
       ({ ...p, edgeId: String(id), kind: id === 1 || id === 2 ? 'connector' as const : p.kind }));
@@ -144,6 +191,10 @@ describe('pursuit routing', () => {
     const list = [lead, second, third, last];
     second.close = third.close = last.close = false;
     expect(convoyExit(nav,list,second,1)).toBe(1);
+    third.support = 3;
+    expect(convoyExit(nav,list,third,1)).toBe(1);
+    third.support = 4;
+    last.support = 5;
     third.next = convoyExit(nav,list,third,1);
     expect(third.next).toBe(2);
     expect(convoyExit(nav,list,last,1)).toBe(1);
@@ -168,6 +219,22 @@ describe('pursuit routing', () => {
     expect(convoyExit(nav,list,spare,1)).toBe(1);
   });
 
+  it('allows one spare to skirt a jam but protects the leading pair and tactical assignments', () => {
+    const paths = [lane(0,[1,2]),lane(1,[3]),lane(2,[4]),lane(3,[]),lane(4,[])].map((p,id) =>
+      ({ ...p, edgeId: String(id), kind: id === 1 || id === 2 ? 'connector' as const : p.kind }));
+    const nav = { paths, field: { cost: [11,5,9,4,8] } } as unknown as StreetNavigation;
+    const lead = unit(2), second = unit(42), spare = unit(20);
+    const list = [lead,second,spare];
+    lead.path = 1;
+    expect(convoyExit(nav,list,spare,1)).toBe(1);
+    lead.onRail = false;
+    lead.queueRecovery = true;
+    expect(convoyExit(nav,list,second,1)).toBe(1);
+    expect(convoyExit(nav,list,spare,1)).toBe(2);
+    spare.coverExit = 3;
+    expect(convoyExit(nav,list,spare,1)).toBe(1);
+  });
+
   it('does not count sight across a long detour as direct pressure', () => {
     const sc = unit(30);
     sc.seenAge = 0;
@@ -180,7 +247,7 @@ describe('pursuit routing', () => {
   });
 
   it('backs an isolated lead at five stars until another car arrives', () => {
-    const list = Array.from({length:15}, () => unit(0));
+    const list = Array.from({length:8}, () => unit(0));
     for (const sc of list) sc.car.pos.set(-700,0);
     const lead = list[0]!;
     lead.direct = true;

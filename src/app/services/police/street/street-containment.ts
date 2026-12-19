@@ -49,6 +49,7 @@ export class StreetContainment {
     const limit = previous ? wave.boxHold : wave.boxTrigger;
     if (ctx.heat < CONFIG.ROADBLOCK_HEAT || ctx.onFoot || ctx.hidden || player.drifting || player.driftSpinT > 0 ||
       player.speed < -1 || player.groundSpeed() > limit) {
+      if (select) for (const unit of cops) unit.trace?.decision('box', 'condição do alvo');
       previous?.trace?.cancel('cerco · condição do alvo');
       return;
     }
@@ -57,10 +58,13 @@ export class StreetContainment {
     let rear = false, nearest = Infinity;
     for (const unit of cops) {
       const c = unit.car;
-      if (unit.turnSide || unit.passing || unit.squeezing || unit.queueRecovery || unit.escapeT > 0 || unit.mode !== 'chase') continue;
+      unit.trace?.decision('box', 'outra manobra');
+      if (unit.pitReady || unit.pitArmed || unit.coverExit >= 0 || unit.turnSide || unit.passing || unit.squeezing || unit.queueRecovery || unit.escapeT > 0 || unit.mode !== 'chase') continue;
+      unit.trace?.decision('box', 'visão ou alinhamento');
       if (unit.seenAge !== 0 || !c.alive || c.stun > 0 || c.speed < -0.5 ||
         Math.abs(c.roadY - player.roadY) > VERT_GATE || flyoverLevelCut(c, player) ||
         Math.cos(c.angle - player.angle) < 0.7) continue;
+      unit.trace?.decision('box', 'posição');
       const dx = c.pos.x - player.pos.x, dz = c.pos.y - player.pos.y;
       if (Math.abs(dx * fz - dz * fx) > BOX_LATERAL) continue;
       const along = dx * fx + dz * fz;
@@ -72,6 +76,7 @@ export class StreetContainment {
       nearest = unit === previous ? -Infinity : along;
       this.front = unit;
     }
+    this.front?.trace?.decision('box', rear ? 'frente' : 'sem retaguarda');
     if (!rear) this.front = undefined;
     if (previous && previous !== this.front) previous.trace?.cancel(rear ? 'cerco · posição' : 'cerco · sem retaguarda');
   }

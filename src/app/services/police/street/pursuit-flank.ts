@@ -148,6 +148,7 @@ export class PursuitFlank {
       if (road.kind !== 'lane' || !road.succ.length || remaining < 8 || remaining > Math.max(90, Math.min(180, sc.car.speed * 5))) continue;
       if (sc.path === leader.path && sc.s >= leader.s) continue;
       route = alternate(nav, sc, this.exits);
+      sc.trace?.decision('flank', route ? 'rota confirmada' : 'sem rota a tempo');
       if (route) { wing = sc; break; }
       if (++attempts >= 3) break;
     }

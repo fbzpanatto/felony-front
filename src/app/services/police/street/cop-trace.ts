@@ -1,7 +1,22 @@
 import type { StreetCop } from './street-cop';
 import type { StreetNavigation } from './street-navigation';
 
+type Tactic = 'pit' | 'intercept' | 'box' | 'cover' | 'flank';
+
 export class CopTrace {
+  private decisions: Partial<Record<Tactic, string>> = {};
+
+  decision(tactic: Tactic, reason: string): undefined {
+    this.decisions[tactic] = reason;
+    return undefined;
+  }
+
+  takeDecisions(): Partial<Record<Tactic, string>> {
+    const snapshot = this.decisions;
+    this.decisions = {};
+    return snapshot;
+  }
+
   readonly limits: { cause: string; mps: number }[] = [];
   railOffset?: number;
   leader?: { id: string; role: string; gap: number };

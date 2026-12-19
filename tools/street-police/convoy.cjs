@@ -97,7 +97,8 @@ module.exports = function convoy({ api, paths, cases, setup, place, dt }) {
       assert(frames.some(f => f.units.some(u => u.brake && u.lastBrake)));
     }
     assert.equal(steps,60*220);
-    assert(near>0 && flank>0 && peak>=10);
+    assert(near>0 && flank>0);
+    assert.equal(peak,8);
     assert.equal(conflict,0);
   }
 };

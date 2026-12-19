@@ -2,6 +2,30 @@
 const assert = require('node:assert/strict');
 
 module.exports = function replay({ api, cases, paths, place, setup, dt, world }) {
+  // A queue released an interceptor between the two overlapping exits at the truck crossing.
+  const { police, player } = setup(0);
+  const lane = paths.find(p => p.edgeId === 'campos|1491');
+  const exit = paths.find(p => p.edgeId === 'campos|1882');
+  const k = place(player, lane, 613.73, 0);
+  police.makeCop(7198.571, -48586.547, lane, 613.73, k, 5);
+  const nav = police.navigation, unit = police.list[0];
+  nav.field.build(exit.id, 84.93, Infinity);
+  nav.field.pump(Infinity);
+  const planned = nav.field.next(lane.id);
+  assert(paths[planned].succ.includes(exit.id));
+  unit.mode = 'chase';
+  unit.next = planned;
+  unit.car.angle = 8.263;
+  unit.onRail = false;
+  nav.rebind(unit, 1);
+  assert.equal(unit.path, planned, 'Resume through the selected exit while the connectors overlap');
+  unit.car.pos.set(7207, -48593);
+  unit.car.angle = 8.73;
+  api.updateVehicleSupport(unit.car);
+  Object.assign(unit, {path: lane.id, next: planned, onRail: false});
+  nav.rebind(unit, 1);
+  assert(unit.onRail && unit.path !== planned, 'Replan once physically committed to the other street');
+
   const turns = cases.filter(([lane,,exit]) => exit.length > 72 && lane.succ.some(id => {
     const out = paths[id];
     return out.fx.at(-1)*lane.fx.at(-1) + out.fz.at(-1)*lane.fz.at(-1) > 0.94;

@@ -17,7 +17,7 @@ export function canEngage(sc: StreetCop, nav: StreetNavigation, sense: StreetSen
   const distance = c.pos.distanceTo(sense.anchor);
   if (distance > CONFIG.COP_SPAWN_AHEAD_FAR) return false;
   if (sc.pitArmed || sc.boxing) return true;
-  if (sc.jamT > 0.6 || c.stun > 0 || sc.mode === 'reverse') return false;
+  if (sc.queueRecovery || sc.jamT > 0.6 || c.stun > 0 || sc.mode === 'reverse') return false;
   const dx = sense.anchor.x - c.pos.x, dz = sense.anchor.y - c.pos.y;
   const closing = (c.vel.x - sense.observedVelocity.x) * dx + (c.vel.y - sense.observedVelocity.y) * dz;
   if (sc.direct && sc.seenAge === 0) return distance < 55 || closing > distance * 2;
@@ -31,7 +31,8 @@ export function canEngage(sc: StreetCop, nav: StreetNavigation, sense: StreetSen
 export function needsBackup(list: readonly StreetCop[], nav: StreetNavigation, sense: StreetSense, heat: number): boolean {
   let engaged = false, nearby = 0;
   for (const sc of list) {
-    if (sc.car.alive && !sc.car.parked && sc.car.pos.distanceToSquared(sense.anchor) < CONFIG.DESPAWN ** 2) nearby++;
+    if (sc.car.alive && !sc.car.parked && sc.mode === 'chase' && sc.jamT < 0.6 && !sc.queueRecovery &&
+        sc.car.pos.distanceToSquared(sense.anchor) < CONFIG.COP_SPAWN_AHEAD_FAR ** 2) nearby++;
     engaged ||= canEngage(sc, nav, sense);
     if (engaged && nearby >= 2) return false;
   }
@@ -47,16 +48,21 @@ export function remoteBackup(list: readonly StreetCop[], nav: StreetNavigation, 
     const c = sc.car;
     if (!c.alive || c.parked || sc.borrowed || sc.mode !== 'chase') continue;
     const distance = c.pos.distanceTo(sense.anchor);
-    if (distance < CONFIG.DESPAWN && c.speed > 4 && c.stun <= 0 && sc.jamT < 0.6 &&
-      (sc.direct || sc.onRail && routeSeconds(sc, nav, nav.chaseCap(sc)) < 15)) return;
+    if (distance < 65 && c.speed > 4 && c.stun <= 0 && sc.jamT < 0.6 && !sc.queueRecovery &&
+        (sc.direct || sc.onRail && routeSeconds(sc, nav, nav.chaseCap(sc)) < 6)) return;
     if (sc.direct || sc.seenAge < 8 || sc === nav.flank.unit ||
       sc === nav.searchSplit?.unit || sc.pitReady || sc.pitArmed || sc.boxing || sc.turnSide || !sc.onRail) continue;
-    if (distance <= CONFIG.DESPAWN * 2) continue;
+    if (distance <= CONFIG.DESPAWN * 1.5 || sc.support || sc.coverExit >= 0 || sc.passing || sc.squeezing ||
+        sc.queueRecovery || sc.rearTime || sc.escapeT || sc.reverseT > 0) continue;
     const dx = c.pos.x - sense.anchor.x, dz = c.pos.y - sense.anchor.y;
     const ahead = dx * velocity.x + dz * velocity.y;
     if (speed > 0 && c.speed > 4 && ahead > distance * speed * 0.8 &&
       distance < (speed + nav.chaseCap(sc)) * 14) continue;
-    const eta = routeSeconds(sc, nav, nav.chaseCap(sc));
+    const closing = ((velocity.x - c.vel.x) * dx + (velocity.y - c.vel.y) * dz) / distance;
+    if (closing > 0 && distance / closing < 14) continue;
+    const cap = nav.chaseCap(sc);
+    const departing = Math.max(0, -ahead / distance);
+    const eta = Math.max(routeSeconds(sc, nav, cap), (distance - 65) / Math.max(1, cap - departing));
     if (!(eta > longest)) continue;
     longest = eta;
     worst = sc;

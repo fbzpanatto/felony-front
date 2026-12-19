@@ -1,3 +1,4 @@
+import type { CopTrace } from './cop-trace';
 import { CONFIG } from '../../../models/constants';
 import type { WaveEscalation } from '../../../models/escalation';
 import { clamp } from '../../../models/utils';
@@ -9,6 +10,7 @@ import { crestClear } from './street-containment';
 import { VERT_GATE } from '../../traffic/scan-passes';
 
 export interface PitCop {
+  readonly trace?: CopTrace;
   readonly car: Vehicle;
   pitCd: number;
   pitRoll: number;
@@ -55,14 +57,20 @@ export class StreetPit {
 
   approach(cop: PitCop, player: Vehicle, heat: number, aim: AimPoint, side: number): number | undefined {
     const c = cop.car;
-    if (heat < PIT_MIN_HEAT || player.speed < PIT_MIN_SPEED || player.drifting || player.driftSpinT > 0 ||
-      cop.pitCd > 0 || c.stun > 0 || (!cop.pitArmed && this.teamCd > 0) || this.pinT > 0 ||
-      Math.abs(c.roadY - player.roadY) > VERT_GATE || flyoverLevelCut(c, player) ||
-      !this.viable(c, player) || Math.cos(c.angle - player.angle) < 0.85) return;
+    if (heat < PIT_MIN_HEAT || player.speed <= PIT_MIN_SPEED || player.drifting || player.driftSpinT > 0)
+      return cop.trace?.decision('pit', 'condição do alvo');
+    if (cop.pitCd > 0 || c.stun > 0 || (!cop.pitArmed && this.teamCd > 0) || this.pinT > 0)
+      return cop.trace?.decision('pit', 'intervalo ou atordoamento');
+    if (Math.abs(c.roadY - player.roadY) > VERT_GATE || flyoverLevelCut(c, player))
+      return cop.trace?.decision('pit', 'desnível');
+    if (!this.viable(c, player)) return cop.trace?.decision('pit', 'massa do alvo');
+    if (Math.cos(c.angle - player.angle) < 0.85) return cop.trace?.decision('pit', 'direção');
     const fx = Math.sin(player.angle), fz = Math.cos(player.angle);
     const dx = player.pos.x - c.pos.x, dz = player.pos.y - c.pos.y;
     const gap = dx * fx + dz * fz;
-    if (gap < 1 || gap > PIT_APPROACH_M || Math.abs(dx * fz - dz * fx) > 5 || !this.stable(c, player)) return;
+    if (gap < 1 || gap > PIT_APPROACH_M || Math.abs(dx * fz - dz * fx) > 5)
+      return cop.trace?.decision('pit', 'posição');
+    if (!this.stable(c, player)) return cop.trace?.decision('pit', 'estabilidade ou relevo');
     const overlap = player.halfLen + c.halfLen - 0.6;
     const desiredGap = overlap + (cop.pitArmed ? 0 : 0.3);
     const lateral = (player.spec.wid + c.spec.wid) * 0.5 + (cop.pitArmed ? -0.12 : 0.28);

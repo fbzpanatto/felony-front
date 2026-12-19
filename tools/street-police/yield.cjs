@@ -4,18 +4,18 @@ module.exports = function yieldCases({ api, paths, setup, place, dt }) {
   const impacts = process.argv.includes('--impacts');
   const lane = paths.find(p => p.edgeId === 'campos|941' && p.kind === 'lane');
   assert(lane?.length > 610 && lane.turnRadius !== undefined, 'Expected the Campos physical driving fixture');
-  for (const mode of ['team', 'solo', 'solo-air']) {
+  for (const [mode, roll] of [['team', 0], ['team', 0.999], ['solo', 0], ['solo-air', 0]]) {
     for (const traffic of [false, true]) {
       const results = [];
       for (const start of [60, 130, 190, 240, 290, 340, 390, 440]) {
-        for (const gap of [19, 27, 38]) results.push(run(mode, traffic, start, gap));
+        for (const gap of [19, 27, 38]) results.push(run(mode, traffic, start, gap, roll));
       }
       const passes = results.filter(r => r.passed).length;
       const clean = results.filter(r => r.passed && !r.contact).length;
       const contacts = results.filter(r => r.contact).length;
       const yielded = results.filter(r => r.shift > 0.5).length;
       const progress = results.reduce((sum, r) => sum + r.travel, 0) / results.length;
-      console.log({ mode, traffic, runs: results.length, passes, clean, contacts, yielded, progress });
+      console.log({ mode, type: roll ? 'interceptor-c5' : 'interceptor', traffic, runs: results.length, passes, clean, contacts, yielded, progress });
       if (impacts && traffic) {
         const hits = results.filter(r => r.contact);
         console.log({ damaged: hits.filter(r => r.damage > 0).length,
@@ -29,8 +29,8 @@ module.exports = function yieldCases({ api, paths, setup, place, dt }) {
     }
   }
 
-  function run(mode, traffic, start, gap) {
-    const { ctx, police, player } = setup(0);
+  function run(mode, traffic, start, gap, roll) {
+    const { ctx, police, player } = setup(roll);
     const recorder = new api.PoliceRecorder();
     recorder.mode = mode;
     police.setRecorder(recorder);
@@ -44,6 +44,7 @@ module.exports = function yieldCases({ api, paths, setup, place, dt }) {
     const seg = place(civil, lane, start, 22);
     police.makeCop(civil.pos.x, civil.pos.y, lane, start, seg, 5);
     const unit = police.list[0], cop = unit.car;
+    assert.equal(cop.type, roll ? 'interceptor-c5' : 'interceptor');
     unit.onRail = true;
     unit.direct = false;
     unit.mode = 'chase';
@@ -68,7 +69,7 @@ module.exports = function yieldCases({ api, paths, setup, place, dt }) {
     ctx.forEachVehicleInto = (x, z, out, radius) => ctx.forEachVehicle(x, z, v => out.push(v), radius);
     ctx.traffic = { enabled: traffic, forecast: (car, time) => street.forecast(car, time) };
 
-    const gfx = { sparks() {}, debris() {}, explosion() {} };
+    const gfx = { impact() {}, sparks() {}, debris() {}, explosion() {} };
     const physics = impacts && traffic ? new api.VehicleCollisions({player}, {}, ctx, {}, gfx, {crash() {}},
       {list: () => [cop]}, {list: () => [civil], panicNear() {}}, {}, () => ({})) : null;
     const health = cop.hp;

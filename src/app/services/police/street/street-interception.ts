@@ -49,6 +49,7 @@ export class StreetInterception {
     for (const sc of list) {
       const kind = this.candidate(sc, ctx);
       if (!kind) continue;
+      sc.trace?.decision('intercept', kind);
       this.unit = sc;
       this.maneuver = kind;
       this.heading = sc.car.angle;
@@ -61,24 +62,27 @@ export class StreetInterception {
 
   private candidate(sc: StreetCop, ctx: PoliceContext): Maneuver | undefined {
     const c = sc.car, p = ctx.player;
-    if (!c.alive || sc.seenAge !== 0 || sc.mode !== 'chase' || sc.borrowed || sc.turnSide || sc.cornering || c.flatTires ||
-      sc.escapeT > 0 || sc.queueRecovery || sc.passing || sc.squeezing || sc.boxing || sc.pitArmed ||
-      c.stun > 0 || c.speed < 7 || c.drifting || c.driftSpinT > 0 || Math.abs(c.steer) > 0.15 || Math.abs(c.roadCurv) > 0.025 ||
-      Math.abs(c.roadY - p.roadY) > VERT_GATE || flyoverLevelCut(c, p)) return;
+    if (sc.seenAge !== 0) return sc.trace?.decision('intercept', 'sem visão');
+    if (!c.alive || sc.mode !== 'chase' || sc.borrowed || sc.turnSide || sc.cornering || c.flatTires ||
+      sc.escapeT > 0 || sc.queueRecovery || sc.passing || sc.squeezing || sc.boxing || sc.pitArmed || sc.pitReady ||
+      sc.reverseT > 0 || sc.coverExit >= 0) return sc.trace?.decision('intercept', 'outra manobra');
+    if (c.stun > 0 || c.speed < 7 || c.drifting || c.driftSpinT > 0 || Math.abs(c.steer) > 0.15 || Math.abs(c.roadCurv) > 0.025 ||
+      Math.abs(c.roadY - p.roadY) > VERT_GATE || flyoverLevelCut(c, p)) return sc.trace?.decision('intercept', 'estabilidade ou desnível');
     const fx = Math.sin(p.angle), fz = Math.cos(p.angle);
     const dx = c.pos.x - p.pos.x, dz = c.pos.y - p.pos.y;
     const gap = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
     const dot = Math.cos(c.angle - p.angle);
-    if (gap <= c.halfLen + p.halfLen + 1 || !crestClear(p, c)) return;
+    if (gap <= c.halfLen + p.halfLen + 1) return sc.trace?.decision('intercept', 'posição frontal');
+    if (!crestClear(p, c)) return sc.trace?.decision('intercept', 'relevo');
     if (c.type === 'swat') {
-      if (ctx.heat < CONFIG.UNLOCK.swat || dot > -0.93 || !isHeadOn(c, p) || side > 6) return;
+      if (ctx.heat < CONFIG.UNLOCK.swat || dot > -0.93 || !isHeadOn(c, p) || side > 6) return sc.trace?.decision('intercept', 'alinhamento frontal');
       const eta = gap / (c.speed + p.speed);
-      if (this.unit !== sc && (eta < 1.05 || eta > 1.9 || gap > 65)) return;
+      if (this.unit !== sc && (eta < 1.05 || eta > 1.9 || gap > 65)) return sc.trace?.decision('intercept', 'tempo de chegada');
       return 'rhino';
     }
     if (dot < 0.97 || side > Math.min(c.spec.wid, p.spec.wid) * 0.8 ||
-      gap > 8 + p.speed * 0.85 || c.speed > p.speed + 3) return;
-    if (this.unit !== sc && (gap < 10 || p.speed - c.speed > 7)) return;
+      gap > 8 + p.speed * 0.85 || c.speed > p.speed + 3) return sc.trace?.decision('intercept', 'alinhamento ou velocidade');
+    if (this.unit !== sc && (gap < 10 || p.speed - c.speed > 7)) return sc.trace?.decision('intercept', 'distância ou velocidade');
     return 'brake';
   }
 

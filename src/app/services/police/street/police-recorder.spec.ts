@@ -35,6 +35,7 @@ describe('DEV police recording', () => {
       sc.car = new Vehicle('police', 'interceptor', 0);
       sc.trace = rec.create();
       sc.trace.cancel(reason);
+      sc.trace.decision('pit', reason);
       return sc;
     });
     const ctx = { time: 10, player, heat: 5, playerBaseTop: 38,
@@ -43,6 +44,8 @@ describe('DEV police recording', () => {
     rec.capture(0.01, ctx, units, nav, sense, true, false);
     const first = rec.snapshot().frames[0]!;
     expect(first.units.map(u => u.events)).toEqual([['barreira'], ['curva']]);
+    expect(first.units.map(u => u.decisions.pit)).toEqual(['barreira', 'curva']);
+    expect(units[0]!.trace!.takeDecisions()).toEqual({});
     expect(first.traffic.map(v => v.id)).toEqual([civilian.id]);
     expect(first.pursuit).toBe(1);
     ctx.heat = 0;

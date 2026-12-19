@@ -234,7 +234,7 @@ export class StreetPolice {
     else this.containment.update(this.list, ctx, this.deps.esc(), dt);
     interception.update(dt, this.list, ctx, this.roadblock.close || pit || !!this.containment.front);
     this.team.update(this.list, ctx, dt, this.roadblock.close || pit || !!interception.unit || (heat >= 5 && !!this.containment.front),
-      this.navigation.flank.unit, this.navigation.field.pending);
+      this.navigation.flank.unit, this.navigation);
     this.navigation.splitSearch(heat);
     this.navigation.flank.update(dt, this.navigation, this.sense, this.list, heat < 3 || !!ctx.hidden || !!ctx.onFoot ||
       this.roadblock.close || pit || !!interception.unit || !!this.containment.front);

@@ -207,6 +207,14 @@ function checkShortcuts() {
   console.log('shortcuts', { rejected, clear });
   assert(rejected > 0 && clear > 0);
 }
+if (process.argv.includes('--hairpins')) {
+  require('./hairpins.cjs')({ api, paths, setup, place, dt });
+  return;
+}
+if (process.argv.includes('--handoff')) {
+  require('./handoff.cjs')({ api, paths, setup, place, dt });
+  return;
+}
 if (process.argv.includes('--yield')) {
   require('./yield.cjs')({ api, paths, setup, place, dt });
   return;

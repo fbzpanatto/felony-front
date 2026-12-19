@@ -626,6 +626,12 @@ describe('street police', () => {
     p['driver']['plan'](unit, DT, rig.ctx, 50);
     expect(unit.want).toBe(SHOVE_SPEED);
     expect(policeShove(c, sedan, 1)).toBeTrue();
+    unit.queueRecovery = true;
+    unit.passAngle = c.angle;
+    unit.seenAge = 0;
+    p['driver']['plan'](unit, DT, rig.ctx, 50);
+    expect(policeShove(c, sedan, 1)).toBeTrue();
+    expect(unit.queueRecovery).toBeFalse();
     const bus = new Vehicle('traffic', 'bus', 0);
     bus.pos.set(0, 18);
     traffic.push(bus);

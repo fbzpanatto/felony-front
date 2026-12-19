@@ -16,7 +16,7 @@ import { nearestOnPaths, type PathHit, type StreetLaneGraph, type StreetPath } f
 import type { PoliceContext } from '../model';
 import { apexOffset } from './pursuit-apex';
 import { likelyExit, pursuitTarget, preparingTurn, straightThrough } from './pursuit-junction';
-import { pursuitExit } from './pursuit-road';
+import { pursuitExit, recoverExit } from './pursuit-road';
 import { StreetRouteField } from './street-route';
 import type { StreetSense } from './street-sense';
 import type { StreetContainment } from './street-containment';
@@ -369,6 +369,7 @@ export class StreetNavigation {
       sc.roadZ = lerp(path.zs[k]!, path.zs[k + 1]!, u);
     }
     if (!nearestOnPaths(this.graph, c.pos.x, c.pos.y, !c.onPlaceRoad, REBIND_M, Math.sin(c.angle), Math.cos(c.angle), this.hit, c.roadY)) return;
+    recoverExit(sc, this, this.hit, this.walls);
     const path = this.paths[this.hit.path]!, k = this.hit.seg;
     const u = clamp((this.hit.s - path.cum[k]!) / (path.cum[k + 1]! - path.cum[k]! || 1), 0, 1);
     if (!c.onViaduct && !this.walls.clearPath(c, lerp(path.xs[k]!, path.xs[k + 1]!, u),
@@ -504,8 +505,14 @@ export class StreetNavigation {
     }
     if (sc.trackingRoad) sc.onRail = true;
     this.advance(sc, ds);
-    if (!sc.close && !sc.direct && sc.onRail && sc.mode === 'chase' && sc.path === path.id && path.succ.length > 1 && this.field.valid && !this.field.pending &&
-        path.length - sc.s <= CONVOY_APPROACH && path.length - sc.s + ds > CONVOY_APPROACH) this.chooseNext(sc);
+    if (!this.solo && !sc.direct && sc.onRail && sc.mode === 'chase' && sc.path === path.id && path.succ.length > 1 &&
+        this.field.valid && !this.field.pending && this.sense.anchorAge === 0) {
+      const remaining = path.length - sc.s;
+      const approach = !sc.close && remaining <= CONVOY_APPROACH && remaining + ds > CONVOY_APPROACH;
+      const recheck = remaining <= 40 && remaining + ds > 40 && sc.next === this.field.next(path.id) &&
+        this.field.target !== path.id && this.flank.unit !== sc && sc.coverExit < 0 && (!sc.support || sc.support > 3);
+      if (approach || recheck) this.chooseNext(sc);
+    }
     if (!sc.onRail) { sc.trackingRoad = false; return; }
     const lane = this.paths[sc.path]!;
     const k = sc.seg;
