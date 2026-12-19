@@ -13,6 +13,10 @@ const JOIN_LIMIT = 21;
 const NOSE_REACH = 7;
 const NOSE_WIDTH = 2.4;
 const NOSE_TRIM = 12;
+// A hairpin island tapers for tens of metres; its nose recedes this far and paves out to the far apex.
+const HAIRPIN_TRIM = 40;
+const HAIRPIN_WIDTH = 6;
+const HAIRPIN_REACH = 20;
 const FIT = [0, 0, .82, .48, .3, .18] as const;
 const TRIMS = [[6,6], [4.8,4.8], [3.2,3.2], [2,2], [1,1], [7,7], [0,0],
   [2,4.8], [4.8,2], [1,3.2], [3.2,1], [0,1], [1,0], [6,3.2], [3.2,6],
@@ -76,7 +80,7 @@ function retreat(first: Segment, chain: Map<number, Segment>, reverse: boolean, 
   return { trim, point: reverse ? current.end : current.start, segment: current };
 }
 
-function bend(pack: TownPack, a: End, b: End, incoming: Segment, outgoing: Segment, fallback: boolean, wrap: number) {
+function bend(pack: TownPack, a: End, b: End, incoming: Segment, outgoing: Segment, fallback: boolean, wrap: number, reach = NOSE_REACH) {
   const u = tangent(a, incoming), v = tangent(b, outgoing);
   const dx = b.x - a.x, dz = b.z - a.z;
   const cross = u.x * v.z - u.z * v.x;
@@ -101,30 +105,42 @@ function bend(pack: TownPack, a: End, b: End, incoming: Segment, outgoing: Segme
     ? Math.max(0, (yamaguchi ? .35 : RAIL_OFFSET) - pack.clearance(a.x + dx / 2, a.z + dz / 2)) : 0;
   if (crown > (wrap ? 5 : 3)) return;
 
-  let meters = 0, lastX = a.x, lastZ = a.z;
+  const points: [number, number, Vector3][] = [];
+  // Unequal legs squeeze a parabola into a hook at the short end; run straight first and fillet with equal legs.
+  const legs = Math.min(left, right);
+  const lead = cubic ? 0 : left - legs, tail = cubic ? 0 : right - legs;
+  const fromX = a.x + lead * u.x, fromZ = a.z + lead * u.z, toX = b.x - tail * v.x, toZ = b.z - tail * v.z;
+  for (let i = 0, n = Math.ceil((lead - 1e-3) / .62); i < n; i++) points.push([a.x + u.x * lead * i / n, a.z + u.z * lead * i / n, u.clone()]);
   for (let i = 0; i <= count; i++) {
     const t = i / count, q = 1 - t;
-    const along = cubic ? t*t*(3 - 2*t) : t*t;
-    const start = 2*q*t * left * (cubic ? q : 1);
-    const end = cubic ? 2*q*t*t * right : 0;
+    if (!cubic) {
+      points.push([fromX + t*t*(toX - fromX) + 2*q*t*legs*u.x, fromZ + t*t*(toZ - fromZ) + 2*q*t*legs*u.z,
+        u.clone().multiplyScalar(q).addScaledVector(v, t).normalize()]);
+      continue;
+    }
+    const along = t*t*(3 - 2*t);
+    const start = 2*q*t * left * q;
+    const end = 2*q*t*t * right;
     const lift = 16 * t*t*q*q * crown / length;
-    const x = a.x + along*dx + start*u.x - end*v.x + lift*dz;
-    const z = a.z + along*dz + start*u.z - end*v.z - lift*dx;
-    const clearance = pack.clearance(x,z);
-    if (clearance < .049 || clearance > (fallback ? 4.5 : 3.2)) return;
-    const dir = cubic
-      ? new Vector3(dx,0,dz).multiplyScalar(6*q*t).addScaledVector(u,2*left*q*(1-3*t)).addScaledVector(v,2*right*t*(3*t-2)).normalize()
-      : u.clone().multiplyScalar(q * left).addScaledVector(v, t * right).normalize();
-
+    const dir = new Vector3(dx,0,dz).multiplyScalar(6*q*t).addScaledVector(u,2*left*q*(1-3*t)).addScaledVector(v,2*right*t*(3*t-2)).normalize();
     if (crown) {
       const slope = 32 * t*q*(1-2*t) * crown / (length * length);
       dir.set(dir.x + slope*dz, 0, dir.z - slope*dx).normalize();
     }
+    points.push([a.x + along*dx + start*u.x - end*v.x + lift*dz, a.z + along*dz + start*u.z - end*v.z - lift*dx, dir]);
+  }
+  for (let i = 1, n = Math.ceil((tail - 1e-3) / .62); i <= n; i++) points.push([toX + v.x * tail * i / n, toZ + v.z * tail * i / n, v.clone()]);
+
+  let meters = 0, lastX = a.x, lastZ = a.z;
+  for (let i = 0; i < points.length; i++) {
+    const [x, z, dir] = points[i];
+    const clearance = pack.clearance(x,z);
+    if (clearance < .049 || clearance > (fallback ? 4.5 : 3.2)) return;
 
     // On acute corners the inner edge must reach the approach diagonally.
     let radius = .72;
     while (pack.clearance(x - dir.z * (2 * radius + RAIL_OFFSET), z + dir.x * (2 * radius + RAIL_OFFSET)) > -.32) {
-      if (radius >= (fallback ? 5 : nose ? NOSE_REACH : 2.8)) return;
+      if (radius >= (fallback ? 5 : nose ? reach : 2.8)) return;
       radius += .2;
     }
     const p = new Vector3(x - dir.z * (radius + RAIL_OFFSET), a.section.p.y, z + dir.x * (radius + RAIL_OFFSET));
@@ -284,13 +300,14 @@ export class TownCorners {
           if (!a || !b) continue;
           if (a.trim.some(s => b.trim.includes(s))) continue;
           if (a.trim.some(s => removed.has(s)) || b.trim.some(s => removed.has(s))) continue;
+          const pointed = tangent(a.point, a.segment).dot(tangent(b.point, b.segment)) < -.78;
           if (attempt < trims.length && before > 3.2 && !incoming.boulevard && !outgoing.boulevard &&
               (!retreat(incoming, this.ends, true, before * 1.8) || !retreat(outgoing, this.starts, false, after * 1.8))) continue;
           const arc = bend(this.pack, a.point, b.point, a.segment, b.segment, attempt >= trims.length, FIT[Math.floor(attempt / trims.length)]);
           if (!arc) continue;
           const trim = [...a.trim, ...b.trim];
           // A nose on a narrow fork comes out as a needle; keep looking for a cut where the island is wide enough to round.
-          if (tangent(a.point, a.segment).dot(tangent(b.point, b.segment)) < -.78 && attempt < trims.length) {
+          if (pointed && attempt < trims.length) {
             const turn = sharpest(arc);
             if (narrow && (turn >= narrow.turn || Math.max(before, after) > NOSE_TRIM)) continue;
             if (Math.hypot(b.point.x - a.point.x, b.point.z - a.point.z) < NOSE_WIDTH) {
@@ -301,6 +318,16 @@ export class TownCorners {
           this.join(incoming, outgoing, arc, trim, joined, removed, sections, spans, barriers);
           narrow = undefined;
           break candidates;
+        }
+        for (let cut = NOSE_TRIM + 2; narrow && cut <= HAIRPIN_TRIM; cut += 2) {
+          const a = retreat(incoming, this.ends, true, cut), b = retreat(outgoing, this.starts, false, cut);
+          if (!a || !b || a.trim.some(s => b.trim.includes(s) || removed.has(s)) || b.trim.some(s => removed.has(s))) continue;
+          if (tangent(a.point, a.segment).dot(tangent(b.point, b.segment)) >= -.78) continue;
+          const arc = bend(this.pack, a.point, b.point, a.segment, b.segment, false, 0, HAIRPIN_REACH);
+          const turn = arc ? sharpest(arc) : Infinity;
+          if (!arc || turn >= narrow.turn) continue;
+          narrow = { arc, trim: [...a.trim, ...b.trim], turn };
+          if (Math.hypot(b.point.x - a.point.x, b.point.z - a.point.z) >= HAIRPIN_WIDTH) break;
         }
         if (narrow) {
           this.join(incoming, outgoing, narrow.arc, narrow.trim, joined, removed, sections, spans, barriers);
