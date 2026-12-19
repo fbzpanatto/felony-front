@@ -1,3 +1,4 @@
+import { factorySpec } from '../services/api/vehicle-spec';
 import { CONFIG } from './constants';
 import { Vehicle } from './vehicle';
 
@@ -22,5 +23,20 @@ describe('Drift exit', () => {
     expect(ended).toBeTrue();
     expect(fastest).toBeLessThanOrEqual(CONFIG.DRIFT_EXIT_SLIP_RATE * 1.01);
     expect(previous).toBeLessThan(CONFIG.DRIFT_EXIT_SLIP);
+  });
+
+  it('opens the slide briefly when the rear unloads on a throttle lift before it settles', () => {
+    const car = new Vehicle('player', 'bavarian', 0xffffff, { customSpec: factorySpec('bavarian', CONFIG.VEHICLES.bavarian) });
+    car.speed = 20;
+    car.vel.set(0, car.speed);
+    let atLift = 0;
+    let peak = 0;
+    for (let i = 0; i < 210; i++) {
+      car.step(dt, { throttle: i < 120 ? 0.8 : 0, brake: 0, steer: i < 20 ? 1 : 0, handbrake: i < 15 }, true, 0, {});
+      if (i === 119) atLift = Math.abs(car.slipAngle);
+      if (i >= 120 && i < 140) peak = Math.max(peak, Math.abs(car.slipAngle));
+    }
+    expect(peak - atLift).toBeGreaterThan(0.015);
+    expect(Math.abs(car.slipAngle)).toBeLessThan(CONFIG.DRIFT_EXIT_SLIP);
   });
 });

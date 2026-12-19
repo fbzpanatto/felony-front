@@ -125,6 +125,10 @@ export const CONFIG = {
   DRIFT_GRIP_RECOVER: 0.45,
   DRIFT_EXIT_SLIP_RATE: 1.6,
   DRIFT_EXIT_SLIP_RAMP: 3,
+  DRIFT_LIFT_KICK: 5,
+  DRIFT_LIFT_RECHARGE: 1,
+  DRIFT_EXIT_SNAP: 1,
+  DRIFT_REGAIN_LOAD: 1,
   // Poste de luz e semáforo caem acima disto (m/s); abaixo o carro bate como num muro.
   PROP_BREAK_SPEED: 9,
   PROP_BREAK_SLOWDOWN: 0.88,

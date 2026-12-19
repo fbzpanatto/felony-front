@@ -106,6 +106,7 @@ export class VehiclePhysics {
   private exitYaw = 0;
   private exitEase = false;
   private exitRate = 0;
+  private lastFrontShift = 0;
 
   public driftSpinSlip(vehicle: Vehicle): number {
     return this.driftChar(vehicle).spinSlip;
@@ -124,6 +125,7 @@ export class VehiclePhysics {
     this.recoverGrip = 0;
     this.exitYaw = 0;
     this.exitEase = false;
+    this.lastFrontShift = 0;
     this.prevHandbrake = false;
   }
 
@@ -437,7 +439,8 @@ export class VehiclePhysics {
     const pedal = poweredRear ? 0.65 * driftThrottle + 0.35 * ctl.throttle : ctl.throttle;
     const driveShare = S.drivetrain === 'awd' ? 0.5 : 1;
     const throttleCarry = poweredRear ? 1 - (1 - pedal) ** differentialCarry(lock, driveShare) : wasDrifting ? pedal : 0;
-    vehicle.driftCarry = driftHb || vehicle.driftKickT > 0 ? 1 : Math.max(throttleCarry, vehicle.driftCarry - dt / CONFIG.DRIFT_RELEASE);
+    const regain = poweredRear ? clamp(1 + CONFIG.DRIFT_REGAIN_LOAD * (0.2 - 4 * Math.max(0, frontShift)), 0.5, 1.5) : 1;
+    vehicle.driftCarry = driftHb || vehicle.driftKickT > 0 ? 1 : Math.max(throttleCarry, vehicle.driftCarry - dt / CONFIG.DRIFT_RELEASE * regain);
     const crossing = wasDrifting && this.dynamics.crossing(dt, vehicle.driftSide, ctl.steer, slipSigned);
     const sliding = driftHb || vehicle.driftKickT > 0
       || (vehicle.driftCarry > 0 && vehicle.drifting
@@ -446,7 +449,7 @@ export class VehiclePhysics {
     if (!vehicle.drifting) {
       if (wasDrifting && vehicle.traumaTimer <= 0) {
         this.driftRecoverT = CONFIG.DRIFT_GRIP_RECOVER;
-        this.exitYaw = this.driftYawRate * vehicle.driftCarry * yawScale;
+        this.exitYaw = (this.driftYawRate * vehicle.driftCarry - vehicle.driftSide * CONFIG.DRIFT_EXIT_SNAP * Math.max(0, -into)) * yawScale;
         this.exitEase = vehicle.role === 'player' && S.cls === 'car';
         this.exitRate = clamp(dt > 0 ? (Math.abs(previousSlip) - Math.abs(slipSigned)) / dt : 0, CONFIG.DRIFT_EXIT_SLIP_RATE / 4, CONFIG.DRIFT_EXIT_SLIP_RATE);
       }
@@ -505,12 +508,13 @@ export class VehiclePhysics {
 
     updateRoll(vehicle, yaw, isBike, dt);
 
+    const pitching = !driftHb && vehicle.driftKickT <= 0;
     if (character && vehicle.driftSide !== 0) {
       const shape = into >= 0 ? CONFIG.DRIFT_NEUTRAL + 0.45 * into : CONFIG.DRIFT_NEUTRAL + (CONFIG.DRIFT_NEUTRAL - CONFIG.DRIFT_COUNTER) * into;
       const target = vehicle.driftSide * CONFIG.DRIFT_ANGLE * character.angle * (0.6 + 0.6 * driftThrottle) * shape;
       // Mola + amortecedor no giro da carroceria: o embalo do contra-esterço passa a traseira para o outro lado.
       const pull = CONFIG.DRIFT_STIFFNESS * clamp(target - slipSigned, -CONFIG.DRIFT_ANGLE, CONFIG.DRIFT_ANGLE);
-      this.driftYawRate += (pull - CONFIG.DRIFT_DAMPING * this.driftYawRate) * dt;
+      this.driftYawRate += (pull - CONFIG.DRIFT_DAMPING * this.driftYawRate) * dt + (pitching ? vehicle.driftSide * CONFIG.DRIFT_LIFT_KICK * Math.max(0, frontShift - this.lastFrontShift) : 0);
       vehicle.angle += this.driftYawRate * vehicle.driftCarry * yawScale * dt;
     }
     if (this.exitYaw !== 0) {
@@ -528,6 +532,8 @@ export class VehiclePhysics {
       vehicle.driftSide = 0;
     }
 
+    // Fast throttle taps must not pump the slide: the lift kick recharges only after the nose settles back.
+    this.lastFrontShift = frontShift > this.lastFrontShift ? frontShift : this.lastFrontShift + (frontShift - this.lastFrontShift) * (1 - Math.exp(-dt / CONFIG.DRIFT_LIFT_RECHARGE));
     vehicle.vel.x = fx * vf + rx * vl;
     vehicle.vel.y = fz * vf + rz * vl;
 
