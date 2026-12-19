@@ -70,4 +70,32 @@ describe('vehicle lamp halos', () => {
     halo.dispose();
     expect(batch.parent).toBeNull();
   });
+
+  it('trails lit tail lamps backwards, scaled by the speed blur level', () => {
+    const scene = new THREE.Scene();
+    const car = makeCar(scene, false);
+    const halo = new LampHalo();
+    const draw = (amount: number) => {
+      halo.begin();
+      halo.streak(car, amount);
+      halo.submit(scene);
+    };
+    draw(0.5);
+    const streaks = scene.getObjectByName('vehicle-tail-streaks') as THREE.Mesh<THREE.InstancedBufferGeometry>;
+    expect(streaks.geometry.instanceCount).toBe(2);
+    const start = streaks.geometry.getAttribute('streakStart'), end = streaks.geometry.getAttribute('streakEnd');
+    const power = streaks.geometry.getAttribute('streakPower');
+    const half = start.getZ(0) - end.getZ(0), dim = power.getX(0);
+    expect(half).toBeGreaterThan(0);
+    draw(1);
+    expect(start.getZ(0) - end.getZ(0)).toBeCloseTo(half * 2);
+    expect(power.getX(0)).toBeGreaterThan(dim);
+    draw(0);
+    expect(streaks.visible).toBeFalse();
+    car.tailLamp.visible = false;
+    draw(1);
+    expect(streaks.visible).toBeFalse();
+    halo.dispose();
+    expect(streaks.parent).toBeNull();
+  });
 });

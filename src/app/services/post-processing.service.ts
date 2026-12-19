@@ -184,6 +184,11 @@ export class PostProcessingService {
     u['aspect'].value = this.renderer.domElement.width / Math.max(1, this.renderer.domElement.height);
   }
 
+  /** Smoothed blur level actually on screen (0 when the pass is off). */
+  speedBlurLevel(): number {
+    return this.speedBlurPass?.enabled ? this.speedBlur : 0;
+  }
+
   /** Noite (0…1) escala o bloom: quase apagado de dia, cheio à noite. */
   setNight(night: number): void {
     this.night = night;

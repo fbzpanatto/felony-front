@@ -43,6 +43,9 @@ function lensCenters(lamp: THREE.Mesh, sign: number): THREE.Vector3[] {
 }
 
 const capacity = 2 * (1 + CONFIG.MAX_TRAFFIC + CONFIG.MAX_POLICE_HARD);
+const STREAK_LENGTH = 4.2;
+const STREAK_WIDTH = 0.22;
+const STREAK_GAIN = 1.1;
 type Car = Pick<Vehicle, 'mesh' | 'body' | 'headLamp' | 'tailLamp' | 'braking'>;
 
 export class LampHalo {
@@ -78,7 +81,54 @@ export class LampHalo {
       }`,
   }));
 
+  private readonly streakStart = new THREE.InstancedBufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage);
+  private readonly streakEnd = new THREE.InstancedBufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage);
+  private readonly streakPower = new THREE.InstancedBufferAttribute(new Float32Array(2), 1).setUsage(THREE.DynamicDrawUsage);
+  private readonly streaks = new THREE.Mesh(new THREE.InstancedBufferGeometry(), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: `
+      attribute vec3 streakStart;
+      attribute vec3 streakEnd;
+      attribute float streakPower;
+      varying vec2 offset;
+      varying float power;
+      void main() {
+        offset = position.xy;
+        power = streakPower;
+        vec4 a = viewMatrix * vec4(streakStart, 1.0);
+        vec4 b = viewMatrix * vec4(streakEnd, 1.0);
+        vec2 axis = b.xy - a.xy;
+        float reach = length(axis);
+        vec2 dir = reach > 1e-4 ? axis / reach : vec2(1.0, 0.0);
+        vec4 p = mix(a, b, position.x);
+        p.z += 0.3;
+        p.xy += vec2(-dir.y, dir.x) * position.y * ${STREAK_WIDTH} * (1.0 - 0.6 * clamp(position.x, 0.0, 1.0));
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `
+      varying vec2 offset;
+      varying float power;
+      void main() {
+        float t = clamp(offset.x, 0.0, 1.0);
+        float y2 = offset.y * offset.y;
+        float core = exp2(-8.0 * y2);
+        float tail = (1.0 - t) * (1.0 - t);
+        float head = smoothstep(-0.06, 0.03, offset.x);
+        vec3 red = mix(vec3(1.0, 0.022, 0.009), vec3(1.0, 0.22, 0.1), core * core * (1.0 - t) * 0.6);
+        gl_FragColor = vec4(red, (0.7 * core + 0.3 * exp2(-2.0 * y2)) * tail * head * power);
+      }`,
+  }));
+
   constructor() {
+    const streaks = this.streaks.geometry;
+    streaks.setAttribute('position', new THREE.Float32BufferAttribute([-0.06,-1,0, 1,-1,0, 1,1,0, -0.06,1,0], 3));
+    streaks.setIndex([0,1,2, 0,2,3]);
+    streaks.setAttribute('streakStart', this.streakStart);
+    streaks.setAttribute('streakEnd', this.streakEnd);
+    streaks.setAttribute('streakPower', this.streakPower);
+    this.streaks.frustumCulled = false;
+    this.streaks.renderOrder = 5;
+    this.streaks.name = 'vehicle-tail-streaks';
     const geometry = this.batch.geometry;
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0], 3));
     geometry.setIndex([0,1,2, 0,2,3]);
@@ -92,6 +142,29 @@ export class LampHalo {
   begin(): void {
     this.batch.geometry.instanceCount = 0;
     this.batch.visible = false;
+    this.streaks.geometry.instanceCount = 0;
+    this.streaks.visible = false;
+  }
+
+  /** Light trail behind lit tail lamps; `amount` is the speed blur level, so both share speed and nitro. */
+  streak(vehicle: Car | null, amount: number): void {
+    if (amount <= 0.01 || !vehicle?.mesh?.visible || !vehicle.body?.visible || !vehicle.tailLamp?.visible) return;
+    const lamp = lampOverlay(vehicle.body, 'tail');
+    if (!lamp?.visible) return;
+    const points = lensCenters(lamp, -1);
+    if (!points.length) return;
+    lamp.updateWorldMatrix(true, false);
+    this.forward.set(0, 0, -STREAK_LENGTH * amount).applyQuaternion(vehicle.mesh.quaternion);
+    const power = amount * STREAK_GAIN * (vehicle.braking ? 1.5 : 1);
+    const geometry = this.streaks.geometry;
+    for (const point of points.slice(0, 2)) {
+      const i = geometry.instanceCount++;
+      this.point.copy(point).applyMatrix4(lamp.matrixWorld);
+      this.streakStart.setXYZ(i, this.point.x, this.point.y, this.point.z);
+      this.point.add(this.forward);
+      this.streakEnd.setXYZ(i, this.point.x, this.point.y, this.point.z);
+      this.streakPower.setX(i, power);
+    }
   }
 
   add(vehicle: Car | null, camera: THREE.Camera, low: boolean, fade = 1): void {
@@ -133,6 +206,13 @@ export class LampHalo {
   }
 
   submit(scene: THREE.Scene): void {
+    if (this.streaks.geometry.instanceCount) {
+      if (this.streaks.parent !== scene) scene.add(this.streaks);
+      this.streakStart.needsUpdate = true;
+      this.streakEnd.needsUpdate = true;
+      this.streakPower.needsUpdate = true;
+      this.streaks.visible = true;
+    }
     if (!this.batch.geometry.instanceCount) return;
     if (this.batch.parent !== scene) scene.add(this.batch);
     this.centers.needsUpdate = true;
@@ -144,5 +224,8 @@ export class LampHalo {
     this.batch.removeFromParent();
     this.batch.geometry.dispose();
     this.batch.material.dispose();
+    this.streaks.removeFromParent();
+    this.streaks.geometry.dispose();
+    this.streaks.material.dispose();
   }
 }

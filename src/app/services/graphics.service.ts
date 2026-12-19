@@ -213,6 +213,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       this.contact.add(vehicle);
       this.lampHalo.begin();
       this.lampHalo.add(vehicle, this.activeCamera, this.tier === 'low');
+      this.lampHalo.streak(vehicle, this.post.speedBlurLevel());
       this.reflections.apply(vehicle?.body, this.skyMat, incoming);
       const pixelArt = this.post.enabled && this.post.pixelArt();
       if (vehicle && pixelArt) this.pixelWheels.apply(vehicle.wheels, this.skyMat);
