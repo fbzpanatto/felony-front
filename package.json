@@ -20,6 +20,7 @@
     "build:drift": "node tools/drift/build.cjs",
     "handling:measure": "node tools/handling/measure.cjs",
     "test:drift": "node tools/drift/build.cjs --check && cd ../felony-backend && node --import tsx ../game3d_v2/tools/drift/check-replay.cjs",
+    "record:drift": "esbuild tools/drift/record.ts --bundle --platform=node --log-level=warning | node -",
     "build:street-world": "node tools/street-authority/build-world.cjs"
   },
   "private": true,

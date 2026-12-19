@@ -17,21 +17,19 @@ describe('Drift axle grip', () => {
   });
 
   it('mirrors the trajectory and preserves a drift under partial countersteer', () => {
-    function run(side: number, driftAxles: boolean): number {
+    function run(side: number): number {
       const car = new Vehicle('player', 'tofu86', 0xffffff);
       car.speed = 15;
       car.vel.set(0, car.speed);
       car.driftThrottle = 1;
       for (let i = 0; i < 60; i++) {
         const steer = side * (i < 20 ? 1 : -0.5);
-        car.step(dt, { throttle: 1, brake: 0, steer, handbrake: i < 12 }, true, 0, { driftAxles });
+        car.step(dt, { throttle: 1, brake: 0, steer, handbrake: i < 12 }, true, 0, {});
       }
       expect(car.drifting).toBeTrue();
       return Math.atan2(car.vel.x, car.vel.y);
     }
 
-    const right = run(1, true);
-    expect(right).toBeCloseTo(-run(-1, true), 6);
-    expect(right).toBeGreaterThan(run(1, false));
+    expect(run(1)).toBeCloseTo(-run(-1), 6);
   });
 });

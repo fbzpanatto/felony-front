@@ -30,20 +30,23 @@ describe('Dynamic weight transfer', () => {
   });
 
   it('makes trail braking tighten a partial turn while preserving straight-line braking', () => {
-    function run(weightTransfer: boolean): Vehicle {
+    let travelled = 0;
+    function run(brake: number, steer: number): Vehicle {
+      travelled = 0;
       const car = new Vehicle('player', 'tofu86', 0xffffff);
       car.speed = 19;
       car.vel.set(0, 19);
       for (let i = 0; i < 36; i++) {
-        const input = { throttle: 0, brake: 1, steer: i < 20 ? 0 : .1, handbrake: false };
-        car.step(CONFIG.FIXED_DT, input, true, 0, { weightTransfer });
+        const input = { throttle: 0, brake, steer: i < 20 ? 0 : steer, handbrake: false };
+        car.step(CONFIG.FIXED_DT, input, true, 0, {});
+        if (i >= 20) travelled += car.speed * CONFIG.FIXED_DT;
       }
       return car;
     }
-    const baseline = run(false);
-    const car = run(true);
-    expect(car.angle).toBeGreaterThan(baseline.angle);
-    expect(car.speed).toBeCloseTo(baseline.speed, 6);
+    const car = run(1, .1);
+    const braked = car.angle / travelled;
+    expect(braked).toBeGreaterThan(run(0, .1).angle / travelled);
+    expect(run(1, 0).angle).toBe(0);
     expect(car.drifting).toBeFalse();
   });
 });

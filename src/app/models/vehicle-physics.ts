@@ -30,11 +30,6 @@ function finishOffroad(finish: WheelFinish): number {
 }
 
 export interface VehicleDriveAdapter {
-  readonly steeringInertia?: boolean;
-  readonly driftAxles?: boolean;
-  readonly weightTransfer?: boolean;
-  readonly throttleSlip?: boolean;
-  readonly differential?: boolean;
   readonly wheels?: readonly WheelContact[];
   readonly random?: () => number;
   readonly canMove?: (x: number, z: number, angle: number) => boolean;
@@ -344,14 +339,14 @@ export class VehiclePhysics {
 
     vehicle.driftThrottle += clamp(ctl.throttle - vehicle.driftThrottle, -dt / CONFIG.DRIFT_THROTTLE_RAMP, dt / CONFIG.DRIFT_THROTTLE_RAMP);
 
-    const transfer = vehicle.role === 'player' && S.cls === 'car' && adapter?.weightTransfer !== false
+    const transfer = S.cls === 'car'
       && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0 && vehicle.speed > 2 && dt > 0;
     if (!transfer) this.load.reset();
     const tuning = transfer ? S.suspensionTuning : undefined;
     const frontBalance = this.load.axleGrip(tuning?.frontBalance);
     const rearBalance = this.load.axleGrip(tuning?.rearBalance);
     const frontShift = this.load.frontShift;
-    const lock = vehicle.role === 'player' && S.cls === 'car' && adapter?.differential !== false ? S.differentialLock ?? 0 : 0;
+    const lock = vehicle.role === 'player' && S.cls === 'car' ? S.differentialLock ?? 0 : 0;
     const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
     let powerSlipAngle = 0;
     let yaw = rawYaw;
@@ -382,7 +377,7 @@ export class VehiclePhysics {
       const response = vehicle.drifting ? CONFIG.DRIFT_COUNTER_RESPONSE : 0;
       yaw *= 1 - (1 - response) * Math.min(1, Math.abs(vehicle.lateral) / 2);
     }
-    if (vehicle.role === 'player' && S.cls === 'car' && vehicle.driftSpinT <= 0 && vAbs > 2 && adapter?.steeringInertia !== false) {
+    if (vehicle.role === 'player' && S.cls === 'car' && vehicle.driftSpinT <= 0 && vAbs > 2) {
       const reversingYaw = yaw * this.steeringYawRate < 0;
       const responseTime = (reversingYaw ? 0.085 : 0.03) * Math.min(1, (vAbs - 2) / 12);
       this.steeringYawRate += (yaw - this.steeringYawRate) * (1 - Math.exp(-dt / responseTime));
@@ -435,7 +430,7 @@ export class VehiclePhysics {
     const into = clamp(vehicle.steer / (steerMax * fade), -1, 1) * vehicle.driftSide;
     const driftThrottle = vehicle.driftThrottle;
     const poweredRear = vehicle.role === 'player' && S.cls === 'car' && S.drivetrain !== 'fwd'
-      && adapter?.throttleSlip !== false && !driftHb && vehicle.driftKickT <= 0 && wasDrifting;
+      && !driftHb && vehicle.driftKickT <= 0 && wasDrifting;
     const pedal = poweredRear ? 0.65 * driftThrottle + 0.35 * ctl.throttle : ctl.throttle;
     const driveShare = S.drivetrain === 'awd' ? 0.5 : 1;
     const throttleCarry = poweredRear ? 1 - (1 - pedal) ** differentialCarry(lock, driveShare) : wasDrifting ? pedal : 0;
@@ -490,7 +485,7 @@ export class VehiclePhysics {
       this.driftRecoverT = Math.max(0, this.driftRecoverT - dt * rate);
     }
     const lateralTarget = powerSlipAngle > 0 ? -Math.sign(yaw) * vehicle.speed * Math.sin(powerSlipAngle) : 0;
-    if (dt > 0 && vehicle.drifting && vehicle.role === 'player' && S.cls === 'car' && adapter?.driftAxles !== false) {
+    if (dt > 0 && vehicle.drifting && vehicle.role === 'player' && S.cls === 'car') {
       const bodyRate = (vehicle.angle - startAngle) / dt + this.driftYawRate * vehicle.driftCarry * yawScale;
       const limit = (S.maxLateralG || 0.8) * surfaceGrip * 9.81;
       vl = driftLateralSpeed(vf, vl, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip * frontBalance, grip * rearBalance, limit * this.load.cornerGrip, dt, frontShift);

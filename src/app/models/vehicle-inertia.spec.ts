@@ -11,38 +11,30 @@ function sedan(speed: number): Vehicle {
   return car;
 }
 
-function turn(car: Vehicle, steer: number, steeringInertia = true, speed = 18): number {
+function turn(car: Vehicle, steer: number, speed = 18): number {
   const before = car.angle;
   car.speed = speed;
-  car.step(dt, { ...coast, steer }, true, 0, { steeringInertia });
+  car.step(dt, { ...coast, steer }, true, 0, {});
   return car.angle - before;
 }
 
 describe('Player steering inertia', () => {
-  it('softens turn-in, reaches the same steady rate and delays reversal', () => {
+  it('softens turn-in, settles to a steady rate and delays reversal', () => {
     const car = sedan(18);
-    const direct = sedan(18);
-    expect(turn(car, 1)).toBeLessThan(turn(direct, 1, false));
-    for (let i = 0; i < 40; i++) {
-      turn(car, 1);
-      turn(direct, 1, false);
-    }
-    expect(turn(car, 1)).toBeCloseTo(turn(direct, 1, false), 6);
-    for (let i = 0; i < 60; i++) {
-      const delta = turn(car, -1);
-      if (turn(direct, -1, false) < 0) {
-        expect(delta).toBeGreaterThan(0);
-        return;
-      }
-    }
-    fail('Steering never reversed');
+    const first = turn(car, 1);
+    let steady = first;
+    for (let i = 0; i < 40; i++) steady = turn(car, 1);
+    expect(first).toBeLessThan(steady);
+    expect(turn(car, 1)).toBeCloseTo(steady, 6);
+    expect(turn(car, -1)).toBeGreaterThan(0);
   });
 
-  it('keeps parking response and clears rotation at rest', () => {
+  it('turns by steering geometry when parking and clears rotation at rest', () => {
     const car = sedan(1);
-    expect(turn(car, 1, true, 1)).toEqual(turn(sedan(1), 1, false, 1));
+    const delta = turn(car, 1, 1);
+    expect(delta / (dt * car.speed * Math.tan(car.steer) / car.wheelbase)).toBeCloseTo(1, 1);
     car.speed = 0;
     car.vel.set(0, 0);
-    expect(turn(car, 0, true, 0)).toBe(0);
+    expect(turn(car, 0, 0)).toBe(0);
   });
 });

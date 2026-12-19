@@ -5,7 +5,7 @@ import { rearWheelspin } from './drift-wheelspin';
 import { applyPartMods } from './part';
 import { Vehicle } from './vehicle';
 
-function drift(pedal: (frame: number) => number, type: 'tofu86' | 'sedan' = 'tofu86', throttleSlip = true): Vehicle {
+function drift(pedal: (frame: number) => number, type: 'tofu86' | 'sedan' = 'tofu86'): Vehicle {
   const customSpec = factorySpec(type, CONFIG.VEHICLES[type]);
   applyPartMods(customSpec, [PART_BY_ID.get('drift')!.mods]);
   const car = new Vehicle('player', type, 0xffffff, { customSpec });
@@ -15,7 +15,7 @@ function drift(pedal: (frame: number) => number, type: 'tofu86' | 'sedan' = 'tof
   for (let i = 0; i < 84; i++) {
     const steer = i < 20 ? 1 : -0.35;
     const throttle = i < 24 ? 1 : pedal(i);
-    car.step(CONFIG.FIXED_DT, { steer, throttle, brake: 0, handbrake: i < 12 }, true, 0, { throttleSlip });
+    car.step(CONFIG.FIXED_DT, { steer, throttle, brake: 0, handbrake: i < 12 }, true, 0, {});
   }
   return car;
 }
@@ -32,12 +32,11 @@ describe('Throttle control in a drift', () => {
     }
   });
 
-  it('keeps keyboard taps controllable and leaves front drive unchanged', () => {
+  it('keeps keyboard taps controllable', () => {
     const taps = (frame: number) => frame % 18 < 10 ? 1 : 0;
     const car = drift(taps);
     expect(car.drifting).toBeTrue();
     expect(car.slipAngle).toBeLessThan(drift(() => 1).slipAngle);
-    expect(drift(taps, 'sedan').slipAngle).toBe(drift(taps, 'sedan', false).slipAngle);
   });
 
   it('accounts for rear load and driven axles and bounds slip on loose ground', () => {

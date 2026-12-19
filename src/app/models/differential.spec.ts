@@ -5,7 +5,6 @@ import { CONFIG } from './constants';
 import { differentialLock } from './differential';
 import { rearWheelspin } from './drift-wheelspin';
 import { applyPartMods } from './part';
-import type { VehicleDriveAdapter } from './vehicle-physics';
 import { Vehicle } from './vehicle';
 
 type Car = 'tofu86' | 'kaido' | 'sedan' | 'muscle';
@@ -19,12 +18,12 @@ function vehicle(type: Car, lock: number, speed: number, drift = false): Vehicle
   return car;
 }
 
-function driftHeld(type: Car, lock: number, pedal: (frame: number) => number, adapter: VehicleDriveAdapter = {}): number {
+function driftHeld(type: Car, lock: number, pedal: (frame: number) => number): number {
   const car = vehicle(type, lock, 16, true);
   car.driftThrottle = 1;
   let held = 0;
   for (let i = 0; i < 150; i++) {
-    car.step(CONFIG.FIXED_DT, { steer: i < 20 ? 1 : -0.35, throttle: i < 24 ? 1 : pedal(i), brake: 0, handbrake: i < 12 }, true, 0, adapter);
+    car.step(CONFIG.FIXED_DT, { steer: i < 20 ? 1 : -0.35, throttle: i < 24 ? 1 : pedal(i), brake: 0, handbrake: i < 12 }, true, 0, {});
     if (i >= 24 && car.drifting) held++;
   }
   return held;
@@ -51,11 +50,6 @@ describe('Workshop differential', () => {
     expect(differentialLock(setup(100), locked)).toBeUndefined();
     expect(differentialLock(setup(100), unlocked)).toBe(1);
     expect(differentialLock(setup(0), unlocked)).toBe(-1);
-  });
-
-  it('leaves recorded serra physics untouched', () => {
-    const half = () => 0.5;
-    expect(driftHeld('tofu86', 1, half, { differential: false })).toBe(driftHeld('tofu86', 0, half, { differential: false }));
   });
 
   it('holds a part-throttle drift longer as the differential locks', () => {
