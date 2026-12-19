@@ -278,4 +278,5 @@ export const ESCAPE_BOUNTY_REASON_MULT: Readonly<Record<EvasionReason, number>> 
   escape: 1,
   swap: CONFIG.ESCAPE_BOUNTY_SWAP_MULT,
   repaint: 0,
+  ride: 0,
 };

@@ -110,15 +110,15 @@ export const SETUP_EFEITO_POR_CLIQUE = {
  */
 export const SETUP_AVANCADO_POR_CLIQUE = {
   finalDrive: { accel: -1, maxSpeed: 0.75 },
-  springFront: { steerMax: -0.5, driftGrip: 0.5 },
-  springRear: { steerMax: 0.5, driftGrip: -0.5 },
-  rideHeight: { maxLateralG: 0.5, offroad: 2 },
-  arbFront: { maxLateralG: 0.5, driftGrip: 0.5 },
-  arbRear: { maxLateralG: 0.5, driftGrip: -0.5 },
-  camberFront: { maxLateralG: 0.5, offroad: 0.5 },
-  camberRear: { maxLateralG: 0.5, offroad: 0.5 },
+  springFront: {},
+  springRear: {},
+  rideHeight: { offroad: 2 },
+  arbFront: {},
+  arbRear: {},
+  camberFront: { offroad: 0.5 },
+  camberRear: { offroad: 0.5 },
   brakeBias: { brake: -0.5, driftGrip: -0.5 },
-  diffLock: { maxLateralG: 0.5, driftGrip: -1, offroad: -1 },
+  diffLock: { offroad: -1 },
 } as const;
 
 /**

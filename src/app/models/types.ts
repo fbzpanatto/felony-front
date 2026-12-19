@@ -132,4 +132,4 @@ export type Direction = readonly [number, number];
 
 
 /** Como uma perseguição terminou em fuga completa (completeEvasion): decide a fração do prêmio. */
-export type EvasionReason = 'escape' | 'swap' | 'repaint';
+export type EvasionReason = 'escape' | 'swap' | 'repaint' | 'ride';
