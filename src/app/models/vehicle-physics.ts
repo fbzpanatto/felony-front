@@ -238,14 +238,19 @@ export class VehiclePhysics {
     const tNorm = clamp(vAbs / S.maxSpeed, 0, 1);
     const fade = 1 - CONFIG.STEER_SPEED_FADE * Math.pow(tNorm, CONFIG.STEER_SPEED_CURVE);
     const steerMax = S.steerMax || CONFIG.STEER_MAX;
-    const target = ctl.steer * steerMax * fade;
+    const released = Math.abs(ctl.steer) < 0.01;
+    // A released wheel self-aligns with the direction of travel, so a slide keeps its countersteer.
+    const aligning = released && ctl.throttle < 0.05 && vehicle.drifting && vehicle.driftSide !== 0 && S.cls === 'car';
+    const target = aligning
+      ? -vehicle.driftSide * Math.min(Math.abs(vehicle.slipAngle), steerMax * fade)
+      : ctl.steer * steerMax * fade;
 
     let steerRate = S.steerRate || CONFIG.STEER_RATE;
     // Light passenger cars turn in faster while tire grip still limits sustained cornering.
     if (S.cls === 'car') steerRate *= clamp(Math.sqrt(1.35 / S.mass), 1, 1.3);
     if (hpRatio < 0.35) steerRate *= 0.7;
 
-    const rate = (Math.abs(ctl.steer) < 0.01 ? CONFIG.STEER_RETURN : steerRate) * dt;
+    const rate = (aligning ? CONFIG.STEER_ALIGN_RATE : released ? CONFIG.STEER_RETURN : steerRate) * dt;
     vehicle.steer += clamp(target - vehicle.steer, -rate, rate);
 
     const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad, adapter?.surfaceAt);
