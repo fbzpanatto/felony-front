@@ -12,7 +12,7 @@ export const ORGANIC_LATERAL_G: Readonly<Record<VehicleType, number>> = {
   powerrage: 1.02,
   ttrs: 1.0,
   ttrscup: 1.18,
-  kansainx: 0.88,
+  kansainx: 0.91,
   delta: 0.89,
   gol: 0.79,
   escort: 0.86,
