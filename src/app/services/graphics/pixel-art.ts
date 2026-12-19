@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { pixelCoat } from './pixel-coat';
 import { pixelPalette } from './pixel-palette';
+import { SPEED_BLUR_REACH, SPEED_BLUR_SAMPLES } from './post-shaders';
 import { renderOrigin } from './render-origin';
 
 export function pixelScale(width: number, height: number): number {
@@ -40,7 +41,10 @@ export class PixelArtPass {
   });
   private readonly colorQuad = new FullScreenQuad(this.palette);
   private readonly material = new THREE.ShaderMaterial({
-    uniforms: { frame: { value: this.graded.texture }, crop: { value: this.crop } },
+    uniforms: {
+      frame: { value: this.graded.texture }, crop: { value: this.crop }, cells: { value: new THREE.Vector2(1, 1) },
+      blur: { value: 0 }, blurCenter: { value: new THREE.Vector2(.5, .5) }, aspect: { value: 1 },
+    },
     toneMapped: false,
     depthTest: false,
     depthWrite: false,
@@ -53,9 +57,26 @@ export class PixelArtPass {
       }`,
     fragmentShader: `
       uniform sampler2D frame;
+      uniform vec4 crop;
+      uniform vec2 cells;
+      uniform float blur;
+      uniform vec2 blurCenter;
+      uniform float aspect;
       varying vec2 texel;
       void main() {
-        gl_FragColor = texture2D(frame, texel);
+        vec4 color = texture2D(frame, texel);
+        if (blur < .002) { gl_FragColor = color; return; }
+        // Same radial blur as the regular pass, solved per art pixel so it smears in blocks.
+        vec2 cell = floor(texel * cells);
+        vec2 at = (cell + .5) / cells;
+        vec2 dir = (at - crop.zw) / crop.xy - blurCenter;
+        float edge = smoothstep(.08, .55, length(dir * vec2(aspect, 1.))) * blur;
+        if (edge < .002) { gl_FragColor = color; return; }
+        float jitter = fract(52.9829189 * fract(dot(cell, vec2(.06711056, .00583715))));
+        vec2 stepAt = dir * crop.xy * edge * ${SPEED_BLUR_REACH} / float(${SPEED_BLUR_SAMPLES});
+        vec3 acc = vec3(0.);
+        for (int i = 0; i < ${SPEED_BLUR_SAMPLES}; i++) acc += texture2D(frame, at - stepAt * (float(i) + jitter)).rgb;
+        gl_FragColor = vec4(acc / float(${SPEED_BLUR_SAMPLES}), color.a);
       }`,
   });
   private readonly quad = new FullScreenQuad(this.material);
@@ -63,6 +84,13 @@ export class PixelArtPass {
   private readonly inverse = new THREE.Matrix4();
   private readonly transform = new THREE.Matrix4();
   private readonly anchor = new THREE.Vector3();
+
+  /** Speed blur level (0…1) and its screen centre, shared with the regular post pass. */
+  speedBlur(amount: number, center: THREE.Vector2): void {
+    const u = this.material.uniforms;
+    u['blur'].value = amount;
+    u['blurCenter'].value.copy(center);
+  }
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, night = 0): void {
     const { width, height } = renderer.domElement;
@@ -72,6 +100,8 @@ export class PixelArtPass {
     const target = this.target;
     target.setSize(Math.ceil(w) + 2, Math.ceil(h) + 2);
     this.graded.setSize(target.width, target.height);
+    this.material.uniforms['cells'].value.set(target.width, target.height);
+    this.material.uniforms['aspect'].value = width / height;
     this.projection.copy(camera.projectionMatrix);
     this.inverse.copy(camera.projectionMatrixInverse);
     this.night.value = THREE.MathUtils.clamp(night, 0, 1);

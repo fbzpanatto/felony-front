@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-const SPEED_BLUR_SAMPLES = 10;
-const SPEED_BLUR_REACH = 0.06;
+export const SPEED_BLUR_SAMPLES = 10;
+export const SPEED_BLUR_REACH = 0.06;
 
 export const SpeedBlurShader = {
   uniforms: {

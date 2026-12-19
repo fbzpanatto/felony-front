@@ -243,4 +243,29 @@ describe('Pixel Art 3D', () => {
       renderer.dispose();
     }
   });
+
+  it('draws the shared speed blur in blocks and compiles the blit', () => {
+    const renderer = new THREE.WebGLRenderer();
+    renderer.setDrawingBufferSize(1280, 720, 1);
+    const post = new PostProcessingService();
+    post.init(renderer, new THREE.Scene(), new THREE.OrthographicCamera());
+    const errors = spyOn(console, 'error').and.callThrough();
+    try {
+      post.pixelArt.set(true);
+      post.setSpeedBlur(1, 1, .3, .6);
+      post.render(.016);
+      const uniforms = post['pixels']!['material'].uniforms;
+      expect(uniforms['blur'].value).toBe(post.speedBlurLevel());
+      expect(uniforms['blur'].value).toBeGreaterThan(0);
+      expect(uniforms['blurCenter'].value.toArray()).toEqual([.3, .6]);
+      expect(uniforms['cells'].value.toArray()).toEqual([642, 362]);
+      post.setSpeedBlur(0, 1, .3, .6);
+      post.render(.016);
+      expect(uniforms['blur'].value).toBe(0);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      post.dispose();
+      renderer.dispose();
+    }
+  });
 });

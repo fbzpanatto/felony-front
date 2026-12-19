@@ -155,7 +155,9 @@ export class PostProcessingService {
         this.sizePixelOutput(size.x, size.y, this.renderer.getPixelRatio());
       }
       const start = perfBegin();
-      (this.pixels ??= new PixelArtPass()).render(this.renderer, this.scene, this.camera, this.night);
+      const pixels = this.pixels ??= new PixelArtPass();
+      pixels.speedBlur(this.speedBlurLevel(), this.speedBlurPass.uniforms['center'].value);
+      pixels.render(this.renderer, this.scene, this.camera, this.night);
       perfEnd('post.scene', start);
       return;
     }
