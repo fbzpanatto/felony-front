@@ -105,6 +105,7 @@ export class VehiclePhysics {
   private recoverGrip = 0;
   private exitYaw = 0;
   private exitEase = false;
+  private exitRate = 0;
 
   public driftSpinSlip(vehicle: Vehicle): number {
     return this.driftChar(vehicle).spinSlip;
@@ -127,7 +128,8 @@ export class VehiclePhysics {
   }
 
   private easeExitSlip(vl: number, previousSlip: number, vf: number, dt: number): number {
-    const floor = Math.abs(previousSlip) - CONFIG.DRIFT_EXIT_SLIP_RATE * dt;
+    this.exitRate = Math.min(CONFIG.DRIFT_EXIT_SLIP_RATE, this.exitRate + CONFIG.DRIFT_EXIT_SLIP_RAMP * dt);
+    const floor = Math.abs(previousSlip) - this.exitRate * dt;
     if (floor <= CONFIG.DRIFT_EXIT_SLIP / 2) {
       this.exitEase = false;
       return vl;
@@ -446,6 +448,7 @@ export class VehiclePhysics {
         this.driftRecoverT = CONFIG.DRIFT_GRIP_RECOVER;
         this.exitYaw = this.driftYawRate * vehicle.driftCarry * yawScale;
         this.exitEase = vehicle.role === 'player' && S.cls === 'car';
+        this.exitRate = clamp(dt > 0 ? (Math.abs(previousSlip) - Math.abs(slipSigned)) / dt : 0, CONFIG.DRIFT_EXIT_SLIP_RATE / 4, CONFIG.DRIFT_EXIT_SLIP_RATE);
       }
       vehicle.driftCarry = 0;
       vehicle.driftSide = 0;
