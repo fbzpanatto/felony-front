@@ -196,10 +196,10 @@ export class TownPack {
     return .84 * (1 - MathUtils.smoothstep(edge, 1.1, 4.8)) * MathUtils.smoothstep(-gate,.3,1.65);
   }
 
-  spans(tile: TownTile): Set<TownSpan> {
+  spans(tile: TownTile, margin = 0): Set<TownSpan> {
     const spans = new Set<TownSpan>();
-    for (let x = tile.minX; x <= tile.minX + W; x += CELL) {
-      for (let z = tile.minZ; z <= tile.minZ + D; z += CELL) {
+    for (let x = tile.minX - margin; x <= tile.minX + W + margin; x += CELL) {
+      for (let z = tile.minZ - margin; z <= tile.minZ + D + margin; z += CELL) {
         this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)))?.forEach(span => spans.add(span));
       }
     }

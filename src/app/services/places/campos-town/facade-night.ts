@@ -1,4 +1,6 @@
 import type { MeshStandardMaterial } from 'three';
+import { pixelCoat } from '../../graphics/pixel-coat';
+import { pixelFacade } from './pixel-facade';
 import { pilotNightUniforms } from '../../graphics/pilot-night';
 
 export const hospitality = new Set(['hotel-urbano', 'pousada-enxaimel', 'chocolateria', 'loja-com-arcadas',
@@ -11,7 +13,7 @@ export function facadeNight(material: MeshStandardMaterial, types: string[]): vo
   material.customProgramCacheKey = () => key + '-rooms-' + profiles.join('');
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
-    Object.assign(shader.uniforms, pilotNightUniforms);
+    Object.assign(shader.uniforms, pilotNightUniforms, { pixelFacade: pixelCoat });
     const shop = profiles.map((v,i) => v ? 'facadeSlot == ' + i + '.0' : 'false').join(' || ');
     shader.vertexShader = 'varying vec4 vHouse; varying vec3 vWall;\n' + shader.vertexShader
       .replace('#include <batching_vertex>', `
@@ -29,6 +31,7 @@ export function facadeNight(material: MeshStandardMaterial, types: string[]): vo
         vWall = vec3(1. - abs(normal.y), shop, abs(normal.z));
       `);
     shader.fragmentShader = `
+      uniform bool pixelFacade;
       uniform float uStreet, uRooms;
       varying vec4 vHouse;
       varying vec3 vWall;
@@ -38,6 +41,7 @@ export function facadeNight(material: MeshStandardMaterial, types: string[]): vo
         return pane * smoothstep(-.035,-.012,g.b - g.g);
       }
     ` + shader.fragmentShader
+      .replace('#include <opaque_fragment>', pixelFacade + '\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
       if (uStreet > .09 && vWall.x > .55 && vHouse.y > .08) {

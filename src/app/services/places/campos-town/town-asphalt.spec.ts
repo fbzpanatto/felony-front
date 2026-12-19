@@ -1,3 +1,4 @@
+import { pixelCoat } from '../../graphics/pixel-coat';
 import '../../challenges/mountain/campos-fixture';
 import { TrafficHeadlights } from '../../vehicles/traffic-headlights';
 import { Vehicle } from '../../../models/vehicle';
@@ -73,11 +74,26 @@ describe('Campos pavement transition', () => {
       scene.remove(mesh);
       return pixels;
     }
+    function drawPixel(mesh: THREE.Mesh) {
+      const previous = pixelCoat.value;
+      try {
+        pixelCoat.value = true;
+        return draw(mesh);
+      } finally {
+        pixelCoat.value = previous;
+      }
+    }
+    const column = (pixels: Uint8Array, x: number) =>
+      Array.from({ length: 96 }, (_, y) => pixels[(y*96+x)*4+2]);
     try {
       const outside = draw(highway), entrance = draw(street);
       street.geometry.translate(0,0,-350);
       street.position.z = 350;
       const center = draw(street);
+      const pixelCenter = drawPixel(street);
+      expect(column(pixelCenter, 54)).withContext('asphalt').not.toEqual(column(center, 54));
+      expect(column(pixelCenter, 49)).withContext('center paint').toEqual(column(center, 49));
+      expect(draw(street)).withContext('classic after switching back').toEqual(center);
       const crossing = pavement({ sections: road.sections.map(s => ({ ...s, trackWeight: 0 })) }, [0], undefined, {
         laneWidth: () => LANE_WIDTH, walkWidth: () => 1,
       });
@@ -85,12 +101,14 @@ describe('Campos pavement transition', () => {
       crossing.geometry.translate(0,0,-350);
       crossing.position.z = 350;
       const junction = draw(crossing);
+      const pixelJunction = drawPixel(crossing);
       const { uv: crossingUv, color: crossingColor } = crossing.geometry.attributes;
       for (let i = 0; i < crossingUv.count; i++) {
         if (Math.abs(crossingColor.getX(i) - pavementTones.asphalt.r) < 1e-6) crossingUv.setXY(i,0,0);
       }
       crossingUv.needsUpdate = true;
       expect(draw(crossing)).withContext('overlapping cap and approach must shade alike').toEqual(junction);
+      expect(drawPixel(crossing)).withContext('pixel junction must ignore lane coordinates').toEqual(pixelJunction);
       expect(junction.some((value,i) => value > center[i]+2)).toBeTrue();
       crossing.geometry.dispose();
       const positions = street.geometry.getAttribute('position');
@@ -110,6 +128,9 @@ describe('Campos pavement transition', () => {
       camera.position.x = radius + RAIL_OFFSET + .6;
       camera.lookAt(camera.position.x, 0, 0);
       const walk = draw(street);
+      const pixelWalk = drawPixel(street);
+      expect(column(pixelWalk, 43)).withContext('curb').not.toEqual(column(walk, 43));
+      expect(column(pixelWalk, 48)).withContext('slab').not.toEqual(column(walk, 48));
       const slabs = Array.from({ length: 96 }, (_, y) => walk[(y*96+48)*4]);
       expect(Math.min(...slabs)).toBeGreaterThan(0);
       expect(Math.max(...slabs) - Math.min(...slabs)).toBeGreaterThan(8);

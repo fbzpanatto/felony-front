@@ -1,3 +1,5 @@
+import { pixelSidewalk } from './pixel-pavement';
+
 export const sidewalkFinish = `
   // Paired with the longitudinal UV bands in road-mesh.
   if (vStreet.z < .5 && vBorder.y > .5) {
@@ -28,8 +30,9 @@ export const sidewalkFinish = `
       float tone = fract(52.982 * fract(floor(course) * .06711)) - .5;
       float halfPixel = max(.001, .5 * fwidth(course) * unit);
       float seam = abs(fract(course + .5) - .5) * unit;
-      float joint = (1. - smoothstep(.018 - halfPixel, .026 + halfPixel, seam))
-        * min(1., .029 / halfPixel);
+      float extra = pixelStreet ? .017 : 0.;
+      float joint = (1. - smoothstep(.018 + extra - halfPixel, .026 + extra + halfPixel, seam))
+        * min(1., (.029 + extra) / halfPixel);
       float pocket = smoothstep(-.18, .22, deposit.g + .58 * stain + .21 * speck);
       float crust = 1. - smoothstep(.015, .15, min(seam, edge) + .055 * speck);
       vec3 finish;
@@ -47,6 +50,7 @@ export const sidewalkFinish = `
       vec3 sediment = slab ? vec3(.083,.089,.048) : vec3(.092,.068,.044);
       finish = mix(finish, sediment, crust * (.12 + .56 * pocket));
       diffuseColor.rgb = finish * (1. - .45 * joint);
+      ${pixelSidewalk}
     }
-    borderRelief = grain * .21;
+    borderRelief = grain * (pixelStreet ? .055 : .21);
   }`;

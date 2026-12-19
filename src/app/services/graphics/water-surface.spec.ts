@@ -3,6 +3,8 @@ import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../models/world-descriptor';
 import { capivariReflection } from '../places/campos-town/park-surfaces';
 import { townGroundMaterial } from '../places/campos-town/town-ground';
 import { cityLandCover, inlandWater, seaWater } from './land-cover';
+import { pixelCoat } from './pixel-coat';
+import { waterLight } from './pixel-water';
 import { waterPhase } from './water-surface';
 
 describe('water surface', () => {
@@ -37,6 +39,8 @@ describe('water surface', () => {
     const mesh = new THREE.Mesh(geometry, river);
     scene.add(mesh);
     const previous = waterPhase.value;
+    const originalMode = pixelCoat.value;
+    const originalLight = waterLight.value.clone();
     const sample = (phase: number) => {
       waterPhase.value = phase;
       renderer.setRenderTarget(target);
@@ -47,10 +51,16 @@ describe('water surface', () => {
       return pixels;
     };
     try {
+      pixelCoat.value = false;
+      waterLight.value.set(.5, .7071, .5, 0);
       for (const material of [river, inlandWater(), sea]) {
         mesh.geometry = material === sea ? seaTile : geometry;
         mesh.material = material;
         const still = sample(0), moving = sample(1 / 128);
+        pixelCoat.value = true;
+        if (material === sea) expect(sample(0)).toEqual(still);
+        else expect(sample(0)).not.toEqual(still);
+        pixelCoat.value = false;
         expect(moving.some((value, i) => Math.abs(value - still[i]) > 2)).withContext(material === sea ? 'sea' : material === river ? 'river' : 'lake').toBeTrue();
       }
       mesh.geometry = geometry;
@@ -60,6 +70,13 @@ describe('water surface', () => {
       expect(downstream.some((value,i) => Math.abs(value-upstream[i]) > 2)).toBeTrue();
       const wrapped = sample(1);
       expect(wrapped).toEqual(upstream);
+      pixelCoat.value = true;
+      const flowing = sample(0);
+      expect(flowing).not.toEqual(upstream);
+      expect(sample(1 / 128)).not.toEqual(flowing);
+      expect(sample(1)).toEqual(flowing);
+      pixelCoat.value = false;
+      expect(sample(0)).toEqual(upstream);
       geometry.deleteAttribute('waterFlow');
       const lake = inlandWater(capivariReflection);
       expect(lake).toBe(inlandWater(capivariReflection));
@@ -71,12 +88,22 @@ describe('water surface', () => {
       const morning = sample(0);
       expect(morning.some((value, i) => i%4 === 2 && value > 0 && value < 244)).toBeTrue();
       expect(sample(.125)).not.toEqual(morning);
+      pixelCoat.value = true;
+      const pixelLake = sample(0);
+      expect(pixelLake).not.toEqual(morning);
+      expect(sample(.125)).not.toEqual(pixelLake);
+      waterLight.value.w = 1;
+      expect(sample(0)).not.toEqual(pixelLake);
+      pixelCoat.value = false;
+      expect(sample(0)).toEqual(morning);
       mesh.material = ground;
       coverage.fill(0);
       mask.needsUpdate = true;
       expect(sample(0)).toEqual(sample(1 / 128));
       expect(error).not.toHaveBeenCalled();
     } finally {
+      pixelCoat.value = originalMode;
+      waterLight.value.copy(originalLight);
       waterPhase.value = previous;
       for (const resource of [target, geometry, river, sea, seaTile, ground, pilotGrass, map, mask, renderer]) resource.dispose();
     }

@@ -9,6 +9,10 @@ import type { TownPack } from './town-pack';
 import type { TownBarriers } from './town-walls';
 
 const JOIN_LIMIT = 21;
+// Between narrow arms the paved lanes meet far beyond the kerb tip; a rounder nose must pave out to them.
+const NOSE_REACH = 7;
+const NOSE_WIDTH = 2.4;
+const NOSE_TRIM = 12;
 const FIT = [0, 0, .82, .48, .3, .18] as const;
 const TRIMS = [[6,6], [4.8,4.8], [3.2,3.2], [2,2], [1,1], [7,7], [0,0],
   [2,4.8], [4.8,2], [1,3.2], [3.2,1], [0,1], [1,0], [6,3.2], [3.2,6],
@@ -47,6 +51,15 @@ function tangent(end: End, segment: Segment) {
     return new Vector3(last.x-start.x,0,last.z-start.z).normalize();
   }
   return new Vector3(end.section.tx * side, 0, end.section.tz * side);
+}
+
+function sharpest(arc: RoadSection[]) {
+  let turn = 0;
+  for (let i = 1; i < arc.length; i++) {
+    const a = arc[i - 1], b = arc[i], run = b.meters - a.meters;
+    if (run > 1e-6) turn = Math.max(turn, Math.acos(MathUtils.clamp(a.tx * b.tx + a.tz * b.tz, -1, 1)) / run);
+  }
+  return turn;
 }
 
 function retreat(first: Segment, chain: Map<number, Segment>, reverse: boolean, distance: number) {
@@ -111,7 +124,7 @@ function bend(pack: TownPack, a: End, b: End, incoming: Segment, outgoing: Segme
     // On acute corners the inner edge must reach the approach diagonally.
     let radius = .72;
     while (pack.clearance(x - dir.z * (2 * radius + RAIL_OFFSET), z + dir.x * (2 * radius + RAIL_OFFSET)) > -.32) {
-      if (radius >= (fallback ? 5 : nose ? 4 : 2.8)) return;
+      if (radius >= (fallback ? 5 : nose ? NOSE_REACH : 2.8)) return;
       radius += .2;
     }
     const p = new Vector3(x - dir.z * (radius + RAIL_OFFSET), a.section.p.y, z + dir.x * (radius + RAIL_OFFSET));
@@ -169,13 +182,33 @@ export class TownCorners {
     if (median || (b.p.x - a.p.x) ** 2 + (b.p.z - a.p.z) ** 2 < 1e-12 ||
         ((end.x - start.x) * a.tx + (end.z - start.z) * a.tz) * side <= 0 ||
         this.pack.clearance(start.x,start.z) < .05 || this.pack.clearance(end.x,end.z) < .05 ||
-        this.pack.clearance((start.x+end.x)/2,(start.z+end.z)/2) < .25) {
+        this.pack.clearance((start.x+end.x)/2,(start.z+end.z)/2) < .25 ||
+        this.starts.has(start.key) || this.ends.has(end.key)) {
       if (local) this.hide(a,side);
       return;
     }
     const segment = { start, end, owner: a, side, local, boulevard };
     this.starts.set(start.key, segment);
     this.ends.set(end.key, segment);
+  }
+
+  private join(incoming: Segment, outgoing: Segment, arc: RoadSection[], trim: Segment[], joined: Set<Segment>,
+      removed: Set<Segment>, sections: RoadSection[], spans: number[], barriers: TownBarriers) {
+    joined.add(outgoing);
+    joined.add(incoming);
+    for (const s of trim) {
+      if (s.local) this.hide(s.owner,s.side);
+      removed.add(s);
+    }
+    if (!incoming.local) return;
+    for (let i = 0; i < arc.length - 1; i++) {
+      this.hide(arc[i], -1);
+      spans.push(sections.length + i);
+      const u = arc[i], v = arc[i+1], reach = u.radius + RAIL_OFFSET, next = v.radius + RAIL_OFFSET;
+      barriers.add(u.p.x + u.tz * reach, u.p.z - u.tx * reach, v.p.x + v.tz * next, v.p.z - v.tx * next,
+        true, u.p.y + .16, v.p.y + .16);
+    }
+    sections.push(...arc);
   }
 
   private hide(s: RoadSection, side: Side) {
@@ -238,10 +271,12 @@ export class TownCorners {
       options.sort((a,b) => a.distance - b.distance);
       candidates: for (const { outgoing } of options) {
         const trims = incoming.boulevard !== outgoing.boulevard ? AVENUE_TRIMS : TRIMS;
+        let narrow: { arc: RoadSection[]; trim: Segment[]; turn: number } | undefined;
         const incomingTrims = new Map<number, ReturnType<typeof retreat>>();
         const outgoingTrims = new Map<number, ReturnType<typeof retreat>>();
         for (let attempt = 0; attempt < trims.length * FIT.length; attempt++) {
           if (attempt % 16 === 0 && pause()) yield;
+          if (narrow && attempt >= trims.length) break;
           const [before,after] = trims[attempt % trims.length];
           if (!incomingTrims.has(before)) incomingTrims.set(before, retreat(incoming, this.ends, true, before));
           if (!outgoingTrims.has(after)) outgoingTrims.set(after, retreat(outgoing, this.starts, false, after));
@@ -253,22 +288,23 @@ export class TownCorners {
               (!retreat(incoming, this.ends, true, before * 1.8) || !retreat(outgoing, this.starts, false, after * 1.8))) continue;
           const arc = bend(this.pack, a.point, b.point, a.segment, b.segment, attempt >= trims.length, FIT[Math.floor(attempt / trims.length)]);
           if (!arc) continue;
-          joined.add(outgoing);
-          joined.add(incoming);
-          for (const s of [...a.trim, ...b.trim]) {
-            if (s.local) this.hide(s.owner,s.side);
-            removed.add(s);
+          const trim = [...a.trim, ...b.trim];
+          // A nose on a narrow fork comes out as a needle; keep looking for a cut where the island is wide enough to round.
+          if (tangent(a.point, a.segment).dot(tangent(b.point, b.segment)) < -.78 && attempt < trims.length) {
+            const turn = sharpest(arc);
+            if (narrow && (turn >= narrow.turn || Math.max(before, after) > NOSE_TRIM)) continue;
+            if (Math.hypot(b.point.x - a.point.x, b.point.z - a.point.z) < NOSE_WIDTH) {
+              narrow = { arc, trim, turn };
+              continue;
+            }
           }
-          if (!incoming.local) break candidates;
-          for (let i = 0; i < arc.length - 1; i++) {
-            this.hide(arc[i], -1);
-            spans.push(sections.length + i);
-            const u = arc[i], v = arc[i+1], reach = u.radius + RAIL_OFFSET, next = v.radius + RAIL_OFFSET;
-            barriers.add(u.p.x + u.tz * reach, u.p.z - u.tx * reach, v.p.x + v.tz * next, v.p.z - v.tx * next,
-              true, u.p.y + .16, v.p.y + .16);
-          }
-          sections.push(...arc);
+          this.join(incoming, outgoing, arc, trim, joined, removed, sections, spans, barriers);
+          narrow = undefined;
           break candidates;
+        }
+        if (narrow) {
+          this.join(incoming, outgoing, narrow.arc, narrow.trim, joined, removed, sections, spans, barriers);
+          break;
         }
       }
     }

@@ -101,6 +101,7 @@ export const capivariReflection = `
     vec3 eyeRay = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
     vec3 ray = transformDirectionByInverseViewMatrix(reflect(-eyeRay, normal),viewMatrix);
     vec2 jitter = waterSlope*8.;
+    if (pixelWater) jitter = floor(jitter * 3. + .5) / 3. + vec2(.42,-.28) * waveMark;
     vec2 direction = ray.xz/max(.08,ray.y);
     direction += mix(vec2(-.0001),vec2(.0001),step(vec2(0.),direction));
     vec2 topHit = (vec2(7.9,8.7)-lakeOffset-jitter)/direction;
@@ -118,7 +119,19 @@ export const capivariReflection = `
     float timber = .5+.5*cos((face.x+face.y)*6.);
     float eave = smoothstep(roof-1.1,roof-.75,nearHit);
     vec3 building = mix(vec3(.21,.095,.038)*(.72+.28*timber),vec3(.024,.04,.055),eave);
-    vec3 waterColor = mix(outgoingLight, building * skyTint * 2., stage * .68);
+    vec3 waterColor;
+    if (pixelWater) {
+      float boards = .64 + .36 * smoothstep(.36,.65,timber);
+      vec3 cedar = vec3(.29,.077,.028) * boards;
+      building = mix(cedar,vec3(.014,.024,.087),step(.5,eave));
+      stage = smoothstep(.32,.64,stage) * (1. - .54 * waveMark);
+      float breakup = smoothstep(-.009,.008,waterSlope.x - waterSlope.y);
+      stage *= mix(1., .49 + .51 * breakup, smoothstep(.2,4.,nearHit));
+      vec3 reflectedWood = building * vec3(1.,.84,.72) * (1. - .93 * waterLight.w);
+      waterColor = mix(outgoingLight, reflectedWood, stage * .75);
+    } else {
+      waterColor = mix(outgoingLight, building * skyTint * 2., stage * .68);
+    }
     float boat = min(length(lakeOffset-vec2(-18.,-2.)),min(length(lakeOffset-vec2(-13.,14.)),length(lakeOffset-vec2(-25.,8.))));
     float ring = boat + jitter.y*.46;
     float wake = (1.-smoothstep(.0,.1,abs(ring-1.47))) + .48*(1.-smoothstep(.0,.09,abs(ring-1.84)));
@@ -145,7 +158,11 @@ export const capivariReflection = `
           * smoothstep(-.1,.35,-dot(forward,face.xy));
         glow += abs(lamp.w) * side * spread * streak;
       }
-      waterColor += vec3(.52,.246,.072)*glow*shimmer*(1.-stage)*(1.-.8*bankShade);
+      if (pixelWater) {
+        float stroke = .12 + .56 * step(.59,shimmer) + .84 * waveMark;
+        glow = floor(glow * 7. + .5) / 7.;
+        waterColor += vec3(.84,.37,.093)*glow*stroke*(1.-stage)*(1.-.8*bankShade);
+      } else waterColor += vec3(.52,.246,.072)*glow*shimmer*(1.-stage)*(1.-.8*bankShade);
     }
     outgoingLight = mix(waterColor,outgoingLight,smoothstep(110.,140.,length(lakeOffset)));
   }

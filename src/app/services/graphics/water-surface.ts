@@ -1,3 +1,5 @@
+import { pixelCoat } from './pixel-coat';
+import { pixelMirror, pixelWaves, waterLight } from './pixel-water';
 import { lightDeclarations, shore } from './reflected-lights';
 import type { WebGLProgramParametersWithUniforms } from 'three';
 
@@ -7,6 +9,7 @@ const waves = `
   vec2 waterPoint = vMapUv * 12.0;
   vec2 waterSlope = vec2(0.0);
   float bankShade;
+  float waveMark = 0.;
   float current = smoothstep(.03,.44,length(vWaterFlow));
   {
     vec2 wind = vec2(waterPoint.x - waterPoint.y, waterPoint.y + waterPoint.x) * 0.7071;
@@ -37,13 +40,17 @@ const waves = `
     waterSlope *= (.47 + .83 * variation) * (1. + .29 * current);
     bankShade = 1. - smoothstep(.02,.83,waterDepth + .18 * (variation - .5));
     float shallows = 1. - smoothstep(.0,.23,waterDepth);
-    vec3 basin = mix(vec3(.009,.029,.032),vec3(.028,.073,.061),swell.r);
-    basin = mix(basin, vec3(.048,.071,.043), .48 * current);
-    vec3 bed = mix(vec3(.054,.048,.027),vec3(.149,.126,.076),variation);
-    diffuseColor.rgb = mix(basin, bed, bankShade * (.38 + .62 * shallows));
-    diffuseColor.rgb *= .86 + .32 * ripple.g;
     waterSlope *= 1. - .52 * shallows;
-    roughnessFactor = .19 + .11 * ripple.g + .045 * current;
+    if (pixelWater) {
+      ${pixelWaves}
+    } else {
+      vec3 basin = mix(vec3(.009,.029,.032),vec3(.028,.073,.061),swell.r);
+      basin = mix(basin, vec3(.048,.071,.043), .48 * current);
+      vec3 bed = mix(vec3(.054,.048,.027),vec3(.149,.126,.076),variation);
+      diffuseColor.rgb = mix(basin, bed, bankShade * (.38 + .62 * shallows));
+      diffuseColor.rgb *= .86 + .32 * ripple.g;
+      roughnessFactor = .19 + .11 * ripple.g + .045 * current;
+    }
   }
 `;
 
@@ -52,22 +59,28 @@ const reflection = `
     vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
     vec3 reflected = transformDirectionByInverseViewMatrix(reflect(-eye, normal), viewMatrix);
     float grazing = 1.0 - clamp(dot(eye, normal), 0.0, 1.0);
-    float fresnel = .047 + .86 * pow(grazing, 4.);
-    vec3 sky = vec3(.42,.59,.72);
-    #ifdef USE_FOG
-      sky = fogColor;
-    #endif
     float horizon = 1. - smoothstep(.08, .79, reflected.y);
-    vec3 mirror = sky * mix(vec3(.32,.49,.68), vec3(.83,.98,1.06), horizon);
-    vec3 canopy = sky * vec3(.095,.156,.099);
     float bank = clamp(bankShade * .70 + current * .16 + .29 * smoothstep(.6,.96,horizon),0.,.91);
-    mirror = mix(mirror,canopy,bank);
-    outgoingLight = mix(outgoingLight, mirror, min(.88, fresnel + .16 * horizon));
+    if (pixelWater) {
+      ${pixelMirror}
+    } else {
+      float fresnel = .047 + .86 * pow(grazing, 4.);
+      vec3 sky = vec3(.42,.59,.72);
+      #ifdef USE_FOG
+        sky = fogColor;
+      #endif
+      vec3 mirror = sky * mix(vec3(.32,.49,.68), vec3(.83,.98,1.06), horizon);
+      vec3 canopy = sky * vec3(.095,.156,.099);
+      mirror = mix(mirror,canopy,bank);
+      outgoingLight = mix(outgoingLight, mirror, min(.88, fresnel + .16 * horizon));
+    }
   }
 `;
 
 export function waterSurface(shader: WebGLProgramParametersWithUniforms, coverage: string, finish = ''): void {
   shader.uniforms['waterPhase'] = waterPhase;
+  shader.uniforms['pixelWater'] = pixelCoat;
+  shader.uniforms['waterLight'] = waterLight;
   if (finish) {
     shader.uniforms['villageCount'] = shore.count;
     shader.uniforms['villageLights'] = shore.sources;
@@ -76,7 +89,16 @@ export function waterSurface(shader: WebGLProgramParametersWithUniforms, coverag
   }
   shader.vertexShader = 'attribute vec2 waterFlow; varying vec2 vWaterFlow;\n' + shader.vertexShader
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n vWaterFlow = waterFlow;');
-  shader.fragmentShader = 'varying vec2 vWaterFlow; uniform float waterPhase;\n' + shader.fragmentShader
+  shader.fragmentShader = `
+    varying vec2 vWaterFlow;
+    uniform float waterPhase;
+    uniform vec4 waterLight;
+    #ifdef OPEN_SEA
+      const bool pixelWater = false;
+    #else
+      uniform bool pixelWater;
+    #endif
+  ` + shader.fragmentShader
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + coverage + waves)
     .replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>

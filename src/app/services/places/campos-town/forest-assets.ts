@@ -39,7 +39,7 @@ async function load() {
   const images = new T.TextureLoader();
   const [models, color, surface, guardPost] = await Promise.all([
     Promise.all(
-      forestNames.map(async (name) => {
+      forestNames.map(async (name, modelIndex) => {
         const { scene } = await loader.loadAsync(root + name + '.glb');
         const model = scene.getObjectByProperty('isMesh', true);
         if (
@@ -49,13 +49,13 @@ async function load() {
           !model.material.map
         )
           throw Error('Invalid forest model: ' + name);
-        const tree = forestNames.indexOf(name) < 3;
+        const tree = modelIndex < 3;
         if (tree) {
           prepareCanopy(model.geometry, name);
           detailFoliage(model.material.map, name);
         }
         model.material.roughness = 1;
-        nearFoliage(model.material, tree);
+        nearFoliage(model.material, modelIndex);
         if (model.geometry.hasAttribute('color')) model.material.vertexColors = true;
         return model as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       })

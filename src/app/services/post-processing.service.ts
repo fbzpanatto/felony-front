@@ -1,3 +1,4 @@
+import { cappedPixelRatio } from './graphics/render-scale';
 import { PixelArtPass } from './graphics/pixel-art';
 import { Injectable, signal } from '@angular/core';
 import * as THREE from 'three';
@@ -41,6 +42,8 @@ export interface PostFx {
 export class PostProcessingService {
   readonly pixelArt = signal(false);
   private pixels?: PixelArtPass;
+  private regularRatio?: number;
+  private regularFiltering = '';
   private composer!: EffectComposer;
   private renderPass!: RenderPass;
   private bloomPass!: UnrealBloomPass;
@@ -127,15 +130,36 @@ export class PostProcessingService {
     const bufH = Math.floor(height * pixelRatio);
     this.composer.setSize(bufW, bufH);
     this.bloomPass.setSize(bufW / 2, bufH / 2);
+    if (this.regularRatio !== undefined) this.sizePixelOutput(width, height, pixelRatio);
+  }
+
+  private sizePixelOutput(width: number, height: number, regularRatio: number): void {
+    this.regularRatio = regularRatio;
+    const ratio = cappedPixelRatio(width, height, 1);
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setDrawingBufferSize(width, height, ratio);
+  }
+
+  private restoreOutput(): void {
+    if (this.regularRatio === undefined) return;
+    this.renderer.domElement.style.imageRendering = this.regularFiltering;
+    if (this.renderer.getPixelRatio() !== this.regularRatio) this.renderer.setPixelRatio(this.regularRatio);
+    this.regularRatio = undefined;
   }
 
   render(delta: number): void {
     if (this.active && this.pixelArt()) {
+      if (this.regularRatio === undefined) {
+        const size = this.renderer.getSize(this._size);
+        this.regularFiltering = this.renderer.domElement.style.imageRendering;
+        this.renderer.domElement.style.imageRendering = 'pixelated';
+        this.sizePixelOutput(size.x, size.y, this.renderer.getPixelRatio());
+      }
       const start = perfBegin();
-      (this.pixels ??= new PixelArtPass()).render(this.renderer, this.scene, this.camera);
+      (this.pixels ??= new PixelArtPass()).render(this.renderer, this.scene, this.camera, this.night);
       perfEnd('post.scene', start);
       return;
     }
+    if (this.regularRatio !== undefined) this.restoreOutput();
     if (!this.active || !this.hasActivePasses()) {
       const start = perfBegin();
       this.renderer.render(this.scene, this.camera);
@@ -239,6 +263,7 @@ export class PostProcessingService {
 
   dispose(): void {
     if (!this.active) return;
+    this.restoreOutput();
     this.bloomPass?.dispose();
     this.smaaPass?.dispose();
     this.ssrPass?.dispose();

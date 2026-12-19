@@ -5,7 +5,7 @@ import { BUS_STOPS } from './bus-line';
 import { PassengerBatch, loadPassengers } from './passenger-batch';
 import type { TownWorld } from './town-world';
 
-interface Queue {
+export interface Queue {
   x: number; z: number; yaw: number; stop: number; first: number;
   people: { x: number; y: number; z: number }[];
 }
@@ -14,6 +14,10 @@ export interface Boarding {
   readonly boardingStop: number;
   readonly boardingSeconds: number;
   readonly lastServed: number;
+  readonly door?: readonly [forward: number, side: number];
+  readonly riders?: number;
+  readonly queue?: Queue | null;
+  readonly taken?: Queue | null;
 }
 
 export class TownPassengers {
@@ -43,6 +47,15 @@ export class TownPassengers {
     root.addEventListener('removed', () => this.queues.delete(queue));
   }
 
+  near(x: number, z: number, radius: number): Queue | null {
+    let best: Queue | null = null;
+    for (const q of this.queues) {
+      const d = Math.hypot(q.people[1].x - x, q.people[1].z - z);
+      if (d < radius) { best = q; radius = d; }
+    }
+    return best;
+  }
+
   hide(): void {
     if (this.batch) this.batch.mesh.visible = false;
   }
@@ -50,14 +63,14 @@ export class TownPassengers {
   update(dt: number, x: number, z: number, bus: Vehicle | null, service: Boarding): void {
     this.elapsed += dt;
     this.refresh -= dt;
-    if (this.refresh > 0 && service.boardingStop < 0 && this.served === service.lastServed) return;
+    if (this.refresh > 0 && service.boardingStop < 0 && !service.queue && this.served === service.lastServed) return;
     this.refresh = service.boardingStop < 0 ? .08 : 0;
     this.served = service.lastServed;
     let closest: Queue | undefined;
     let limit = 65 * 65;
     for (const q of this.queues) {
-      if (q.stop >= 0 && q.stop === this.served) continue;
-      if (q.stop >= 0 && q.stop === service.boardingStop) { closest = q; break; }
+      if ((q.stop >= 0 && q.stop === this.served) || q === service.taken) continue;
+      if ((q.stop >= 0 && q.stop === service.boardingStop) || q === service.queue) { closest = q; break; }
       const d = (x-q.x)**2 + (z-q.z)**2;
       if (d < limit) { closest = q; limit = d; }
     }
@@ -76,9 +89,10 @@ export class TownPassengers {
     }
     const q = closest, batch = this.batch;
     if (!batch.mesh.parent) this.scene.add(batch.mesh);
-    const boarding = bus && q.stop >= 0 && q.stop === service.boardingStop;
-    const doorX = boarding ? bus.pos.x + 4.55*Math.sin(bus.angle) - 1.47*Math.cos(bus.angle) : 0;
-    const doorZ = boarding ? bus.pos.y + 4.55*Math.cos(bus.angle) + 1.47*Math.sin(bus.angle) : 0;
+    const boarding = bus && ((q.stop >= 0 && q.stop === service.boardingStop) || q === service.queue);
+    const [forward, side] = service.door ?? [4.55, 1.47];
+    const doorX = boarding ? bus.pos.x + forward*Math.sin(bus.angle) - side*Math.cos(bus.angle) : 0;
+    const doorZ = boarding ? bus.pos.y + forward*Math.cos(bus.angle) + side*Math.sin(bus.angle) : 0;
 
     const roadY = bus?.roadY ?? 0;
     batch.begin(q.people[1].x, q.people[1].y, q.people[1].z);
@@ -95,7 +109,7 @@ export class TownPassengers {
     }
     for (let i = 0; i < q.people.length; i++) {
       const p = q.people[i], id = (q.first + i * 5) % 6;
-      const t = boarding ? service.boardingSeconds - i * .34 : 0;
+      const t = boarding && i < (service.riders ?? q.people.length) ? service.boardingSeconds - i * .34 : 0;
       if (t <= 0) {
         batch.add(id,p.x,p.y,p.z,q.yaw + (i-1)*.29,this.elapsed);
         continue;

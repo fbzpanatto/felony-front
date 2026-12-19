@@ -1,3 +1,5 @@
+import { pixelCoat } from './pixel-coat';
+import { pixelSky } from './pixel-sky';
 import { canopyMap, mountainHorizon, ridgeMap } from './campos-atmosphere';
 import { tireMarkMaterial } from './tire-mark-material';
 import { URBAN_PAVERS } from './urban-surface';
@@ -71,6 +73,7 @@ export function buildSky(): SkyResources {
     fog: false,
     depthWrite: false,
     uniforms: {
+      pixelSky: pixelCoat,
       ridgeMap: { value: ridgeMap() },
       canopyMap: { value: canopyMap() },
       skyOrigin: { value: new THREE.Vector3() },
@@ -109,6 +112,8 @@ export function buildSky(): SkyResources {
       uniform float time;
       uniform float cloudCover;
       varying vec3 vDir;
+
+      ${pixelSky}
 
       float hash12(vec2 p) {
         vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -177,30 +182,29 @@ export function buildSky(): SkyResources {
         float az = pow(max(dot(normalize(dir.xz + vec2(1e-4)), normalize(sunN.xz + vec2(1e-4))), 0.0), 2.0);
         col += sunColor * exp(-above * above * 30.0) * az * (0.08 + 0.30 * sunLow) * sunVis;
 
-        // Nuvens: FBM projetado no plano do céu e derivando lentamente.
-        vec2 cuv = dir.xz / max(h + 0.12, 0.12);
-        vec2 drift = vec2(time * 0.0050, time * 0.0024);
-        float shape = fbm(cuv * 0.9 + drift);
-        float detail = fbm(cuv * 2.1 - drift * 0.55 + vec2(3.7, 9.1));
-        float threshold = mix(0.78, 0.46, cloudCover);
-        float cover = smoothstep(threshold, threshold + 0.13, shape * 0.72 + detail * 0.38);
-        cover *= smoothstep(0.020, 0.16, h);
+        float dayF = (1.0 - night) * (1.0 - night);
+        float cover;
+        float starA = smoothstep(0.55, 0.95, night) * smoothstep(0.02, 0.18, h);
+        if (pixelSky) {
+          col = paintedSky(dir, az, twilight(sunN.y), cover);
+          if (starA > 0.) col += stars(dir) * starA * (1. - cover);
+        } else {
+          vec2 cuv = dir.xz / max(h + 0.12, 0.12);
+          vec2 drift = vec2(time * 0.0050, time * 0.0024);
+          float shape = fbm(cuv * 0.9 + drift);
+          float detail = fbm(cuv * 2.1 - drift * 0.55 + vec2(3.7, 9.1));
+          float threshold = mix(0.78, 0.46, cloudCover);
+          cover = smoothstep(threshold, threshold + 0.13, shape * 0.72 + detail * 0.38);
+          cover *= smoothstep(0.020, 0.16, h);
 
-        // As nuvens herdam o brilho do horário (night já vem da tabela do céu), então
-        // ficam brancas de dia, douradas no pôr do sol e quase apagadas à noite.
-        float dayF = 1.0 - night;
-        dayF *= dayF;
-        vec3 lit = mix(vec3(0.012, 0.015, 0.022), vec3(0.95, 0.96, 1.0), dayF);
-        lit = mix(lit, sunColor * 1.05, sunLow * dayF * 0.55);
-        lit += moonColor * night * 0.03;
-        vec3 shade = lit * 0.52 + topColor * 0.10;
-        vec3 cloudCol = mix(shade, lit, 0.28 + 0.72 * smoothstep(0.22, 0.78, detail));
-
-        // Estrelas: só à noite, e as nuvens as escondem.
-        float starA = smoothstep(0.55, 0.95, night) * smoothstep(0.02, 0.18, h) * (1.0 - cover * 0.9);
-        col += stars(dir) * starA;
-
-        col = mix(col, cloudCol, cover * 0.92);
+          vec3 lit = mix(vec3(0.012, 0.015, 0.022), vec3(0.95, 0.96, 1.0), dayF);
+          lit = mix(lit, sunColor * 1.05, sunLow * dayF * 0.55);
+          lit += moonColor * night * 0.03;
+          vec3 shade = lit * 0.52 + topColor * 0.10;
+          vec3 cloudCol = mix(shade, lit, 0.28 + 0.72 * smoothstep(0.22, 0.78, detail));
+          col += stars(dir) * starA * (1.0 - cover * 0.9);
+          col = mix(col, cloudCol, cover * 0.92);
+        }
 
         // Sol: disco + halo.
         float sd = max(dot(dir, sunN), 0.0);
@@ -220,7 +224,7 @@ export function buildSky(): SkyResources {
 
         ${mountainHorizon}
         float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-        col += (dither - 0.5) / 255.0;
+        if (!pixelSky) col += (dither - 0.5) / 255.0;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

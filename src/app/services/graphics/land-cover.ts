@@ -1,3 +1,5 @@
+import { pixelCoat as pixelArt } from './pixel-coat';
+import { pixelGround } from './pixel-ground';
 import { waterSurface } from './water-surface';
 import * as THREE from 'three';
 
@@ -76,8 +78,10 @@ const banks = `
     pasture = mix(pasture,vec3(.19,.153,.061),fringe*(.18+.48*dry));
   #endif
   float blades = dot(fleck.ba - .5, vec2(.54,.28));
-  diffuseColor.rgb *= mix(mix(pasture,soil,earth),granite,exposed) * clamp(.48 + detail*.52 + blades,.54,1.48);
+  vec3 surfaceColor = mix(mix(pasture,soil,earth),granite,exposed) * clamp(.48 + detail*.52 + blades,.54,1.48);
   float reliefHeight = mix(.024*fleck.b+.04*fleck.g, .105*mineral-.012*seam, exposed);
+  ${pixelGround}
+  diffuseColor.rgb *= surfaceColor;
 `;
 
 const terrainNormals = `
@@ -139,11 +143,12 @@ function riverFinish(water: THREE.MeshStandardMaterial, bed = false, finish = ''
 
 export function terrainCover(material: THREE.MeshStandardMaterial): void {
   material.onBeforeCompile = shader => {
+    shader.uniforms['pixelTerrain'] = pixelArt;
     shader.uniforms['landFields'] = { value: fieldMap() };
     const varying = 'varying float vEarth; varying float vRock; varying float vUp; varying vec3 vGround;\n';
     shader.vertexShader = 'attribute float rockExposure; attribute float soilExposure;\n' + varying + shader.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vEarth = soilExposure; vRock = rockExposure; vGround = position; vUp = normal.y;');
-    shader.fragmentShader = 'uniform sampler2D landFields;\n' + varying + shader.fragmentShader
+    shader.fragmentShader = 'uniform bool pixelTerrain; uniform sampler2D landFields;\n' + varying + shader.fragmentShader
       .replace('#include <color_fragment>', '#ifdef USE_MAP\n' + meadow + banks + '\n#else\n#include <color_fragment>\n#endif')
       .replace('#include <normal_fragment_maps>', terrainNormals)
       .replace('#include <map_fragment>', '');

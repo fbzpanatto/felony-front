@@ -1,3 +1,4 @@
+import { pixelCoat, pixelFinish } from './pixel-coat';
 import { CAMPOS_TOP } from '../../models/world-descriptor';
 import { lightDeclarations, windows } from './reflected-lights';
 import { IncomingLightUniforms, type IncomingHeadlights } from './incoming-headlights';
@@ -6,6 +7,7 @@ import { applyBodyLights } from '../places/campos-town/town-headlights';
 import { worldOriginUniform } from './render-origin';
 
 const uniforms = `
+uniform bool pixelCoat;
 uniform vec4 coatOrigin;
 uniform vec3 coatZenith;
 uniform vec3 coatHorizon;
@@ -89,7 +91,7 @@ const reflection = `
     }
     outgoingLight += (village + front.rgb) * (.09 + .6*fresnel) * .34;
   #endif
-  #include <opaque_fragment>
+  ${pixelFinish}
 `;
 
 type Panel = { mesh: Mesh; glass: boolean; original: Mesh['material'] };
@@ -161,14 +163,18 @@ export class PlayerReflections {
       else if (!glass && !shader.uniforms['beamShape']) applyBodyLights(shader);
       const u = sky.uniforms;
       Object.assign(shader.uniforms, {
-        coatOrigin: worldOriginUniform, coatZenith: u['topColor'], coatHorizon: u['bottomColor'], coatSun: u['sunDir'],
+        pixelCoat, coatOrigin: worldOriginUniform, coatZenith: u['topColor'], coatHorizon: u['bottomColor'], coatSun: u['sunDir'],
         coatTint: u['sunColor'], coatNight: u['night'],
       });
       if (glass) {
         shader.uniforms['villageLights'] = windows.sources;
         shader.uniforms['villageFacing'] = windows.facing;
         shader.uniforms['villageCount'] = windows.count;
-        shader.fragmentShader = '#define VILLAGE_GLASS\n' + lightDeclarations + shader.fragmentShader;
+        shader.vertexShader = 'varying vec2 paneOffset;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+          #include <project_vertex>
+          paneOffset = (mat3(modelViewMatrix) * transformed).xy;
+        `);
+        shader.fragmentShader = 'varying vec2 paneOffset;\n#define VILLAGE_GLASS\n' + lightDeclarations + shader.fragmentShader;
       }
       shader.fragmentShader = uniforms + shader.fragmentShader.replace('#include <opaque_fragment>', surface + reflection);
     };

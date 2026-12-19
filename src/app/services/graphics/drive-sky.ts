@@ -1,4 +1,5 @@
 import { Color, MathUtils, Mesh, PerspectiveCamera, ShaderMaterial, SRGBColorSpace, Vector3, type Camera } from 'three';
+import { waterLight } from './pixel-water';
 import { ridgeOrigin } from './campos-atmosphere';
 import { makeSkySample, sampleSky, skyBodyDirs } from '../../models/daytime';
 
@@ -12,6 +13,8 @@ export class DriveSky {
     const sun: Vector3 = u['sunDir'].value;
     const moon: Vector3 = u['moonDir'].value;
     skyBodyDirs(hour, sun, moon);
+    const body = sun.y > moon.y ? sun : moon;
+    waterLight.value.set(body.x, body.y, body.z, sky.night);
     u['topColor'].value.setRGB(sky.topR, sky.topG, sky.topB, SRGBColorSpace);
     u['bottomColor'].value.copy(horizon);
     u['sunColor'].value.setRGB(sky.sunR, sky.sunG, sky.sunB, SRGBColorSpace);

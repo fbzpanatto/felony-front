@@ -1,9 +1,11 @@
+import { pixelFoliage } from './pixel-foliage';
 import { treeAlbedo } from './tree-canopy';
 import * as T from 'three';
 
 const noise = 'fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))';
 
-export function nearFoliage(material: T.MeshStandardMaterial, tree: boolean) {
+export function nearFoliage(material: T.MeshStandardMaterial, model: number) {
+  const tree = model < 3;
   material.customProgramCacheKey = () => tree ? 'nearTree' : 'nearGround';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -40,13 +42,16 @@ export function nearFoliage(material: T.MeshStandardMaterial, tree: boolean) {
         if(coverage < 1. && ${noise} < 1.-coverage) discard;
       `
       );
+    shader.uniforms['nearSpecies'] = { value: model };
+    shader.fragmentShader = 'uniform float nearSpecies;\n' + shader.fragmentShader;
+    pixelFoliage(shader, 'nearSpecies');
   };
 }
 
 export function impostorMaterial(color: T.Texture, surface: T.Texture, rows: number) {
   const material = new T.MeshStandardMaterial({ map: color, alphaTest: 0.42, roughness: 1 });
   const vars =
-    'varying vec2 turn; varying vec2 blend; varying vec2 visibility; varying vec2 nextUv; varying vec2 anchor;\n';
+    'flat varying float plantKind; varying vec2 turn; varying vec2 blend; varying vec2 visibility; varying vec2 nextUv; varying vec2 anchor;\n';
   material.onBeforeCompile = (shader) => {
     shader.uniforms['surface'] = { value: surface };
     shader.vertexShader =
@@ -71,6 +76,7 @@ export function impostorMaterial(color: T.Texture, surface: T.Texture, rows: num
       anchor = (vec2(length(facing.xz))-cos(pitch))*(.5/1.44);
       // Crop transparent atlas margins without stretching the crown.
       float row = instanceMatrix[1].x;
+      plantKind = row / 3.;
       float width = row == 3. ? .60 : (row < 9. ? .88 : 1.);
       vec2 coords = vec2(0.,row)+(vec2((uv.x-.5)*width+.5,uv.y))*.992+.004;
       vMapUv = (vec2(mod(first.x,16.),first.y)+coords)/vec2(16.,${rows}.);
@@ -125,6 +131,7 @@ export function impostorMaterial(color: T.Texture, surface: T.Texture, rows: num
         normal=normalize(mat3(viewMatrix)*(n+vec3(0.,.18,0.)));
       `
         );
+    pixelFoliage(shader, 'plantKind');
   };
   return material;
 }

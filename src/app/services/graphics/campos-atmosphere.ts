@@ -1,4 +1,5 @@
 import { Color, DataTexture, FogExp2, LinearFilter, Vector3, MathUtils, RedFormat, RepeatWrapping } from 'three';
+import { pixelRidges } from './pixel-sky';
 import { mountainOrigin } from '../challenges/mountain/campos-data';
 import { renderOrigin } from './render-origin';
 import { CAMPOS_TOP } from '../../models/world-descriptor';
@@ -119,6 +120,7 @@ export const mountainHorizon = `
     vec3 mountains = mix(air, slope, shade);
     mountains += sunColor * warmth * pow(sd, 32.0) * (1.0 - bands.b) * 0.14;
 
+    ${pixelRidges}
     vec2 foothill = eye.xz + dir.xz * 0.36;
     float localHeight = h + clamp(eye.y, -0.047, 0.08) / 0.36;
     float crest = texture2D(ridgeMap, foothill * 3.1).r * 0.075 - 0.018;

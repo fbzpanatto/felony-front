@@ -30,6 +30,7 @@ import { envInfo, glInfo, sceneInfo } from './graphics/graphics-telemetry';
 import { cappedPixelRatio, renderRatioCap } from './graphics/render-scale';
 import { Foliage } from './graphics/foliage';
 import { BaseResourcesContext, buildSprites, buildGeos, buildMats, buildSky } from './graphics/base-resources';
+import { PixelWheels } from './graphics/pixel-wheels';
 import { PlayerReflections } from './graphics/player-reflections';
 import { LampHalo } from './graphics/lamp-halo';
 import { camposHaze, mountainWeight, SerraFog } from './graphics/campos-atmosphere';
@@ -77,6 +78,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   private hemiBase = new THREE.Vector3();
   private moonFillBase = new THREE.Vector3();
 
+  private readonly pixelWheels = new PixelWheels();
   private readonly reflections = new PlayerReflections();
   private readonly lampHalo = new LampHalo();
   private readonly driveSky = new DriveSky();
@@ -212,12 +214,15 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       this.lampHalo.begin();
       this.lampHalo.add(vehicle, this.activeCamera, this.tier === 'low');
       this.reflections.apply(vehicle?.body, this.skyMat, incoming);
-      this.trafficEffects(traffic, vehicle);
-      this.trafficEffects(police, vehicle);
+      const pixelArt = this.post.enabled && this.post.pixelArt();
+      if (vehicle && pixelArt) this.pixelWheels.apply(vehicle.wheels, this.skyMat);
+      this.trafficEffects(traffic, vehicle, pixelArt);
+      this.trafficEffects(police, vehicle, pixelArt);
       this.contact.submit();
       this.lampHalo.submit(this.scene);
       this.post.render(dt);
     } finally {
+      this.pixelWheels.restore();
       this.reflections.restore();
       this.chunkViewCull.show();
     }
@@ -225,7 +230,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.spawnViewReady = true;
   }
 
-  private trafficEffects(cars: readonly Vehicle[] | undefined, player: Vehicle | null): void {
+  private trafficEffects(cars: readonly Vehicle[] | undefined, player: Vehicle | null, pixelArt: boolean): void {
     if (!cars) return;
     const focus = player?.mesh.position ?? this.camFocus;
     for (const car of cars) {
@@ -237,6 +242,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       if (distance < 42 ** 2) {
         this.contact.add(car, distance);
         this.reflections.apply(car.body, this.skyMat);
+        if (pixelArt) this.pixelWheels.apply(car.wheels, this.skyMat);
       }
       const fade = 1 - THREE.MathUtils.smoothstep(distance, 42 ** 2, 64 ** 2);
       this.lampHalo.add(car, this.activeCamera, this.tier === 'low', fade);
@@ -248,7 +254,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     return this.batchCull.inView(x, this.camFocus.y, z, margin);
   }
 
-  ngOnDestroy(): void { this.reflections.dispose(); this.lampHalo.dispose(); this.contact.dispose(); }
+  ngOnDestroy(): void { this.pixelWheels.dispose(); this.reflections.dispose(); this.lampHalo.dispose(); this.contact.dispose(); }
 
   get renderInfo(): PerfRenderInfo | null {
     return this.renderer ? this.renderer.info : null;

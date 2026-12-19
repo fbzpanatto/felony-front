@@ -1,6 +1,7 @@
 import { markingGaps } from './town-markings';
 import { TownGrade } from './town-grade';
 import { TownCorners } from './town-corners';
+import { roundInnerKerbs } from './town-cross-sections';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
 import { MathUtils, Vector2, Vector3 } from 'three';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
@@ -8,6 +9,7 @@ import { ENTRANCE_SPLIT as SPLIT, type TownPack, type TownSpan, type TownTile } 
 import type { TownBarriers } from './town-walls';
 
 const sides = [-1, 1] as const;
+const CONTEXT = 40;
 
 function continuation(links: TownSpan[], span: TownSpan, node: number) {
   if (links.length === 2) return links[0] === span ? links[1] : links[0];
@@ -123,11 +125,17 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   const caps = new Map<number, RoadSection>();
   const skipEdge = (s: RoadSection, side: -1 | 1) => !!((blocked.get(s) ?? 0) & (side < 0 ? 1 : 2));
   const halo = 64;
+  const runs: RoadSection[][] = [];
+  const pending: [RoadSection, RoadSection, boolean, boolean, boolean][] = [];
   let work = 0;
-  for (const span of pack.spans(tile)) {
+  const near = pack.spans(tile);
+  for (const span of pack.spans(tile, CONTEXT)) {
     const x = span.x + span.dx / 2, z = span.z + span.dz / 2;
     const local = x >= tile.minX && x < tile.minX + W && z >= tile.minZ && z < tile.minZ + D;
-    if (x < tile.minX - halo || x > tile.minX + W + halo || z < tile.minZ - halo || z > tile.minZ + D + halo) continue;
+    const outside = (reach: number) => x < tile.minX - reach || x > tile.minX + W + reach || z < tile.minZ - reach || z > tile.minZ + D + reach;
+    // Kerb rounding reads its neighbours, so both tiles of a seam must see the same street around it.
+    const context = !near.has(span) || outside(halo);
+    if (outside(halo + CONTEXT)) continue;
     if (++work % 8 === 0) yield;
     const a = endpoint(pack, span, false, summit), b = endpoint(pack, span, true, summit);
     const fork = span.road === pack.manifest.roads[229002366] ? forks[0]
@@ -135,6 +143,12 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     const length = 1 / Math.sqrt(span.invLengthSq);
     const count = Math.ceil(length / (span.road.junction === 'roundabout' ? .7 : 1.25));
     let prev = section(a, b, span, length, 0, count, grade);
+    const run = [prev];
+    if (span.road.junction !== 'roundabout') runs.push(run);
+    if (context) {
+      for (let i = 1; i <= count; i++) run.push(section(a, b, span, length, i, count, grade));
+      continue;
+    }
     if (local) sections.push(prev);
     if (local && a.junction && prev.radius > (caps.get(span.a)?.radius ?? 0)) caps.set(span.a, prev);
     for (let i = 1; i <= count; i++) {
@@ -146,10 +160,15 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
         if (span.road.junction === 'roundabout') rings.add(prev).add(next);
         if (fork) fork.push(span.dz < 0 ? prev : next);
       }
-      for (const side of sides) corners.add(prev, next, side, local, !!fork && side === 1 && prev.p.z > -73, span.road.lanes === 4);
+      run.push(next);
+      pending.push([prev, next, local, !!fork && prev.p.z > -73, span.road.lanes === 4]);
       prev = next;
     }
     if (local && b.junction && prev.radius > (caps.get(span.b)?.radius ?? 0)) caps.set(span.b, prev);
+  }
+  roundInnerKerbs(runs);
+  for (const [a, b, local, median, boulevard] of pending) {
+    for (const side of sides) corners.add(a, b, side, local, median && side === 1, boulevard);
   }
   const approaches = spans.length;
   const normal = new Vector2();

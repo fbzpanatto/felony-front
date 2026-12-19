@@ -1,3 +1,4 @@
+import { pixelFoliage } from './pixel-foliage';
 import { treeAlbedo } from './tree-canopy';
 import * as T from 'three';
 
@@ -32,6 +33,7 @@ export function foliageMaterial(maps: (T.Texture | null)[]) {
         #include <normal_fragment_begin>
         normal *= faceDirection;
       `);
+    pixelFoliage(shader, 'kind');
   };
   return material;
 }
