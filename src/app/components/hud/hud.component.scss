@@ -26,6 +26,12 @@
   > span { color: #8ceaff; }
   progress { width: 100%; height: 6px; accent-color: var(--lime); }
 }
+.ride-trip {
+  border-left-color: #3dd9ff;
+  .row { color: #3dd9ff; }
+  .clock { color: #ffd23f; font-weight: 700; }
+  .clock.late { color: #ff5a3d; }
+}
 .album-tools {
   display: flex;
   flex-wrap: wrap;

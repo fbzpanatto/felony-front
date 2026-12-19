@@ -68,8 +68,10 @@ export class StreetMapComponent {
     if (target.x === CAMPOS_TOP.x && target.z === CAMPOS_TOP.z) return 'Campos do Jordão';
     const rework = this.commercialReworks().find(({ target: spot }) => target.x === spot.x && target.z === spot.z);
     if (target.x === SP070_FUEL_TARGET.x && target.z === SP070_FUEL_TARGET.z) return STATION_LABEL;
+    const stop = BUS_STOPS.find(({ x, z }) => target.x === x && target.z === z);
+    if (stop?.street) return stop.street;
     const exit = this.city.placeExit;
-    if (exit && target.x === exit.x && target.z === exit.z) return EXIT_LABEL;
+    if (exit &&target.x === exit.x && target.z === exit.z) return EXIT_LABEL;
     return office && target.x === office.x && target.z === office.z ? 'Edifício Central' : rework?.name ?? LABELS[target.kind];
   });
   protected readonly routeAvailable = signal(false);

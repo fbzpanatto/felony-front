@@ -51,7 +51,7 @@ export class GameLoopService extends GameSession {
       const arrived = street && target.accessYaw !== undefined
         ? streetServiceGpsArrived(street.lanes, target, px, pz)
         : Math.hypot(target.x - px, target.z - pz) < GPS_ARRIVE_M;
-      if (arrived && !this.busDriver.owns(target)) {
+      if (arrived && !this.busDriver.owns(target) && !this.rideOffer.owns(target)) {
         this.gameState.gpsTarget.set(null);
         this.gameState.toast(`GPS: ${GPS_LABELS[target.kind].toUpperCase()} À FRENTE`, '#ffc23d');
       }
@@ -139,10 +139,14 @@ export class GameLoopService extends GameSession {
       const pickingCollectibles = this.collectibles.picking();
       const streetRun = this.state === 'PLAYING' && this.city.streetWorld ? this.runs.idAtual : null;
       const bus = streetRun && !this.onFoot && this.player?.type === 'bus' ? this.player : null;
-      const boarding = this.busDriver.update(streetRun, bus, streetInput, dt);
+      const car = this.state === 'PLAYING' && this.city.streetWorld && !this.onFoot && !bus && !this.player?.temporaryPolice ? this.player : null;
+      const boarding = this.busDriver.update(streetRun, bus, streetInput, dt)
+        || this.rideOffer.update(streetRun, car, streetInput, dt);
       const passengers = this.city.town?.passengers;
       if (this.state === 'PLAYING' && !this.clock.paused) {
-        passengers?.update(dt, this.foot.actorX(), this.foot.actorZ(), bus, this.busDriver);
+        const riding = !bus && this.rideOffer.active;
+        passengers?.update(dt, this.foot.actorX(), this.foot.actorZ(), bus ?? (riding ? car : null),
+          riding ? this.rideOffer : this.busDriver);
       } else if (this.state !== 'PLAYING') passengers?.hide();
       if (this.state === 'PLAYING' && this.runs.idAtual) this.streetAuthority.update(streetInput && pickingCollectibles, boarding);
       this.graphics.setMouseLook(streetInput && !pickingCollectibles);

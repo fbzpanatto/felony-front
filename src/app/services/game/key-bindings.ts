@@ -25,6 +25,7 @@ export interface KeyActions {
   restart(): void;
   backToMenu(): void;
   toggleHitch(): void;
+  honk(): void;
   setRespawn(): void;
   handleMenuKeys(event: KeyboardEvent): boolean;
 }
@@ -108,7 +109,11 @@ export class KeyBindings {
       case 'KeyL': this.toggleStealth(); break;
       case 'KeyO': if (live && !this.gameState.isShopOpen()) this.trySave(); break;
       case 'KeyT': if (live) this.actions.toggleHitch(); break;
-      case 'KeyH': if (live && !this.host.onFoot && !e.repeat) this.audio.playHorn(this.host.player.type); break;
+      case 'KeyH':
+        if (!live || this.host.onFoot || e.repeat) break;
+        this.audio.playHorn(this.host.player.type);
+        this.actions.honk();
+        break;
       case 'KeyN': if (live && !this.host.onFoot) this.gameState.toast(NEON_LABEL[cycleNeon(this.host.player)], '#2ff3ff'); break;
       case 'KeyR': if (this.inRun() && !e.repeat) this.actions.restart(); break;
       case 'KeyG': if (live && !e.repeat) this.actions.setRespawn(); break;

@@ -1,0 +1,11 @@
+@if (line(); as current) {
+  <section class="balloon" [class.player]="current.who === 'player'" role="status" aria-live="polite">
+    <svg class="portrait" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">
+      @for (p of portrait(); track $index) { <rect [attr.x]="p.x" [attr.y]="p.y" width="1" height="1" [attr.fill]="p.fill" /> }
+    </svg>
+    <div class="speech">
+      <span class="name">{{ current.who === 'player' ? 'VOCÊ' : 'PASSAGEIRO' }}</span>
+      <p [attr.aria-label]="current.text">{{ dialog()?.shown }}@if (done()) {<i class="next" aria-hidden="true">▼</i>}</p>
+    </div>
+  </section>
+}

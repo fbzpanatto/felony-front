@@ -15,6 +15,16 @@
         @if (bus.progress()) { <progress aria-label="Parada" max="100" [value]="bus.progress()"></progress> }
       </section>
     }
+    @let ride = gameLoop.rideOffer;
+    @if (ride.trip(); as trip) {
+      <section class="bus-trip ride-trip" aria-label="Carona">
+        <div class="row"><b>CARONA</b>@if (ride.timeLeft() !== null) {<span class="clock" [class.late]="ride.timeLeft() === 0">⏱ {{ ride.timeLeft() }} s</span>}</div>
+        <strong>{{ trip.street }}</strong>
+        <span>{{ ride.hint() }}</span>
+      </section>
+    } @else if (ride.hint()) {
+      <section class="bus-trip ride-trip" aria-label="Carona"><span>{{ ride.hint() }}</span></section>
+    }
     <div class="album-tools">
       <button type="button" (click)="gameLoop.openAlbum()">Álbum <kbd>B</kbd></button>
       <button type="button" [attr.aria-pressed]="gameLoop.collectibles.picking()" (click)="gameLoop.toggleCollectiblePicking()">Colecionáveis <kbd>F</kbd></button>
@@ -35,6 +45,7 @@
 
   @if (graphics.mountainCameraExperiment()) { <app-camera-hint /> }
   <app-police-instruments />
+  <app-ride-dialog [ride]="gameLoop.rideOffer" />
   <div id="map-cluster" [class.navigation-ready]="navigationMotionReady()" [style.--navigation-turn]="navigationRotation() + 'deg'">
     <header class="map-heading"><span>NAVEGAÇÃO</span><b class="map-bearing" [attr.aria-label]="'Rumo ' + compassDirection() + ', ' + compassBearing() + ' graus'">{{ compassDirection() }} · {{ compassBearing() | number:'3.0-0' }}°</b></header>
     <svg class="map-rim" viewBox="0 0 300 300" role="img" aria-label="Bússola: norte, nordeste, leste, sudeste, sul, sudoeste, oeste e noroeste">

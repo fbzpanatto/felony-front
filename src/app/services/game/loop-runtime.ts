@@ -1,5 +1,6 @@
 import { prepareDestination, type Destination } from './test-drive';
 import { BusDriver } from './bus-driver';
+import { RideOffer, type RideWanted } from './ride-offer';
 import { effect, signal, inject, isDevMode } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { environment } from '../../../environments/environment';
@@ -203,6 +204,8 @@ export abstract class LoopRuntime {
   });
 
   readonly busDriver = new BusDriver(this.gameState, this.streetAuthority);
+  readonly rideOffer = new RideOffer(this.gameState, this.streetAuthority, () => this.rideWanted(),
+    (x, z, radius) => this.city.town?.passengers?.near(x, z, radius) ?? null);
   protected document = inject(DOCUMENT);
 
   private readonly host: LoopHost;
@@ -290,6 +293,7 @@ export abstract class LoopRuntime {
         restart: () => this.testDrive() ? this.backToMenu() : void this.restart(true),
         backToMenu: () => this.backToMenu(),
         toggleHitch: () => this.toggleHitch(),
+        honk: () => this.rideOffer.honk(),
         setRespawn: () => { void this.setStreetRespawn(); },
         handleMenuKeys: event => this.handleMenuKeys(event),
       });
@@ -318,6 +322,13 @@ export abstract class LoopRuntime {
 
   readonly roadRage = new RoadRage(this.document, this.gameState);
   readonly devTools = !environment.production && isDevMode();
+
+  private rideWanted(): RideWanted {
+    if (this.waves.heat <= 0) return 'calm';
+    if (this.police.seesPlayer() || this.police.hasContact()) return 'hot';
+    this.waves.completeEvasion('ride');
+    return 'clear';
+  }
 
   private toggleHitch(): void {
     const p = this.player;

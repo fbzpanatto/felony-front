@@ -22,6 +22,7 @@ import { PoliceInstrumentsComponent } from './police-instruments/police-instrume
 import { MINIMAP_PX, MINIMAP_ZOOM } from '../../services/game/hud';
 import { CityService } from '../../services/city.service';
 import { StreetMapComponent } from './street-map/street-map.component';
+import { RideDialogComponent } from './ride-dialog/ride-dialog.component';
 
 // 222 = diâmetro da lente do #panel-map (inset 13%) no viewBox 300 da bússola; muda junto com o scss.
 const BUSSOLA_POR_METRO = MINIMAP_ZOOM * 222 / MINIMAP_PX;
@@ -31,7 +32,7 @@ const MAPA_RAIO = 250;
 @Component({
   selector: 'app-hud',
   standalone: true,
-  imports: [CameraHintComponent, TestDriveComponent, DriftMeterComponent, PauseMenuComponent, PoliceInstrumentsComponent, SpeedometerComponent, CommonModule, DecimalPipe, MissionPhoneComponent, WorkshopComponent, GarageManagerComponent, GarageAppComponent, CardexComponent, StickerRewardComponent, DevMenuComponent, DevTelemetryDialogComponent, StreetMapComponent],
+  imports: [CameraHintComponent, TestDriveComponent, DriftMeterComponent, PauseMenuComponent, PoliceInstrumentsComponent, SpeedometerComponent, CommonModule, DecimalPipe, MissionPhoneComponent, WorkshopComponent, GarageManagerComponent, GarageAppComponent, CardexComponent, StickerRewardComponent, DevMenuComponent, DevTelemetryDialogComponent, StreetMapComponent, RideDialogComponent],
   templateUrl: './hud.component.html',
   styleUrls: ['./hud.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush

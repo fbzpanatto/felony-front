@@ -23,6 +23,7 @@ export interface StreetGarageReceipt extends StreetEventReceipt {
 type StreetAction =
   | { readonly kind: 'progress' }
   | { readonly kind: 'busStop'; readonly index: number }
+  | { readonly kind: 'ride'; readonly index: number }
   | { readonly kind: 'deposit' }
   | { readonly kind: 'withdraw'; readonly instanceId: string }
   | { readonly kind: 'temporaryPolice'; readonly position: StreetPoint }
@@ -61,8 +62,18 @@ export interface BusReceipt {
   readonly completed: boolean;
 }
 
+export interface RideReceipt {
+  readonly accepted: boolean;
+  readonly phase: 'pickup' | 'dropoff' | 'none';
+  readonly to: number;
+  readonly deadlineS: number | null;
+  readonly paidCents: number;
+  readonly onTime: boolean;
+}
+
 export interface StreetResponse {
   readonly bus?: BusReceipt;
+  readonly ride?: RideReceipt;
   readonly trafficIds?: readonly string[];
   readonly trafficMs?: number;
   readonly frontier?: ApiFrontier | null;
@@ -118,6 +129,10 @@ export class StreetWorldAuthority {
 
   async serveBusStop(index: number): Promise<BusReceipt | null> {
     return (await this.send({ kind: 'busStop', index }))?.bus ?? null;
+  }
+
+  async serveRide(index: number): Promise<RideReceipt | null> {
+    return (await this.send({ kind: 'ride', index }))?.ride ?? null;
   }
 
   update(picking = false, boarding = false): void {
