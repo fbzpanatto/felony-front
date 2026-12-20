@@ -1,5 +1,6 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { CAMPOS_TOP } from '../../../models/world-descriptor';
+import { CAMPOS_TOP, SAO_PAULO_ORIGIN } from '../../../models/world-descriptor';
+import { SAO_PAULO_SPOTS, saoPauloSpot, type SaoPauloSpot } from '../sao-paulo/sao-paulo-spots';
 import { CityService } from '../../city.service';
 import { GameLoopService } from '../../game-loop.service';
 
@@ -25,6 +26,24 @@ export class TownTeleportService {
       return this.loop.devTeleport(x,z,spot.angle);
     } catch (error) {
       console.warn('Campos teleport failed', error);
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async goSaoPaulo(id: SaoPauloSpot): Promise<boolean> {
+    if (!this.loop.devTools || this.busy()) return false;
+    const spot = SAO_PAULO_SPOTS[id], x = SAO_PAULO_ORIGIN.x + spot.x, z = SAO_PAULO_ORIGIN.z + spot.z;
+    this.busy.set(true);
+    try {
+      if (!await this.city.town?.prepare(x,z)) return false;
+      const world = this.city.town?.at(x,z);
+      const lane = world && saoPauloSpot(world, spot.x, spot.z, spot.level);
+      if (!lane) return false;
+      return this.loop.devTeleport(lane.x, lane.z, lane.angle, lane.y);
+    } catch (error) {
+      console.warn('São Paulo teleport failed', error);
       return false;
     } finally {
       this.busy.set(false);

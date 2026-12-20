@@ -92,6 +92,7 @@ export function* pursuitSteps(world: TownWorld): Generator<void, TownGraph> {
   }
 
   // Node zero joins the summit. Negative survey sample IDs are already in use.
+  if (!world.route) throw new Error('Town pursuit needs the SP-123 route');
   const sections = world.route.sections;
   let start = 0, points: Point[] = [sections[1].p];
   for (let k = 2; k < sections.length; k++) {

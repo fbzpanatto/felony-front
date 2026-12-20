@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { railCellKey } from '../real-road/road-rails';
 
 const CELL = 16;
+const LEVEL_BAND = 3;
 interface Edge { x: number; z: number; dx: number; dz: number; inv: number; walkable: boolean | 'crossing'; top: number; endTop: number }
 
 export class TownBarriers {
@@ -35,13 +36,15 @@ export class TownBarriers {
     }
   }
 
-  push(x: number, z: number, radius: number, out: THREE.Vector2, filter: boolean | 'foot' = false, hit?: { top: number }): number {
+  /** With a finite `level`, kerbs more than LEVEL_BAND above or below it belong to another deck and are skipped. */
+  push(x: number, z: number, radius: number, out: THREE.Vector2, filter: boolean | 'foot' = false, hit?: { top: number }, level = NaN): number {
     const bucket = this.grid.get(railCellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!bucket) return 0;
     let best = radius * radius;
     for (const e of bucket) {
       if (filter === true && e.walkable) continue;
       if (filter === 'foot' && e.walkable === 'crossing') continue;
+      if (Math.abs(THREE.MathUtils.lerp(e.top, e.endTop, .5) - level) > LEVEL_BAND) continue;
       const rx = x - e.x, rz = z - e.z;
       const t = THREE.MathUtils.clamp((rx * e.dx + rz * e.dz) * e.inv, 0, 1);
       const dx = rx - t * e.dx, dz = rz - t * e.dz;

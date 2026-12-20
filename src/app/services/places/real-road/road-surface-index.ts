@@ -47,7 +47,8 @@ export class RoadSurfaceIndex {
     }
   }
 
-  localHeight(x: number, z: number, out?: SurfaceHit): number {
+  /** Highest face under (x, z); with a `ceiling`, the highest one at or below it. */
+  localHeight(x: number, z: number, out?: SurfaceHit, ceiling = Infinity): number {
     if (out) {
       out.face = -1;
       out.gradeX = out.gradeZ = 0;
@@ -58,6 +59,14 @@ export class RoadSurfaceIndex {
     let height = -Infinity;
     for (const k of cell) {
       const a = index.getX(k), b = index.getX(k+1), c = index.getX(k+2);
+      if (ceiling === Infinity) {
+        height = triangleHeight(x,z, p.getX(a),p.getY(a),p.getZ(a),
+          p.getX(b),p.getY(b),p.getZ(b), p.getX(c),p.getY(c),p.getZ(c), height, out, k/3);
+        continue;
+      }
+      const face = triangleHeight(x,z, p.getX(a),p.getY(a),p.getZ(a),
+        p.getX(b),p.getY(b),p.getZ(b), p.getX(c),p.getY(c),p.getZ(c));
+      if (face <= height || face > ceiling) continue;
       height = triangleHeight(x,z, p.getX(a),p.getY(a),p.getZ(a),
         p.getX(b),p.getY(b),p.getZ(b), p.getX(c),p.getY(c),p.getZ(c), height, out, k/3);
     }

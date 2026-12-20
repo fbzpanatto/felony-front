@@ -16,7 +16,7 @@ describe('Campos ground effects', () => {
 
   it('projects drifting wheels, smoke and shadow at the displayed SP-123 sector crossing without moving the car', () => {
     const seam = TILE_DEPTH_M / 2;
-    const sections = town.route.sections;
+    const sections = town.route!.sections;
     const i = sections.findIndex(s => s.p.z >= seam);
     const a = sections[i-1], b = sections[i];
     const x = CAMPOS_TOP.x + THREE.MathUtils.lerp(a.p.x,b.p.x,(seam-a.p.z)/(b.p.z-a.p.z));

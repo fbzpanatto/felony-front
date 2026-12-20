@@ -109,6 +109,12 @@
                 <button type="button" [disabled]="campos.busy()" (click)="teleportCampos(spot[0])">{{ spot[1] }}</button>
               }
             </div>
+            <h3>{{ campos.busy() ? 'Carregando…' : 'São Paulo' }}</h3>
+            <div class="grid">
+              @for (spot of saoPaulo; track spot[0]) {
+                <button type="button" [disabled]="campos.busy()" (click)="teleportSaoPaulo(spot[0])">{{ spot[1] }}</button>
+              }
+            </div>
             <h3>Rodovias · SP-070 e SP-123</h3>
             <div class="grid">
               @for (spot of highway; track spot[0]) {

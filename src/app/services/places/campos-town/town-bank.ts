@@ -4,6 +4,7 @@ import { TERRAIN_STEP as STEP } from '../real-road/road-mesh';
 import { BANK_REACH } from './town-earthworks';
 import type { TownTile } from './town-pack';
 import type { TownWorld } from './town-world';
+import type { RealRoad } from '../real-road/real-road';
 
 const WIDTH = W / STEP + 5;
 const KERNEL = [1, 2, 3, 2, 1] as const;
@@ -21,7 +22,7 @@ export function townBank(world: TownWorld, tile: TownTile, source: (x: number, z
     }
     return start;
   }
-  return (x: number, z: number, near?: ReturnType<TownWorld['route']['sample']>) => {
+  return (x: number, z: number, near?: ReturnType<RealRoad['sample']>) => {
     if (!near) return source(x,z);
     const i = (x-tile.minX)/STEP;
     const mid = row(z)+i+2;

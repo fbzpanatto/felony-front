@@ -7,6 +7,8 @@ import type { TownPack, TownSpan, TownTile } from './town-pack';
 export const TOWN_TEXTURE_PAD = 4;
 const PAD = TOWN_TEXTURE_PAD;
 
+const OVERLAY_KINDS = new Set(['water', 'square', 'stream', 'river']);
+
 export function townTexture(pack: TownPack, tile: TownTile, scale: number, close?: { x: number; z: number; size: number }, overlay = false): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = (close?.size ?? W + 2 * PAD) * scale;
@@ -20,7 +22,8 @@ export function townTexture(pack: TownPack, tile: TownTile, scale: number, close
   ctx.lineJoin = ctx.lineCap = 'round';
   const water = '#4297a5';
   for (const { kind, p } of pack.manifest.features) {
-    if (overlay && kind === 'park') continue;
+    // The ground shader paints overlay colours flat; parks, pitches and gardens read as neon there and stay grass.
+    if (overlay && !OVERLAY_KINDS.has(kind)) continue;
     ctx.beginPath();
     for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i] / 100, p[i + 1] / 100);
     if (kind === 'stream' || kind === 'river') {
@@ -38,7 +41,7 @@ export function townTexture(pack: TownPack, tile: TownTile, scale: number, close
         ctx.stroke();
         ctx.globalCompositeOperation = 'source-over';
       }
-      ctx.fillStyle = kind === 'water' ? water : kind === 'square' ? '#d1ba98' : '#55954f';
+      ctx.fillStyle = kind === 'water' ? water : kind === 'square' ? (pack.campos ? '#d1ba98' : '#8b8a86') : '#55954f';
       ctx.fill();
     }
   }
@@ -53,6 +56,7 @@ export function townTexture(pack: TownPack, tile: TownTile, scale: number, close
       pack.spans(neighbor).forEach(s => spans.add(s));
     }
   }
+  for (const s of spans) if (s.road.level) spans.delete(s);
   function stroke(s: TownSpan, radius: number, color: string): void {
     ctx.beginPath();
     ctx.moveTo(s.x, s.z);

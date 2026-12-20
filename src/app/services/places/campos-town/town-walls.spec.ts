@@ -36,7 +36,7 @@ describe('Campos roadside contacts', () => {
     expect(world.collide(pos, 1, normal)).toBeFalse();
 
     const deck = new TownDeck();
-    const streets = drain(townRoad(world.pack, left, new TownBarriers(), world.route.sections[1]));
+    const streets = drain(townRoad(world.pack, left, new TownBarriers(), world.route!.sections[1]));
     for (const i of streets.spans) deck.add(streets.sections[i], streets.sections[i+1]);
     world.decks.set(left, deck);
     const car = new Vehicle('player', 'sedan', 0);

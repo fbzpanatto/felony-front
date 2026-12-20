@@ -37,13 +37,13 @@ export class TownDeck {
     this.surfaces.push(surface);
   }
 
-  pavementY(x: number, z: number): number {
+  pavementY(x: number, z: number, ceiling = Infinity): number {
     let y = -Infinity;
-    for (const surface of this.surfaces) y = Math.max(y, surface.localHeight(x,z));
+    for (const surface of this.surfaces) y = Math.max(y, surface.localHeight(x,z,undefined,ceiling));
     return y;
   }
 
-  height(x: number, z: number, shoulder = RAIL_OFFSET, hit?: GutterHit, contact?: { asphalt: boolean }) {
+  height(x: number, z: number, shoulder = RAIL_OFFSET, hit?: GutterHit, contact?: { asphalt: boolean }, ceiling = Infinity) {
     const bucket = this.cells.get(railCellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     let y = -Infinity;
     if (!bucket) return y;
@@ -57,6 +57,7 @@ export class TownDeck {
       const radius = a.radius + (b.radius - a.radius) * t + shoulder;
       if (dx * dx + dz * dz > radius * radius) continue;
       const level = a.p.y + (b.p.y - a.p.y) * t;
+      if (level > ceiling) continue;
       y = Math.max(level, y);
       if (!hit) continue;
       const nx = a.tz + (b.tz-a.tz)*t, nz = -a.tx - (b.tx-a.tx)*t;

@@ -43,13 +43,13 @@ export function* townGround(world: TownWorld, tile: TownTile, material: THREE.Me
   const heightAt = (x: number, z: number) => {
     const weight = blend.weight(x,z);
     const owner = pack.tile(Math.round(x/W), Math.round(z/D));
-    if (weight === 1) return route.heightAt(x,z);
+    if (route && weight === 1) return route.heightAt(x,z);
     const urban = owner ? pack.naturalHeight(owner,x,z) : pack.naturalHeight(tile,
       THREE.MathUtils.clamp(x,tile.minX,tile.minX+W), THREE.MathUtils.clamp(z,tile.minZ,tile.minZ+D));
-    return weight ? THREE.MathUtils.lerp(urban, route.heightAt(x,z), weight) : urban;
+    return route && weight ? THREE.MathUtils.lerp(urban, route.heightAt(x,z), weight) : urban;
   };
   const sample = (x: number, z: number) => {
-    if (z >= 0) {
+    if (route && z >= 0) {
       const near = route.sample(x,z);
       if (near.offset - near.radius < 32 || blend.weight(x,z) === 1) return near;
     }
@@ -61,7 +61,7 @@ export function* townGround(world: TownWorld, tile: TownTile, material: THREE.Me
     // Tree contact shadows can extend beyond their source tile.
     const owner = pack.tile(Math.round(x/W), Math.round(z/D));
     if (owner) return world.terrain(owner,x,z);
-    if (blend.weight(x,z) === 1) return route.terrainHeight(x,z);
+    if (route && blend.weight(x,z) === 1) return route.terrainHeight(x,z);
     return world.terrain(tile, THREE.MathUtils.clamp(x,tile.minX,tile.minX+W), THREE.MathUtils.clamp(z,tile.minZ,tile.minZ+D));
   };
   const rect = { ix: tile.i - .5, iz: tile.j - .5, sizeX: W, sizeZ: D };

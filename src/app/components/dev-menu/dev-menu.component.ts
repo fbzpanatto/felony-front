@@ -2,6 +2,7 @@ import { PostProcessingService } from '../../services/post-processing.service';
 import { setShadowMode, shadowMode, type ShadowTrial } from '../../services/graphics/sun-trial';
 import { DevPoliceComponent } from './dev-police.component';
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
+import { SAO_PAULO_SPOTS, type SaoPauloSpot } from '../../services/places/sao-paulo/sao-paulo-spots';
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { PoliceService } from '../../services/police.service';
 import { TrafficService } from '../../services/traffic.service';
@@ -52,6 +53,7 @@ export class DevMenuComponent implements OnDestroy {
     ['summit', 'SP-123 · km 46'], ['capivari', 'Capivari'],
     ['adhemar', 'Adhemar de Barros'], ['macedo', 'Macedo Soares'],
   ] as const;
+  readonly saoPaulo = Object.entries(SAO_PAULO_SPOTS).map(([id, spot]) => [id as SaoPauloSpot, spot.name] as const);
   readonly highway = [
     ['exit', 'Saída da cidade'], ['toll', 'Pedágio'], ['station', 'Posto · km 55,3'],
     ['junction', 'Trevo de Taubaté'], ['uturn', 'Retorno da SP-123'],
@@ -154,6 +156,11 @@ export class DevMenuComponent implements OnDestroy {
 
   async teleportCampos(spot: Parameters<TownTeleportService['go']>[0]): Promise<void> {
     if (await this.campos.go(spot)) this.open.set(false);
+    else this.gameState.toast('Teleporte indisponível aqui.', '#ffd23f');
+  }
+
+  async teleportSaoPaulo(spot: SaoPauloSpot): Promise<void> {
+    if (await this.campos.goSaoPaulo(spot)) this.open.set(false);
     else this.gameState.toast('Teleporte indisponível aqui.', '#ffd23f');
   }
 

@@ -1,16 +1,15 @@
-import { townAsphalt } from './town-asphalt';
+import { townAsphalt, type AsphaltAnchor } from './town-asphalt';
 import type { TownAccess } from './town-access';
 import { roadView } from '../real-road/road-view';
 import { forkMarkings } from './town-fork';
 import * as THREE from 'three';
 import { pavementSteps, pavementTones, surface } from '../real-road/road-mesh';
 import type { TownDeck } from './town-deck';
-import type { RoadSection } from '../real-road/real-road';
 import type { TownRoad } from './town-road';
 
 const { asphalt } = pavementTones;
 
-export function* townPavement(group: THREE.Group, road: TownRoad, support: TownDeck, summit: RoadSection, access?: TownAccess, paving?: THREE.MeshStandardMaterial) {
+export function* townPavement(group: THREE.Group, road: TownRoad, support: TownDeck, summit: AsphaltAnchor, access?: TownAccess, paving?: THREE.MeshStandardMaterial) {
   if (!road.spans.length) return [];
   const meshes = yield* townPavementMeshes(road,support,access);
   const material = townAsphalt(meshes[0].material, summit, paving);

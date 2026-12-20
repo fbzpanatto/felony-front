@@ -40,7 +40,7 @@ describe('Campos vehicle contact', () => {
   it('keeps both axles and the articulated hitch on the SP-123 profile', async () => {
     const town = await loadTown();
     setPlaceRoad(town);
-    const s = town.route.sections.find((a, i, route) =>
+    const s = town.route!.sections.find((a, i, route) =>
       a.meters > 500 && i + 1 < route.length && Math.abs(a.p.y - route[i + 1].p.y) > 0.05)!;
     function check(v: Vehicle, h: number) {
       const y = town.groundY(v.pos.x + h * Math.sin(v.angle), v.pos.y + h * Math.cos(v.angle));

@@ -11,6 +11,8 @@ export const CORRIDOR_HALF_WIDTH_M = 40;
 export const TILE_WIDTH_M = STREET_HALF_EXTENT_CM.x * 2 / 100;
 export const TILE_DEPTH_M = STREET_HALF_EXTENT_CM.z * 2 / 100;
 export const CAMPOS_TOP = Object.freeze({ x: 8 * TILE_WIDTH_M, y: 982, z: -126 * TILE_DEPTH_M });
+// Marginal Tietê portal of the São Paulo pack, south-west of the SP-070 roadworks; tile-aligned.
+export const SAO_PAULO_ORIGIN = Object.freeze({ x: -1 * TILE_WIDTH_M, y: 0, z: -3 * TILE_DEPTH_M });
 export const COAST_VERTICES = 72;
 export const HIGHWAY_ACCESS_SPACING_M = 15_000;
 

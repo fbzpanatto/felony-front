@@ -74,7 +74,7 @@ describe('Taubaté corridor', () => {
     const path = atlas.paths.find(p => !(atlas.flags[p.id]! & GHOST) && p.edgeId.endsWith('|sp123') &&
       p.zs.some(z => z < CAMPOS_TOP.z - 140))!;
     const walls = new TownBarriers(), normal = new Vector2();
-    runToEnd(townRoad(town.pack, town.pack.tile(0, 0)!, walls, town.route.sections[1], town.grade));
+    runToEnd(townRoad(town.pack, town.pack.tile(0, 0)!, walls, town.route!.sections[1], town.grade));
     const vehicles = (['pickup', 'truck', 'bus', 'semi'] as const).map(type => new Vehicle('traffic', type, 0));
     const tractor = vehicles[3]!;
     let minX = Infinity, radius = Infinity, intrusion = 0;
@@ -155,7 +155,7 @@ describe('Taubaté corridor', () => {
         expect(network.paths[hit.path].edgeId.startsWith(network === active ? 'sp070|' : 'campos|')).toBeTrue();
       }
       for (let m = 30; m <= 4030; m += 100) {
-        const { p, tx, tz } = sectionAt(town.route.sections, m);
+        const { p, tx, tz } = sectionAt(town.route!.sections, m);
         const x = CAMPOS_TOP.x + p.x, z = CAMPOS_TOP.z + p.z;
         const roads = streetMapRoads(active, { x, z, scale: 1 });
         expect(ctx.isPointInStroke(roads, x, z)).withContext('map ' + m).toBeTrue();
@@ -198,11 +198,11 @@ describe('Taubaté corridor', () => {
         return [slab.i, slab.j, id - slab.base].join(':');
       } });
       const hit = { path: 0, s: 0, seg: 0, dist: 0 };
-      const foot = town.route.sections.at(-1)!;
+      const foot = town.route!.sections.at(-1)!;
       for (const sign of [-1, 1]) {
         const approach = road.frames[sign < 0 ? 'e' : 'w'].road.sections;
         for (let m = -1000; m <= 1000; m += 50) {
-          const s = m >= 0 ? sectionAt(town.route.sections, foot.meters - m)
+          const s = m >= 0 ? sectionAt(town.route!.sections, foot.meters - m)
             : sectionAt(approach, sign < 0 ? approach.at(-1)!.meters + m : -m);
           const x = s.p.x + (m >= 0 ? CAMPOS_TOP.x : 0);
           const z = s.p.z + (m >= 0 ? CAMPOS_TOP.z : 0);
@@ -324,7 +324,7 @@ describe('Taubaté corridor', () => {
   });
 
   it('shares the SP-123 portal without a challenge runout', () => {
-    const foot = town.route.sections.at(-1)!;
+    const foot = town.route!.sections.at(-1)!;
     for (const s of [road.frames.e.road.sections.at(-1)!,road.frames.w.road.sections[0]!]) {
       expect(s.p.z).toBeCloseTo(foot.p.z+CAMPOS_TOP.z,5);
       expect(s.p.y).toBeCloseTo(foot.p.y+CAMPOS_TOP.y,5);

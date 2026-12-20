@@ -10,6 +10,7 @@ import { EDGE_INSET, LANE_WIDTH } from '../real-road/real-road';
 import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 
 export const ENTRANCE_SPLIT = 2376435182;
+export const TOWN_PLACES: readonly string[] = ['campos-town', 'sao-paulo'];
 
 export const TOWN_WIDTHS = {
   boulevardLane: LANE_WIDTH,
@@ -34,6 +35,7 @@ interface Street {
   readonly lanes: number;
   readonly bridge?: string;
   readonly junction?: string;
+  readonly level?: number;
 }
 
 export interface TownManifest {
@@ -92,16 +94,20 @@ export class TownPack {
   readonly connections = new Map<number, TownSpan[]>();
   readonly degree = new Map<number, number>();
   readonly anchors = new Map<number, { x: number; y: number; z: number }>();
+  readonly campos: boolean;
 
-  constructor(readonly manifest: TownManifest, tiles: readonly TownTile[], readonly widths: Readonly<typeof TOWN_WIDTHS> = TOWN_WIDTHS) {
-    if (manifest.place !== 'campos-town' || manifest.version !== 1) throw new Error('Unsupported Campos pack');
+  /** `level` keeps one structure layer: 0 is the ground network, others are bridges (> 0) or tunnels (< 0). */
+  constructor(readonly manifest: TownManifest, tiles: readonly TownTile[], readonly widths: Readonly<typeof TOWN_WIDTHS> = TOWN_WIDTHS,
+              readonly level = 0) {
+    if (!TOWN_PLACES.includes(manifest.place) || manifest.version !== 1) throw new Error('Unsupported town pack ' + manifest.place);
+    this.campos = manifest.place === 'campos-town';
     const avenues = widths.boulevardLane ? avenueSections(tiles, manifest.capivariAxis) : undefined;
     const spans: TownSpan[] = [];
     for (const tile of tiles) {
       if (tile.h.length !== COLS * (D / STEP + 1) || tile.minX !== tile.i * W - W / 2 || tile.minZ !== tile.j * D - D / 2) {
         throw new Error('Invalid Campos terrain grid');
       }
-      const square = squareSiteAt(tile);
+      const square = this.campos ? squareSiteAt(tile) : undefined;
       const terraces = tile.terraces ?? [];
       for (const site of square ? [...terraces,square] : terraces) {
         const x = site[0] / 100, z = site[2] / 100;
@@ -116,7 +122,10 @@ export class TownPack {
         }
       }
       this.tiles.set(key(tile.i, tile.j), tile);
-      for (const row of tile.roads) spans.push(this.index(row, avenues?.get(row)));
+      for (const row of tile.roads) {
+        if ((manifest.roads[row[0]].level ?? 0) !== level) continue;
+        spans.push(this.index(row, avenues?.get(row)));
+      }
     }
     smoothAlignment(this.connections, ENTRANCE_SPLIT);
     alignSplits(this.connections, this.anchors, ENTRANCE_SPLIT);
@@ -144,7 +153,9 @@ export class TownPack {
       : road.lanes === 1 ? this.widths.narrowLane
       : this.widths.residentialLane;
     const avenue = this.widths.avenueLane + this.widths.avenueEdge;
-    const base = source.oneWay ? this.widths.oneWayLane * .75 + this.widths.avenueEdge : avenue;
+    const base = !source.oneWay ? avenue
+      : source.lanes > 1 ? this.widths.oneWayLane * source.lanes / 2 + this.widths.avenueEdge
+      : this.widths.oneWayLane * .75 + this.widths.avenueEdge;
     const full = this.widths.boulevardLane * (source.oneWay ? 1 : 2) + this.widths.avenueEdge;
     const start = entranceLane(way, -z / 100, avenue, base * 2);
     const end = entranceLane(way, -w / 100, avenue, base * 2);
@@ -187,7 +198,7 @@ export class TownPack {
   parapet(x: number, z: number): number {
     const bridges = this.bridges.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!bridges) return 0;
-    const gate = capivariGateMargin(x,z);
+    const gate = this.campos ? capivariGateMargin(x,z) : -Infinity;
     if (gate >= -.3) return 0;
     let edge = Infinity;
     for (const s of bridges) {
@@ -282,6 +293,7 @@ export class TownPack {
     const reach = bed ? BANK_REACH : BLEND;
     let sum = 0, weight = 0, clearance = reach, ceiling = Infinity;
     for (const s of nearby) {
+      if (s.road.level) continue;
       const rx = x - s.x, rz = z - s.z;
       const projection = (rx * s.dx + rz * s.dz) * s.invLengthSq;
       const t = MathUtils.clamp(projection, 0, 1);

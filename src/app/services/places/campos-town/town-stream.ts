@@ -85,6 +85,7 @@ export class TownStream {
   private *build(i: number, j: number): Generator<void, Entry, void> {
     const group = new THREE.Group();
     const { pack, route, chunks } = this.world;
+    if (!route || !chunks) throw new Error('Campos stream needs the SP-123 route');
     const tile = pack.tile(i,j);
     let verge: ReturnType<typeof townVerge> | undefined;
     let shadeRoots: ((plants: ForestPlanting) => void) | undefined;

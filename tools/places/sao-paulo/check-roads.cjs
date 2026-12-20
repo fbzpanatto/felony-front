@@ -1,0 +1,51 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { buildSync } = require('esbuild');
+const out = path.join(__dirname, 'out');
+fs.mkdirSync(out, { recursive: true });
+const outfile = path.join(out, 'town-roads.cjs');
+buildSync({
+  stdin: {
+    contents: `
+      export * from './src/app/services/places/campos-town/town-road';
+      export * from './src/app/services/places/campos-town/town-pack';
+      export * from './src/app/services/places/campos-town/town-walls';
+      export * from './src/app/services/places/campos-town/town-pavement';
+      export * from './src/app/services/places/campos-town/town-deck';
+      export { drain } from './src/app/services/city/street-pacer';
+    `,
+    resolveDir: path.resolve(__dirname, '../../..'),
+  },
+  bundle: true, platform: 'node', outfile, logLevel: 'error',
+});
+const { TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownDeck, townPavementMeshes, drain } = require(outfile);
+const root = path.resolve(__dirname, '../../../public/assets/places/sao-paulo/v1');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
+const tiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(path.join(root, `t_${i}_${j}.json`))));
+const start = performance.now();
+const levels = [...new Set(Object.values(manifest.roads).map(road => road.level ?? 0))].sort((a, b) => a - b);
+const packs = levels.map(level => new TownPack(manifest, level ? tiles.map(tile => ({ ...tile })) : tiles, TOWN_WIDTHS, level));
+console.log(`${packs.length} layers (${levels.join(', ')}), ${Math.round(performance.now() - start)} ms`);
+const failures = [];
+let sections = 0, worst = 0;
+for (const pack of packs) for (const { i, j } of manifest.tiles) {
+  const tile = pack.tile(i, j);
+  if (!pack.spans(tile).size) continue;
+  const t0 = performance.now();
+  try {
+    const steps = townRoad(pack, tile, new TownBarriers());
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    const streets = step.value;
+    const deck = new TownDeck();
+    for (const index of streets.spans) deck.add(streets.sections[index], streets.sections[index + 1]);
+    drain(townPavementMeshes(streets, deck));
+    sections += streets.sections.length;
+  } catch (error) {
+    failures.push(`level ${pack.level} ${tile.i},${tile.j}: ${error.message}`);
+  }
+  worst = Math.max(worst, performance.now() - t0);
+}
+console.log(`${tiles.length} tiles x ${packs.length} layers, ${sections} sections, worst tile ${Math.round(worst)} ms, ${failures.length} failures`);
+for (const f of failures.slice(0, 10)) console.log(f);
+process.exitCode = failures.length ? 1 : 0;

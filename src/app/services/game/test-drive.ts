@@ -31,7 +31,7 @@ export async function prepareDestination(city: CityService, id: Destination) {
   }
   const town = city.town;
   const world = town?.at(CAMPOS_TOP.x, CAMPOS_TOP.z);
-  if (!town || !world) return null;
+  if (!town || !world?.route) return null;
   const s = sectionAt(world.route.sections, id === 'summit' ? 400 : 30);
   const offset = Math.min(LANE_WIDTH / 2, s.radius / 2);
   const x = CAMPOS_TOP.x + s.p.x + s.tz * offset;

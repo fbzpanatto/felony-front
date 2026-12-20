@@ -11,7 +11,7 @@ import { EDGE_INSET, LANE_WIDTH, type RoadSection } from '../real-road/real-road
 import { pavementTones } from '../real-road/road-mesh';
 
 let repairs: THREE.CanvasTexture | undefined;
-const finishes = new WeakMap<RoadSection, THREE.MeshStandardMaterial>();
+const finishes = new WeakMap<AsphaltAnchor, THREE.MeshStandardMaterial>();
 
 function repairMap() {
   if (repairs) return repairs;
@@ -104,7 +104,9 @@ const streetFinish = `
     }
   }`;
 
-export function townAsphalt(base: THREE.MeshStandardMaterial, summit: RoadSection, paving?: THREE.MeshStandardMaterial) {
+export type AsphaltAnchor = Pick<RoadSection, 'tx' | 'tz' | 'radius'>;
+
+export function townAsphalt(base: THREE.MeshStandardMaterial, summit: AsphaltAnchor, paving?: THREE.MeshStandardMaterial) {
   const cached = finishes.get(summit);
   if (cached) return cached;
   const material = base.clone();

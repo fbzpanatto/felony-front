@@ -110,8 +110,9 @@ export abstract class LoopRuntime {
     return street.ground.sample(x, z) ? { x, y: street.ground.y, z, angle } : null;
   }
 
-  devTeleport(x: number, z: number, angle?: number): boolean {
-    return this.devTools && LoopRuntime.moveTo.call(this, x, z, angle);
+  /** `roadY` picks the deck on layered roads; without it the car lands on the lowest street. */
+  devTeleport(x: number, z: number, angle?: number, roadY?: number): boolean {
+    return this.devTools && LoopRuntime.moveTo.call(this, x, z, angle, roadY);
   }
 
   readonly teleporting = signal(false);
@@ -133,7 +134,7 @@ export abstract class LoopRuntime {
     }
   }
 
-  private static moveTo(this: LoopRuntime, x: number, z: number, angle?: number): boolean {
+  private static moveTo(this: LoopRuntime, x: number, z: number, angle?: number, roadY?: number): boolean {
     if (!this.player || this.onFoot) return false;
     const road = this.city.roadAt(x,z);
     const placeRoad = road?.covers(x, z) ? road : null;
@@ -143,6 +144,7 @@ export abstract class LoopRuntime {
     this.player.speed = 0;
     this.player.vel.set(0, 0);
     this.player.clearSupport();
+    if (roadY !== undefined) this.player.roadY = roadY;
     // Physics runs before the next city streaming update.
     setPlaceRoad(this.city);
     ridePlaceRoad(this.player);

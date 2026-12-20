@@ -19,7 +19,7 @@ describe('Campos pavement transition', () => {
     const world = await loadTown();
     for (const [i,j] of [[9,-10],[6,-13]]) {
       const tile = world.pack.tile(i,j)!;
-      const road = drain(townRoad(world.pack,tile,new TownBarriers(),world.route.sections[1]));
+      const road = drain(townRoad(world.pack,tile,new TownBarriers(),world.route!.sections[1]));
       const returns = road.spans.filter(k => road.laneWidth(road.sections[k]) > 0 &&
         (road.skipEdge(road.sections[k],1) || road.skipEdge(road.sections[k],-1)));
       expect(returns.length).toBeGreaterThan(0);
