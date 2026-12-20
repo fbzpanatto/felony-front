@@ -1,10 +1,11 @@
+import { creekBank, girardiCreek } from './girardi-creek';
 import { MathUtils } from 'three';
 import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 import type { TownPack } from './town-pack';
 
 interface Point { x: number; z: number }
 interface Station extends Point { level: number; distance: number }
-interface Reach { a: Station; b: Station; inv: number; radius: number; narrow: boolean }
+interface Reach { a: Station; b: Station; inv: number; radius: number; narrow: boolean; park?: boolean }
 interface Lake { ring: Point[]; level: number }
 interface Cell { reaches: Reach[]; lakes: Lake[]; stream?: boolean }
 
@@ -118,16 +119,20 @@ export class TownWater {
       const a = stations[i], b = stations[i+1];
       a.level = Math.min(a.level, b.level + grade*Math.abs(b.distance-a.distance));
     }
+    const creek = radius === 6 && this.pack.manifest.place === 'campos-town' ? girardiCreek(stations) : undefined;
     for (let i = 1; i < stations.length; i++) {
       const a = stations[i-1], b = stations[i];
+      if (creek && b === creek[0]) continue;
       b.level = Math.min(b.level, a.level);
       const inv = 1 / ((b.x-a.x)**2 + (b.z-a.z)**2);
       if (!Number.isFinite(inv)) continue;
       // Parallel streets pinch the river between the two embankments here.
-      const narrow = radius === 1 || (a.x > 2590 && a.x < 2810 && a.z < -2620 && a.z > -2760);
-      const reach = { a,b,inv,radius,narrow };
+      const park = creek?.includes(a) ?? false;
+      const narrow = park || radius === 1 || (a.x > 2590 && a.x < 2810 && a.z < -2620 && a.z > -2760);
+      const width = park ? 1.95 + 1.8 * MathUtils.smoothstep(Math.abs(a.x-1750),65,130) : radius;
+      const reach = { a,b,inv,radius: width,narrow,park };
       this.index([a,b],radius+BANK,cell => cell.reaches.push(reach));
-      if (narrow) this.index([a,b],radius+STREAM_MARGIN,cell => cell.stream = true);
+      if (narrow) this.index([a,b],park ? 18 : radius+STREAM_MARGIN,cell => cell.stream = true);
     }
   }
 
@@ -151,14 +156,14 @@ export class TownWater {
   refineStream(x: number, z: number) {
     if (!this.cells.get(key(Math.floor(x/CELL),Math.floor(z/CELL)))?.stream) return false;
     const point = this.sample(x,z);
-    return !!point?.stream && point.edge < STREAM_MARGIN;
+    return !!point?.stream && point.edge < (point.park ? 12 : STREAM_MARGIN);
   }
 
   sample(x: number, z: number) {
     const cell = this.cells.get(key(Math.floor(x/CELL),Math.floor(z/CELL)));
     if (!cell) return;
-    let edge = BANK, level = 0, stream = false;
-    for (const {a,b,inv,radius,narrow} of cell.reaches) {
+    let edge = BANK, level = 0, stream = false, park = false;
+    for (const {a,b,inv,radius,narrow,park: local} of cell.reaches) {
       const dx = b.x-a.x, dz = b.z-a.z;
       const t = MathUtils.clamp(((x-a.x)*dx + (z-a.z)*dz)*inv,0,1);
       const gap = Math.sqrt((x-a.x-t*dx)**2 + (z-a.z-t*dz)**2) - radius;
@@ -166,6 +171,7 @@ export class TownWater {
       edge = gap;
       level = MathUtils.lerp(a.level,b.level,t);
       stream = narrow;
+      park = !!local;
     }
     for (const lake of cell.lakes) {
       const gap = lakeDistance(lake.ring,x,z);
@@ -173,8 +179,9 @@ export class TownWater {
       edge = gap;
       level = lake.level;
       stream = false;
+      park = false;
     }
-    return edge < BANK ? {edge,level,stream} : undefined;
+    return edge < BANK ? {edge,level,stream,park} : undefined;
   }
 
   shape(x: number, z: number, ground: number) {
@@ -182,6 +189,9 @@ export class TownWater {
     if (!point || this.pack.onTerrace(x,z)) return ground;
     const {edge,level} = point;
     const clearance = this.pack.clearance(x,z,26);
+    if (point.park) {
+      return creekBank(x,z,level,edge,ground,clearance);
+    }
     const room = Math.max(0,clearance-4);
     const shore = MathUtils.smoothstep(x,4088,4100) * (1-MathUtils.smoothstep(x,4210,4215))
       * (1-MathUtils.smoothstep(Math.abs(z+3590),31,39));

@@ -76,4 +76,53 @@ describe('Campos park detail', () => {
     levels.forEach(g => g.dispose());
     material.dispose();
   });
+
+  it('swaps distant sections without dropping adjacent beams or flickering on return', () => {
+    const root = new T.Group(), scene = new T.Scene(), view = new ChunkViewCull();
+    const camera = new T.PerspectiveCamera(45,1,.1,300);
+    const material = new T.MeshStandardMaterial(), beam = new T.BoxGeometry();
+    root.userData[STATIC_SHADOW] = true;
+    scene.add(root);
+    const spots = [10,11,12,11.5,90,91,90.5,92].map(z => new T.Matrix4().makeTranslation(0,0,-z));
+    parkBatch(root,'walk',[beam],material,spots,80,undefined,
+      {sections: [{start:1,split:3,end:4},{start:4,split:6,end:7}]});
+    const mesh = root.children[0] as T.InstancedMesh;
+    function positions(z: number) {
+      camera.position.z = z;
+      view.hide(scene,camera);
+      const depths = Array.from({length:mesh.count},(_,i) => -mesh.instanceMatrix.array[i*16+14]);
+      view.show();
+      return depths;
+    }
+    expect(positions(0)).toEqual([10,11,12,90.5,92]);
+    expect(positions(-30)).toEqual([90.5,92]);
+    expect(positions(-42)).toEqual([90,91,92]);
+    expect(positions(-30)).toEqual([90,91,92]);
+    expect(positions(0)).toEqual([10,11,12,90.5,92]);
+    mesh.dispose();
+    material.dispose();
+    beam.dispose();
+  });
+
+  it('keeps the nearest bench detailed without promoting the distant benches', () => {
+    const root = new T.Group(), scene = new T.Scene(), view = new ChunkViewCull();
+    const camera = new T.PerspectiveCamera(45,1,.1,300);
+    const material = new T.MeshStandardMaterial();
+    const levels = [new T.SphereGeometry(),new T.IcosahedronGeometry(),new T.OctahedronGeometry()];
+    root.userData[STATIC_SHADOW] = true;
+    scene.add(root);
+    const spots = [15,95,140].map(z => new T.Matrix4().makeTranslation(0,0,-z));
+    parkBatch(root,'bench',levels,material,spots,36,undefined,{splitFurniture:true});
+    const [near,far] = root.children as T.InstancedMesh[];
+    view.hide(scene,camera);
+    expect(near.geometry).toBe(levels[0]);
+    expect(near.count).toBe(1);
+    expect(far.geometry).toBe(levels[2]);
+    expect(far.count).toBe(2);
+    view.show();
+    near.dispose();
+    far.dispose();
+    levels.forEach(g => g.dispose());
+    material.dispose();
+  });
 });

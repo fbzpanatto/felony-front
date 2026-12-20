@@ -70,16 +70,45 @@ function drawList(root: T.Group, name: string, geometry: T.BufferGeometry, mater
   return { mesh, add, flush };
 }
 
+export interface ParkSection {
+  start: number;
+  split: number;
+  end: number;
+}
+
+function sectionBounds(spots: T.Sphere[], sections: ParkSection[], whole: T.Sphere) {
+  if (!sections.length) return [{start: 0, split: spots.length, end: spots.length, bounds: whole, distant: false}];
+  const groups: (ParkSection & {bounds: T.Sphere; distant: boolean})[] = [];
+  let first = 0;
+  function add(start: number, split: number, end: number) {
+    if (start === end) return;
+    const bounds = spots[start].clone();
+    for (let i=start+1; i<end; i++) bounds.union(spots[i]);
+    groups.push({ start, split, end, bounds, distant: false });
+  }
+  for (const {start,split,end} of sections) {
+    add(first,start,start);
+    add(start,split,end);
+    first = end;
+  }
+  add(first,spots.length,spots.length);
+  return groups;
+}
+
 export function parkBatch(root: T.Group, name: string, levels: T.BufferGeometry[], material: T.Material,
-                          transforms: T.Matrix4[], near: number, colors?: number[]) {
+                          transforms: T.Matrix4[], near: number, colors?: number[],
+                          options: { sections?: ParkSection[]; splitFurniture?: boolean } = {}) {
   if (!transforms.length) return;
   const main = drawList(root,name,levels[0],material,transforms,colors);
-  const far = colors && levels.length > 1 ? drawList(root,name,levels[1],material,transforms,colors) : undefined;
+  const separate = options.splitFurniture && transforms.length > 1 && levels.length > 1;
+  const far = separate || (colors && levels.length > 1)
+    ? drawList(root,name,separate ? levels[levels.length-1] : levels[1],material,transforms,colors) : undefined;
   const bounds = main.mesh.boundingSphere!;
   const sphere = new T.Sphere(), eye = new T.Vector3();
   const local = levels[0].boundingSphere!;
   const spots = transforms.map(matrix => local.clone().applyMatrix4(matrix));
   const detail = new Uint8Array(spots.length);
+  const groups = sectionBounds(spots,options.sections ?? [],bounds);
   let level = 0;
   onChunkView(root,(camera,frustum,offset,focus,_frame,scene) => {
     const iso = camera instanceof T.OrthographicCamera;
@@ -92,23 +121,37 @@ export function parkBatch(root: T.Group, name: string, levels: T.BufferGeometry[
       const perspectiveScale = iso ? 1 : 2.41 / camera.projectionMatrix.elements[5];
       const zoom = iso ? Math.min(1, (camera.top-camera.bottom) / (54*camera.zoom)) : 1;
       let nearest = Infinity;
-      for (let i = 0; i < spots.length; i++) {
-        const spot = spots[i];
-        sphere.copy(spot).translate(offset);
-        if (!frustum.intersectsSphere(sphere)) continue;
-        const distance = eye.distanceTo(spot.center);
-        if (distance > 210+spot.radius) continue;
-        const range = distance * perspectiveScale * zoom;
-        if (far) {
-          detail[i] = parkDetail(range,near,detail[i]);
-          if (detail[i] === 2 && spot.radius < .26) continue;
-          (detail[i] ? far : main).add(i);
-        } else {
+      const factor = perspectiveScale * zoom;
+      for (const group of groups) {
+        if (groups.length > 1) {
+          sphere.copy(group.bounds).translate(offset);
+          if (!frustum.intersectsSphere(sphere) || eye.distanceToSquared(group.bounds.center) > (210+sphere.radius)**2) continue;
+        }
+        if (group.split < group.end) {
+          const range = (eye.distanceTo(group.bounds.center)-group.bounds.radius)*factor;
+          group.distant = range > (group.distant ? 56 : 64);
+        }
+        const end = group.distant ? group.end : group.split;
+        for (let i=group.distant ? group.split : group.start; i<end; i++) {
+          const spot = spots[i];
+          sphere.copy(spot).translate(offset);
+          if (!frustum.intersectsSphere(sphere)) continue;
+          const distance = eye.distanceTo(spot.center);
+          if (distance > 210+spot.radius) continue;
+          const range = distance * factor;
+          if (far) {
+            detail[i] = parkDetail(range,near,detail[i]);
+            if (colors && detail[i] === 2 && spot.radius < .26) continue;
+            if (detail[i] >= (separate ? levels.length-1 : 1)) {
+              far.add(i);
+              continue;
+            }
+          }
           nearest = Math.min(nearest,range);
           main.add(i);
         }
       }
-      if (!far && main.mesh.count) {
+      if ((!far || separate) && main.mesh.count) {
         level = parkDetail(nearest,near,level);
         main.mesh.geometry = levels[Math.min(level,levels.length-1)];
       }

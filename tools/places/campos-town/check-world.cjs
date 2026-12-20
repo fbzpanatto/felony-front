@@ -10,6 +10,7 @@ buildSync({
     contents: `
       import './src/app/services/challenges/mountain/campos-fixture';
       export * from './src/app/services/places/campos-town/town-world';
+      export * from './src/app/services/places/campos-town/girardi-walk';
       export * from './src/app/services/places/campos-town/town-pursuit';
       export { nearestOnPaths } from './src/app/services/traffic/street/lane-graph';
       export * from './src/app/services/places/campos-town/town-ground';

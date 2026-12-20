@@ -1,3 +1,5 @@
+import { boardwalk } from './girardi-boardwalk';
+import { ownsWalk } from './girardi-walk';
 import { townNight } from './town-night';
 import { weatherShelter } from './shelter-finish';
 import { CAMPOS_TOP } from '../../../models/world-descriptor';
@@ -80,6 +82,14 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
     spots.push(spot);
     batches.set(item,spots);
   }
+  if (ownsWalk(tile)) {
+    gardenBeds(root,false,floor,water,false,{tile,pack});
+    boardwalk(root,tile,edges,floor,(name,x,y,z,yaw) => {
+      const spots = batches.get(name) ?? [];
+      spots.push([x,y,z,yaw]);
+      batches.set(name,spots);
+    });
+  }
   townNight(root, lots, floor, batches.get('lampiao-da-praca') ?? []);
   if (!plaza && !capivariTile(tile) && !batches.size) return;
   let retired = false;
@@ -106,7 +116,7 @@ export function townParks(root: T.Group, tile: TownTile, floor: (x: number, z: n
         if (name === 'abrigo-de-onibus') passengers.shelter(root,x,z,yaw,floor);
         return new T.Matrix4().makeRotationY(yaw).scale(scale).setPosition(x,y,z);
       });
-      parkBatch(root,'Campos · ' + name,model.levels,model.material,transforms,Math.max(36,size*3.1));
+      parkBatch(root,'Campos · ' + name,model.levels,model.material,transforms,Math.max(36,size*3.1),undefined,{splitFurniture: ownsWalk(tile)});
     }).catch((error: unknown) => console.warn('Campos park unavailable', name, error));
   }
 

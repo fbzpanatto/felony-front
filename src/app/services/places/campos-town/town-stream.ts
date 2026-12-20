@@ -1,7 +1,7 @@
 import { bankCover } from '../real-road/understory';
 import { squareAt, squarePoint } from './neighborhood-squares';
 import { COURTYARD_REACH, type Lot } from './town-lots';
-import { girardiTrees, parkTrees } from './park-gardens';
+import { creekTrees, girardiTrees, parkTrees } from './park-gardens';
 import { chavesTile, capivariTile, gazeboTile } from './park-surfaces';
 import { TownPassengers } from './town-passengers';
 import { townParks } from './town-parks';
@@ -175,6 +175,7 @@ export class TownStream {
                 plants.treeAt(0,x,floor(x,z)-.17,z,x,h);
               }
             }
+            if (j === -4 && (i === 3 || i === 4)) creekTrees(plants,rect,floor,pack,this.world.water);
             if (ix === 10 && iz === -13) girardiTrees(plants, floor);
             if (gazeboTile(tile) || capivariTile(tile) || chavesTile(tile)) parkTrees(plants,rect,floor,gazeboTile(tile),chavesTile(tile));
             shadeRoots?.(plants);

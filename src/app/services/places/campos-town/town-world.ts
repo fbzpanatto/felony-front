@@ -1,3 +1,4 @@
+import { walkHeight } from './girardi-walk';
 import { TownWater } from './town-water';
 import { SummitBlend } from './summit-blend';
 import { TownGrade } from './town-grade';
@@ -151,6 +152,8 @@ export class TownWorld implements PlaceRoad {
     const deck = this.deckHeight(x,z,RAIL_OFFSET);
     if (Number.isFinite(deck) && !(this.reference - deck > DROP)) return TOP.y + deck;
     if (this.pack.clearance(x,z) <= RAIL_OFFSET) return TOP.y + this.grade.at(x,z);
+    const walk = this.pack.manifest.place === 'campos-town' ? walkHeight(x,z) : undefined;
+    if (walk !== undefined) return TOP.y + walk;
     return TOP.y + (this.floors.get(tile)?.(x,z) ?? this.water.shape(x,z,this.terrain(tile,x,z)));
   }
 

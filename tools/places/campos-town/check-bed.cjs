@@ -17,6 +17,7 @@ module.exports = function checkBed(world, tiles, api) {
     const barriers = new TownBarriers();
     const streets = finish(townRoad(world.pack, tile, barriers, world.route.sections[1]));
     const ground = finish(townGround(world, tile));
+    if (api.ownsWalk(tile)) require('./check-girardi.cjs')(world,tile,ground,api);
     for (const spot of api.CAMPOS_SERVICES) {
       const x = spot.x - api.CAMPOS_TOP.x, z = spot.z - api.CAMPOS_TOP.z;
       if (world.pack.tile(Math.round(x/480), Math.round(z/360)) !== tile) continue;

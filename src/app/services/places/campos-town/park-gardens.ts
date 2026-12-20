@@ -1,6 +1,8 @@
+import { walkHeight } from './girardi-walk';
+import type { TownPack, TownTile } from './town-pack';
 import * as T from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { parkBatch } from './park-lod';
+import { parkBatch, type ParkSection } from './park-lod';
 import { hash2 } from '../../../models/utils';
 import type { TownWater } from './town-water';
 import type { ForestPlanting } from './forest-planting';
@@ -19,11 +21,14 @@ const greens = [0x345e31, 0x4f7838, 0x668747, 0x395c33];
 const blooms = [0xb3a6ee, 0x849cdd, 0xe8e2ec, 0x727cc9];
 const rocks = [0x867b68, 0x948c7f, 0x6d675a, 0x797569];
 
-export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: TownWater, chaves = false) {
+export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: TownWater, chaves = false, valley?: { tile: TownTile; pack: TownPack }) {
+  const sections: ParkSection[] = [];
+  const distant: number[] = [];
   const items: T.Matrix4[] = [];
   const colors: number[] = [];
   const scale = new T.Vector3();
-  function tuft(x: number, y: number, z: number, width: number, height: number, depth: number, color: number) {
+  function tuft(x: number, y: number, z: number, width: number, height: number, depth: number, color: number, keep = true) {
+    if (valley && keep) distant.push(items.length);
     items.push(new T.Matrix4().makeRotationY(x*7+z).scale(scale.set(width,height,depth)).setPosition(x,y,z));
     colors.push(color);
   }
@@ -35,11 +40,48 @@ export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: T
     for (let k = 0; k < 5; k++) {
       const angle = k*2.4+seed*4, r = size*Math.sqrt(k)*.36;
       const u = x+Math.cos(angle)*r, v = z+Math.sin(angle)*r;
-      tuft(u,y+size*(.94-.08*k),v,size*.29,size*.265,size*.29,blooms[(k+Math.floor(seed*9))%4]);
+      tuft(u,y+size*(.94-.08*k),v,size*.29,size*.265,size*.29,blooms[(k+Math.floor(seed*9))%4],k === 1 || k === 3);
     }
   }
 
-  if (chaves) {
+  if (valley) {
+    const {tile,pack} = valley;
+    let start = 0;
+    function finishStrip() {
+      const split = items.length;
+      if (start === split) return;
+      for (const index of distant) {
+        const item = items[index];
+        const scale = blooms.includes(colors[index]) ? Math.min(1.3,.259/item.getMaxScaleOnAxis()) : 1;
+        items.push(scale > 1 ? item.clone().scale(new T.Vector3(scale,scale,scale)) : item);
+        colors.push(colors[index]);
+      }
+      distant.length = 0;
+      sections.push({start,split,end: items.length});
+      start = items.length;
+    }
+    for (let i=Math.max(1592,tile.minX); i<Math.min(1900,tile.minX+480); i++) {
+      if (i%8 === 0) finishStrip();
+      const z0 = -1496 - (i-1748)*.18;
+      for (let j=Math.floor(z0-15); j<z0+43; j++) {
+        const seed = hash2(i,j);
+        if (seed < .49) continue;
+        const x = i+seed, z = j+hash2(j,i);
+        const sample = water.sample(x,z);
+        if (!sample?.park || sample.edge < -.8 || sample.edge > 11 ||
+            walkHeight(x,z) !== undefined || pack.clearance(x,z,5) < 2.9 || pack.onTerrace(x,z)) continue;
+        const y = floor(x,z);
+        if (y < sample.level-.38 || y > sample.level+9) continue;
+        if (sample.edge < .5 || seed > .87) {
+          const r = .32 + hash2(i+12,j)*.73;
+          tuft(x,y-.13,z,r,r*.89,r*.84,rocks[(i-j)%4]);
+        } else {
+          bush(x,z,.44+hash2(j+3,i)*.53,seed>.79);
+        }
+      }
+    }
+    finishStrip();
+  } else if (chaves) {
     for (let k=0;k<38;k++) {
       const r = 2.85 + .18*Math.sin(k*4), a = k*2.4;
       bush(2004+r*Math.cos(a),-2474+r*Math.sin(a),.44+hash2(k,7)*.2,true);
@@ -82,7 +124,7 @@ export function gardenBeds(root: T.Group, plaza: boolean, floor: Floor, water: T
       }
     }
   }
-  parkBatch(root,plaza ? 'Campos · Hortênsias' : 'Campos · Margens',foliage,finish,items,42,colors);
+  parkBatch(root,plaza ? 'Campos · Hortênsias' : 'Campos · Margens',foliage,finish,items,42,colors,{sections});
 }
 
 export function girardiTrees(plants: ForestPlanting, floor: Floor) {
@@ -113,4 +155,22 @@ export function parkTrees(plants: ForestPlanting, rect: RoadRect, floor: Floor, 
     if (Math.floor(x/rect.sizeX)!==rect.ix || Math.floor(z/rect.sizeZ)!==rect.iz) return;
     plants.treeAt(i%3===0 ? 2 : i%3===1 ? 0 : 1,x,floor(x,z)-.17,z,i*2.4,h);
   });
+}
+
+export function creekTrees(plants: ForestPlanting, rect: RoadRect, floor: Floor, pack: TownPack, water: TownWater) {
+  for (let i=0; i<42; i++) {
+    const x = 1597 + i*7 + 2*hash2(i,44);
+    const z0 = -1496 - (x-1748)*.18;
+    if (Math.abs(x-1641) < 4 || Math.floor(x/rect.sizeX) !== rect.ix) continue;
+    for (let j=0; j<38; j++) {
+      const z = z0+j;
+      const sample = water.sample(x,z);
+      if (!sample?.park || sample.edge < 1.6 + hash2(i,7)*1.3 || sample.edge > 9) continue;
+      if (pack.clearance(x,z,7) < 3.2 || pack.onTerrace(x,z) || walkHeight(x,z) !== undefined) continue;
+      if (Math.floor(z/rect.sizeZ) === rect.iz && !plants.trees.some(t => Math.hypot(t.base.x-x,t.base.z-z) < 3)) {
+        plants.treeAt(i%4===0 ? 0 : i%3===0 ? 2 : 1,x,floor(x,z)-.36,z,i*1.7,5+6*hash2(i,4));
+      }
+      break;
+    }
+  }
 }
