@@ -23,6 +23,9 @@ import { CAMPOS_HOME, CAMPOS_SERVICES } from './places/campos-town/town-services
 import { streetServiceAt } from './city/street-services';
 import { drawServiceMarker, SERVICE_ZONE_R } from './city/service-markers';
 import { TownPlace } from './places/campos-town/town-place';
+import { SAO_PAULO_LANE_KEY } from './places/sao-paulo/sao-paulo-lanes';
+import { saoPauloPorts } from './places/sao-paulo/sao-paulo-portal';
+import type { StreetTileLanes } from './traffic/street/lane-graph';
 import type { Sp070DevSpotKind } from './places/sp070/sp070-dev-spots';
 import { Sp070Stream } from './places/sp070/sp070-stream';
 import type { Sp070Road } from './places/sp070/sp070-road';
@@ -54,6 +57,7 @@ export class CityService {
   private openGround: OpenGround | null = null;
   private campos: CamposWorld | null = null;
   town: TownPlace | null = null;
+  private saoPauloLanes?: StreetTileLanes;
   private place: Sp070Stream | null = null;
   private sceneInitialized = false;
 
@@ -90,7 +94,7 @@ export class CityService {
     const world = new CamposWorld();
     this.campos = world;
     this.place = new Sp070Stream(sc, this.graphics.mat, sp070ExitX(world.seed), {
-      ports: () => [],
+      ports: saoPauloPorts,
       pumpLanes: () => world.update(),
       add: (key, lanes) => world.addPlaceLanes(key, lanes),
       drop: key => world.dropPlaceLanes(key),
@@ -184,6 +188,8 @@ export class CityService {
       if (target && !this.town?.at(target.x, target.z)) this.place.request();
       if (this.place.update(px, pz)) this.openGround?.refresh();
       if (this.town?.update(px,pz)) this.openGround?.refresh();
+      const lanes = this.town?.saoPauloLanes;
+      if (lanes && lanes !== this.saoPauloLanes) this.campos?.addPlaceLanes(SAO_PAULO_LANE_KEY, this.saoPauloLanes = lanes);
     }
     this.openGround?.update(px, pz);
     if (this.organicPreview) this.streaming.update(px, pz, false);

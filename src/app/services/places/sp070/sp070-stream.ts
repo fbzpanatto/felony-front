@@ -1,4 +1,4 @@
-import { roadworks, worksApproach } from './sp070-closure';
+import { SAO_PAULO_PORTAL } from '../sao-paulo/sao-paulo-portal';
 import { loadGuardPost, type GuardPost } from '../real-road/guard-post';
 import { mountainAssets, type ForestAssets } from '../campos-town/forest-assets';
 import * as THREE from 'three';
@@ -77,7 +77,7 @@ export class Sp070Stream {
   private preparing = false;
 
   constructor(private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>, private readonly exitX: number, private readonly host?: Sp070LaneHost) {
-    this.exitPoint = Object.freeze(worksApproach(exitX));
+    this.exitPoint = Object.freeze({ x: SAO_PAULO_PORTAL.out.x, z: SAO_PAULO_PORTAL.out.z });
     this.root.userData[STATIC_SHADOW] = true;
     scene.add(this.root);
   }
@@ -239,7 +239,6 @@ export class Sp070Stream {
     const east = yield* buildCarriageway(pack, 'e', this.exitX, (x, z) => west.terrainHeight(x, z));
     this.road = yield* assembleSp070(pack, east, west, this.exitX);
     this.addUTurn(this.road);
-    this.root.add(roadworks(this.exitX));
     this.phase = 'ready';
     console.info(`SP-070: ready ${Math.round(performance.now() - this.started)} ms after the first request`);
   }
@@ -400,11 +399,11 @@ export class Sp070Stream {
 
   private buildNearest(px: number, pz: number, here: { i: number; j: number }): boolean {
     if (this.tileJob) return this.pumpTile(here);
-    const road = this.road!, pack = this.pack!;
+    const road = this.road!;
     const wanted = this.wanted(px, pz, here);
     let best: { ix: number; iz: number; distance: number } | null = null;
     for (const { i, j } of wanted) {
-      if (!pack.hasTile(i, j)) continue;
+      if (!road.hasTile(i, j)) continue;
       for (const ix of [2 * i - 1, 2 * i]) for (const iz of [2 * j - 1, 2 * j]) {
         if (this.tiles.has(halfKey(ix, iz))) continue;
         const distance = Math.hypot((ix + 0.5) * HALF_TILE_W - px, (iz + 0.5) * HALF_TILE_D - pz);

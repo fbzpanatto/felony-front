@@ -18,7 +18,8 @@ function changesOf(sections: readonly RoadSectionInput[], stations: readonly num
     const a = sections[k - 1]!, b = sections[k]!;
     if (a.lanes === b.lanes) continue;
     const at = b.fromIndex;
-    list.push({ mid: (stations[at - 1]! + stations[at]!) / 2, from: a.lanes, to: b.lanes, half: perLane * Math.abs(b.lanes - a.lanes) / 2 });
+    const metres = Math.max(perLane, a.taperMetersPerLane ?? 0, b.taperMetersPerLane ?? 0);
+    list.push({ mid: (stations[at - 1]! + stations[at]!) / 2, from: a.lanes, to: b.lanes, half: metres * Math.abs(b.lanes - a.lanes) / 2 });
   }
   return list.map((change, k) => {
     const room = Math.min(k ? (change.mid - list[k - 1]!.mid) / 2 : Infinity, k + 1 < list.length ? (list[k + 1]!.mid - change.mid) / 2 : Infinity);

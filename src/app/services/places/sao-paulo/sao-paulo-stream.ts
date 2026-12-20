@@ -6,8 +6,7 @@ import { roadView } from '../real-road/road-view';
 import type { AsphaltAnchor } from '../campos-town/town-asphalt';
 import { TownDeck } from '../campos-town/town-deck';
 import { townGround, townGroundMaterial } from '../campos-town/town-ground';
-import { loadPackData } from '../campos-town/town-loader';
-import { TOWN_WIDTHS, TownPack } from '../campos-town/town-pack';
+import type { TownPack } from '../campos-town/town-pack';
 import { TownGrade } from '../campos-town/town-grade';
 import { deckStructure } from './sao-paulo-decks';
 import { deckCeiling, sinkUnderDecks } from './deck-ground';
@@ -17,10 +16,10 @@ import { townRoad } from '../campos-town/town-road';
 import { townTexture } from '../campos-town/town-surface';
 import { TownBarriers } from '../campos-town/town-walls';
 import { townWaterMesh } from '../campos-town/town-water-mesh';
-import { halfKey, TownWorld } from '../campos-town/town-world';
-
-export const SAO_PAULO_URL = '/assets/places/sao-paulo/v1/';
-const KEEP = 2, DECK_REACH = 20;
+import { halfKey, type TownWorld } from '../campos-town/town-world';
+import type { StreetTileLanes } from '../../traffic/street/lane-graph';
+import { loadSaoPaulo, saoPauloTrafficSteps } from './sao-paulo-world';
+const KEEP = 2, DECK_REACH = 20, TRAFFIC_BUDGET_MS = 3;
 
 type Entry = { i: number; j: number; group: THREE.Group; overlay: THREE.Texture; material: THREE.Material };
 
@@ -40,13 +39,12 @@ export class SaoPauloStream {
   private preparing = false;
 
   private readonly grades = new Map<TownPack, TownGrade>();
+  private trafficJob?: Generator<void, StreetTileLanes>;
+  /** Street lanes for traffic, police and GPS, ready a few seconds after the pack loads. */
+  lanes?: StreetTileLanes;
 
   static async create(scene: THREE.Scene, materials: Record<string, THREE.Material>) {
-    const { manifest, tiles } = await loadPackData(SAO_PAULO_URL);
-    const levels = [...new Set(Object.values(manifest.roads).map(road => road.level ?? 0))].filter(level => level).sort((a, b) => a - b);
-    // Each layer owns its tile objects: decks and barriers are keyed by tile.
-    const layers = levels.map(level => new TownPack(manifest, tiles.map(tile => ({ ...tile })), TOWN_WIDTHS, level));
-    return new SaoPauloStream(new TownWorld(new TownPack(manifest, tiles), ORIGIN, null, layers), scene, materials);
+    return new SaoPauloStream(await loadSaoPaulo(), scene, materials);
   }
 
   constructor(readonly world: TownWorld, private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>) {
@@ -151,7 +149,21 @@ export class SaoPauloStream {
     }
   }
 
+  private pumpTraffic() {
+    if (this.lanes) return;
+    this.trafficJob ??= saoPauloTrafficSteps(this.world);
+    const stop = performance.now() + TRAFFIC_BUDGET_MS;
+    do {
+      const step = this.trafficJob.next();
+      if (!step.done) continue;
+      this.lanes = step.value;
+      this.trafficJob = undefined;
+      return;
+    } while (performance.now() < stop);
+  }
+
   update(px: number, pz: number) {
+    this.pumpTraffic();
     if (this.preparing) return false;
     const x = (px-ORIGIN.x)/W, z = (pz-ORIGIN.z)/D;
     const i = Math.round(x), j = Math.round(z);

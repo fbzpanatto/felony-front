@@ -1,5 +1,4 @@
 import { spanHeight } from '../real-road/road-strip';
-import { RETURN_Z } from './sp070-closure';
 import type { Vector2 } from 'three';
 import { SIDEWALK_H } from '../../../models/street-config';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad, type RoadSection } from '../real-road/real-road';
@@ -218,7 +217,7 @@ export function sp070Sites(pack: Sp070Pack, e: RealRoad, w: RealRoad): Sp070Site
       return sample.offset <= sample.radius + pad || padHeight(x,z,sample.along) !== null;
     },
     skipEdge: (section, side) => side < 0 ? windowSet.has(section) : !!pack.townLoopCm &&
-      (Math.abs(section.p.z - RETURN_Z) < 29 || Math.abs(section.p.z + 25920) < 43 || section.p.z < -31400),
+      (Math.abs(section.p.z + 25920) < 43 || section.p.z < -31400),
     pushOut: (pos, radius, out) => {
       let nx = 0, nz = 0;
       for (const box of boxes) {

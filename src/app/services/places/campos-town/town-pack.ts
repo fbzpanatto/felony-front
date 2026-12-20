@@ -77,7 +77,11 @@ export interface TownSpan {
   readonly laneWidth: number;
   readonly main: boolean;
   readonly road: Street;
+  /** Manifest road key: the OSM way id, negative for generated connectors. */
+  readonly way: number;
 }
+
+export interface NearestSpan { span: TownSpan | null; score: number }
 
 const CELL = 20;
 const BLEND = 16;
@@ -167,7 +171,7 @@ export class TownPack {
     const dx = (u - x) / 100, dz = (w - z) / 100;
     const span = { a, b, x: x / 100, y: y / 100, z: z / 100, dx, dy: (v - y) / 100, dz,
       invLengthSq: 1 / (dx * dx + dz * dz), radius, endRadius, corridor: section?.corridor,
-      station: section?.station ?? 0, laneWidth, main, road };
+      station: section?.station ?? 0, laneWidth, main, road, way };
     for (const node of [a, b]) {
       if (road.junction === 'roundabout') this.circles.add(node);
       const links = this.connections.get(node) ?? [];
@@ -217,6 +221,20 @@ export class TownPack {
       }
     }
     return spans;
+  }
+
+  /** Keeps in `best` the span nearest to a local point, a height gap counting double. */
+  nearestSpan(x: number, y: number, z: number, best: NearestSpan): void {
+    const nearby = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!nearby) return;
+    for (const s of nearby) {
+      const rx = x - s.x, rz = z - s.z;
+      const t = MathUtils.clamp((rx * s.dx + rz * s.dz) * s.invLengthSq, 0, 1);
+      const score = (rx - t * s.dx) ** 2 + (rz - t * s.dz) ** 2 + 4 * (y - s.y - t * s.dy) ** 2;
+      if (score >= best.score) continue;
+      best.score = score;
+      best.span = s;
+    }
   }
 
   clearance(x: number, z: number, limit = BLEND, includeCaps = false): number {

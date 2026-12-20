@@ -18,6 +18,7 @@ town = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(town)
 
 from network import PORTAL, Edge, inside, round_trip, select  # noqa: E402
+from portal import CUT_X, EXPRESS, PORTAL_IN, PORTALS, open_portal  # noqa: E402
 from street_bends import round_bends  # noqa: E402
 from carriageways import consolidate  # noqa: E402
 from carriageway_spacing import separate  # noqa: E402
@@ -29,6 +30,7 @@ from osm_tags import lanes, layer  # noqa: E402
 
 geo = town.geo
 PLACE = 'sao-paulo'
+EDGE_BLEND_M = 60
 CACHE = geo.CACHE / 'sao-paulo/overpass.json'
 OUT = geo.ROOT / 'public/assets/places/sao-paulo/v1'
 BBOX = (-23.602, -46.676, -23.505, -46.612)
@@ -38,9 +40,7 @@ QUERY = ('[out:json][timeout:180][bbox:-23.602,-46.676,-23.505,-46.612];'
          'node[place];node[barrier];node[tourism~"^(museum|attraction)$"];node[amenity=fuel];);out body geom;')
 # Marginal Tietê Expressa at the east edge: the only way out, toward SP-070.
 PORTAL_LATLON = (-23.52180, -46.61330)
-EXPRESS = 'Marginal Tietê (Expressa)'
-PORTAL_REACH_M = 25
-PERIMETER = ((-5880, 1760), (60, 1760), (60, -8550), (-5880, -8550))
+PERIMETER = ((-5880, 1760), (CUT_X + .05, 1760), (CUT_X + .05, -8550), (-5880, -8550))
 CLASSES = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'primary_link',
            'secondary_link', 'tertiary_link', 'residential', 'living_street', 'unclassified'}
 FEATURES = ('waterway', 'leisure', 'natural', 'place')
@@ -108,24 +108,6 @@ def project(ways: dict[int, dict]) -> dict[int, tuple[float, float]]:
     return points
 
 
-def open_portal(ways: dict[int, dict], points: dict) -> None:
-    east = west = None
-    for way in ways.values():
-        if way['tags'].get('name') != EXPRESS or way['tags'].get('oneway') != 'yes':
-            continue
-        for k, (a, b) in enumerate(zip(way['nodes'], way['nodes'][1:])):
-            (ax, ay), (bx, by) = points[a], points[b]
-            if (ax < 0) == (bx < 0) or abs(ay) > PORTAL_REACH_M * 6:
-                continue
-            if ax < 0:
-                east, way['nodes'] = (east or 0) + 1, [*way['nodes'][:k + 1], PORTAL]
-            else:
-                west, way['nodes'] = (west or 0) + 1, [PORTAL, *way['nodes'][k + 1:]]
-            break
-    if east != 1 or west != 1:
-        raise ValueError(f'Marginal Expressa crosses the portal {east} eastbound, {west} westbound')
-
-
 def street_level(heights, dem: geo.Dem, deck: dict[int, tuple[int, int, int]]):
     """Blocks sit at the level of their streets: spread the deck-minus-ground offset into them."""
     xs, ys, zs = (np.array(v) / 100 for v in zip(*deck.values()))
@@ -158,6 +140,8 @@ def pois() -> list[dict]:
 
 
 MIN_POND_M2 = 2500.
+CHANNELS = {'river', 'stream', 'canal'}
+RIVER_END_X = CUT_X - 150
 
 
 def features(ways: dict[int, dict], points: dict) -> list[dict]:
@@ -173,9 +157,32 @@ def features(ways: dict[int, dict], points: dict) -> list[dict]:
         # Fountains and reflecting pools read as puddles at map scale.
         if kind == 'water' and (max(xs) - min(xs)) * (max(ys) - min(ys)) < MIN_POND_M2:
             continue
-        if any(inside(p, PERIMETER) for p in path):
-            found.append(dict(id=wid, kind=kind, name=t.get('name'), p=[v for x, y in path for v in (round(x*100), round(-y*100))]))
+        if not any(inside(p, PERIMETER) for p in path):
+            continue
+        for run in (river_runs(path) if kind in CHANNELS else [path]):
+            found.append(dict(id=wid, kind=kind, name=t.get('name'), p=[v for x, y in run for v in (round(x*100), round(-y*100))]))
     return found
+
+
+def river_runs(path: list) -> list[list]:
+    """The parts of a channel west of RIVER_END_X: the game carves a channel bed and the SP-070 lead has no river."""
+    runs, run = [], []
+    for a, b in zip(path, path[1:]):
+        if a[0] <= RIVER_END_X and not run:
+            run = [a]
+        if (a[0] <= RIVER_END_X) != (b[0] <= RIVER_END_X):
+            t = (RIVER_END_X - a[0]) / (b[0] - a[0])
+            run.append((RIVER_END_X, a[1] + t * (b[1] - a[1])))
+            if b[0] > RIVER_END_X:
+                runs.append(run)
+                run = []
+            else:
+                run = [run[-1]]
+        if b[0] <= RIVER_END_X:
+            run.append(b)
+    if len(run) > 1:
+        runs.append(run)
+    return [r for r in runs if len(r) > 1]
 
 
 def check(ok: bool, message: str) -> None:
@@ -197,13 +204,14 @@ def verify(manifest: dict, tiles: dict, edges: list[Edge]) -> None:
                 check(nodes.setdefault(n, p) == p, f'road seam {n}')
                 occurrences[n] += 1
             length += math.hypot(u - x, w - z) / 100
-    check(nodes.get(PORTAL) == (0, 0, 0), f'portal at the origin {nodes.get(PORTAL)}')
+    for n in PORTALS:
+        check(n in nodes and nodes[n][0] == round(CUT_X * 100) and occurrences[n] == 1, f'portal {n} at the east edge {nodes.get(n)}')
     check(round_trip(edges) >= {n for e in edges for n in (e.a, e.b)}, 'every node reachable both ways from the portal')
     names = {r.get('name') for r in manifest['roads'].values()}
     check(STREETS <= names, f'landmark streets {sorted(STREETS - names)}')
     kinds = {f['name'] for f in manifest['features']}
     check(LANDMARKS <= kinds, f'landmarks {sorted(LANDMARKS - kinds)}')
-    dead = sum(1 for n, c in occurrences.items() if c == 1 and n != PORTAL)
+    dead = sum(1 for n, c in occurrences.items() if c == 1 and n not in PORTALS)
     print(f'{length/1000:.1f} km of street, {len(nodes)} nodes, {dead} dead ends')
 
 
@@ -225,10 +233,12 @@ def main() -> None:
     edges, avenues = consolidate(edges, points, ways)
     print(f'{avenues} divided avenues merged onto their midline')
     print(f'{separate(edges, points, ways)} carriageway nodes pushed apart')
-    rounded = round_bends(edges, points, frozenset({PORTAL}), PERIMETER)
+    rounded = round_bends(edges, points, PORTALS, PERIMETER)
     town.align_roundabouts(rounded, points, ways)
     sampled = town.densify(rounded, points)
-    xyz = town.profile(dem, points, sampled, ways, at=heights)
+    # Anchor the deck at the westbound end, at its own ground: a pinned eastbound end would ramp down to it.
+    anchor = np.array([points[PORTAL_IN]]).T
+    xyz = town.profile(dem, points, sampled, ways, at=heights, anchor=PORTAL_IN, anchor_height=float(heights(dem, anchor[0], -anchor[1])[0]))
     bridges, lifted, steep = structures(sampled, ways, xyz)
     print(f'{len(steep)} structures need ramps beyond their own length', *steep[:8], sep='\n  ')
     print(f'{clear_sides(sampled, ways, xyz)} street samples moved off bridges and tunnels beside them')
@@ -238,7 +248,14 @@ def main() -> None:
     sampled, shared = share_levels(sampled, ways, xyz)
     print(f'{shared} samples moved onto the level of a road they overlap at the same height')
     seam = min(xyz) - 1
-    tiles = town.terrain(dem, town.partition(sampled, xyz, set(), seam), PERIMETER, at=graded)
+    # The SP-070 lead's ground is flat 0 past the portal edge: ease into it as the SP-070 pack eases out at its own edge.
+    def edge_ground(d: geo.Dem, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+        w = np.clip((CUT_X - x) / EDGE_BLEND_M, 0, 1)
+        return graded(d, x, z) * w * w * (3 - 2 * w)
+    tiles = town.terrain(dem, town.partition(sampled, xyz, set(), seam), PERIMETER, at=edge_ground)
+    # The SP-070 lead owns the ground beyond the portal edge.
+    check(not any(t['roads'] for (i, _), t in tiles.items() if i > 0), 'streets beyond the portal edge')
+    tiles = {key: t for key, t in tiles.items() if key[0] <= 0}
     fields = ('name', 'ref', 'highway', 'surface', 'bridge', 'tunnel', 'layer', 'junction', 'maxspeed')
     streets, inferred = {}, 0
     for wid, _, _, one_way in sampled:
@@ -256,7 +273,7 @@ def main() -> None:
     manifest = dict(version=1, place=PLACE, edgeCount=len(edges), sources=sources,
                     credits=['© OpenStreetMap contributors (ODbL)', 'Mapzen Terrain Tiles / AWS Open Data (Terrarium)'],
                     transform=dict(epsg=31983, utmOrigin=[EAST, NORTH], altitudeOffsetM=alt, localAxes=['east', 'up', 'south']),
-                    access=[dict(node=PORTAL, ref='SP-070')], pois=pois(), roads=streets, features=features(ways, points),
+                    access=[dict(node=PORTAL, ref='SP-070'), dict(node=PORTAL_IN, ref='SP-070')], pois=pois(), roads=streets, features=features(ways, points),
                     roadColumns=['way', 'from', 'to', 'x1', 'y1', 'z1', 'x2', 'y2', 'z2'], coordinateUnit='cm',
                     terrain=dict(stepM=STEP, unit='dm', cols=geo.GRID_COLS, rows=geo.GRID_ROWS),
                     tiles=[dict(i=i, j=j, gzipBytes=sizes[f't_{i}_{j}.json']) for i, j in tiles])

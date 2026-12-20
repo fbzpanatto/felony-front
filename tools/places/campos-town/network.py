@@ -28,6 +28,10 @@ class Edge(NamedTuple):
     one_way: bool
 
 
+# Links outside the pack (a highway loop) that close one-way portals for the reachability test.
+LINKS: list[Edge] = []
+
+
 def inside(point: Point, perimeter=PERIMETER) -> bool:
     x, y = point
     odd = False
@@ -50,7 +54,7 @@ def reachable(graph: dict[int, set[int]]) -> set[int]:
 
 def round_trip(edges: list[Edge]) -> set[int]:
     forward, reverse = defaultdict(set), defaultdict(set)
-    for _, a, b, one_way in edges:
+    for _, a, b, one_way in [*edges, *LINKS]:
         forward[a].add(b)
         reverse[b].add(a)
         if not one_way:
@@ -59,17 +63,18 @@ def round_trip(edges: list[Edge]) -> set[int]:
     return reachable(forward) & reachable(reverse)
 
 
-def select(ways: dict[int, dict], points: dict[int, Point], barriers: set[int]) -> list[Edge]:
-    allowed = {n for n, p in points.items() if inside(p)} - barriers
+def select(ways: dict[int, dict], points: dict[int, Point], barriers: set[int],
+           perimeter=PERIMETER, classes=CLASSES, external=EXTERNAL) -> list[Edge]:
+    allowed = {n for n, p in points.items() if inside(p, perimeter)} - barriers
     graph = defaultdict(set)
     candidates = []
     cuts = set()
     for wid, way in ways.items():
         tags = way['tags']
-        if tags.get('name') in EXTERNAL:
+        if tags.get('name') in external:
             cuts.update(way['nodes'])
             continue
-        if tags.get('highway') not in CLASSES:
+        if tags.get('highway') not in classes:
             continue
         if any(tags.get(k) in {'private', 'no', 'customers'} for k in ('access', 'vehicle', 'motor_vehicle', 'motorcar')):
             continue

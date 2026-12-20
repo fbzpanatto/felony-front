@@ -10,7 +10,7 @@ import { mountain } from './town-mountain';
 import type { PlaceRoad } from '../../game/place-support';
 import { supportAxles } from '../real-road/axle-support';
 import { roadChunks, RAIL_OFFSET, ROAD_BED_M, type RealRoad } from '../real-road/real-road';
-import { TownPack, type TownTile } from './town-pack';
+import { TownPack, type NearestSpan, type TownSpan, type TownTile } from './town-pack';
 import { resolveBarrier, TownBarriers } from './town-walls';
 
 // The tile that owns a corner can be across the seam from the far end of its arc.
@@ -88,6 +88,17 @@ export class TownWorld implements PlaceRoad {
   private readonly contact = { asphalt: false };
 
   /** Road height the next queries are taken from, so a car under a viaduct keeps to its own street. */
+  private readonly nearest: NearestSpan = { span: null, score: Infinity };
+
+  /** Street under or nearest a world point, on the level closest to its height. */
+  streetAt(worldX: number, worldY: number, worldZ: number): TownSpan | null {
+    const best = this.nearest, { x, y, z } = this.origin;
+    best.span = null;
+    best.score = Infinity;
+    for (const pack of this.packs) pack.nearestSpan(worldX - x, worldY - y, worldZ - z, best);
+    return best.span;
+  }
+
   atHeight(worldY: number) {
     this.reference = this.levels.length ? worldY - this.origin.y : NaN;
   }

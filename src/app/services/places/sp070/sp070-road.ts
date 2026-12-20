@@ -1,10 +1,10 @@
 import { supportAxles } from '../real-road/axle-support';
-import { WORKS_HALF_WIDTH, WORKS_Z } from './sp070-closure';
+import { SAO_PAULO_PORTAL, SAO_PAULO_PORTAL_LANES, type PortalEnd } from '../sao-paulo/sao-paulo-portal';
 import { MathUtils, type Vector2 } from 'three';
 import { streetTileContract } from '../../../models/organic-street-region';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import type { Vehicle } from '../../../models/vehicle';
-import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, realRoadSteps, ROAD_BED_M, roadChunks, type RealRoad, type RoadPoint } from '../real-road/real-road';
+import { realRoadSteps, ROAD_BED_M, roadChunks, type RealRoad, type RoadPoint } from '../real-road/real-road';
 import type { Sp070Carriageway, Sp070Pack, Sp070Section } from './sp070-pack';
 import { sectionAt, sp070Sites, type Sp070Sites } from './sp070-sites';
 import { sp070UTurn, type Sp070UTurn } from './sp070-uturn';
@@ -14,11 +14,12 @@ export const HALF_TILE_W = TILE_WIDTH_M / 2;
 export const HALF_TILE_D = TILE_DEPTH_M / 2;
 
 const TAPER_M_PER_LANE = 60;
-const LEAD_START_Z = -1627;
 const LEAD_STEP_M = 10;
-const LEAD_HALF_GAP = 0.35;
-const LEAD_OFFSET = LANE_WIDTH + EDGE_INSET + RAIL_OFFSET + LEAD_HALF_GAP;
+const LEAD_PULL_PORTAL = 1, LEAD_PULL_AXIS = .8;
+const PORTAL_RUN_M = 270;
+const PORTAL_MAXSPEED = 60, PORTAL_STRAIGHT_M = 30, PORTAL_TAPER_M_PER_LANE = 90;
 const RAIL_CELL = 32;
+const RAIL_SLICE = 256;
 const RAIL_REACH_M = 8;
 const RAIL_BEHIND_M = 2.5;
 const MEDIAN_MAX_M = 40;
@@ -41,6 +42,8 @@ export interface Sp070Road {
   readonly reverseTurn?: Sp070UTurn;
   readonly townLoopCm?: readonly number[][];
   readonly sites: Sp070Sites;
+  /** World tiles the highway owns: its pack plus the lead into São Paulo. */
+  hasTile(i: number, j: number): boolean;
   sample(x: number, z: number): ReturnType<RealRoad['sample']>;
   onRoad(x: number, z: number): boolean;
   covers(x: number, z: number): boolean;
@@ -53,13 +56,28 @@ export function sp070ExitX(seed: string): number {
   return streetTileContract(seed, 0, -4).north / 100;
 }
 
-function leadIn(anchor: RoadPoint, city: RoadPoint): RoadPoint[] {
-  const length = Math.hypot(anchor[0] - city[0], anchor[1] - city[1]);
-  const count = Math.max(1, Math.ceil(length / LEAD_STEP_M));
-  return Array.from({ length: count }, (_, k): RoadPoint => {
-    const t = k / count;
-    return [MathUtils.lerp(city[0], anchor[0], MathUtils.smoothstep(t, 0, 1)), MathUtils.lerp(city[1], anchor[1], t)];
-  });
+/** Lead from the São Paulo portal to the surveyed axis: a straight along the portal heading, then a Hermite curve; the axis end excluded. */
+function leadIn(portal: PortalEnd, anchor: RoadPoint, heading: RoadPoint, anchorY: number): { points: RoadPoint[]; heights: number[] } {
+  const x = portal.x + portal.tx * PORTAL_STRAIGHT_M, z = portal.z + portal.tz * PORTAL_STRAIGHT_M;
+  const chord = Math.hypot(anchor[0] - x, anchor[1] - z);
+  const out = chord * LEAD_PULL_PORTAL, back = chord * LEAD_PULL_AXIS;
+  const count = Math.max(1, Math.ceil(chord / LEAD_STEP_M));
+  const points: RoadPoint[] = [[portal.x, portal.z]], heights: number[] = [portal.y];
+  for (let k = 0; k < count; k++) {
+    const t = k / count, t2 = t * t, t3 = t2 * t;
+    const a = 2 * t3 - 3 * t2 + 1, b = t3 - 2 * t2 + t, c = -2 * t3 + 3 * t2, d = t3 - t2;
+    points.push([
+      a * x + b * portal.tx * out + c * anchor[0] + d * heading[0] * back,
+      a * z + b * portal.tz * out + c * anchor[1] + d * heading[1] * back,
+    ]);
+    heights.push(MathUtils.lerp(portal.y, anchorY, MathUtils.smoothstep(t, 0, 1)));
+  }
+  return { points, heights };
+}
+
+function unit(from: RoadPoint, to: RoadPoint): RoadPoint {
+  const dx = to[0] - from[0], dz = to[1] - from[1], length = Math.hypot(dx, dz);
+  return [dx / length, dz / length];
 }
 
 function cumulative(points: readonly RoadPoint[], from: RoadPoint, start: number): number[] {
@@ -83,45 +101,56 @@ interface CarriagewayPlan {
   readonly stations: number[];
   readonly sections: Sp070Section[];
   readonly marks: (readonly number[])[];
+  /** Portal straight end and lead/axis seam, so the bend fit of the surveyed axis ignores the lead. */
+  readonly bendNodes: number[];
 }
 
-function planCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: number): CarriagewayPlan {
-  const axis = pack.axes[c], east = c === 'e';
+function planCarriageway(pack: Sp070Pack, c: Sp070Carriageway): CarriagewayPlan {
+  const axis = pack.axes[c], east = c === 'e', last = axis.count - 1;
   const axisPoints: RoadPoint[] = [], axisHeights: number[] = [], axisStations: number[] = [];
   for (let i = 0; i < axis.count; i++) {
     axisPoints.push([axis.points[i * 3]!, axis.points[i * 3 + 2]!]);
     axisHeights.push(axis.points[i * 3 + 1]!);
-    axisStations.push(axis.stations?.[i] ?? (i === axis.count - 1 ? axis.lengthM : i * axis.stepM));
+    axisStations.push(axis.stations?.[i] ?? (i === last ? axis.lengthM : i * axis.stepM));
   }
-  const city: RoadPoint = [exitX + (east ? LEAD_OFFSET : -LEAD_OFFSET), LEAD_START_Z];
-  const lead = leadIn(east ? axisPoints[0]! : axisPoints[axis.count - 1]!, city);
-  const n = lead.length;
-  let points: RoadPoint[], heights: number[], stations: number[], shift = 0;
+  const portal = east ? SAO_PAULO_PORTAL.out : { ...SAO_PAULO_PORTAL.in, tx: -SAO_PAULO_PORTAL.in.tx, tz: -SAO_PAULO_PORTAL.in.tz };
+  const anchor = east ? 0 : last;
+  const lead = leadIn(portal, axisPoints[anchor]!, unit(axisPoints[anchor]!, axisPoints[east ? 1 : last - 1]!), axisHeights[anchor]!);
+  const n = lead.points.length;
+  const portalSection = (fromIndex: number): Sp070Section =>
+    ({ fromIndex, lanes: SAO_PAULO_PORTAL_LANES, travelLanes: SAO_PAULO_PORTAL_LANES, structure: 'road', maxspeed: PORTAL_MAXSPEED, taperMetersPerLane: PORTAL_TAPER_M_PER_LANE });
+  let points: RoadPoint[], heights: number[], stations: number[], sections: Sp070Section[], bendNodes: number[], shift = 0;
   if (east) {
-    const stationsLead = cumulative(lead, lead[0]!, 0);
-    shift = cumulative([axisPoints[0]!], lead[n - 1]!, stationsLead[n - 1]!)[0]!;
-    points = [...lead, ...axisPoints];
+    const stationsLead = cumulative(lead.points, lead.points[0]!, 0);
+    shift = cumulative([axisPoints[0]!], lead.points[n - 1]!, stationsLead[n - 1]!)[0]!;
+    points = [...lead.points, ...axisPoints];
     stations = [...stationsLead, ...axisStations.map(s => s + shift)];
-    heights = [...lead.map(() => 0), ...axisHeights];
+    heights = [...lead.heights, ...axisHeights];
+    const taper = stationsLead.findIndex(s => s >= PORTAL_RUN_M);
+    sections = [portalSection(0), ...axis.sections.map((s, i) => ({ ...s, fromIndex: i ? s.fromIndex + n : taper }))];
+    bendNodes = [1, n];
   } else {
-    const back = [...lead].reverse();
+    const back = [...lead.points].reverse();
     points = [...axisPoints, ...back];
-    stations = [...axisStations, ...cumulative(back, axisPoints[axis.count - 1]!, axis.lengthM)];
-    heights = [...axisHeights, ...back.map(() => 0)];
+    stations = [...axisStations, ...cumulative(back, axisPoints[last]!, axis.lengthM)];
+    heights = [...axisHeights, ...[...lead.heights].reverse()];
+    const end = stations[stations.length - 1]!;
+    sections = [...axis.sections, portalSection(stations.findIndex((s, i) => i >= axis.count && end - s <= PORTAL_RUN_M))];
+    bendNodes = [last, points.length - 2];
   }
-  const sections = axis.sections.map((s, i) => ({ ...s, fromIndex: east && i ? s.fromIndex + n : s.fromIndex }));
   const marks = axis.kmMarks.map(([m, km]): readonly number[] => [m + shift, km]).sort((p, q) => p[0]! - q[0]!);
-  return { points, heights, stations, sections, marks };
+  return { points, heights, stations, sections, marks, bendNodes };
 }
 
-/** Builds one carriageway with its lead-in to the city exit; the eastbound one must receive the westbound terrain as `heightAt`. */
+/** Builds one carriageway with its lead from the São Paulo portal; the eastbound one must receive the westbound terrain as `heightAt`. */
 export function* buildCarriageway(pack: Sp070Pack, c: Sp070Carriageway, exitX: number, heightAt: (x: number, z: number) => number): Generator<void, RealRoad, void> {
-  const { points, heights, stations, sections, marks } = planCarriageway(pack, c, exitX);
+  const { points, heights, stations, sections, marks, bendNodes } = planCarriageway(pack, c);
   yield;
   return yield* realRoadSteps({
     points: points.map(p => [p[0], p[1]]), heights, stations, sections, bendAxis: points.map(p => [p[0], p[1]]), origin: { x: 0, z: 0 },
     firstPavedSpan: 0,
-    openEnd: pack.townLoopCm ? (c === 'e' ? 'end' : 'start') : undefined,
+    openEnd: pack.townLoopCm ? 'both' : c === 'e' ? 'start' : 'end',
+    bendNodes,
     heightAt, kilometerMarks: marks, altitude: y => pack.altitudeOffsetM + y, taperMetersPerLane: TAPER_M_PER_LANE,
   });
 }
@@ -130,32 +159,29 @@ function* railSegments(e: RealRoad, w: RealRoad, sites: Sp070Sites, uturn: Sp070
   const segments: RailSegment[] = [];
   for (const road of [e, w]) {
     const last = [-1, -1];
-    road.rails.forEach((pair, i) => {
+    for (let i = 0; i < road.rails.length; i++) {
+      if (i && i % RAIL_SLICE === 0) yield;
+      const pair = road.rails[i]!;
       const a = road.sections[i]!;
-      [-1, 1].forEach((side, k) => {
-        const rail = pair[k]!;
+      for (let k = 0; k < 2; k++) {
+        const side = k === 0 ? -1 : 1;
+        const { x, z, dx, dz, lengthSq } = pair[k]!;
         const previous = last[k]!;
         last[k] = -1;
-        if (rail.lengthSq <= 1e-9 || sites.skipEdge(a, side as -1 | 1)) return;
-        const scale = side / Math.sqrt(rail.lengthSq);
+        if (lengthSq <= 1e-9 || sites.skipEdge(a, side)) continue;
+        const scale = side / Math.sqrt(lengthSq);
         last[k] = segments.length;
-        segments.push({ ...rail, previous, nx: -rail.dz * scale, nz: rail.dx * scale });
-      });
-    });
+        segments.push({ x, z, dx, dz, lengthSq, previous, nx: -dz * scale, nz: dx * scale });
+      }
+    }
     yield;
   }
-  const end = (road: RealRoad, side: 0 | 1, last: boolean): [number, number] => {
-    const rail = road.rails[last ? road.rails.length - 1 : 0]![side]!;
-    return last ? [rail.x + rail.dx, rail.z + rail.dz] : [rail.x, rail.z];
-  };
   const cap = (a: readonly [number, number], b: readonly [number, number], hx: number, hz: number): void => {
     const dx = b[0] - a[0], dz = b[1] - a[1], lengthSq = dx * dx + dz * dz;
     if (lengthSq < 1e-9) return;
     const length = Math.sqrt(lengthSq), flip = -dz * hx + dx * hz < 0 ? -1 : 1;
     segments.push({ x: a[0], z: a[1], dx, dz, lengthSq, nx: flip * -dz / length, nz: flip * dx / length });
   };
-  const eFirst = e.sections[0]!;
-  cap(end(e, 1, false), end(w, 1, true), -eFirst.tx, -eFirst.tz);
   for (const line of [sites.outline, uturn.inner, uturn.outer, reverse?.inner ?? []]) {
     line.forEach((a, k) => {
       const b = line[k + 1];
@@ -188,7 +214,8 @@ function* railHash(segments: readonly RailSegment[]): Generator<void, Map<number
 }
 
 function* mergeChunks(e: RealRoad, w: RealRoad): Generator<void, ReturnType<typeof roadChunks>, void> {
-  const keyOf = (x: number, z: number): string => Math.floor(x / HALF_TILE_W) + ',' + Math.floor(z / HALF_TILE_D);
+  // The São Paulo portal sits 10 cm inside the city's tile; its first span still belongs to the lead.
+  const keyOf = (x: number, z: number): string => Math.floor(Math.max(x, -HALF_TILE_W) / HALF_TILE_W) + ',' + Math.floor(z / HALF_TILE_D);
   const east = roadChunks(e, keyOf);
   yield;
   const west = roadChunks(w, keyOf);
@@ -196,6 +223,18 @@ function* mergeChunks(e: RealRoad, w: RealRoad): Generator<void, ReturnType<type
   const spans = new Map(east.spans);
   for (const [key, list] of west.spans) spans.set(key, [...(spans.get(key) ?? []), ...list.map(i => i + e.sections.length)]);
   return { spans, roads: [e, w], keyOf };
+}
+
+/** Tiles under the lead sections, east of the São Paulo pack, which owns every tile west of x = -240. */
+function leadTiles(e: RealRoad, w: RealRoad): Set<number> {
+  const tiles = new Set<number>();
+  for (const road of [e, w]) {
+    for (const { p } of road.sections) {
+      const i = Math.round(p.x / TILE_WIDTH_M), j = Math.round(p.z / TILE_DEPTH_M);
+      if (i >= 0 && j > -6) tiles.add(i * 4096 + j);
+    }
+  }
+  return tiles;
 }
 
 export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX: number): Generator<void, Sp070Road, void> {
@@ -236,14 +275,16 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
   const cells = yield* railHash(segments);
   yield;
   const chunks = yield* mergeChunks(e, w);
-  const covers = (x: number, z: number): boolean => pack.hasTile(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M));
+  const lead = leadTiles(e, w);
+  const hasTile = (i: number, j: number): boolean => pack.hasTile(i, j) || lead.has(i * 4096 + j);
+  const covers = (x: number, z: number): boolean => hasTile(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M));
   const frame = (road: RealRoad, c: Sp070Carriageway): Sp070Frame => {
-    const { stations, sections } = planCarriageway(pack, c, exitX);
+    const { stations, sections } = planCarriageway(pack, c);
     return { road, stations, sections };
   };
   return {
     pair, frames: { e: frame(e, 'e'), w: frame(w, 'w') }, chunks, uturn, reverseTurn, townLoopCm: pack.townLoopCm, sites,
-    sample: pair.sample,
+    hasTile, sample: pair.sample,
     onRoad: (x, z) => {
       const { offset, radius } = nearer(x, z).near;
       return offset <= radius;
@@ -261,11 +302,6 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
       v.roadCurv = 0;
     },
     collide: (pos, radius, out, twoSided = false) => {
-      if (reverseTurn && Math.abs(pos.x - exitX) < WORKS_HALF_WIDTH + radius && pos.y > WORKS_Z - .4 - radius && pos.y < WORKS_Z + 5) {
-        pos.y = WORKS_Z - .4 - radius;
-        out.set(0, -1);
-        return true;
-      }
       const blocked = sites.pushOut(pos, radius, out);
       const list = cells.get(cellKey(pos.x, pos.y));
       if (!list) return blocked;

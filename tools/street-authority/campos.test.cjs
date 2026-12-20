@@ -20,7 +20,7 @@ test('Campos spawn, service respawns and traffic observations agree at road heig
   assert.equal(await ask('homeForChunk', 25, 0), null);
   assert.equal((await ask('homeForChunk', 100, -600)).y, 969.883);
   assert.equal((await ask('homeForChunk', 87, -613)).y, 974.94);
-  assert.equal(await ask('movementClear', [[{ x: 34, z: -1643 }, { x: 34, z: -1638 }]]), false);
+  assert.equal(await ask('movementClear', [[{ x: 34, z: -1643 }, { x: 34, z: -1638 }]]), true);
   assert.equal(await ask('movementClear', [[{ x: -1765, z: -1456.27 }, { x: -1757, z: -1456.27 }]]), false);
   for (const vehicle of [
     { id: '13:-133:35:4', x: 2318.535, z: -46884.252, y: 1131.043, angle: -.315, speed: 6, type: 'sedan' },

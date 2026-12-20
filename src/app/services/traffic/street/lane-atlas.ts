@@ -1,4 +1,4 @@
-import { boundSteps, END_DEAD, END_FOREIGN, END_PORTAL, GHOST, START_FOREIGN, type StreetJunctionInfo, type StreetLaneGraph, type StreetPath, type StreetTileLanes } from './lane-graph';
+import { boundSteps, END_DEAD, END_FOREIGN, END_PORTAL, END_REMOTE, GHOST, START_FOREIGN, type StreetJunctionInfo, type StreetLaneGraph, type StreetPath, type StreetTileLanes } from './lane-graph';
 
 const STITCH_EPS_M = 1e-3;
 const CHUNK = 64;
@@ -388,7 +388,7 @@ export class LaneAtlas implements StreetLaneGraph {
     let open = 0;
     for (const slab of this.slabs) {
       if (!slab.lanes) continue;
-      for (let i = 0; i < slab.count; i++) if ((this.flags[slab.base + i]! & END_FOREIGN) && !linked.has(slab.base + i)) open++;
+      for (let i = 0; i < slab.count; i++) if ((this.flags[slab.base + i]! & (END_FOREIGN | END_REMOTE)) === END_FOREIGN && !linked.has(slab.base + i)) open++;
     }
     this.stats.unstitchedPorts = open;
   }

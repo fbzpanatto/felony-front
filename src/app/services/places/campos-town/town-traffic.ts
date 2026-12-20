@@ -1,28 +1,27 @@
-import type { TownGrade } from './town-grade';
 import { measureClearance } from './town-clearance';
-import { CAMPOS_SERVICES } from './town-services';
+import type { TownNetwork } from './town-network';
 import { roundTurn } from './town-arc';
 import { APPROACH, junctionPairs, TURN_RADIUS } from './town-junctions';
 import { DRIVE_SIDE } from '../../../models/road-profile';
-import { CAMPOS_TOP as TOP } from '../../../models/world-descriptor';
 import {
   CELL_M, cellKey, conflictZone, finish, hermite, type StreetJunctionInfo, type StreetLaneGraph, type StreetPath,
 } from '../../traffic/street/lane-graph';
-import type { TownPack, TownSpan } from './town-pack';
+import type { TownSpan } from './town-pack';
 
 export interface Point { x: number; y: number; z: number }
 export interface Approach { points: Point[]; start: number; end: number; shift: number }
 
-function trim(node: number, arms: readonly TownSpan[], length: number, tip: Point): number {
-  if (node === 0) return 0;
+function trim(node: number, arms: readonly TownSpan[], length: number, tip: Point, net: TownNetwork): number {
+  if (net.portals.has(node)) return 0;
+  const TOP = net.origin;
   const radius = Math.max(...arms.map(a => a.a === node ? a.radius : a.endRadius));
   const reach = arms.some(a => a.road.junction === 'roundabout') ? radius + 3 : APPROACH;
-  const access = Math.min(...CAMPOS_SERVICES.map(spot => Math.hypot(spot.x-TOP.x-tip.x,spot.z-TOP.z-tip.z)));
+  const access = Math.min(...net.services.map(spot => Math.hypot(spot.x-TOP.x-tip.x,spot.z-TOP.z-tip.z)));
   return Math.min(length * .42, Math.max(4,(length-16)/2), reach, Math.max(4,access-2));
 }
 
-function lane(road: Approach, id: number, pack: TownPack): StreetPath {
-  const streets = pack.connections;
+function lane(road: Approach, id: number, net: TownNetwork): StreetPath {
+  const streets = net.streets, TOP = net.origin;
   const { points, start, end, shift } = road;
   const distances = [0];
   for (let i = 1; i < points.length; i++) {
@@ -30,8 +29,8 @@ function lane(road: Approach, id: number, pack: TownPack): StreetPath {
     distances.push(distances[i-1] + Math.hypot(b.x-a.x, b.z-a.z));
   }
   const length = distances.at(-1)!;
-  const from = trim(start, streets.get(start)!, length, points[0]);
-  const to = length - trim(end, streets.get(end)!, length, points.at(-1)!);
+  const from = trim(start, streets.get(start)!, length, points[0], net);
+  const to = length - trim(end, streets.get(end)!, length, points.at(-1)!, net);
   const samples: Point[] = [];
   // Survey points can be closer together than the lateral offset of a lane.
   const steps = Math.max(1, Math.round((to-from)/4));
@@ -69,7 +68,7 @@ function lane(road: Approach, id: number, pack: TownPack): StreetPath {
       const bend = Math.atan2(Math.abs(ax*bz-az*bx),ax*bx+az*bz);
       if (bend*TURN_RADIUS <= (a+b)*.5) continue;
       const x = xs[i]+(bx-ax)*.28, z = zs[i]+(bz-az)*.28;
-      if (Math.hypot(x-originalX[i],z-originalZ[i]) > Math.max(1,shift*.55) || pack.clearance(x-TOP.x,z-TOP.z) > -1.65) continue;
+      if (Math.hypot(x-originalX[i],z-originalZ[i]) > Math.max(1,shift*.55) || net.clearance(x-TOP.x,z-TOP.z) > -1.65) continue;
       xs[i] = x;
       zs[i] = z;
       changed = true;
@@ -88,9 +87,10 @@ function lane(road: Approach, id: number, pack: TownPack): StreetPath {
     tx[i] = ax/a + bx/b;
     tz[i] = az/a + bz/b;
   }
-  const path = finish({ kind: 'lane', edgeId: 'campos|' + id, junction: -1, rank: 1,
+  const path = finish({ kind: 'lane', edgeId: net.prefix + id, junction: -1, rank: 1,
     speedCap: 16, ring: null, xs, zs, tx, tz }, id, []);
-  if (!path) throw new Error('Degenerate Campos traffic lane ' + id);
+  if (!path) throw new Error('Degenerate town traffic lane ' + id);
+  if (!net.grade) samples.forEach((p, k) => path.ys[k] = TOP.y + p.y);
   return path;
 }
 
@@ -104,6 +104,13 @@ function connect(a: StreetPath, b: StreetPath, id: number, junction: number): St
   if (!path) return null;
   path.succ = path.prefer = Int32Array.of(b.id);
   return path;
+}
+
+// A turn between two decks keeps the heights of the lanes it joins.
+function deckTurn(path: StreetPath, from: StreetPath, paths: readonly StreetPath[]): void {
+  const to = paths[path.succ[0]!]!;
+  const a = from.ys[from.ys.length-1]!, b = to.ys[0]!, length = path.cum[path.cum.length-1] || 1;
+  for (let k = 0; k < path.ys.length; k++) path.ys[k] = a + (b-a)*path.cum[k]!/length;
 }
 
 function conflicts(turns: StreetPath[]): void {
@@ -126,15 +133,14 @@ function conflicts(turns: StreetPath[]): void {
   }
 }
 
-export function* townTrafficSteps(roads: Approach[], routes: StreetPath[],
-  pack: TownPack, grade: TownGrade): Generator<void, StreetLaneGraph> {
-  const streets = pack.connections;
+export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: TownNetwork): Generator<void, StreetLaneGraph> {
+  const streets = net.streets, TOP = net.origin, grade = net.grade;
   const paths: StreetPath[] = [], junctions: StreetJunctionInfo[] = [];
   const { group, internal, exits } = junctionPairs(roads, routes, streets);
   const arrivals = new Map<number, number[]>();
   for (const road of roads) {
     if (internal.has(paths.length)) {
-      const path = lane(road, paths.length, pack);
+      const path = lane(road, paths.length, net);
       path.terminal = true;
       paths.push(path);
       continue;
@@ -143,7 +149,7 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[],
     const ids = arrivals.get(node) ?? [];
     ids.push(paths.length);
     arrivals.set(node, ids);
-    paths.push(lane(road, paths.length, pack));
+    paths.push(lane(road, paths.length, net));
     if (paths.length % 128 === 0) yield;
   }
   for (const [node, ids] of arrivals) {
@@ -163,16 +169,17 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[],
       paths[id].terminal = !next.length;
     }
     conflicts(turns);
-    junctions.push({ id: 'campos|' + node, kind: 'junction', paths: Int32Array.from(turns, t => t.id) });
+    junctions.push({ id: net.prefix + node, kind: 'junction', paths: Int32Array.from(turns, t => t.id) });
     if (junctions.length % 16 === 0) yield;
   }
 
-  yield* measureClearance(paths,pack);
+  yield* measureClearance(paths,net);
+  const entry = new Int32Array(paths.length);
+  if (!grade) for (const path of paths) for (const id of path.succ) if (paths[id]!.kind === 'connector') entry[id] = path.id;
   const cells = new Map<number, number[]>(), buckets = new Map<number, Int32Array>();
   for (const path of paths) {
-    for (let k = 0; k < path.xs.length; k++) {
-      path.ys[k] = TOP.y + grade.at(path.xs[k]-TOP.x, path.zs[k]-TOP.z);
-    }
+    if (grade) for (let k = 0; k < path.xs.length; k++) path.ys[k] = TOP.y + grade.at(path.xs[k]-TOP.x, path.zs[k]-TOP.z);
+    else if (path.kind === 'connector') deckTurn(path, paths[entry[path.id]!]!, paths);
     if (internal.has(path.id)) continue;
     for (let k = 0; k < path.xs.length; k++) {
       const key = cellKey(Math.floor(path.xs[k]/CELL_M), Math.floor(path.zs[k]/CELL_M));

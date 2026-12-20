@@ -135,7 +135,7 @@ describe('SP-070 toll plazas and service station', () => {
     for (const key of road.chunks.spans.keys()) {
       const [ix, iz] = key.split(',').map(Number) as [number, number];
       const i = Math.round((ix + 0.5) * HALF_TILE_W / TILE_WIDTH_M), j = Math.round((iz + 0.5) * HALF_TILE_D / TILE_DEPTH_M);
-      expect(pack.hasTile(i, j)).withContext(`half tile ${key}`).toBeTrue();
+      expect(road.hasTile(i, j)).withContext(`half tile ${key}`).toBeTrue();
     }
   });
 

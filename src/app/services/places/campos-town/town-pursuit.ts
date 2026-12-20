@@ -1,14 +1,14 @@
-import { CAMPOS_TOP as TOP } from '../../../models/world-descriptor';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import { CELL_M, cellKey, finish, type StreetLaneGraph, type StreetPath } from '../../traffic/street/lane-graph';
 import { ENTRANCE_SPLIT, type TownSpan } from './town-pack';
-import type { TownWorld } from './town-world';
+import type { TownOrigin, TownWorld } from './town-world';
+import { townNetwork, type TownNetwork } from './town-network';
 import { townTrafficSteps, type Approach, type Point } from './town-traffic';
 
 export type TownGraph = StreetLaneGraph & { traffic: StreetLaneGraph };
 interface Link { start: number; end: number; first: number; last: number }
 
-function lane(points: Point[], shift: number, id: number): StreetPath {
+function lane(points: Point[], shift: number, id: number, TOP: TownOrigin, prefix: string): StreetPath {
   const xs: number[] = [], zs: number[] = [], tx: number[] = [], tz: number[] = [];
   const start = points[0], end = points[points.length-1];
   for (let i = 0; i < points.length; i++) {
@@ -21,18 +21,18 @@ function lane(points: Point[], shift: number, id: number): StreetPath {
     tx.push(dx*scale);
     tz.push(dz*scale);
   }
-  const path = finish({ kind: 'lane', edgeId: 'campos|' + id, junction: -1, rank: 1,
+  const path = finish({ kind: 'lane', edgeId: prefix + id, junction: -1, rank: 1,
     speedCap: 16, ring: null, xs, zs, tx, tz }, id, []);
   if (!path || path.ys.length !== points.length) throw new Error('Degenerate Campos lane ' + id);
   points.forEach((p,i) => path.ys[i] = TOP.y+p.y);
   return path;
 }
 
-export function* pursuitSteps(world: TownWorld): Generator<void, TownGraph> {
+export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(world)): Generator<void, TownGraph> {
   const paths: StreetPath[] = [], links: Link[] = [];
   const exits = new Map<number, number[]>(), cells = new Map<number, number[]>();
   function add(points: Point[], shift: number, link: Link) {
-    const id = paths.length, path = lane(points, shift, id);
+    const id = paths.length, path = lane(points, shift, id, net.origin, net.prefix);
     paths.push(path);
     links.push(link);
     const out = exits.get(link.start) ?? [];
@@ -47,7 +47,7 @@ export function* pursuitSteps(world: TownWorld): Generator<void, TownGraph> {
   }
 
   const approaches: Approach[] = [];
-  const streets = world.pack.connections;
+  const streets = net.streets;
   function junction(node: number) {
     const arms = streets.get(node)!;
     return arms.length !== 2 || arms[0].road.oneWay !== arms[1].road.oneWay;
@@ -73,7 +73,7 @@ export function* pursuitSteps(world: TownWorld): Generator<void, TownGraph> {
         }
         approaches.push({ points, start, end, shift: shift ? edge.laneWidth / 2 : 0 });
         // Police routes link every arm at a node, so an arm eased off the node must still reach its centre.
-        const head = world.pack.anchors.get(start), tail = world.pack.anchors.get(end);
+        const head = net.anchors.get(start), tail = net.anchors.get(end);
         const route = [...(head && Math.hypot(head.x-points[0].x,head.z-points[0].z) > .01 ? [head] : []), ...points,
           ...(tail && Math.hypot(tail.x-points.at(-1)!.x,tail.z-points.at(-1)!.z) > .01 ? [tail] : [])];
         add(route, shift, { start, end, first, last: node });
@@ -92,9 +92,8 @@ export function* pursuitSteps(world: TownWorld): Generator<void, TownGraph> {
   }
 
   // Node zero joins the summit. Negative survey sample IDs are already in use.
-  if (!world.route) throw new Error('Town pursuit needs the SP-123 route');
-  const sections = world.route.sections;
-  let start = 0, points: Point[] = [sections[1].p];
+  const sections = world.route?.sections ?? [];
+  let start = 0, points: Point[] = sections.length ? [sections[1].p] : [];
   for (let k = 2; k < sections.length; k++) {
     const s = sections[k];
     if (k < sections.length-1 && Math.hypot(s.p.x-points.at(-1)!.x,s.p.z-points.at(-1)!.z) < 5) continue;
@@ -122,6 +121,6 @@ export function* pursuitSteps(world: TownWorld): Generator<void, TownGraph> {
     buckets.set(key, Int32Array.from(ids));
     if (buckets.size % 1024 === 0) yield;
   }
-  const traffic = yield* townTrafficSteps(approaches, paths, world.pack, world.grade);
+  const traffic = yield* townTrafficSteps(approaches, paths, net);
   return { paths, buckets, junctions: [], traffic };
 }

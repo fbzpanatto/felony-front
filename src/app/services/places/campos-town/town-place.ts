@@ -62,6 +62,10 @@ export class TownPlace {
 
   get pursuit() { return this.stream?.pursuit; }
 
+  get saoPauloLanes() { return this.saoPaulo?.lanes; }
+
+  streetAt(x: number, y: number, z: number) { return this.at(x,z)?.streetAt(x,y,z) ?? null; }
+
   pursuitAt(x: number, z: number) {
     // Hand over within the shared stretch of SP-123, away from the interchange.
     if (z > TOP.z + 12000 || !this.stream?.world.covers(x,z)) return;

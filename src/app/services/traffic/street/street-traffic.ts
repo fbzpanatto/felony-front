@@ -1245,8 +1245,10 @@ export class StreetTraffic {
     const state = this.register(t);
     state.pace = pace;
     this.bind(t, state, c.path, c.s, c.seg, c.next);
-    // respawn() zeroes roadY and the mesh renders before this car's first step
+    // respawn() zeroes roadY and the mesh renders before this car's first step; a stacked street seats from roadY.
     t.deckLevel = path.level;
+    const k = c.seg, run = path.cum[k + 1]! - path.cum[k]! || 1;
+    t.roadY = path.ys[k]! + (path.ys[k + 1]! - path.ys[k]!) * (c.s - path.cum[k]!) / run;
     rideStreetDeck(t);
     followTrailer(t);
     const { lampMatTail, lampMatBrake } = this.deps.vehicleFactory;

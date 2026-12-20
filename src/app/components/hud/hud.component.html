@@ -90,6 +90,7 @@
         <canvas id="hud-map" width="188" height="188" #minimapCanvas></canvas>
         <svg class="map-player" viewBox="0 0 188 188" aria-hidden="true" [style.transform]="'rotate(' + playerTurn() + 'deg)'"><path d="M94 86 100 100 94 97 88 100Z" /></svg>
       </div>
+      @if (gameState.streetName(); as street) { <span class="map-street" [title]="street">{{ street }}</span> }
     </div>
   </div>
   @if (gameState.isMapOpen() && streetWorld; as city) {

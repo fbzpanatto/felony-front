@@ -7,6 +7,7 @@ import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
 import { forestAssets } from '../campos-town/forest-assets';
 import { PILOT_CROWN, PILOT_TRUNK } from '../../city/pilot-flora';
 import { disposeRoadTile, roadTile } from '../real-road/road-mesh';
+import { SAO_PAULO_PORTAL } from '../sao-paulo/sao-paulo-portal';
 import { loadSp070, type Sp070Pack } from './sp070-pack';
 import { assembleSp070, buildCarriageway, runToEnd, HALF_TILE_D, HALF_TILE_W, SP070_LABEL, sp070ExitX, type Sp070Road } from './sp070-road';
 
@@ -74,13 +75,12 @@ describe('SP-070 pack and road', () => {
     if (Math.max(timings['w']!, timings['e']!) > AXIS_BUDGET_MS) console.warn(`SP-070 realRoad over ${AXIS_BUDGET_MS} ms budget`);
   });
 
-  it('lays the lead-in from the city exit with inner rails 0.7 m apart', () => {
+  it('lays the lead-in from the São Paulo portal ends with the four Expressa lanes', () => {
     const first = east.sections[0]!, last = west.sections[west.sections.length - 1]!;
-    expect(first.p.z).toBeCloseTo(-1620, 1);
-    expect(last.p.z).toBeCloseTo(-1620, 1);
-    const gap = (first.p.x - first.radius - RAIL_OFFSET) - (last.p.x + last.radius + RAIL_OFFSET);
-    expect(gap).toBeCloseTo(0.7, 0);
-    expect(first.radius).toBeCloseTo(LANE_WIDTH + 0.3, 6);
+    expect(Math.hypot(first.p.x - SAO_PAULO_PORTAL.out.x, first.p.z - SAO_PAULO_PORTAL.out.z)).toBeLessThan(0.05);
+    expect(Math.hypot(last.p.x - SAO_PAULO_PORTAL.in.x, last.p.z - SAO_PAULO_PORTAL.in.z)).toBeLessThan(0.05);
+    expect(first.radius).toBeCloseTo(2 * LANE_WIDTH + 0.3, 6);
+    expect(last.radius).toBeCloseTo(2 * LANE_WIDTH + 0.3, 6);
   });
 
   it('picks the nearer carriageway for pair.sample', () => {
@@ -102,6 +102,22 @@ describe('SP-070 pack and road', () => {
       const ordered = [...signs].sort((a, b) => a.section.meters - b.section.meters).map(sign => sign.km);
       ordered.forEach((km, i) => { if (i) expect((km - ordered[i - 1]!) * direction).toBeGreaterThan(0); });
     }
+  });
+
+  it('pauses between rail batches and resumes at the next pair', () => {
+    const rails = east.rails.slice();
+    const visited: number[] = [];
+    for (const i of [255, 256]) {
+      const pair = rails[i]!.slice();
+      const left = pair[0]!;
+      Object.defineProperty(pair, 0, { get: () => { visited.push(i); return left; } });
+      rails[i] = pair;
+    }
+    const steps = assembleSp070(pack, { ...east, rails }, west, exitX);
+    expect(steps.next().done).toBeFalse();
+    expect(visited).toEqual([255]);
+    expect(steps.next().done).toBeFalse();
+    expect(visited).toEqual([255, 256]);
   });
 
   it('keeps rail clearance constant up to joints on lane tapers', () => {
@@ -175,10 +191,11 @@ describe('SP-070 pack and road', () => {
     });
   });
 
-  it('starts both carriageways on the city border and exposes their frames', () => {
-    expect(road.onRoad(exitX + 7.3, -1621)).toBeTrue();
-    expect(road.onRoad(exitX - 7.3, -1621)).toBeTrue();
-    expect(road.onRoad(exitX + 40, -1621)).toBeFalse();
+  it('starts both carriageways at the São Paulo portal and exposes their frames', () => {
+    const { out, in: back } = SAO_PAULO_PORTAL;
+    expect(road.onRoad(out.x + out.tx * 5, out.z + out.tz * 5)).toBeTrue();
+    expect(road.onRoad(back.x - back.tx * 5, back.z - back.tz * 5)).toBeTrue();
+    expect(road.onRoad(out.x - 40, out.z)).toBeFalse();
     expect(road.frames.e.road).toBe(east);
     expect(road.frames.w.road).toBe(west);
     expect(road.frames.e.sections.every(section => section.maxspeed > 0)).toBeTrue();

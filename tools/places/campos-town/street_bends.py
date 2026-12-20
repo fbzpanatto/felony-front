@@ -1,10 +1,10 @@
 import math
 from collections import defaultdict
 
-from network import APPROACH, Edge, Point, inside
+from network import APPROACH, PERIMETER, Edge, Point, inside
 
 
-def tangent_arc(a: Point, b: Point, c: Point, target_radius: float | None = None) -> list[Point]:
+def tangent_arc(a: Point, b: Point, c: Point, target_radius: float | None = None, perimeter=PERIMETER) -> list[Point]:
     incoming, outgoing = math.dist(a, b), math.dist(b, c)
     if min(incoming, outgoing) < .5:
         return []
@@ -28,15 +28,15 @@ def tangent_arc(a: Point, b: Point, c: Point, target_radius: float | None = None
         angle = turn * step / count
         along, across = radius * math.sin(angle), radius * (1 - math.cos(angle))
         point = x + along * ux - across * uy, y + along * uy + across * ux
-        if not inside(point):
+        if not inside(point, perimeter):
             return []
         arc.append(point)
     return arc
 
 
-def round_bends(edges: list[Edge], points: dict[int, Point]) -> list[Edge]:
+def round_bends(edges: list[Edge], points: dict[int, Point], fixed: frozenset[int] = frozenset(), perimeter=PERIMETER) -> list[Edge]:
     neighbors = defaultdict(list)
-    protected = set()
+    protected = set(fixed)
     for way, a, b, _ in edges:
         neighbors[a].append(b)
         neighbors[b].append(a)
@@ -50,7 +50,7 @@ def round_bends(edges: list[Edge], points: dict[int, Point]) -> list[Edge]:
         if len(adjacent) != 2 or node in protected:
             continue
         a, c = adjacent
-        arc = tangent_arc(points[a], points[node], points[c])
+        arc = tangent_arc(points[a], points[node], points[c], perimeter=perimeter)
         if not arc:
             continue
         middle = len(arc) // 2

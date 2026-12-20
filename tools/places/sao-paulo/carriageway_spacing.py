@@ -1,7 +1,8 @@
 import math
 from collections import defaultdict
 
-from network import PORTAL, Edge
+from network import Edge
+from portal import PORTALS
 from osm_tags import lanes
 
 LANE_M, EDGE_M, MEDIAN_M = 5.94, .3, 1.
@@ -17,7 +18,7 @@ def separate(edges: list[Edge], points: dict, ways: dict) -> int:
     """Push apart opposite one-way carriageways whose game pavement would overlap; returns the nodes moved.
 
     Bridges and tunnels move too: a deck beside its opposite carriageway at the same height overlaps it like any street."""
-    fixed = {PORTAL}
+    fixed = set(PORTALS)
     return len(set().union(*(spread(edges, points, ways, fixed) for _ in range(PASSES))))
 
 

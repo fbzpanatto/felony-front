@@ -87,15 +87,15 @@ def envelope(raw: dict[int, float], sign: int, limits: Graph) -> dict[int, float
 
 
 def fit_banks(graph: Graph, junctions: Graph, original: dict[int, float], points: dict[int, Point],
-              edges: list[Edge], ways: dict, grade: float) -> dict[int, float]:
+              edges: list[Edge], ways: dict, grade: float, anchor=PORTAL, anchor_height=0.) -> dict[int, float]:
     limits = bank_limits(graph, junctions, original, points, edges, ways, grade)
     # Pin the summit locally. A global offset would move even unaffected streets.
-    reach = envelope({n: 0. if n == PORTAL else float('inf') for n in graph}, 1, limits)
+    reach = envelope({n: 0. if n == anchor else float('inf') for n in graph}, 1, limits)
 
     def fit(values):
         low, high = envelope(values, 1, limits), envelope(values, -1, limits)
-        return {n: max(-reach[n], min(reach[n], (low[n] - high[n]) / 2)) for n in graph}
+        return {n: max(anchor_height - reach[n], min(anchor_height + reach[n], (low[n] - high[n]) / 2)) for n in graph}
 
     fitted = fit(original)
-    correction = smooth_deck(graph, {n: fitted[n] - original[n] for n in graph}, PORTAL, iterations=6)
+    correction = smooth_deck(graph, {n: fitted[n] - original[n] for n in graph}, anchor, iterations=6)
     return fit({n: original[n] + correction[n] for n in graph})

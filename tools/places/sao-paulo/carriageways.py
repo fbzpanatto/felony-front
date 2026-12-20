@@ -3,7 +3,8 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-from network import PORTAL, Edge, round_trip
+from network import Edge, round_trip
+from portal import PORTALS
 from osm_tags import lanes, layer
 
 DIVIDED = {'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential'}
@@ -60,7 +61,7 @@ def merge_pass(edges: list[Edge], points: dict, ways: dict, banned: set[int]) ->
         length = math.hypot(u - x, v - y)
         return (u - x) / length, (v - y) / length
 
-    pinned = {PORTAL} | {n for e in edges if e.way > 0 and layer(ways[e.way]['tags']) for n in (e.a, e.b)}
+    pinned = set(PORTALS) | {n for e in edges if e.way > 0 and layer(ways[e.way]['tags']) for n in (e.a, e.b)}
     near_structure = set()
     for n in pinned:
         x, y = points[n]
@@ -198,7 +199,7 @@ def merge_pass(edges: list[Edge], points: dict, ways: dict, banned: set[int]) ->
         for i in range(math.floor(min(x, u) / 20) - 1, math.floor(max(x, u) / 20) + 2):
             for j in range(math.floor(min(y, v) / 20) - 1, math.floor(max(y, v) / 20) + 2):
                 footprint[i, j].append((a, b, half))
-    for n in {n for e in edges for n in (e.a, e.b)} - reps - {PORTAL} - pinned:
+    for n in {n for e in edges for n in (e.a, e.b)} - reps - PORTALS - pinned:
         x, y = points[resolve(n)]
         best = None
         for a, b, half in footprint[math.floor(x / 20), math.floor(y / 20)]:

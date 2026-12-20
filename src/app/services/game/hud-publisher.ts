@@ -20,6 +20,7 @@ import { WaveHeat } from './wave-heat';
 import { StreetGps } from './street-gps';
 import { drawStreetMinimap } from './street-minimap';
 import type { StreetLaneGraph } from '../traffic/street/lane-graph';
+import type { TownSpan } from '../places/campos-town/town-pack';
 
 const MINIMAP_STEP_S = 1 / 30;
 
@@ -28,6 +29,7 @@ export class HudPublisher {
   private dialVehicle: Vehicle | null = null;
   private mapAccum = 0;
   private streetGpsGraph: StreetLaneGraph | null = null;
+  private streetSpan: TownSpan | null = null;
   private streetGps: StreetGps | null = null;
 
   private readonly posDebug: boolean = (() => {
@@ -257,6 +259,14 @@ export class HudPublisher {
     return out;
   }
 
+  private publishStreetName(x: number, z: number): void {
+    const y = this.host.onFoot ? this.foot.footY : this.host.player.roadY;
+    const span = this.city.town?.streetAt(x, y, z) ?? null;
+    if (span?.road === this.streetSpan?.road) return;
+    this.streetSpan = span;
+    this.gameState.streetName.set(span ? span.road.name ?? (span.way > 0 ? 'via OSM ' : 'conector ') + Math.abs(span.way) : null);
+  }
+
   private updateMinimap(): void {
     if (!this.gameState.minimapRef) return;
     const g = this.gameState.minimapRef.getContext('2d');
@@ -275,6 +285,7 @@ export class HudPublisher {
       this.streetGps.update(this.mapAccum, target, x, z, angle);
       drawStreetMinimap(g, street, this.streetGps, target, x, z,
         this.police.list(), this.police.heliPos(), this.city.placeExit);
+      this.publishStreetName(x, z);
     }
   }
 

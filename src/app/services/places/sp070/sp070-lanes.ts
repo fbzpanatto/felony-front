@@ -1,10 +1,9 @@
-import { returnBeforeWorks } from './sp070-closure';
+import { emptyLine, laneParts, splitAt, type Line } from './sp070-lane-cuts';
 import { connectCampos } from '../taubate/corridor-lanes';
 import { MathUtils } from 'three';
 import { DRIVE_SIDE } from '../../../models/road-profile';
-import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import {
-  CELL_M, cellKey, conflictZone, END_DEAD, END_FOREIGN, finish, GHOST, hermite, pathCurvature, PLACE_EDGE_PREFIX, START_FOREIGN,
+  CELL_M, cellKey, conflictZone, END_DEAD, END_FOREIGN, END_REMOTE, finish, GHOST, hermite, pathCurvature, PLACE_EDGE_PREFIX, START_FOREIGN,
   type Draft, type StreetJunctionInfo, type StreetPath, type StreetTileLanes,
 } from '../../traffic/street/lane-graph';
 import { EDGE_INSET, LANE_WIDTH, type RoadSection } from '../real-road/real-road';
@@ -13,19 +12,19 @@ import type { Sp070Frame, Sp070Road } from './sp070-road';
 import { PAD_DROP_M, sectionAt, STATION_LANE_CAP_MPS, type Sp070Sites } from './sp070-sites';
 import type { Sp070UTurn } from './sp070-uturn';
 
+export type { Line } from './sp070-lane-cuts';
 export const SP070_EXIT_PREFIX = 'pm/exit/';
 
 const LANE_RANK = 3;
-const BLEND_M = 40;
-const MIN_PIECE_M = 0.5;
+const BLEND_M = 150;
 const TURN_CAP_MPS = 8;
 const TURN_BAND = 1000;
 const STATION_IN_BAND = 2000;
 const STATION_OUT_BAND = 2001;
 const STATION_LANE_INSET_M = 40;
 const STATION_LANE_STRIDE = 2;
-const DUPLICATE_M = 1e-4;
 const SETTLED_EPS_M = 1e-6;
+const STATION_BATCH = 512;
 const YIELD_EVERY = 12;
 const CARRIAGEWAYS: readonly Sp070Carriageway[] = ['e', 'w'];
 
@@ -43,9 +42,6 @@ export interface Sp070Lanes {
   tile(i: number, j: number): Generator<void, StreetTileLanes | null, void>;
 }
 
-export interface Line { xs: number[]; zs: number[]; ys: number[]; tx: number[]; tz: number[] }
-interface Point { x: number; z: number; y: number; tx: number; tz: number }
-interface Part { readonly i: number; readonly j: number; readonly cap: number; readonly line: Line }
 interface Split { readonly d: readonly [number, number]; readonly m: readonly [number, number] }
 interface Station { readonly lanes: number | null; readonly cap: number }
 interface Run { readonly n: number; readonly from: number; to: number }
@@ -87,7 +83,6 @@ interface Layout {
 
 const tileKey = (i: number, j: number): string => `${i},${j}`;
 const tileOfPiece = (piece: Piece): string => tileKey(piece.i, piece.j);
-const emptyLine = (): Line => ({ xs: [], zs: [], ys: [], tx: [], tz: [] });
 
 export function sp070Ports(lanes: StreetTileLanes): Sp070Port[] {
   const ports: Sp070Port[] = [];
@@ -102,15 +97,19 @@ export function sp070Ports(lanes: StreetTileLanes): Sp070Port[] {
   return ports.sort((a, b) => (a.key < b.key ? -1 : 1));
 }
 
-function stationsOf(frame: Sp070Frame, c: Sp070Carriageway, sites: Sp070Sites): Station[] {
+function* stationsOf(frame: Sp070Frame, c: Sp070Carriageway, sites: Sp070Sites): Generator<void, Station[], void> {
   const { road, stations, sections } = frame;
   let at = 0, run = 0;
-  return road.sections.map(section => {
+  const info: Station[] = [];
+  for (let i = 0; i < road.sections.length; i++) {
+    if (i && i % STATION_BATCH === 0) yield;
+    const section = road.sections[i]!;
     while (at + 1 < stations.length && stations[at + 1]! <= section.meters) at++;
     while (run + 1 < sections.length && at >= sections[run + 1]!.fromIndex) run++;
     const settled = Math.abs(section.radius - (section.layout.lanes * LANE_WIDTH / 2 + EDGE_INSET)) < SETTLED_EPS_M;
-    return { lanes: settled ? section.layout.lanes : null, cap: sites.capAt(c, section.meters) ?? sections[run]!.maxspeed / 3.6 };
-  });
+    info.push({ lanes: settled ? section.layout.lanes : null, cap: sites.capAt(c, section.meters) ?? sections[run]!.maxspeed / 3.6 });
+  }
+  return info;
 }
 
 function runsOf(info: readonly Station[]): Run[] {
@@ -230,13 +229,14 @@ function stationChains(frame: Sp070Frame, sites: Sp070Sites, lane: Chain, base: 
   ];
 }
 
-function chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070Port[], sites: Sp070Sites): Chain[] {
-  const info = stationsOf(frame, c, sites);
+function* chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070Port[], sites: Sp070Sites): Generator<void, Chain[], void> {
+  const info = yield* stationsOf(frame, c, sites);
   const runs = runsOf(info);
   const sections = frame.road.sections;
   const chains: Chain[] = [];
   const rows: number[][] = [];
-  runs.forEach((run, r) => {
+  for (let r = 0; r < runs.length; r++) {
+    const run = runs[r]!;
     rows.push([]);
     for (let lane = 0; lane < run.n; lane++) {
       const line = runLine(sections, run, lane);
@@ -252,8 +252,9 @@ function chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070P
       };
       rows[r]!.push(chains.length);
       chains.push(chain);
+      yield;
     }
-  });
+  }
   const link = (r: number, lane: number, to: Chain, id: string): void => {
     const from = chains[rows[r]![lane]!]!;
     const cap = Math.min(from.caps[from.caps.length - 1]!, to.caps[0]!);
@@ -273,104 +274,6 @@ function chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070P
   const home = c === 'e' ? runs.findIndex(run => sections[run.from]!.meters <= sites.station.meters && sites.station.meters <= sections[run.to]!.meters) : -1;
   if (home >= 0) chains.push(...stationChains(frame, sites, chains[rows[home]![runs[home]!.n - 1]!]!, chains.length));
   return chains;
-}
-
-function crossings(line: Line, k: number): Point[] {
-  const a = { x: line.xs[k]!, z: line.zs[k]!, y: line.ys[k]!, tx: line.tx[k]!, tz: line.tz[k]! };
-  const b = { x: line.xs[k + 1]!, z: line.zs[k + 1]!, y: line.ys[k + 1]!, tx: line.tx[k + 1]!, tz: line.tz[k + 1]! };
-  const hits: { t: number; axis: 'x' | 'z'; at: number }[] = [];
-  for (const [axis, size] of [['x', TILE_WIDTH_M], ['z', TILE_DEPTH_M]] as const) {
-    const ua = a[axis] / size + 0.5, ub = b[axis] / size + 0.5;
-    const lo = Math.min(ua, ub), hi = Math.max(ua, ub);
-    for (let m = Math.floor(lo) + 1; m < hi; m++) hits.push({ t: (m - ua) / (ub - ua), axis, at: (m - 0.5) * size });
-  }
-  hits.sort((p, q) => p.t - q.t);
-  const points: Point[] = [];
-  for (const hit of hits) {
-    const previous = points[points.length - 1];
-    const mix = (u: number, v: number): number => u + (v - u) * hit.t;
-    const tx = mix(a.tx, b.tx), tz = mix(a.tz, b.tz), l = Math.hypot(tx, tz) || 1;
-    const point: Point = { x: mix(a.x, b.x), z: mix(a.z, b.z), y: mix(a.y, b.y), tx: tx / l, tz: tz / l };
-    point[hit.axis] = hit.at;
-    if (previous && Math.abs(previous.x - point.x) < 1e-9 && Math.abs(previous.z - point.z) < 1e-9) {
-      previous[hit.axis] = hit.at;
-      continue;
-    }
-    points.push(point);
-  }
-  return points;
-}
-
-function addPoint(line: Line, p: Point): void {
-  line.xs.push(p.x); line.zs.push(p.z); line.ys.push(p.y); line.tx.push(p.tx); line.tz.push(p.tz);
-}
-
-function cutLine(line: Line, caps: readonly number[]): Part[] {
-  const parts: { i: number; j: number; cap: number; line: Line }[] = [];
-  let current: { i: number; j: number; cap: number; line: Line } | null = null;
-  const n = line.xs.length;
-  let from: Point = { x: line.xs[0]!, z: line.zs[0]!, y: line.ys[0]!, tx: line.tx[0]!, tz: line.tz[0]! };
-  for (let k = 0; k + 1 < n; k++) {
-    const end: Point = { x: line.xs[k + 1]!, z: line.zs[k + 1]!, y: line.ys[k + 1]!, tx: line.tx[k + 1]!, tz: line.tz[k + 1]! };
-    for (const to of [...crossings(line, k), end]) {
-      const i = Math.round((from.x + to.x) / 2 / TILE_WIDTH_M), j = Math.round((from.z + to.z) / 2 / TILE_DEPTH_M);
-      if (!current || current.i !== i || current.j !== j || current.cap !== caps[k]) {
-        current = { i, j, cap: caps[k]!, line: emptyLine() };
-        parts.push(current);
-        addPoint(current.line, from);
-      }
-      addPoint(current.line, to);
-      from = to;
-    }
-  }
-  return parts;
-}
-
-function lengthOf(line: Line): number {
-  let total = 0;
-  for (let k = 1; k < line.xs.length; k++) total += Math.hypot(line.xs[k]! - line.xs[k - 1]!, line.zs[k]! - line.zs[k - 1]!);
-  return total;
-}
-
-function dedupe(line: Line): Line {
-  const out = emptyLine();
-  const n = line.xs.length;
-  for (let k = 0; k < n; k++) {
-    const m = out.xs.length;
-    const p: Point = { x: line.xs[k]!, z: line.zs[k]!, y: line.ys[k]!, tx: line.tx[k]!, tz: line.tz[k]! };
-    if (m > 0 && Math.hypot(p.x - out.xs[m - 1]!, p.z - out.zs[m - 1]!) < DUPLICATE_M) {
-      if (k < n - 1) continue;
-      if (m > 1) { for (const list of [out.xs, out.zs, out.ys, out.tx, out.tz]) list.pop(); } else continue;
-    }
-    addPoint(out, p);
-  }
-  return out;
-}
-
-function joined(a: Line, b: Line): Line {
-  const out = emptyLine();
-  for (const line of [a, b]) {
-    for (let k = line === b ? 1 : 0; k < line.xs.length; k++) addPoint(out, { x: line.xs[k]!, z: line.zs[k]!, y: line.ys[k]!, tx: line.tx[k]!, tz: line.tz[k]! });
-  }
-  return out;
-}
-
-function absorbShort(parts: readonly Part[]): Part[] {
-  const out: Part[] = [];
-  let carry: Part | null = null;
-  for (const part of parts) {
-    const whole: Part = carry ? { ...part, line: joined(carry.line, part.line) } : part;
-    carry = null;
-    if (lengthOf(whole.line) >= MIN_PIECE_M) {
-      out.push(whole);
-      continue;
-    }
-    const previous = out[out.length - 1];
-    if (previous) out[out.length - 1] = { ...previous, line: joined(previous.line, whole.line) };
-    else carry = whole;
-  }
-  if (carry) out.push(carry);
-  return out;
 }
 
 function uturnLine(from: Line, to: Line, uturn: Sp070UTurn): Line {
@@ -396,42 +299,22 @@ function turnAround(chains: Chain[], uturn: Sp070UTurn): void {
   });
 }
 
-function splitAt(parts: Part[], names: string[], at: readonly [number, number], suffix: string): number {
-  let hit = { part: 0, vertex: 0, gap: Infinity };
-  parts.forEach((part, k) => part.line.xs.forEach((x, v) => {
-    const gap = Math.hypot(x - at[0], part.line.zs[v]! - at[1]);
-    if (gap < hit.gap) hit = { part: k, vertex: v, gap };
-  }));
-  const { part: k, vertex: v } = hit, line = parts[k]!.line, last = line.xs.length - 1;
-  if (v === 0 && k > 0) return k - 1;
-  if (v === last && k < parts.length - 1) return k;
-  if (v === 0 || v === last) throw new Error('SP-070 station split falls on a chain end');
-  const cut = (from: number, to: number): Line => ({
-    xs: line.xs.slice(from, to), zs: line.zs.slice(from, to), ys: line.ys.slice(from, to), tx: line.tx.slice(from, to), tz: line.tz.slice(from, to),
-  });
-  const head: Part = { ...parts[k]!, line: cut(0, v + 1) }, tail: Part = { ...parts[k]!, line: cut(v, last + 1) };
-  parts.splice(k, 1, head, tail);
-  names.splice(k + 1, 0, names[k]! + suffix);
-  return k;
-}
-
 function* layoutSteps(road: Sp070Road, ports: readonly Sp070Port[]): Generator<void, Layout, void> {
   const chains: Chain[] = [];
   for (const c of CARRIAGEWAYS) {
-    const made = chainsOf(c, road.frames[c], ports, road.sites);
+    const made = yield* chainsOf(c, road.frames[c], ports, road.sites);
     made.forEach(chain => chain.next.forEach((id, k) => { chain.next[k] = id + chains.length; }));
     chains.push(...made);
     yield;
   }
   if (road.reverseTurn) yield* connectCampos(chains, road, tangentsOf);
   else turnAround(chains, road.uturn);
-  if (road.reverseTurn && !ports.length) returnBeforeWorks(chains, tangentsOf);
   const pieces: Piece[] = [];
   const firstOf: number[] = [], lastOf: number[] = [];
   let stationJoin: { chain: number; inHead: number; outTail: number } | null = null;
   for (let ci = 0; ci < chains.length; ci++) {
     const chain = chains[ci]!;
-    const parts = absorbShort(cutLine(chain.line, chain.caps)).map(part => ({ ...part, line: dedupe(part.line) }));
+    const parts = yield* laneParts(chain.line, chain.caps);
     const names = parts.map((_, k) => `s${k}`);
     firstOf.push(pieces.length);
     let inHead = -1, outTail = -1;
@@ -447,7 +330,7 @@ function* layoutSteps(road: Sp070Road, ports: readonly Sp070Port[]): Generator<v
       pieces.push({ key, chain, target: chain.next[0] ?? -1, i: part.i, j: part.j, cap: part.cap, line: part.line, succ: [], pred: [], final, startsAtPort, endsAtPort });
     });
     lastOf.push(pieces.length - 1);
-    if (ci % YIELD_EVERY === YIELD_EVERY - 1) yield;
+    yield;
   }
   const link = (from: number, to: number): void => {
     pieces[from]!.succ.push(to);
@@ -562,7 +445,8 @@ function* tileSteps(layout: Layout, i: number, j: number): Generator<void, Stree
     if (piece.chain.slot) path.laneSlot = piece.chain.slot;
     paths.push(path);
     keys.push(piece.key);
-    flags.push((foreign || piece.endsAtPort ? END_FOREIGN : 0) | (piece.startsAtPort ? START_FOREIGN : 0) | (piece.chain.dead && piece.final ? END_DEAD : 0));
+    flags.push((foreign || piece.endsAtPort ? END_FOREIGN : 0) | (piece.endsAtPort ? END_REMOTE : 0) | (piece.startsAtPort ? START_FOREIGN : 0)
+      | (piece.chain.dead && piece.final ? END_DEAD : 0));
     owners.push(piece);
     if (paths.length % YIELD_EVERY === 0) yield;
   }

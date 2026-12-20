@@ -2,6 +2,7 @@ from grade_separation import overlaps
 from level_spacing import half_width
 from network import Edge
 from osm_tags import layer
+from ramp_levels import RAMP_ID
 
 SHARE_DY_M, GROUND_DY_M, BESIDE_DY_M, SHARE_ID, PASSES = 1.5, .8, .5, 2 * 10 ** 12, 3
 
@@ -29,6 +30,9 @@ def share_levels(edges: list[Edge], ways: dict, xyz: dict) -> tuple[list[Edge], 
             if abs(y(top, t) - y(bottom, o)) >= (SHARE_DY_M if a and b else GROUND_DY_M if pair in lying else BESIDE_DY_M):
                 continue
             mover, to = (top, 0) if not b else (bottom, 0) if not a else (top, b) if abs(a) < abs(b) else (bottom, a)
+            # A sunk or raised stretch the builder made never drags an OSM bridge or tunnel to the other side of the ground.
+            if a * b < 0 and (top.way >= RAMP_ID) != (bottom.way >= RAMP_ID):
+                mover, to = (top, b) if top.way >= RAMP_ID else (bottom, a)
             if mover not in target:
                 target[mover] = to
         if not target:

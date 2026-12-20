@@ -10,7 +10,9 @@ import { CAMPOS_HOME, camposRespawn } from '../../src/app/services/places/campos
 import { CAMPOS_LANE_KEY, CAMPOS_TRAFFIC, townLanes } from '../../src/app/services/places/campos-town/town-lanes';
 import { loadTown } from '../../src/app/services/places/campos-town/town-loader';
 import { pursuitSteps } from '../../src/app/services/places/campos-town/town-pursuit';
-import { WORKS_HALF_WIDTH, WORKS_Z } from '../../src/app/services/places/sp070/sp070-closure';
+import { SAO_PAULO_LANE_KEY } from '../../src/app/services/places/sao-paulo/sao-paulo-lanes';
+import { saoPauloPorts } from '../../src/app/services/places/sao-paulo/sao-paulo-portal';
+import { loadSaoPaulo, saoPauloTrafficSteps } from '../../src/app/services/places/sao-paulo/sao-paulo-world';
 import { loadCorridor } from '../../src/app/services/places/taubate/corridor';
 import { sp070LanesSteps, type Sp070Lanes } from '../../src/app/services/places/sp070/sp070-lanes';
 import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX } from '../../src/app/services/places/sp070/sp070-road';
@@ -33,27 +35,27 @@ export function stickerId(type: VehicleType, livery: number): string | null {
   return index === undefined ? null : SEMI_BRAND_IDS[index] ?? null;
 }
 
-type Ground = { groundY(x: number, z: number): number | null };
-let townGround: Ground | undefined;
+type Ground = { groundY(x: number, z: number): number | null; atHeight?(roadY: number): void };
+type Urban = { lanes: StreetTileLanes; ground: Ground };
+const urbanLanes = new Map<string, Urban>();
 let highwayGround: Ground | undefined;
-let town: StreetTileLanes | undefined;
 let place: Sp070Lanes | null = null;
 const placeTiles = new Map<string, StreetTileLanes | null>();
 
 export async function loadPlaces(seed: string): Promise<void> {
   if (CAMPOS_TRAFFIC) {
     const world = await loadTown();
-    townGround = world;
-    const graph = runToEnd(pursuitSteps(world));
-    town = townLanes(graph.traffic);
+    urbanLanes.set(CAMPOS_LANE_KEY, { lanes: townLanes(runToEnd(pursuitSteps(world)).traffic), ground: world });
   }
+  const saoPaulo = await loadSaoPaulo();
+  urbanLanes.set(SAO_PAULO_LANE_KEY, { lanes: runToEnd(saoPauloTrafficSteps(saoPaulo)), ground: saoPaulo });
   const exitX = sp070ExitX(seed);
   const pack = await loadCorridor();
   const west = runToEnd(buildCarriageway(pack, 'w', exitX, pack.heightAt));
   const east = runToEnd(buildCarriageway(pack, 'e', exitX, (x, z) => west.terrainHeight(x, z)));
   const highway = runToEnd(assembleSp070(pack, east, west, exitX));
   highwayGround = highway;
-  place = runToEnd(sp070LanesSteps(highway, []));
+  place = runToEnd(sp070LanesSteps(highway, saoPauloPorts()));
 }
 
 function lanesAt(i: number, j: number): StreetTileLanes | null {
@@ -103,10 +105,6 @@ export function makeWorld(seed: string) {
     let fraction = 1;
     const x0 = Math.min(from.x, to.x), x1 = Math.max(from.x, to.x);
     const z0 = Math.min(from.z, to.z), z1 = Math.max(from.z, to.z);
-    if (z0 < WORKS_Z && z1 >= WORKS_Z) {
-      const t = (WORKS_Z - from.z) / (to.z - from.z);
-      if (Math.abs(from.x + t * (to.x - from.x) - sp070ExitX(seed)) <= WORKS_HALF_WIDTH) return t;
-    }
     for (let j = Math.round((z0 - 30) / TILE_DEPTH_M); j <= Math.round((z1 + 30) / TILE_DEPTH_M); j++) {
       for (let i = Math.round((x0 - 30) / TILE_WIDTH_M); i <= Math.round((x1 + 30) / TILE_WIDTH_M); i++) {
         const colliders = COLLISION_BOUNDS.tiles[i + ',' + j] ?? [];
@@ -138,10 +136,11 @@ export function makeWorld(seed: string) {
       const [i, j, lane, bin] = car.id.split(':').map(Number) as [number, number, number, number];
       if ([i, j, lane, bin].join(':') !== car.id) return 'RUA_CARRO_ID';
       const nearby = Math.abs(i - Math.round(actor.x / TILE_WIDTH_M)) <= 1 && Math.abs(j - Math.round(actor.z / TILE_DEPTH_M)) <= 1;
-      const urban = [i, j].join(',') === CAMPOS_LANE_KEY;
-      if (urban && !CAMPOS_TRAFFIC) return 'RUA_CARRO_MAPA';
+      const key = [i, j].join(',');
+      const city = urbanLanes.get(key), urban = !!city;
+      if (key === CAMPOS_LANE_KEY && !CAMPOS_TRAFFIC) return 'RUA_CARRO_MAPA';
       if (!urban && !place?.has(i, j)) return 'RUA_CARRO_MAPA';
-      const source = urban ? town : lanesAt(i, j);
+      const source = city ? city.lanes : lanesAt(i, j);
       const path = source?.graph.paths[lane];
       if (!source || !path || path.kind !== 'lane' || source.flags[lane]! & GHOST) return 'RUA_CARRO_FAIXA';
       if (!urban && !placePath(path)) return 'RUA_CARRO_FAIXA';
@@ -163,7 +162,7 @@ export function makeWorld(seed: string) {
         const x = path.xs[k]! + offset * path.fx[k]!, z = path.zs[k]! + offset * path.fz[k]!;
         if (Math.hypot(car.x - x, car.z - z) > travelBudget) return 'RUA_CARRO_DISTANCIA_ORIGEM';
       }
-      const area = urban ? town : lanesAt(Math.round(car.x / TILE_WIDTH_M), Math.round(car.z / TILE_DEPTH_M));
+      const area = city ? city.lanes : lanesAt(Math.round(car.x / TILE_WIDTH_M), Math.round(car.z / TILE_DEPTH_M));
       const hit = { path: 0, seg: 0, s: 0, dist: 0 };
       if (!area || !nearestOnPaths(area.graph, car.x, car.z, false, 8,
         Math.sin(car.angle), Math.cos(car.angle), hit, car.y)) return 'RUA_CARRO_FORA_DA_VIA';
@@ -184,7 +183,8 @@ export function makeWorld(seed: string) {
       const grade = Math.abs(road.ys[k + 1]! - road.ys[k]!) / Math.max(0.01, road.cum[k + 1]! - road.cum[k]!);
       if (Math.abs(car.y - laneY) > Math.min(2.25, 1.5 + grade * 3)) return 'RUA_CARRO_ALTURA';
       if (last && Math.abs(last.y - laneY) > (seconds - last.time) * 8 + 1) return 'RUA_CARRO_DESNIVEL';
-      const ground = urban ? townGround : highwayGround;
+      const ground = city ? city.ground : highwayGround;
+      ground?.atHeight?.(laneY);
       const heavy = appearance.type === 'truck' || appearance.type === 'semi';
       const pose = heavy ? { pos: { x: car.x, y: car.z }, angle: car.angle, roadY: laneY, roadGrade: 0 } : undefined;
       if (ground && pose) supportAxles(ground, pose, STREET_CONFIG.VEHICLES[appearance.type].len * STREET_CONFIG.WHEELBASE_RATIO);

@@ -78,6 +78,7 @@ app-dev-menu { position: absolute; left: calc(var(--side-width) + var(--margin) 
 .map-lens { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; }
 .map-lens::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#10151ebb, transparent 35% 55%, #10151ef5 80%); }
 #hud-map { display: block; width: 100%; height: 100%; }
+.map-street { position: absolute; z-index: 3; left: 16%; right: 16%; bottom: 9%; overflow: hidden; color: white; font-size: 8px; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; text-shadow: var(--shadow); }
 .coin-mark { fill: none; stroke: #10151e; stroke-width: 1.8; }
 #map-services { position: absolute; z-index: 3; top: 26%; left: 18%; right: 18%; display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 10px; }
 #map-services .nav-item { display: flex; align-items: center; gap: 3px; }

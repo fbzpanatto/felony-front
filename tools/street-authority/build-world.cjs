@@ -5,7 +5,7 @@ const { streetPack } = require('./street-manifest.cjs');
 
 function placePacks() {
   const packs = {};
-  for (const folder of ['sp070/v3', 'taubate/v1', 'sp123/v1', 'campos-town/v1']) {
+  for (const folder of ['sp070/v3', 'taubate/v1', 'sp123/v1', 'campos-town/v1', 'sao-paulo/v1']) {
     const dir = path.join(__dirname, '../../public/assets/places', folder);
     for (const name of fs.readdirSync(dir).filter(name => name.endsWith('.json')).sort()) {
       const data = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));

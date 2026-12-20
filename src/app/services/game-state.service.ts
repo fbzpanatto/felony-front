@@ -119,6 +119,8 @@ export class GameStateService {
   public navigationHeading = signal(0);
   /** Bearing of the screen's up direction; the minimap and compass rose turn with it so they match the view. */
   public mapHeading = signal(0);
+  /** Street under the actor on the minimap, by name or OSM way id. */
+  public readonly streetName = signal<string | null>(null);
   public homeChunkX = signal(0);
   public homeChunkY = signal(0);
   

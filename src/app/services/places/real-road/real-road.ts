@@ -21,6 +21,8 @@ export interface RoadSectionInput {
   lanes: number;
   travelLanes: number;
   structure: string;
+  /** Longer lane taper into or out of this section, in metres per lane. */
+  taperMetersPerLane?: number;
 }
 
 export interface RealRoadInput {
@@ -36,7 +38,9 @@ export interface RealRoadInput {
   gutters?: boolean;
   firstPavedSpan?: number;
   taperMetersPerLane?: number;
-  openEnd?: 'start' | 'end';
+  openEnd?: 'start' | 'end' | 'both';
+  /** Axis indices the bend fit must pass through, such as the end of a straight run into a portal. */
+  bendNodes?: readonly number[];
 }
 
 export function bankSoilWeight(x: number, z: number, clearance: number, fill: number, interpolate = false): number {
@@ -48,7 +52,7 @@ export function bankSoilWeight(x: number, z: number, clearance: number, fill: nu
   return 1 - t * t * (3 - 2 * t);
 }
 
-export function roadBends(axis: readonly (readonly number[])[], origin: { x: number; z: number }) {
+export function roadBends(axis: readonly (readonly number[])[], origin: { x: number; z: number }, keep: readonly number[] = []) {
   const surveyed = axis.map(([east, north]) => ({ x: east * 100, z: north * 100 }));
   let station = 0;
   const measured = surveyed.map((p, i) => {
@@ -69,7 +73,13 @@ export function roadBends(axis: readonly (readonly number[])[], origin: { x: num
     if (split === first) nodes.push(b);
     else { simplify(first, split); simplify(split, last); }
   }
-  simplify(0, measured.length - 1);
+  let from = 0;
+  for (const node of [...keep].sort((a, b) => a - b)) {
+    if (node <= from || node >= measured.length - 1) continue;
+    simplify(from, node);
+    from = node;
+  }
+  simplify(from, measured.length - 1);
   const pieces: { curve: Piece; start: number; end: number }[] = [];
   let previous: Piece['a'] = nodes[0];
   function append(b: Piece['b'], end: number, s = 0) {
@@ -126,9 +136,13 @@ function* build(input: RealRoadInput) {
     return { radius, divider: (travelRatio * width - width / 2) * LANE_WIDTH, lanes: marked, travelLanes: travelRatio * marked, structure };
   });
   yield;
-  const portal = input.openEnd === 'start' ? 0 : input.openEnd === 'end' ? points.length - 1 : -1;
-  const from = points[Math.max(0,portal-1)], to = points[Math.max(1,portal)];
-  const dx = to[0]-from[0], dz = to[1]-from[1], length = Math.hypot(dx,dz);
+  const open = (end: 'start' | 'end') => input.openEnd === end || input.openEnd === 'both';
+  const portals = new Map<number, { x: number; z: number }>();
+  for (const portal of [open('start') ? 0 : -1, open('end') ? points.length - 1 : -1]) {
+    const from = points[Math.max(0,portal-1)], to = points[Math.max(1,portal)];
+    const dx = to[0]-from[0], dz = to[1]-from[1], length = Math.hypot(dx,dz);
+    if (portal >= 0 && length > 0) portals.set(portal, { x: dx/length, z: dz/length });
+  }
   const curve = new CatmullRomCurve3(points.map(([x, z], i) => new Vector3(x, heights[i], z)));
   const spine: Vector3[] = [];
   const stations: number[] = [];
@@ -136,7 +150,7 @@ function* build(input: RealRoadInput) {
     const i = Math.min(Math.floor(position), points.length - 2);
     return MathUtils.lerp(input.stations[i], input.stations[i + 1], position - i);
   }
-  const bends = roadBends(input.bendAxis, input.origin);
+  const bends = roadBends(input.bendAxis, input.origin, input.bendNodes);
   const tangents: { x: number; z: number }[] = [];
   function addSection(station: number) {
     const { x, z, tangent } = bends.at(metersAt(station));
@@ -147,7 +161,7 @@ function* build(input: RealRoadInput) {
     spine.push(p);
     stations.push(station);
     // Preserve the surveyed portal heading across independent bend simplifications.
-    tangents.push(station === portal && length > 0 ? { x: dx/length, z: dz/length } : tangent);
+    tangents.push(portals.get(station) ?? tangent);
   }
   for (let i = 0; i < points.length - 1; i++) {
     const count = Math.ceil((metersAt(i + 1) - metersAt(i)) / 1.25);
@@ -156,12 +170,12 @@ function* build(input: RealRoadInput) {
   }
   addSection(points.length - 1);
   const first = spine[0], last = spine[spine.length - 1];
-  if (input.openEnd !== 'start') {
+  if (!open('start')) {
     spine.unshift(first.clone().addScaledVector(first.clone().sub(spine[1]).normalize(), 7));
     stations.unshift(0);
     tangents.unshift(tangents[0]);
   }
-  if (input.openEnd !== 'end') {
+  if (!open('end')) {
     spine.push(last.clone().addScaledVector(last.clone().sub(spine[spine.length - 2]).normalize(), 7));
     stations.push(points.length - 1);
     tangents.push(tangents[tangents.length - 1]);

@@ -69,6 +69,8 @@ export const END_DEAD = 2;
 export const END_FOREIGN = 4;
 export const START_FOREIGN = 8;
 export const GHOST = 16;
+/** A foreign end toward a place that loads on demand: until it does, the end is no stitching gap. */
+export const END_REMOTE = 32;
 
 export interface StreetTileLaneInput {
   readonly seam: StreetTileSeam;

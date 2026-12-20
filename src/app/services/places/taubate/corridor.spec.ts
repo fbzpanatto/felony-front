@@ -13,21 +13,20 @@ import { minimumRadius } from '../campos-town/town-clearance';
 import { attachTrailer, followTrailer } from '../../traffic/trailer';
 import { Vehicle } from '../../../models/vehicle';
 import { MeshStandardMaterial, Scene, Vector2 } from 'three';
-import { buildStreetStreamTile, type StreetTile } from '../../../models/organic-street-region';
-import { buildStreetTileCity, newStreetTileCityMemo, tileOwnsNode } from '../../../models/organic-street-tile-city';
-import { CAMPOS_TOP, CITY_TILE_RADIUS, TAUBATE, TILE_WIDTH_M, TILE_DEPTH_M } from '../../../models/world-descriptor';
+import { CAMPOS_TOP, TAUBATE, TILE_WIDTH_M, TILE_DEPTH_M } from '../../../models/world-descriptor';
 import { DEFAULT_STREET_SEED } from '../../city/street-world';
-import { measure } from '../../city/street-measure';
 import { StreetGps } from '../../game/street-gps';
 import { LaneAtlas } from '../../traffic/street/lane-atlas';
-import { buildStreetTileLanes, GHOST, nearestOnPaths } from '../../traffic/street/lane-graph';
+import { GHOST, nearestOnPaths, type StreetTileLanes } from '../../traffic/street/lane-graph';
 import { CAMPOS_LANE_KEY, townLanes } from '../campos-town/town-lanes';
 import { pursuitSteps } from '../campos-town/town-pursuit';
 import { CAMPOS_SERVICES } from '../campos-town/town-services';
-import { worksApproach } from '../sp070/sp070-closure';
+import { SAO_PAULO_PORTAL, saoPauloPorts } from '../sao-paulo/sao-paulo-portal';
+import { SAO_PAULO_LANE_KEY } from '../sao-paulo/sao-paulo-lanes';
+import { loadSaoPaulo, saoPauloTrafficSteps } from '../sao-paulo/sao-paulo-world';
 import { loadTown } from '../campos-town/town-loader';
 import type { TownWorld } from '../campos-town/town-world';
-import { sp070LanesSteps, sp070Ports } from '../sp070/sp070-lanes';
+import { sp070LanesSteps } from '../sp070/sp070-lanes';
 import { assembleSp070, buildCarriageway, runToEnd, sp070ExitX, type Sp070Road } from '../sp070/sp070-road';
 import { sp070DevSpot } from '../sp070/sp070-dev-spots';
 import { loadCorridor } from './corridor';
@@ -35,27 +34,16 @@ import { loadCorridor } from './corridor';
 describe('Taubaté corridor', () => {
   const atlas = new LaneAtlas();
   const seed = DEFAULT_STREET_SEED;
-  let road: Sp070Road, town: TownWorld;
+  let road: Sp070Road, town: TownWorld, saoPaulo: StreetTileLanes;
 
   beforeAll(async () => {
-    const base = new Map<string, StreetTile>();
-    const net = (i: number, j: number) => {
-      const key = i+','+j;
-      if (!base.has(key)) base.set(key,buildStreetStreamTile(seed,i,j) as StreetTile);
-      return base.get(key)!;
-    };
-    const j = -CITY_TILE_RADIUS;
-    const city = buildStreetTileCity(seed,0,j,net,measure,newStreetTileCityMemo());
-    if ('status' in city) throw new Error(city.reason);
-    const exit = buildStreetTileLanes(city.network,city.geometry,{
-      seam: city.seam, border: city.borderJunctions, owns: node => tileOwnsNode(0,j,node),
-    });
     const pack = await loadCorridor(), x = sp070ExitX(seed);
     const west = runToEnd(buildCarriageway(pack,'w',x,pack.heightAt));
     const east = runToEnd(buildCarriageway(pack,'e',x,west.terrainHeight));
     road = runToEnd(assembleSp070(pack,east,west,x));
-    const lanes = runToEnd(sp070LanesSteps(road,sp070Ports(exit)));
-    runToEnd(atlas.add('0,'+j,exit));
+    const lanes = runToEnd(sp070LanesSteps(road,saoPauloPorts()));
+    saoPaulo = runToEnd(saoPauloTrafficSteps(await loadSaoPaulo()));
+    runToEnd(atlas.add(SAO_PAULO_LANE_KEY,saoPaulo));
     for (const [i,b] of lanes.tiles()) runToEnd(atlas.add(i+','+b, runToEnd(lanes.tile(i,b))!));
     town = await loadTown();
   }, 300000);
@@ -227,19 +215,22 @@ describe('Taubaté corridor', () => {
     }
   }, 60000);
 
-  it('routes from every Campos service to the works and back without opening the traffic loop', () => {
+  it('routes from every Campos service to the São Paulo portal and back without opening the traffic loop', () => {
     const active = new LaneAtlas();
     const graph = runToEnd(pursuitSteps(town));
     runToEnd(active.add(CAMPOS_LANE_KEY, townLanes(graph.traffic)));
-    const lanes = runToEnd(sp070LanesSteps(road, []));
+    const lanes = runToEnd(sp070LanesSteps(road, saoPauloPorts()));
+    runToEnd(active.add(SAO_PAULO_LANE_KEY, saoPaulo));
     const gps = new StreetGps(active);
-    const works = worksApproach(sp070ExitX(seed));
+    const { out, in: back } = SAO_PAULO_PORTAL;
+    const into = { x: back.x - back.tx * 40, z: back.z - back.tz * 40 };
+    const from = { x: out.x + out.tx * 40, z: out.z + out.tz * 40, angle: Math.atan2(out.tx, out.tz) };
     for (const [i, j] of lanes.tiles()) runToEnd(active.add(i+','+j, runToEnd(lanes.tile(i,j))!));
     for (const spot of CAMPOS_SERVICES) {
-      gps.update(1, works, spot.x, spot.z, spot.yaw);
-      expect(gps.hasRoute).withContext(spot.type + ' to works').toBeTrue();
-      gps.update(1, { x: spot.x, z: spot.z, accessYaw: spot.yaw }, works.x, works.z, 0);
-      expect(gps.hasRoute).withContext('works to ' + spot.type).toBeTrue();
+      gps.update(1, into, spot.x, spot.z, spot.yaw);
+      expect(gps.hasRoute).withContext(spot.type + ' to São Paulo').toBeTrue();
+      gps.update(1, { x: spot.x, z: spot.z, accessYaw: spot.yaw }, from.x, from.z, from.angle);
+      expect(gps.hasRoute).withContext('São Paulo to ' + spot.type).toBeTrue();
     }
     expect(active.paths.some(p => p.succ.some(id => (id < graph.traffic.paths.length) !== (p.id < graph.traffic.paths.length)))).toBeFalse();
   }, 30000);

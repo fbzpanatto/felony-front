@@ -121,25 +121,25 @@ def densify(edges: list[Edge], points: dict[int, Point]) -> list[Edge]:
     return result
 
 
-def profile(dem: geo.Dem, points: dict[int, Point], edges: list[Edge], ways: dict) -> dict[int, XYZ]:
+def profile(dem: geo.Dem, points: dict[int, Point], edges: list[Edge], ways: dict, at=None, anchor=PORTAL, anchor_height=0.) -> dict[int, XYZ]:
     graph = defaultdict(list)
     for _, a, b, _ in edges:
         limit = math.dist(points[a], points[b]) * geo.SLOPE_MAX
         graph[a].append((b, limit))
         graph[b].append((a, limit))
     x, north = np.array([points[n] for n in graph]).T
-    raw = dict(zip(graph, heights(dem, x, -north).tolist()))
-    raw[PORTAL] = 0.
+    raw = dict(zip(graph, (at or heights)(dem, x, -north).tolist()))
+    raw[anchor] = anchor_height
 
     def constrained(limits: dict[int, list[tuple[int, float]]]) -> dict[int, float]:
         low, high = envelope(raw, 1, limits), envelope(raw, -1, limits)
-        offset = low[PORTAL] - high[PORTAL]
+        offset = low[anchor] - high[anchor] - 2 * anchor_height
         return {n: (low[n] - high[n] - offset) / 2 for n in graph}
 
-    raw = smooth_deck(graph, constrained(graph), PORTAL)
+    raw = smooth_deck(graph, constrained(graph), anchor)
     limits = junction_limits(graph, geo.SLOPE_MAX, points)
-    raw = smooth_deck(graph, constrained(limits), PORTAL, iterations=6)
-    deck = fit_banks(graph, limits, constrained(graph), points, edges, ways, geo.SLOPE_MAX)
+    raw = smooth_deck(graph, constrained(limits), anchor, iterations=6)
+    deck = fit_banks(graph, limits, constrained(graph), points, edges, ways, geo.SLOPE_MAX, anchor, anchor_height)
     return {n: (round(px * 100), round(deck[n] * 100), round(-py * 100))
             for n, px, py in zip(graph, x, north)}
 
@@ -176,12 +176,12 @@ def partition(edges: list[Edge], xyz: dict[int, XYZ], skip: set[int], seam: int)
     return pieces
 
 
-def terrain(dem: geo.Dem, pieces: dict[Tile, list]) -> dict[Tile, dict]:
+def terrain(dem: geo.Dem, pieces: dict[Tile, list], perimeter=PERIMETER, at=None) -> dict[Tile, dict]:
     keys = set(pieces)
-    bounds = [tile(x, -y) for x, y in PERIMETER]
+    bounds = [tile(x, -y) for x, y in perimeter]
     for i in range(min(x for x, _ in bounds), max(x for x, _ in bounds) + 1):
         for j in range(min(z for _, z in bounds), max(z for _, z in bounds) + 1):
-            if any(inside((i*W + dx, -j*H + dy)) for dx in (-W/2, 0, W/2) for dy in (-H/2, 0, H/2)):
+            if any(inside((i*W + dx, -j*H + dy), perimeter) for dx in (-W/2, 0, W/2) for dy in (-H/2, 0, H/2)):
                 keys.add((i, j))
     for rows in pieces.values():
         for row in rows:
@@ -191,7 +191,7 @@ def terrain(dem: geo.Dem, pieces: dict[Tile, list]) -> dict[Tile, dict]:
     for i, j in sorted(keys):
         x, z = i * W - W // 2, j * H - H // 2
         dz, dx = np.mgrid[0:H+1:STEP, 0:W+1:STEP]
-        grid = np.rint(heights(dem, x + dx, z + dz) * 10).astype(int)
+        grid = np.rint((at or heights)(dem, x + dx, z + dz) * 10).astype(int)
         tiles[i, j] = dict(i=i, j=j, minX=x, minZ=z, h=grid.ravel().tolist(), roads=pieces.get((i, j), []))
     return tiles
 
