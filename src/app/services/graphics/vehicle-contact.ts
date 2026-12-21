@@ -4,6 +4,11 @@ import { ROAD_DEPTH } from './road-depth';
 
 const limit = 32;
 
+export function visibleParkedCar(car: Vehicle | undefined, scene: T.Scene): Vehicle | null {
+  if (car?.role !== 'player' || car.isStored || !car.mesh?.visible || !car.body?.visible) return null;
+  return car.mesh.parent === scene ? car : null;
+}
+
 export class VehicleContact {
   private readonly transform = new T.Matrix4();
   private readonly size = new T.Vector3();

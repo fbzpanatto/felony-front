@@ -1,4 +1,8 @@
 import * as T from 'three';
+import { bindSceneInk } from '../../graphics/anime-light';
+import { applyRailLights } from '../../graphics/rail-headlights';
+import { pixelCoat } from '../../graphics/pixel-coat';
+import { pilotNightUniforms } from '../../graphics/pilot-night';
 import { guardPatina } from './guard-patina';
 import { RAIL_OFFSET, type RoadSection } from './real-road';
 
@@ -28,10 +32,67 @@ function galvanizedSteel() {
   normalMap.minFilter = T.LinearMipmapLinearFilter;
   normalMap.magFilter = T.LinearFilter;
   normalMap.needsUpdate = true;
-  return new T.MeshStandardMaterial({ color: 0xbac1c2, roughness: .61, metalness: .32, map: guardPatina(), normalMap, flatShading: true, side: T.DoubleSide });
+  const material = new T.MeshStandardMaterial({ color: 0xbac1c2, roughness: .61, metalness: .32, map: guardPatina(), normalMap, flatShading: true, side: T.DoubleSide });
+  material.onBeforeCompile = shader => {
+    shader.uniforms['pixelRail'] = pixelCoat;
+    shader.uniforms['railNight'] = pilotNightUniforms.uStreet;
+    shader.fragmentShader = 'uniform bool pixelRail; uniform float railNight;\n' +
+      shader.fragmentShader.replace('#include <opaque_fragment>', `
+        if (pixelRail) {
+          float fold = abs(vMapUv.y - .51);
+          float edge = smoothstep(.21,.32,fold) * (1. - smoothstep(.34,.49,fold));
+          float zinc = smoothstep(.08,.23,fold);
+          float detail = 1. - smoothstep(.25,.78,fwidth(vMapUv.y));
+          outgoingLight *= mix(vec3(1.), mix(vec3(.52,.59,.72), vec3(1.09,1.08,1.03), zinc), detail);
+          outgoingLight += vec3(.029,.04,.059) * edge * detail * (1. - .83 * railNight);
+        }
+        #include <opaque_fragment>
+      `);
+  };
+  return material;
 }
 
 let steel: T.MeshStandardMaterial | undefined;
+let illustrated: T.MeshStandardMaterial | undefined;
+
+function paintedSteel(base: T.MeshStandardMaterial) {
+  const material = base.clone();
+  material.customProgramCacheKey = () => 'serra-steel';
+  material.onBeforeCompile = shader => {
+    bindSceneInk(shader);
+    applyRailLights(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float h = vMapUv.y;
+      float aa = max(.014,.55 * fwidth(h));
+      float detail = 1. - smoothstep(.08,.29,aa);
+      float crown = abs(h - .51);
+      float fold = smoothstep(.23-aa,.23+aa,crown);
+      float ridge = 1. - smoothstep(.018,.018+aa,abs(crown - .24));
+      float lip = smoothstep(.902-aa,.902+aa,h);
+      float joint = abs(fract(vMapUv.x + .5) - .5);
+      float plate = (1. - smoothstep(.003,.011,joint)) * (1. - smoothstep(.004,.022,fwidth(vMapUv.x)));
+      vec3 metal = mix(vec3(.49,.61,.82),vec3(1.09,1.08,1.04),fold);
+      metal += mix(inkFill * .21,inkKey * .45,inkExposure) * (lip + ridge * .86);
+      float stud = length(vec2((joint-.019)*9.5,crown-.26));
+      float rivet = (1. - smoothstep(.023,.048,stud)) * (1. - smoothstep(.017,.059,aa));
+      metal += rivet * inkKey * (.22 + .39 * inkExposure);
+      metal *= (.69 + .31 * smoothstep(.06,.18,h)) * (1. - .38 * plate);
+      outgoingLight *= mix(vec3(.93,.98,1.04),metal,detail);
+      #include <opaque_fragment>
+    `);
+  };
+  return material;
+}
+
+export function serraBeam(deck: T.Mesh) {
+  const beam = deck.children.find(child => child.name === 'W-beam');
+  if (!(beam instanceof T.Mesh) || !(beam.material instanceof T.MeshStandardMaterial)) return;
+  const base = beam.material;
+  return (anime: boolean) => {
+    beam.material = anime ? (illustrated ??= paintedSteel(base)) : base;
+  };
+}
+
 const folds = [[.104,.533],[.078,.575],[0,.647],[.082,.748],[0,.849],[.078,.927],[.104,.954]] as const;
 
 export class GuardBeam {

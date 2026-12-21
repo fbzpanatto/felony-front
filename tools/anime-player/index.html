@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Felony Grid · Estúdio de personagem</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; font:14px system-ui,sans-serif; color:#1d2637; background:#efece3; overflow:hidden }
+main,canvas { width:100%; height:100% }
+main { position:fixed; inset:0; cursor:grab; touch-action:none }
+main:active { cursor:grabbing }
+header { position:fixed; top:4%; left:4%; pointer-events:none }
+small { font-weight:800; text-transform:uppercase; letter-spacing:.15em; color:#b93928 }
+h1 { margin:4px 0; font-size:clamp(24px,3.2vw,46px); letter-spacing:-.055em; font-style:italic; line-height:1.06 }
+nav { position:fixed; bottom:2.4%; display:flex; flex-wrap:wrap; justify-content:center; gap:4px; padding:5px;
+  border-radius:12px; background:#fdfbf5ed; left:50%; width:max-content; max-width:96%; transform:translateX(-50%); box-shadow:0 4px 18px #10152515 }
+button { cursor:pointer; color:inherit; background:none; border:0; border-radius:8px; padding:10px 11px; font:bold 13px system-ui }
+button:hover { background:#e0e3e3 }
+button[aria-pressed=true] { background:#1e2637; color:white }
+aside { position:fixed; top:4%; right:4%; text-align:right; font-size:12px; line-height:1.6; pointer-events:none }
+@media(max-width:650px) {aside{display:none} button{font-size:11px;padding:8px 6px} small{font-size:9px}}
+.night header,.night aside { color:#fff5da; text-shadow:0 1px 6px #101728 }
+.night small { color:#ffb878 }
+.night nav { background:#111b31ef; color:#e8ecf7; border:1px solid #ffffff29 }
+.night button:hover { background:#303953 }
+.night button[aria-pressed=true] { color:#111b31; background:#ffbc82 }
+@media(max-width:750px) { header{top:1.4%} h1{font-size:18px} nav{bottom:1%} }
+</style>
+<main></main>
+<header><small>Felony Grid &nbsp; / &nbsp; Protótipo 10 · 1,80 m</small><h1>RUA 03</h1></header>
+<aside>Arraste para girar<br>Use a roda do mouse para aproximar</aside>
+<nav>
+<button data-id="idle">Parado</button><button data-id="walk">Andar</button><button data-id="run">Correr</button>
+<button data-id="face">Rosto</button><button data-id="hand">Mão</button>
+<button data-id="night">Noite</button><button data-id="jacket">Jaqueta</button><button data-id="pause">Pausa</button><button data-id="spin">Girar 360°</button><button data-id="reset">Enquadrar</button>
+</nav>
+<!-- viewer -->
+</html>

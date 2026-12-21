@@ -6,7 +6,7 @@ export type ShadowTrial = 'fixed' | 'stable' | 'dynamic' | 'hybrid';
 
 export function shadowTrial(search: string): ShadowTrial {
   const mode = new URLSearchParams(search).get('shadows');
-  return mode === 'fixed' || mode === 'stable' || mode === 'dynamic' ? mode : 'hybrid';
+  return mode === 'fixed' || mode === 'stable' || mode === 'hybrid' ? mode : 'dynamic';
 }
 
 export function softenShadowBoundary(chunk: string): string {
@@ -25,6 +25,7 @@ export const shadowMode = mode.asReadonly();
 
 // Three clones Vector2 uniforms. A plain pair stays shared across compiled materials.
 const range = initial === 'fixed' ? { x: 1, y: 2 } : { x: .32, y: .49 };
+export { range as shadowFadeRange };
 
 export function setShadowMode(next: ShadowTrial): void {
   if (!enabled) return;

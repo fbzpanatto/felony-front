@@ -46,12 +46,16 @@ export function* connectCampos(chains: Chain[], road: Sp070Road, orient: (line: 
   function add(x: number, y: number, z: number, cap: number) {
     line.xs.push(x); line.zs.push(z); line.ys.push(y); caps.push(cap);
   }
-  function slope(i: number, side: number) {
+  const last = mountain.sections.length-1;
+  function slope(i: number, side: -1 | 1) {
     const s = mountain.sections[i]!;
-    const shift = side * Math.min(LANE_WIDTH / 2, s.radius / 2);
+    // Ease the divider's kinks at lane tapers so bus overhangs clear the paint.
+    const from = Math.max(1, i - 2), to = Math.min(last, i + 2);
+    let divider = 0;
+    for (let k = from; k <= to; k++) divider += mountain.sections[k]!.divider;
+    const shift = divider / (to - from + 1) + side * LANE_WIDTH / 2;
     add(TOP.x+s.p.x+s.tz*shift, TOP.y+s.p.y, TOP.z+s.p.z-s.tx*shift, 16);
   }
-  const last = mountain.sections.length-1;
   add(up.line.xs.at(-1)!,up.line.ys.at(-1)!,up.line.zs.at(-1)!,16);
   for (let i=last-1; i>1; i--) {
     slope(i,1);

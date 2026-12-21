@@ -22,6 +22,7 @@ export class ShadowCache {
   private readonly roots: THREE.Object3D[] = [];
   private readonly lightMatrix = new THREE.Matrix4();
   private revision = -1;
+  private illustrated = false;
   private cache: THREE.WebGLRenderTarget | null = null;
   private player: THREE.Group | null = null;
   private readonly shadowFrustum = new THREE.Frustum();
@@ -94,7 +95,7 @@ export class ShadowCache {
       viewCull.reveal();
       try {
         const dirty = this.collectStatics(scene, viewCull) || this.revision !== staticRevision || !sun.shadow.map
-          || !this.lightMatrix.equals(sun.shadow.matrix) || (dynamic !== !!this.cache);
+          || this.illustrated !== viewCull.anime || !this.lightMatrix.equals(sun.shadow.matrix) || (dynamic !== !!this.cache);
         if (dirty) {
           const start = perfBegin();
           shadowMap.needsUpdate = true;
@@ -109,6 +110,7 @@ export class ShadowCache {
             this.cache = null;
           }
           this.lightMatrix.copy(sun.shadow.matrix);
+          this.illustrated = viewCull.anime;
           this.revision = staticRevision;
           perfEnd('shadow.static', start);
         }

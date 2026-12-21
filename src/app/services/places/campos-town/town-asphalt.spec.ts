@@ -2,7 +2,7 @@ import { pixelCoat } from '../../graphics/pixel-coat';
 import '../../challenges/mountain/campos-fixture';
 import { TrafficHeadlights } from '../../vehicles/traffic-headlights';
 import { Vehicle } from '../../../models/vehicle';
-import { beamPose, beamShape, bodyShape, receiveHeadlights } from './town-headlights';
+import { beamPose, beamShape, beamPower, bodyShape, receiveHeadlights } from './town-headlights';
 import { PlayerReflections } from '../../graphics/player-reflections';
 import { buildSky } from '../../graphics/base-resources';
 import * as THREE from 'three';
@@ -119,7 +119,11 @@ describe('Campos pavement transition', () => {
       const slope = draw(street);
       beamPose.set(0,-359,0,1);
       beamShape.set(2,.7,17,4.7);
+      beamPower.value = .5;
+      const partial = draw(street);
+      beamPower.value = 1;
       const lit = draw(street);
+      expect(partial.some((v,i) => v > slope[i] && v < lit[i])).toBeTrue();
       beamShape.z = 0;
       for (let y = 5; y < 91; y++) {
         const i = (y*96+54)*4;
@@ -160,7 +164,13 @@ describe('Campos pavement transition', () => {
       reflections.apply(panel, skyMat);
       const unlit = draw(panel)[sample];
       beamPose.w = -1;
-      expect(draw(panel)[sample]).toBeGreaterThan(unlit + 5);
+      const fullLight = draw(panel)[sample];
+      expect(fullLight).toBeGreaterThan(unlit + 5);
+      beamPower.value = .5;
+      const halfLight = draw(panel)[sample];
+      expect(halfLight).toBeGreaterThan(unlit);
+      expect(halfLight).toBeLessThan(fullLight);
+      beamPower.value = 1;
       bodyShape.z = 0;
       expect(draw(panel)[sample]).toBe(unlit);
       reflections.restore();
@@ -172,7 +182,13 @@ describe('Campos pavement transition', () => {
       const texture = new THREE.Texture();
       traffic.update(new THREE.Scene(), texture, 0, 0, -6, [car], []);
       reflections.apply(panel, skyMat, traffic.incoming);
-      expect(draw(panel)[sample]).toBeGreaterThan(unlit + 5);
+      const incomingFull = draw(panel)[sample];
+      expect(incomingFull).toBeGreaterThan(unlit + 5);
+      beamPower.value = .5;
+      const incomingHalf = draw(panel)[sample];
+      expect(incomingHalf).toBeGreaterThan(unlit);
+      expect(incomingHalf).toBeLessThan(incomingFull);
+      beamPower.value = 1;
       reflections.restore();
       traffic.hide();
       reflections.apply(panel, skyMat, traffic.incoming);
@@ -195,6 +211,7 @@ describe('Campos pavement transition', () => {
       expect(mismatch).toBeLessThanOrEqual(2);
       expect(changed).toBeGreaterThan(40);
     } finally {
+      beamPower.value = 1;
       bodyShape.z = beamShape.z = 0;
       street.geometry.dispose();
       highway.geometry.dispose();

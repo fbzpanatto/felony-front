@@ -1,6 +1,13 @@
 import { Color } from 'three';
 import { RAIL_OFFSET, type RoadSection } from './real-road';
 
+export interface EdgePaint {
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+}
+
 export interface StripCut {
   from: number;
   to: number;

@@ -1,14 +1,18 @@
 import type { MeshStandardMaterial } from 'three';
+import { pixelCoat } from '../../graphics/pixel-coat';
+import { pilotNightUniforms } from '../../graphics/pilot-night';
 import { aggregateMap } from '../real-road/pavement-finish';
 
 export function weatherShelter(material: MeshStandardMaterial): void {
   material.onBeforeCompile = shader => {
+    shader.uniforms['pixelStop'] = pixelCoat;
+    shader.uniforms['stopNight'] = pilotNightUniforms.uStreet;
     shader.uniforms['shelterGrain'] = { value: aggregateMap };
     shader.vertexShader = 'varying vec3 vShelter;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vShelter = position;
     `);
-    shader.fragmentShader = 'uniform sampler2D shelterGrain; varying vec3 vShelter;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+    shader.fragmentShader = 'uniform bool pixelStop; uniform float stopNight; uniform sampler2D shelterGrain; varying vec3 vShelter;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
       // Local coordinates of the normalized shelter GLB stay fixed across LODs.
       vec3 p = vShelter;
@@ -27,6 +31,11 @@ export function weatherShelter(material: MeshStandardMaterial): void {
       vec3 timber = mix(diffuseColor.rgb, vec3(.29,.203,.125), .39 + .21 * polish);
       timber *= .73 + .22 * polish + .76 * grain.x + .81 * grain.y;
       diffuseColor.rgb = mix(mix(diffuseColor.rgb, timber, wood), paint, roof);
+      if (pixelStop) {
+        diffuseColor.rgb *= mix(vec3(1.),vec3(.68,1.07,1.18),roof * (1. - rim));
+        float under = smoothstep(.09,.41,p.y) * (1. - smoothstep(.47,.58,p.y));
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(.41,.235,.099) * under * stopNight;
+      }
     `);
   };
 }

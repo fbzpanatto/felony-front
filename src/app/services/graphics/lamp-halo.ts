@@ -120,6 +120,12 @@ export class LampHalo {
   }));
 
   constructor() {
+    for (const { material } of [this.batch, this.streaks]) {
+      material.blendSrc = THREE.SrcAlphaFactor;
+      material.blendDst = THREE.OneFactor;
+      material.blendSrcAlpha = THREE.ZeroFactor;
+      material.blendDstAlpha = THREE.OneFactor;
+    }
     const streaks = this.streaks.geometry;
     streaks.setAttribute('position', new THREE.Float32BufferAttribute([-0.06,-1,0, 1,-1,0, 1,1,0, -0.06,1,0], 3));
     streaks.setIndex([0,1,2, 0,2,3]);
@@ -139,7 +145,9 @@ export class LampHalo {
     this.batch.name = 'vehicle-lamp-halos';
   }
 
-  begin(): void {
+  begin(anime = false): void {
+    const blend = anime ? THREE.CustomBlending : THREE.AdditiveBlending;
+    this.batch.material.blending = this.streaks.material.blending = blend;
     this.batch.geometry.instanceCount = 0;
     this.batch.visible = false;
     this.streaks.geometry.instanceCount = 0;

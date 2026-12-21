@@ -277,7 +277,14 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
   const chunks = yield* mergeChunks(e, w);
   const lead = leadTiles(e, w);
   const hasTile = (i: number, j: number): boolean => pack.hasTile(i, j) || lead.has(i * 4096 + j);
-  const covers = (x: number, z: number): boolean => hasTile(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M));
+  // The angled pavement crosses the tile boundary before its centreline does.
+  function onLead(x: number, z: number, end: RealRoad['sections'][number], direction: 1 | -1): boolean {
+    const dx = x - end.p.x, dz = z - end.p.z;
+    const along = direction * (dx * end.tx + dz * end.tz);
+    return along >= -1e-4 && along <= PORTAL_STRAIGHT_M && Math.abs(dx * end.tz - dz * end.tx) <= end.radius;
+  }
+  const covers = (x: number, z: number): boolean => hasTile(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M)) ||
+    (x < -HALF_TILE_W && (onLead(x, z, e.sections[0]!, 1) || onLead(x, z, w.sections[w.sections.length - 1]!, -1)));
   const frame = (road: RealRoad, c: Sp070Carriageway): Sp070Frame => {
     const { stations, sections } = planCarriageway(pack, c);
     return { road, stations, sections };

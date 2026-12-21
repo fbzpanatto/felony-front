@@ -1,6 +1,11 @@
+import { camposAnime, camposWeight } from './graphics/campos-anime';
 import { cappedPixelRatio } from './graphics/render-scale';
+import { ORIGINAL } from './graphics/pixel-art-settings';
 import { PixelArtPass } from './graphics/pixel-art';
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
+import { AnimeOutput } from './graphics/anime-output';
+import { animeCoat } from './graphics/anime-coat';
+import { setCharacterStyle } from './graphics/anime-character';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -40,7 +45,11 @@ export interface PostFx {
 
 @Injectable({ providedIn: 'root' })
 export class PostProcessingService {
-  readonly pixelArt = signal(false);
+  readonly visualStyle = signal<'natural' | 'pixel' | 'anime'>('anime');
+  readonly pixelArt = Object.assign(computed(() => this.visualStyle() === 'pixel'), {
+    set: (enabled: boolean) => this.visualStyle.set(enabled ? 'pixel' : 'natural'),
+  });
+  readonly pixelSettings = signal(ORIGINAL);
   private pixels?: PixelArtPass;
   private regularRatio?: number;
   private regularFiltering = '';
@@ -52,6 +61,7 @@ export class PostProcessingService {
   private speedBlurPass!: ShaderPass;
   private speedBlur = 0;
   private outputPass?: ReturnType<typeof sceneOutput>;
+  private animePass!: AnimeOutput;
   private gradePass!: ShaderPass;
   public readonly fx: PostFx = { bloom: 1, contrast: 0, saturation: 0, grain: 0 };
   private renderer!: THREE.WebGLRenderer;
@@ -91,8 +101,17 @@ export class PostProcessingService {
 
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW / 2, bufH / 2), 0.15, 0.4, BLOOM.threshold);
     guardBloomInput(this.bloomPass);
+    // Anime stores material and distance tags in HDR alpha. Only add bloom to RGB.
+    const blend = this.bloomPass.blendMaterial;
+    blend.blendSrc = blend.blendDst = THREE.OneFactor;
+    blend.blendSrcAlpha = THREE.ZeroFactor;
+    blend.blendDstAlpha = THREE.OneFactor;
     this.composer.addPass(this.bloomPass);
     this.bloomPass.setSize(bufW / 2, bufH / 2);
+
+    // Read the scene depth before speed blur swaps the composer's buffers.
+    this.animePass = new AnimeOutput();
+    this.composer.addPass(this.animePass);
 
     this.speedBlurPass = new ShaderPass(SpeedBlurShader);
     this.composer.addPass(this.speedBlurPass);
@@ -147,6 +166,7 @@ export class PostProcessingService {
   }
 
   render(delta: number): void {
+    setCharacterStyle(this.scene, this.active && this.visualStyle() === 'anime');
     if (this.active && this.pixelArt()) {
       if (this.regularRatio === undefined) {
         const size = this.renderer.getSize(this._size);
@@ -157,19 +177,40 @@ export class PostProcessingService {
       const start = perfBegin();
       const pixels = this.pixels ??= new PixelArtPass();
       pixels.speedBlur(this.speedBlurLevel(), this.speedBlurPass.uniforms['center'].value);
-      pixels.render(this.renderer, this.scene, this.camera, this.night);
+      pixels.render(this.renderer, this.scene, this.camera, this.night, this.pixelSettings());
       perfEnd('post.scene', start);
       return;
     }
     if (this.regularRatio !== undefined) this.restoreOutput();
-    if (!this.active || !this.hasActivePasses()) {
+    const anime = this.visualStyle() === 'anime';
+    if (!this.active || (!anime && !this.hasActivePasses())) {
       const start = perfBegin();
       this.renderer.render(this.scene, this.camera);
       perfEnd('post.scene', start);
       return;
     }
     this.gradePass.uniforms['seed'].value = (this.gradePass.uniforms['seed'].value + 1) % 997;
-    this.composer.render(delta);
+    if (!anime) {
+      this.composer.render(delta);
+      return;
+    }
+    this.animePass.prepare(this.camera, this.composer.readBuffer, this.night, this.renderer.toneMappingExposure);
+    this.animePass.enabled = true;
+    this.outputPass!.enabled = false;
+    camposAnime.value = camposWeight(this.scene, this.camera);
+    animeCoat.value = true;
+    const blend = this.bloomPass.blendMaterial;
+    const previous = blend.blending;
+    blend.blending = THREE.CustomBlending;
+    try {
+      this.composer.render(delta);
+    } finally {
+      blend.blending = previous;
+      camposAnime.value = 0;
+      animeCoat.value = false;
+      this.outputPass!.enabled = true;
+      this.animePass.enabled = false;
+    }
   }
 
   /** Blur radial nas bordas: sobe devagar e cai rápido, para toques curtos no nitro não piscarem. */
@@ -276,6 +317,7 @@ export class PostProcessingService {
     this.ssrPass?.dispose();
     this.speedBlurPass?.dispose();
     this.outputPass?.dispose();
+    this.animePass?.dispose();
     this.outputPass = undefined;
     this.gradePass?.dispose();
     this.pixels?.dispose();

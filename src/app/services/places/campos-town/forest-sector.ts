@@ -13,20 +13,24 @@ const origin = new T.Vector3();
 const direction = new T.Vector3();
 const byDistance = (a: Tree, b: Tree) => a.distance - b.distance;
 
+// Near and far forest split on the same per-tree radius, so turning the camera never moves the seam.
+export const forestHandoff = { origin: new T.Vector3(), reach: { value: 300 } };
+
 export function forestSector(
   root: T.Group,
   group: T.Group,
   plants: ForestPlanting,
   assets: ForestAssets,
   mountain = 0,
-  highway = false
+  highway = false,
+  illustrated = false
 ) {
   const { trees, triangles: allowance } = plants;
   if (!trees.length) return;
   const bounds = new T.Box3();
   for (const t of trees) bounds.expandByPoint(t.base);
   bounds.expandByScalar(25);
-  if (assets.depth) attachForestShadows(group, trees, assets.depth, bounds);
+  if (assets.depth) attachForestShadows(group, trees, assets.depth, bounds, illustrated && !!assets.levels);
   function make(geo: T.BufferGeometry, mat: T.Material, capacity: number) {
     if (!capacity && assets.levels) return undefined;
     const mesh = new T.InstancedMesh(geo, mat, capacity);
@@ -57,7 +61,7 @@ export function forestSector(
   }
   const nearRange = 40 + 24 * mountain;
   const lowRange = 14 + 10 * mountain;
-  onChunkView(root, (camera, frustum, offset, focus, frame, scene) => {
+  onChunkView(root, (camera, frustum, offset, focus, frame, scene, view) => {
     const live = assets.levels && forestFrame(scene, assets);
     const stableView = keepsVisibleDetail(camera);
     live?.sector(offset, highway);
@@ -68,7 +72,10 @@ export function forestSector(
 
     if (focus) origin.copy(focus);
     else origin.copy(camera.position).sub(offset);
-    if (!frustum.intersectsBox(sectorBox.copy(crowns).translate(offset)) || bounds.distanceToPoint(origin) > 300) {
+    const reach = camera instanceof T.PerspectiveCamera ? Math.min(300, camera.far - 20) : 300;
+    forestHandoff.origin.copy(origin).add(offset);
+    forestHandoff.reach.value = reach;
+    if (!frustum.intersectsBox(sectorBox.copy(crowns).translate(offset)) || bounds.distanceToPoint(origin) > reach) {
       if (live) live.allowance += allowance;
       return;
     }
@@ -79,7 +86,7 @@ export function forestSector(
       sphere.radius = tree.height * 1.02;
       if (!frustum.intersectsSphere(sphere)) continue;
       tree.distance = origin.distanceTo(tree.base);
-      if (tree.distance <= 300) candidates.push(tree);
+      if (tree.distance <= reach) candidates.push(tree);
     }
     candidates.sort(byDistance);
     const count = Math.min(candidates.length, Math.floor(allowance / 2));
@@ -106,7 +113,7 @@ export function forestSector(
         if (coverage > 0 && coverage < 1) spare -= 2;
       }
       if (live && t.model < 3) {
-        live.tree(t, (coverage > 0 ? costs[t.model] : 0) + (coverage < 1 ? 2 : 0));
+        live.tree(t, (coverage > 0 ? costs[t.model] : 0) + (coverage < 1 ? 2 : 0), illustrated && view.anime);
         continue;
       }
       treeAllowance -= coverage ? costs[t.model] : 2;

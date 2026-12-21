@@ -5,6 +5,7 @@ import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-desc
 import { MathUtils, Vector3 } from 'three';
 import { railCellKey } from '../real-road/road-rails';
 import { RAIL_OFFSET, ROAD_BED_M, type RoadSection } from '../real-road/real-road';
+import type { TownEdgePaint } from './town-markings';
 import type { TownPack } from './town-pack';
 import type { TownBarriers } from './town-walls';
 
@@ -43,7 +44,7 @@ interface Segment {
   boulevard: boolean;
 }
 
-function tip(section: RoadSection, side: Side): End {
+export function tip(section: RoadSection, side: Side): End {
   const reach = side * (section.radius + RAIL_OFFSET);
   const x = section.p.x + section.tz * reach, z = section.p.z - section.tx * reach;
   return { x, z, section, key: Math.round(x * 1000) * 2 ** 25 + Math.round(z * 1000) };
@@ -189,7 +190,8 @@ export class TownCorners {
   private readonly starts = new Map<number, Segment>();
   private readonly ends = new Map<number, Segment>();
 
-  constructor(private readonly pack: TownPack, private readonly blocked: Map<RoadSection, number>) {}
+  constructor(private readonly pack: TownPack, private readonly blocked: Map<RoadSection, number>,
+      private readonly paint: TownEdgePaint) {}
 
   add(a: RoadSection, b: RoadSection, side: Side, local: boolean, median: boolean, boulevard: boolean) {
     // Orient both edges with the pavement on the same side.
@@ -216,6 +218,7 @@ export class TownCorners {
       if (s.local) this.hide(s.owner,s.side);
       removed.add(s);
     }
+    for (let i = 1; i < arc.length; i++) this.paint.add(tip(arc[i-1], 1), tip(arc[i], 1));
     if (!incoming.local) return;
     for (let i = 0; i < arc.length - 1; i++) {
       this.hide(arc[i], -1);
@@ -343,7 +346,9 @@ export class TownCorners {
       }
     }
     for (const s of this.starts.values()) {
-      if (!s.local || removed.has(s)) continue;
+      if (removed.has(s)) continue;
+      this.paint.add(s.start, s.end);
+      if (!s.local) continue;
       const x = (s.start.x+s.end.x)/2, z = (s.start.z+s.end.z)/2;
       const crossing = capivariGateMargin(x,z) > 0 || squareEntrance(x,z) > 0;
       barriers.add(s.start.x,s.start.z,s.end.x,s.end.z,

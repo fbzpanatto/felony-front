@@ -1,3 +1,9 @@
+import { animeCoat } from './anime-coat';
+import { bindSceneInk } from './anime-light';
+import { bindHorizon } from './coat-horizon';
+import { bindSkyReflection, captureSkyShadow } from './anime-reflection';
+import { bindCampos } from './campos-anime';
+import { lakePaint } from './campos-scenery';
 import { pixelCoat } from './pixel-coat';
 import { pixelMirror, pixelWaves, waterLight } from './pixel-water';
 import { lightDeclarations, shore } from './reflected-lights';
@@ -10,6 +16,8 @@ const waves = `
   vec2 waterSlope = vec2(0.0);
   float bankShade;
   float waveMark = 0.;
+  float waterStreak = 0.;
+  float shoreFoam = 0.;
   float current = smoothstep(.03,.44,length(vWaterFlow));
   {
     vec2 wind = vec2(waterPoint.x - waterPoint.y, waterPoint.y + waterPoint.x) * 0.7071;
@@ -20,9 +28,19 @@ const waves = `
       float other = fract(t+.5);
       float blend = abs(2.0*t-1.0);
       vec2 velocity = vWaterFlow * mix(.55,1.0,waterDepth);
+      if (pixelWater || animeWater) {
+        blend = smoothstep(0.,1.,blend);
+        velocity = vWaterFlow * mix(.26,1.,smoothstep(.02,.65,waterDepth));
+      }
       vec2 a = waterPoint - velocity*(4.0*t-2.0);
       vec2 b = waterPoint - velocity*(4.0*other-2.0);
       swell = mix(texture2D(landFields,a/38.0),texture2D(landFields,b/38.0),blend);
+      if (pixelWater || animeWater) {
+        vec2 crossFlow = vec2(-vWaterFlow.y,vWaterFlow.x);
+        vec2 drift = crossFlow * (swell.r - .5) * .28;
+        a += drift + velocity * (.84*t - .42);
+        b += drift + velocity * (.84*other - .42);
+      }
       ripple = mix(texture2D(landFields,a/12.0),texture2D(landFields,b/12.0),blend);
     } else {
       #ifdef OPEN_SEA
@@ -43,6 +61,27 @@ const waves = `
     waterSlope *= 1. - .52 * shallows;
     if (pixelWater) {
       ${pixelWaves}
+    } else if (animeWater) {
+      vec2 phase = vec2(dot(wind,vec2(.076,.39)),dot(wind,vec2(-.15,.66)))
+        + vec2(.33,.22) * swell.rg - vec2(19.,31.) * waterPhase;
+      vec2 waves = sin(6.2831853 * fract(phase)) * (1. - smoothstep(vec2(.09),vec2(.45),fwidth(phase)));
+      float roll = dot(waves,vec2(.64,.36)) * (1. - current);
+      waterSlope += vec2(.016,.031) * roll * (1. - .71 * shallows);
+      float depthInk = clamp(waterDepth + (variation - .5) * .12 * bankShade, 0., 1.);
+      float deep = smoothstep(.09,.81,depthInk);
+      vec3 bed = mix(vec3(.128,.109,.054), vec3(.039,.139,.114), smoothstep(.0,.18,depthInk));
+      vec3 pool = mix(vec3(.009,.050,.088),vec3(.018,.076,.071),current);
+      waveMark = smoothstep(.43,.57,swell.r + .15 * (ripple.g - .5) + .09 * roll);
+      diffuseColor.rgb = mix(bed,pool,deep) * (.87 + .23 * waveMark);
+      float crest = waterSlope.y - .43 * waterSlope.x;
+      float aa = max(.007,.55 * fwidth(crest));
+      waterStreak = smoothstep(.041-aa,.041+aa,crest) * smoothstep(.37,.61,ripple.r) * min(1.,.019/aa);
+      float wetLine = waterDepth - (.035 + .032 * (swell.r - .5) + .019 * (ripple.r - .5) + .009 * roll);
+      float width = max(.004,.6 * fwidth(wetLine));
+      shoreFoam = (1. - smoothstep(.009-width,.009+width,abs(wetLine))) * min(1.,.011/width)
+        * smoothstep(.32,.62,variation);
+      waterSlope *= mix(.66,1.,deep) * (.88 + .21 * waveMark);
+      roughnessFactor = .23 + .085 * current + .12 * shallows;
     } else {
       vec3 basin = mix(vec3(.009,.029,.032),vec3(.028,.073,.061),swell.r);
       basin = mix(basin, vec3(.048,.071,.043), .48 * current);
@@ -72,14 +111,22 @@ const reflection = `
       vec3 mirror = sky * mix(vec3(.32,.49,.68), vec3(.83,.98,1.06), horizon);
       vec3 canopy = sky * vec3(.095,.156,.099);
       mirror = mix(mirror,canopy,bank);
+      float alignment = dot(reflected,inkSource.xyz);
       outgoingLight = mix(outgoingLight, mirror, min(.88, fresnel + .16 * horizon));
+      ${lakePaint}
     }
   }
 `;
 
 export function waterSurface(shader: WebGLProgramParametersWithUniforms, coverage: string, finish = ''): void {
+  bindCampos(shader);
+  bindSceneInk(shader);
+  bindSkyReflection(shader);
+  bindHorizon(shader);
+  captureSkyShadow(shader);
   shader.uniforms['waterPhase'] = waterPhase;
   shader.uniforms['pixelWater'] = pixelCoat;
+  shader.uniforms['animeWater'] = animeCoat;
   shader.uniforms['waterLight'] = waterLight;
   if (finish) {
     shader.uniforms['villageCount'] = shore.count;
@@ -92,6 +139,7 @@ export function waterSurface(shader: WebGLProgramParametersWithUniforms, coverag
   shader.fragmentShader = `
     varying vec2 vWaterFlow;
     uniform float waterPhase;
+    uniform bool animeWater;
     uniform vec4 waterLight;
     #ifdef OPEN_SEA
       const bool pixelWater = false;

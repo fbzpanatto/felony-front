@@ -1,9 +1,13 @@
+import { bindCampos } from '../../graphics/campos-anime';
+import { bindSceneInk } from '../../graphics/anime-light';
+import { streetPaint } from './anime-village';
 import { pilotNightUniforms } from '../../graphics/pilot-night';
 import { pixelCoat as pixelArt } from '../../graphics/pixel-coat';
 import { pixelAsphalt } from './pixel-pavement';
-import { beamPose, beamShape, streetLights } from './town-headlights';
+import { beamPose, beamPower, beamShape, streetLights } from './town-headlights';
 import { stoneFinish, stoneMaps } from './town-stone';
 import { sidewalkFinish } from './town-sidewalk';
+import { pixelAsphaltSurface } from '../../graphics/pixel-surface';
 import * as THREE from 'three';
 import { makeCanvas } from '../../graphics/canvas-texture';
 import { asphaltAge, dryPavement, highwayFinish } from '../real-road/pavement-finish';
@@ -84,6 +88,7 @@ const streetFinish = `
       float age = 1.0 + 0.81 * grit + 0.29 * mottling + repair * urban * (1.16 + 0.65 * mottling)
         + 0.26 * faded + 0.32 * weathering - track * (0.08 + 0.26 * rubber);
       diffuseColor.rgb *= age * mix(vec3(1.), vec3(1.25,1.14,1.06), urban);
+      ${streetPaint}
       ${pixelAsphalt}
     } else {
       float worn = clamp(0.12 + 0.13 * urban + 0.45 * grit + 0.25 * mottling, 0., 0.7);
@@ -111,10 +116,13 @@ export function townAsphalt(base: THREE.MeshStandardMaterial, summit: AsphaltAnc
   if (cached) return cached;
   const material = base.clone();
   material.onBeforeCompile = shader => {
+    bindCampos(shader);
+    bindSceneInk(shader);
     stoneMaps(shader, paving);
     shader.uniforms['pixelStreet'] = pixelArt;
     shader.uniforms['streetNight'] = pilotNightUniforms.uStreet;
     shader.uniforms['beamPose'] = { value: beamPose };
+    shader.uniforms['beamPower'] = beamPower;
     shader.uniforms['beamShape'] = { value: beamShape };
     shader.uniforms['streetRepairs'] = { value: repairMap() };
     shader.uniforms['laneWidth'] = { value: LANE_WIDTH };
@@ -128,7 +136,7 @@ export function townAsphalt(base: THREE.MeshStandardMaterial, summit: AsphaltAnc
         vBorder = uv;
         vStreet = vec3(position.xz, kind);
       `);
-    shader.fragmentShader = 'uniform bool pixelStreet; uniform sampler2D streetRepairs; uniform float laneWidth, streetNight; uniform vec4 summit, beamPose, beamShape; varying vec3 vStreet; varying vec2 vBorder;\n' + shader.fragmentShader
+    shader.fragmentShader = 'uniform bool pixelStreet; uniform sampler2D streetRepairs; uniform float laneWidth, streetNight, beamPower; uniform vec4 summit, beamPose, beamShape; varying vec3 vStreet; varying vec2 vBorder;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `
         #include <color_fragment>
         ${streetFinish}
@@ -147,6 +155,7 @@ export function townAsphalt(base: THREE.MeshStandardMaterial, summit: AsphaltAnc
         #include <opaque_fragment>
       `);
     shader.fragmentShader = dryPavement(shader.fragmentShader);
+    pixelAsphaltSurface(shader, 'vStreet.z > .5 && vStreet.z < 1.5 ? 1. : 0.');
   };
   finishes.set(summit, material);
   return material;

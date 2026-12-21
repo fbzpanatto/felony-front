@@ -10,6 +10,32 @@ export const treeAlbedo = `
   diffuseColor.rgb = mix(leaf, wood, bark);
 `;
 
+export const leafNoise = `
+  float leafHash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float leafNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3. - 2. * f);
+    return mix(mix(mix(leafHash(i), leafHash(i + vec3(1, 0, 0)), f.x), mix(leafHash(i + vec3(0, 1, 0)), leafHash(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(leafHash(i + vec3(0, 0, 1)), leafHash(i + vec3(1, 0, 1)), f.x), mix(leafHash(i + vec3(0, 1, 1)), leafHash(i + 1.), f.x), f.y), f.z);
+  }
+`;
+
+// The crowns are solid meshes: notch them where they turn edge-on and split the leaves into lit and shaded clumps.
+// leafPos is in metres and fixed to the world, so the pattern never swims as the camera moves.
+export const leafBreakup = `
+  float foliage = 1. - bark;
+  float clump = .62 * leafNoise(leafPos * 1.7) + .38 * leafNoise(leafPos * 4.6);
+  vec3 toEye = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition);
+  #ifndef LEAF_NORMAL
+    #define LEAF_NORMAL vNormal
+  #endif
+  float rim = 1. - smoothstep(.08, .55, abs(dot(normalize(LEAF_NORMAL), toEye)));
+  if (foliage > .5 && clump < (.78 - .29 * camposAnime) * rim) discard;
+  float wash = mix(.58, 1.32, smoothstep(.25, .8, clump));
+  float daub = .67 + .38 * smoothstep(.34,.41,clump) + .42 * smoothstep(.59,.65,clump);
+  diffuseColor.rgb *= mix(1., mix(wash,daub,camposAnime), foliage);
+`;
+
 export function prepareCanopy(geometry: BufferGeometry, name: string): void {
   const start = name === 'araucaria' ? .61 : name === 'pinheiro' ? .10 : .34;
   if (name === 'araucaria') shapeAraucaria(geometry);

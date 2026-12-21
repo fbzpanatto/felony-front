@@ -1,4 +1,4 @@
-import type { GuardPost } from './guard-post';
+import { serraPost, type GuardPost } from './guard-post';
 import * as THREE from 'three';
 import { hash3 } from '../../../models/utils';
 import { FICUS, PINE } from '../../city/flora';
@@ -45,7 +45,8 @@ export interface RoadPlantBatch {
 
 export function roadLandscape(road: RealRoad, rect: RoadRect,
   floor: (x: number, z: number) => number, spans: readonly number[], materials: Record<string, THREE.Material>,
-  skipEdge?: (section: RoadSection, side: -1 | 1) => boolean, canPlant?: (x: number, z: number) => boolean, tree?: RoadTree, verge?: RoadVerge, plants?: RoadPlantBatch, post?: GuardPost) {
+  skipEdge?: (section: RoadSection, side: -1 | 1) => boolean, canPlant?: (x: number, z: number) => boolean, tree?: RoadTree, verge?: RoadVerge, plants?: RoadPlantBatch, post?: GuardPost,
+  serraRoot?: THREE.Group) {
   const { ix, iz, sizeX, sizeZ } = rect;
   const group = new THREE.Group();
   const shadows: number[] = [], tones: number[] = [], indices: number[] = [];
@@ -190,11 +191,14 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
       const y = THREE.MathUtils.lerp(a.p.y,b.p.y,t);
       const yaw = Math.atan2(THREE.MathUtils.lerp(a.tx,b.tx,t), THREE.MathUtils.lerp(a.tz,b.tz,t));
       if (post) place(post.geometry, 0xffffff, x,y,z, 1,1,1, yaw + (side < 0 ? Math.PI : 0), 0, 'guard-post', post.material);
-      else place(box, 0x828889, x,y-.35,z, .2,2.56,.15,yaw);
+      else place(box, 0x828889, x,y-.35,z, .2,2.56,.15,yaw,0,serraRoot ? 'guard-post' : box.uuid);
     }
   }
-  for (const { geometry, material, matrices, colors } of batches.values()) {
+  for (const [key, { geometry, material, matrices, colors }] of batches) {
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+    if (serraRoot && key === 'guard-post' && material instanceof THREE.MeshStandardMaterial) {
+      serraPost(serraRoot, mesh, material);
+    }
     mesh.receiveShadow = true;
     const color = new THREE.Color();
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));

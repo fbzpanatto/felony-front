@@ -112,9 +112,13 @@ export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(w
   for (const path of paths) {
     const link = links[path.id];
     const choices = exits.get(link.end) ?? [];
+    // At a one-way split only the arriving arm can feed its own reverse lane.
+    const arms = streets.get(link.end);
+    const soleArrival = arms && !net.portals.has(link.end) &&
+      arms.filter(arm => !arm.road.oneWay || arm.b === link.end).length === 1;
     const next = choices.filter(id => {
       if (link.end === ENTRANCE_SPLIT && Math.abs(paths[id].xs[0]-path.xs.at(-1)!) > .01) return false;
-      return links[id].first !== link.last || choices.length === 1;
+      return links[id].first !== link.last || choices.length === 1 || soleArrival;
     });
     path.succ = path.prefer = Int32Array.from(next);
     path.terminal = next.length === 0;

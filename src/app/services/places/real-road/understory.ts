@@ -6,7 +6,7 @@ import type { ForestAssets } from '../campos-town/forest-assets';
 import { forestFrame } from '../campos-town/forest-frame';
 
 type Floor = (x: number, z: number) => number;
-type Plant = { base: T.Vector3; height: number; model: 4 | 6; yaw: number; tone: T.Color; distance: number };
+type Plant = { base: T.Vector3; height: number; model: 4 | 6; yaw: number; tone: T.Color; distance: number; fern?: Plant };
 const spacing = 4;
 const profiles = {
   garden: { fade: 62, range: 85 },
@@ -39,15 +39,23 @@ export class Understory {
     // Both GLBs have empty space below the roots in their normalized bounds.
     const base = new T.Vector3(x,y-height*.22,z);
     patch.bounds.expandByPoint(base);
-    patch.plants.push({base,height,model,yaw,tone,distance:0});
+    const plant: Plant = {base,height,model,yaw,tone,distance:0};
+    if (this.habitat === 'bank' && model === 6) {
+      const shelter = .5 + .29 * Math.sin(.084*x + .039*z) + .21 * Math.cos(.091*z - .053*x);
+      if (shelter > .63 + .22 * warm && dx*dx + dz*dz < .44) {
+        plant.fern = {base,height,model:4,yaw,tone:new T.Color(.72+.24*warm,.59,.79),distance:0};
+      }
+    }
+    patch.plants.push(plant);
   }
 
-  attach(root: T.Group, assets: ForestAssets) {
+  attach(root: T.Group, assets: ForestAssets, illustratedBank: boolean | 'anime-only' = false) {
     if (!this.patches.size || !assets.levels || !assets.groundCover) return;
     for (const patch of this.patches.values()) patch.bounds.expandByScalar(2);
     const { fade,range } = profiles[this.habitat];
     const bank = this.habitat === 'bank';
-    onChunkView(root,(camera,frustum,offset,focus,_frame,scene) => {
+    onChunkView(root,(camera,frustum,offset,focus,_frame,scene,cull) => {
+      if (illustratedBank === 'anime-only' && !cull.anime) return;
       const live = forestFrame(scene,assets);
       if (!live) return;
       if (focus) eye.copy(focus);
@@ -55,7 +63,7 @@ export class Understory {
       const view = camera.matrixWorldInverse.elements;
       const scale = camera.projectionMatrix.elements[5] * .5;
       const perspective = camera instanceof T.PerspectiveCamera;
-      live.sector(offset);
+      live.sector(offset, illustratedBank === 'anime-only');
       for (const { bounds,plants } of this.patches.values()) {
         if (bounds.distanceToPoint(eye) > range || !frustum.intersectsBox(patchBox.copy(bounds).translate(offset))) continue;
         for (const plant of plants) {
@@ -74,8 +82,9 @@ export class Understory {
             coverage *= T.MathUtils.smoothstep(screenHeight,.019,.031);
             if (coverage <= .01) continue;
           }
-          plant.distance = distance;
-          live.low(plant,coverage);
+          const visible = cull.pixelArt && plant.fern ? plant.fern : plant;
+          visible.distance = distance;
+          live.low(visible,coverage,illustratedBank && cull.anime && visible.model === 6);
         }
       }
     });

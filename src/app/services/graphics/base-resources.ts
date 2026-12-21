@@ -74,6 +74,7 @@ export function buildSky(): SkyResources {
     depthWrite: false,
     uniforms: {
       pixelSky: pixelCoat,
+      pixelAtmosphere: { value: new THREE.Vector2() },
       ridgeMap: { value: ridgeMap() },
       canopyMap: { value: canopyMap() },
       skyOrigin: { value: new THREE.Vector3() },
@@ -211,6 +212,14 @@ export function buildSky(): SkyResources {
         float sunDisc = smoothstep(0.99970, 0.99982, sd) * sunVis;
         float sunHalo = pow(sd, 1100.0) * 0.9 + pow(sd, 140.0) * 0.08;
         vec3 sunTint = mix(sunColor, vec3(1.0, 0.96, 0.88), 0.5);
+        if (pixelSky) {
+          sunDisc = step(0.99955, sd) * sunVis;
+          sunHalo = floor((pow(sd, 900.0) * 0.9 + pow(sd, 90.0) * 0.14) * 5.0 + 0.5) / 5.0;
+          vec3 across = normalize(cross(sunN, abs(sunN.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
+          float spoke = atan(dot(dir, cross(across, sunN)), dot(dir, across)) * 1.9099 + time * 0.004;
+          float reach = floor(smoothstep(0.9925, 0.998, sd) * 3.0) / 3.0;
+          col += sunTint * step(0.62, fract(spoke)) * reach * (1.0 - sunDisc) * sunLow * sunVis * 0.45;
+        }
         col += sunTint * sunHalo * (0.35 + sunLow * 0.85) * sunVis;
         col += sunTint * sunDisc * 5.0;
 
@@ -222,10 +231,11 @@ export function buildSky(): SkyResources {
         col += moonColor * craters * moonDisc * 2.0;
         col += moonColor * (pow(md, 520.0) * 0.55 + pow(md, 36.0) * 0.06) * moonVis;
 
+        float ridgeCover = 0.0;
         ${mountainHorizon}
         float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
         if (!pixelSky) col += (dither - 0.5) / 255.0;
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col, pixelSky ? 1.0 - ridgeCover : 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

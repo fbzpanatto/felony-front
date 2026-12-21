@@ -7,19 +7,22 @@ import { worldOriginUniform } from '../../graphics/render-origin';
 
 const direction = new Vector3();
 const source = new Vector4(0,0,0,0);
+export const beamPower = { value: 1 };
 export const beamPose = new Vector4();
 export const bodyShape = new Vector4(0,0,0,0);
 export const beamShape = new Vector4(0,0,0,0);
 
-export function updateTownHeadlights(car: Vehicle, town: TownWorld | null | undefined, enabled: boolean): void {
+export function updateTownHeadlights(car: Vehicle, town: TownWorld | null | undefined, level: number): void {
+  beamPower.value = level;
   bodyShape.z = beamShape.z = 0;
   source.set(0,0,0,0);
   const beam = car.beam;
   if (!beam) return;
-  beam.visible = enabled && car.role === 'player';
+  beam.visible = level > 0 && car.role === 'player';
   if (car.isStored || !beam.visible || !car.mesh?.visible) return;
   const { position } = car.mesh;
-  const x = position.x - CAMPOS_TOP.x, z = position.z - CAMPOS_TOP.z;
+  const origin = town?.origin ?? CAMPOS_TOP;
+  const x = position.x - origin.x, z = position.z - origin.z;
   const lamp = beam.children[0];
   if (!lamp) return;
   renderedForward(car.mesh, direction);
@@ -43,7 +46,7 @@ const profile = `
     vec2 spread = 1. - smoothstep(width * .18, width, across);
     float reach = smoothstep(0., .09, d) * (1. - smoothstep(.60,1.,d)) / (1. + 3.*d*d);
     float lamps = spread.x + (beamShape.y > 0. ? spread.y : 0.);
-    vec3 flux = vec3(1.,.87,.69) * reach * lamps;
+    vec3 flux = vec3(1.,.87,.69) * reach * lamps * beamPower;
 `;
 
 export const streetLights = `
@@ -55,7 +58,7 @@ export const streetLights = `
     }
   }`;
 
-export const bodyBeam = `
+const vehicleBeam = (response: string) => `
   if (beamShape.z > 0.) {
     vec3 offset = (cameraPosition + (origin.xyz - source.xyz)) - vViewPosition * mat3(viewMatrix);
     vec2 delta = offset.xz;
@@ -67,17 +70,26 @@ export const bodyBeam = `
       vec3 reflection = reflect(-lightDir,normal);
       float alignment = saturate(dot(reflection,geometryViewDir));
       float shine = .15 * pow4(pow4(alignment)) + .024 * pow2(alignment) + .012 * pow2(incidence);
-      outgoingLight += flux * cutoff * incidence * (.95 * diffuseColor.rgb + shine);
+      outgoingLight += flux * cutoff * incidence * (${response});
     }
   }`;
 
+export const bodyBeam = vehicleBeam('.95 * diffuseColor.rgb + shine');
+export const characterBeam = vehicleBeam('.82 * diffuseColor.rgb');
+export const glassBeam = vehicleBeam('.08 * diffuseColor.rgb + shine + .32 * pow4(pow4(pow2(alignment)))');
+
 export function applyBodyLights(shader: WebGLProgramParametersWithUniforms): void {
+  bindVehicleBeam(shader, bodyBeam);
+}
+
+export function bindVehicleBeam(shader: WebGLProgramParametersWithUniforms, beam: string): void {
+  shader.uniforms['beamPower'] = beamPower;
   shader.uniforms['origin'] = worldOriginUniform;
   shader.uniforms['source'] = { value: source };
   shader.uniforms['beamPose'] = { value: beamPose };
   shader.uniforms['beamShape'] = { value: bodyShape };
-  shader.fragmentShader = 'uniform vec4 origin, source, beamPose, beamShape;\n' +
-    shader.fragmentShader.replace('#include <opaque_fragment>', bodyBeam + '\n#include <opaque_fragment>');
+  shader.fragmentShader = 'uniform float beamPower; uniform vec4 origin, source, beamPose, beamShape;\n' +
+    shader.fragmentShader.replace('#include <opaque_fragment>', beam + '\n#include <opaque_fragment>');
 }
 
 function receiveLight(material: Material): void {

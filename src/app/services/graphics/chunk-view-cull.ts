@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { STATIC_SHADOW } from './shadow-cache';
 
 type ViewUpdate = (camera: THREE.Camera, frustum: THREE.Frustum, offset: THREE.Vector3, focus: THREE.Vector3 | undefined, frame: number, scene: THREE.Scene, view: ChunkViewCull) => void;
-type ViewEnd = (camera: THREE.Camera, frustum: THREE.Frustum) => void;
+type ViewEnd = (camera: THREE.Camera, frustum: THREE.Frustum, anime: boolean) => void;
 const completed = new WeakMap<THREE.Scene, Set<ViewEnd>>();
 
 export function afterChunkViews(scene: THREE.Scene, callback: ViewEnd) {
@@ -67,7 +67,12 @@ export class ChunkViewCull {
     return this.roots;
   }
 
-  hide(scene: THREE.Scene, camera: THREE.Camera, focus?: THREE.Vector3): void {
+  pixelArt = false;
+  anime = false;
+
+  hide(scene: THREE.Scene, camera: THREE.Camera, focus?: THREE.Vector3, pixelArt = false, anime = false): void {
+    this.pixelArt = pixelArt;
+    this.anime = anime;
     this.frame++;
     camera.updateMatrixWorld();
     _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -86,7 +91,7 @@ export class ChunkViewCull {
       }
       this.hidePart(root);
     }
-    completed.get(scene)?.forEach(finish => finish(camera, _frustum));
+    completed.get(scene)?.forEach(finish => finish(camera, _frustum, anime));
   }
 
   hidePart(part: THREE.Object3D): void {

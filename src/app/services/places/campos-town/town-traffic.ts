@@ -176,6 +176,8 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
       for (const target of exits(id)) {
         if (target >= roads.length) continue;
         const turn = connect(paths[id], paths[target], paths.length, junctions.length);
+        // Coincident one-way endpoints cannot carry a zero-length reversal.
+        if (!turn && Math.cos(paths[id].angle.at(-1)! - paths[target].angle[0]) < 0) continue;
         if (turn) {
           turns.push(turn);
           paths.push(turn);

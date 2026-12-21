@@ -4,10 +4,10 @@ import { createSceneLights, SunShadowFollow } from './scene-rig';
 import { shadowTrial, softenShadowBoundary } from './sun-trial';
 
 describe('Sun shadow trial', () => {
-  it('defaults to hybrid shadows and preserves explicit comparison modes', () => {
-    expect(shadowTrial('')).toBe('hybrid');
-    expect(shadowTrial('?world=campos')).toBe('hybrid');
-    expect(shadowTrial('?shadows=other')).toBe('hybrid');
+  it('defaults to dynamic shadows and preserves explicit comparison modes', () => {
+    expect(shadowTrial('')).toBe('dynamic');
+    expect(shadowTrial('?world=campos')).toBe('dynamic');
+    expect(shadowTrial('?shadows=other')).toBe('dynamic');
     expect(shadowTrial('?shadows=fixed')).toBe('fixed');
     expect(shadowTrial('?shadows=dynamic')).toBe('dynamic');
     expect(shadowTrial('?shadows=hybrid')).toBe('hybrid');

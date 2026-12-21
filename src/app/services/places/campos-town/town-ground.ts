@@ -1,3 +1,6 @@
+import { bindCampos } from '../../graphics/campos-anime';
+import { hillsidePaint } from './anime-meadow';
+import { pixelGround } from '../../graphics/pixel-ground';
 import { domingosPaving, domingosTile, chavesPaving, chavesTile, gazeboTile, capivariTile, gazeboPaving, lakePaving } from './park-surfaces';
 import { stoneFinish, stoneMaps } from './town-stone';
 import { townGrass } from './town-habitat';
@@ -9,23 +12,33 @@ import { roadGroundMaterial, roadTerrain } from '../real-road/road-mesh';
 import type { TownTile } from './town-pack';
 import type { TownWorld } from './town-world';
 
-export function townGroundMaterial(materials: Record<string, THREE.Material>, overlay: THREE.Texture, tile: TownTile) {
+const features = `
+      vec2 tileUv = (vGround.xz - townCenter) * vec2(1., -1.) / vec2(textureSize(townFeatures, 0)) + 0.5;
+      vec4 feature = texture2D(townFeatures, tileUv);
+`;
+
+export function townGroundMaterial(materials: Record<string, THREE.Material>, overlay: THREE.Texture, tile: TownTile, trial = false) {
   const base = roadGroundMaterial(materials,true);
   const material = base.clone();
   material.defines = { ...base.defines };
+  if (trial) material.defines['MEADOW_TRIAL'] = 1;
   const paving = materials['apron'] as THREE.MeshStandardMaterial | undefined;
   const pavingCode = domingosTile(tile) ? domingosPaving : chavesTile(tile) ? chavesPaving : gazeboTile(tile) ? gazeboPaving : capivariTile(tile) ? lakePaving : '';
   material.customProgramCacheKey = () => 'town-ground-' + pavingCode;
   material.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer);
+    bindCampos(shader);
+    shader.fragmentShader = shader.fragmentShader.replace(pixelGround, hillsidePaint + pixelGround);
     shader.uniforms['townFeatures'] = { value: overlay };
     shader.uniforms['townCenter'] = { value: new THREE.Vector2(tile.i * W, tile.j * D) };
     stoneMaps(shader, paving);
     shader.fragmentShader = 'uniform sampler2D townFeatures; uniform vec2 townCenter;\n' + shader.fragmentShader;
+    if (trial) {
+      shader.fragmentShader = shader.fragmentShader.replace(pixelGround, features + pixelGround);
+    }
     shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      vec2 tileUv = (vGround.xz - townCenter) * vec2(1., -1.) / vec2(textureSize(townFeatures, 0)) + 0.5;
-      vec4 feature = texture2D(townFeatures, tileUv);
+      ${trial ? '' : features}
       vec2 pavingPosition = vGround.xz;
       vec3 accessMask = feature.rgb;
       ${stoneFinish}

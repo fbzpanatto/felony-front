@@ -1,11 +1,12 @@
-import { markingGaps } from './town-markings';
+import { markingGaps, TownEdgePaint } from './town-markings';
 import { TownGrade } from './town-grade';
-import { TownCorners } from './town-corners';
+import { tip, TownCorners } from './town-corners';
 import { roundInnerKerbs } from './town-cross-sections';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
 import { MathUtils, Vector2, Vector3 } from 'three';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { ENTRANCE_SPLIT as SPLIT, type TownPack, type TownSpan, type TownTile } from './town-pack';
+import type { EdgePaint } from '../real-road/road-border';
 import type { TownBarriers } from './town-walls';
 
 const sides = [-1, 1] as const;
@@ -97,7 +98,7 @@ function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>,
     b.gap ? MathUtils.smoothstep((1-t) * length - b.gap, 0, 2) : 1,
   );
   const lanes = crossing ? 1 : span.road.lanes;
-  const divider = span.road.oneWay && span.road.lanes === 2 ? span.laneWidth : 0;
+  const divider = span.road.oneWay && span.road.lanes >= 2 ? span.laneWidth * span.road.lanes / 2 : 0;
   const layout = { radius, lanes, travelLanes: span.road.oneWay ? lanes : lanes / 2, divider, structure: span.road.bridge && span.road.bridge !== 'no' ? 'bridge' : 'road' };
   return { p, tx: tangent.x, tz: tangent.z, radius, meters, layout, divider, trackWeight, pavementBands: bands, leftCut: 0, rightCut: 0 };
 }
@@ -109,7 +110,7 @@ export interface TownRoad {
   caps: Map<number, RoadSection>;
   forks: RoadSection[][];
   parapet: (x: number, z: number) => number;
-  edgeLine: (s: RoadSection, side: -1 | 1) => number;
+  edgeLine: (s: RoadSection, side: -1 | 1) => EdgePaint;
   walkWidth: (s: RoadSection, side: -1 | 1) => number;
   laneCount: (s: RoadSection) => number;
   stripe: (s: RoadSection, offset: number) => boolean;
@@ -123,7 +124,8 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   const widths = new Map<RoadSection, TownSpan>();
   const rings = new Set<RoadSection>();
   const blocked = new Map<RoadSection, number>();
-  const corners = new TownCorners(pack, blocked);
+  const paint = new TownEdgePaint();
+  const corners = new TownCorners(pack, blocked, paint);
   const caps = new Map<number, RoadSection>();
   const cap = (node: number, s: RoadSection) => {
     const radius = Math.min(s.radius, pack.capRadius(node));
@@ -168,9 +170,9 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
         spans.push(sections.length - 1);
         sections.push(next);
         widths.set(prev, span);
-        if (span.road.junction === 'roundabout') rings.add(prev).add(next);
         if (fork) fork.push(span.dz < 0 ? prev : next);
       }
+      if (span.road.junction === 'roundabout') rings.add(prev).add(next);
       run.push(next);
       pending.push([prev, next, local, !!fork && prev.p.z > -73, span.road.lanes === 4]);
       prev = next;
@@ -184,6 +186,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   const approaches = spans.length;
   const normal = new Vector2();
   yield* corners.finish(sections, spans, barriers);
+  paint.finish(pack, rings);
   // A removed median still needs asphalt and wheel support between the two axes.
   for (let j = 0; j < approaches; j++) {
     if (j && j % 128 === 0) yield;
@@ -214,11 +217,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     }
   }
   function edgeLine(s: RoadSection, side: -1 | 1) {
-    const reach = side * (s.radius + RAIL_OFFSET);
-    // Allow for the chord between samples and the paint width at tight returns.
-    const room = pack.clearance(s.p.x + s.tz*reach, s.p.z - s.tx*reach, RAIL_OFFSET, !rings.has(s));
-    const correction = MathUtils.clamp(RAIL_OFFSET - room + .13, 0, .81);
-    return side * (s.radius - EDGE_INSET + correction);
+    return paint.at(tip(s, side).key);
   }
   function walkWidth(s: RoadSection, side: -1 | 1) {
     const reach = side * (s.radius + RAIL_OFFSET);

@@ -268,8 +268,10 @@ function* chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070
     const after = runs[r + 1];
     if (!after) return;
     for (let lane = 0; lane < run.n; lane++) link(r, lane, chains[rows[r + 1]![Math.min(lane, after.n - 1)]!]!, `b${r}.${lane}`);
-    if (after.n <= run.n || !holdsPlaza(after)) return;
-    for (let t = run.n; t < after.n; t++) link(r, run.n - 1, chains[rows[r + 1]![t]!]!, `b${r}.f${t}`);
+    if (after.n <= run.n) return;
+    const portal = chains[rows[r + 1]![0]!]!.endKey !== null;
+    if (!portal && !holdsPlaza(after)) return;
+    for (let t = run.n; t < after.n; t++) link(r, run.n - 1, chains[rows[r + 1]![t]!]!, `b${r}.${portal ? 'p' : 'f'}${t}`);
   });
   const home = c === 'e' ? runs.findIndex(run => sections[run.from]!.meters <= sites.station.meters && sites.station.meters <= sections[run.to]!.meters) : -1;
   if (home >= 0) chains.push(...stationChains(frame, sites, chains[rows[home]![runs[home]!.n - 1]!]!, chains.length));

@@ -3,12 +3,15 @@ import { pixelCoat } from './pixel-coat';
 import { PlayerReflections } from './player-reflections';
 import { PostProcessingService } from '../post-processing.service';
 import { PixelArtPass, pixelScale } from './pixel-art';
+import { ORIGINAL, REFINED, type PixelArtSettings } from './pixel-art-settings';
+import { asphaltReduction, foliageReduction, pixelAsphaltSurface, pixelFoliageSurface } from './pixel-surface';
 
 describe('Pixel Art 3D', () => {
-  it('uses integer blocks and keeps the same detail at 720p and 1080p', () => {
+  it('uses integer blocks with a finer grid at 1080p and above', () => {
     expect(pixelScale(1280, 720)).toBe(2);
-    expect(pixelScale(1920, 1080)).toBe(3);
-    expect(pixelScale(1080, 1920)).toBe(3);
+    expect(pixelScale(1920, 1080)).toBe(2);
+    expect(pixelScale(1080, 1920)).toBe(2);
+    expect(pixelScale(2560, 1440)).toBe(3);
   });
 
   it('preserves the pixel grid across quality changes and restores the latest regular ratio', () => {
@@ -42,7 +45,7 @@ describe('Pixel Art 3D', () => {
       post.setSize(1920, 1080, .8);
       post.setCamera(new THREE.PerspectiveCamera());
       post.render(.016);
-      expect(grid()).toEqual([640, 360]);
+      expect(grid()).toEqual([960, 540]);
       post.pixelArt.set(false);
       spyOn(post['composer'], 'render');
       post.render(.016);
@@ -183,6 +186,49 @@ describe('Pixel Art 3D', () => {
     }
   });
 
+  it('isolates asphalt and distant foliage and restores the original frame without recompiling', () => {
+    const renderer = new THREE.WebGLRenderer();
+    renderer.setSize(64, 64);
+    const gl = renderer.getContext();
+    const camera = new THREE.PerspectiveCamera(50, 1, .1, 400);
+    const scene = new THREE.Scene().add(new THREE.AmbientLight(0xffffff, Math.PI));
+    const pass = new PixelArtPass();
+    const road = new THREE.MeshStandardMaterial({ color: 0x787878 });
+    const leaves = road.clone();
+    road.onBeforeCompile = shader => pixelAsphaltSurface(shader);
+    leaves.onBeforeCompile = shader => pixelFoliageSurface(shader);
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), road);
+    scene.add(surface);
+    const sample = (settings: PixelArtSettings) => {
+      pass.render(renderer, scene, camera, 0, settings);
+      const pixels = new Uint8Array(64 * 64 * 4);
+      gl.readPixels(0, 0, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
+    };
+    try {
+      camera.position.z = 10;
+      const original = sample(ORIGINAL);
+      const programs = renderer.info.programs!.length;
+      expect(sample(REFINED)).not.toEqual(original);
+      expect(sample({ ...REFINED, asphalt: 100 })).toEqual(original);
+      expect(sample(ORIGINAL)).toEqual(original);
+      expect(renderer.info.programs!.length).toBe(programs);
+      surface.material = leaves;
+      expect(sample(REFINED)).toEqual(original);
+      camera.position.z = 154;
+      const distant = sample(ORIGINAL);
+      expect(sample(REFINED)).not.toEqual(distant);
+      expect(sample({ ...REFINED, foliage: 100 })).toEqual(distant);
+      expect(gl.getError()).toBe(gl.NO_ERROR);
+    } finally {
+      surface.geometry.dispose();
+      road.dispose();
+      leaves.dispose();
+      pass.dispose();
+      renderer.dispose();
+    }
+  });
+
   it('restores the Y lens and renderer target even if the scene throws', () => {
     const camera = new THREE.PerspectiveCamera(40, 16 / 9, .5, 2000);
     camera.setViewOffset(16, 9, 0, -.5, 16, 9);
@@ -199,8 +245,10 @@ describe('Pixel Art 3D', () => {
       },
     } as unknown as THREE.WebGLRenderer;
     const pass = new PixelArtPass();
-    expect(() => pass.render(renderer, new THREE.Scene(), camera)).toThrowError('interrupted');
+    expect(() => pass.render(renderer, new THREE.Scene(), camera, 0, REFINED)).toThrowError('interrupted');
     expect(pixelCoat.value).toBeFalse();
+    expect(asphaltReduction.value).toBe(0);
+    expect(foliageReduction.value).toBe(0);
     expect(camera.projectionMatrix.equals(original)).toBeTrue();
     expect(camera.projectionMatrixInverse.equals(inverse)).toBeTrue();
     expect(renderer.setRenderTarget).toHaveBeenCalledWith(previous);

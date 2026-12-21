@@ -12,6 +12,7 @@ const glbOnly = lod || process.argv.includes('--glb-only');
 const out = neighborhoods ? path.join(__dirname,'..','out','neighborhoods') : path.join(__dirname, '../out', (serra ? 'serra' : 'impostors') + (pathData ? '-drive' : lod ? '-lod' : glbOnly ? '-glb-only' : ground ? '-ground' : '-live'));
 const assets = 'public/assets/places/campos-town/forest';
 const bake = process.argv.includes('--bake');
+const farTrees = process.argv.includes('--far');
 const map = 'public/assets/places/campos-town/v1';
 const names = [
   'araucaria',
@@ -27,7 +28,7 @@ const manifest = JSON.parse(fs.readFileSync(map + '/manifest.json'));
 const tiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(map + '/t_' + i + '_' + j + '.json')));
 async function run() {
   const bundle = await build({
-    entryPoints: [path.join(__dirname, bake ? 'atlas.ts' : 'bench.ts')],
+    entryPoints: [path.join(__dirname, farTrees ? 'far-trees.ts' : bake ? 'atlas.ts' : 'bench.ts')],
     bundle: true,
     write: false,
   });
@@ -44,15 +45,21 @@ async function run() {
   }
   let chrome;
   const server = http.createServer((req, res) => {
-    if (neighborhoods && /^\/assets\/[a-zA-Z0-9_\/-]+\.(glb|png)$/.test(req.url) && fs.existsSync('public'+req.url)) return res.end(fs.readFileSync('public'+req.url));
+    if ((neighborhoods || farTrees) && /^\/assets\/[a-zA-Z0-9_\/-]+\.(glb|png|webp|json)$/.test(req.url) && fs.existsSync('public'+req.url)) return res.end(fs.readFileSync('public'+req.url));
     if (files.has(req.url)) return res.end(files.get(req.url));
-    if (req.method !== 'POST' || !/^\/(result|error|color\.png|normal\.png|[a-z]+-\d+\.png)$/.test(req.url))
+    if (req.method !== 'POST' || !/^\/(result|error|far-trees\.bin|color\.png|normal\.png|[a-z]+-\d+\.png)$/.test(req.url))
       return res.writeHead(404).end();
     const parts = [];
     req.on('data', (c) => parts.push(c));
     req.on('end', () => {
       const body = Buffer.concat(parts);
       res.end('ok');
+      if (req.url === '/far-trees.bin') {
+        fs.writeFileSync(path.join(map, 'far-trees.bin'), body);
+        console.log('far trees', body.length / 20);
+        chrome.kill();
+        return server.close();
+      }
       if (bake && ['/color.png', '/normal.png'].includes(req.url))
         return fs.writeFileSync(path.join(assets, req.url.slice(1)), body);
       if (req.url.endsWith('.png')) return fs.writeFileSync(path.join(out, req.url.slice(1)), body);
@@ -99,7 +106,7 @@ async function run() {
       [...args, 'http://127.0.0.1:' + server.address().port + (neighborhoods ? '/#neighborhoods' : '/')],
       { stdio: ['ignore', 'ignore', 'inherit'] }
     );
-    const timeout = setTimeout(() => chrome.kill(), 300000);
+    const timeout = setTimeout(() => chrome.kill(), farTrees ? 1800000 : 300000);
     chrome.on('exit', () => {
       clearTimeout(timeout);
       if (server.listening) {

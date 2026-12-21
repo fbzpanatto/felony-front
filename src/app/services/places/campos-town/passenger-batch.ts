@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { bindCharacter } from '../../graphics/anime-character';
 
 let asset: Promise<GLTF> | undefined;
 export function loadPassengers() {
@@ -41,6 +42,7 @@ export class PassengerBatch {
     this.stride = clips('board').duration;
     this.mesh.setMorphAt(0, first);
     this.mesh.visible = false;
+    bindCharacter(this.mesh, this.mesh, 'passengers');
   }
 
   begin(x: number, y: number, z: number): void {

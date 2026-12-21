@@ -1,3 +1,5 @@
+import { farForest, townRelief } from './town-relief';
+import { decodeFarTrees, FAR_TREES_URL, type FarTree } from './far-trees';
 import { bankCover } from '../real-road/understory';
 import { squareAt, squarePoint } from './neighborhood-squares';
 import { COURTYARD_REACH, type Lot } from './town-lots';
@@ -12,7 +14,7 @@ import { shadeFoundations, TownAccess } from './town-access';
 import { frontages } from './town-frontages';
 import { houseAssets, townHouses } from './town-houses';
 import { forestAssets, type ForestAssets } from './forest-assets';
-import { ForestPlanting } from './forest-planting';
+import { ForestPlanting, type Tree } from './forest-planting';
 import { forestSector } from './forest-sector';
 import { townVerge } from './town-verge';
 import { townForest } from './town-forest';
@@ -22,9 +24,12 @@ import { plantingArea } from './town-vegetation';
 import * as THREE from 'three';
 import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
-import { disposeRoadTile, pavement, roadTileSteps } from '../real-road/road-mesh';
+import { refreshTileViews } from '../../graphics/chunk-view-cull';
+import { disposeRoadTile, serraPavement, roadTileSteps } from '../real-road/road-mesh';
 import { townTexture } from './town-surface';
 import { townGround, townGroundMaterial } from './town-ground';
+import { summitMeadow } from './summit-meadow';
+import { mountSlopeGrass } from '../real-road/serra-slope';
 import { townRoad } from './town-road';
 import { townPavement } from './town-pavement';
 import { TownBarriers } from './town-walls';
@@ -32,7 +37,7 @@ import { pursuitSteps, type TownGraph } from './town-pursuit';
 import { loadTown } from './town-loader';
 import { halfKey, TownWorld } from './town-world';
 
-type Entry = { i: number; j: number; group: THREE.Group };
+type Entry = { i: number; j: number; group: THREE.Group; trees: Tree[] };
 
 export class TownStream {
   readonly passengers: TownPassengers;
@@ -58,20 +63,25 @@ export class TownStream {
   }
 
   static async create(scene: THREE.Scene, materials: Record<string, THREE.Material>) {
-    const [world, assets, houses] = await Promise.all([loadTown(), forestAssets().catch((error: unknown) => {
+    const [world, assets, houses, far] = await Promise.all([loadTown(), forestAssets().catch((error: unknown) => {
       console.warn('Campos tree assets unavailable, vegetation disabled', error);
       return null;
     }), houseAssets().catch((error: unknown) => {
       console.warn('Campos buildings unavailable, lots left empty', error);
       return null;
+    }), fetch(FAR_TREES_URL).then(r => r.ok ? r.arrayBuffer() : Promise.reject(Error('HTTP ' + r.status))).then(decodeFarTrees).catch((error: unknown) => {
+      console.warn('Campos far trees unavailable, distant hills left bare', error);
+      return [];
     })]);
-    return new TownStream(world, scene, materials, assets, houses);
+    return new TownStream(world, scene, materials, assets, houses, far);
   }
 
   constructor(readonly world: TownWorld, private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>,
               private readonly assets: ForestAssets | null | undefined,
-              private readonly houses?: Awaited<ReturnType<typeof houseAssets>> | null) {
+              private readonly houses?: Awaited<ReturnType<typeof houseAssets>> | null, far: FarTree[] = []) {
     this.passengers = new TownPassengers(world, scene);
+    const relief = townRelief(world.pack, scene);
+    if (assets) farForest(relief, assets, far);
   }
 
   covered(i: number, j: number) {
@@ -84,6 +94,7 @@ export class TownStream {
 
   private *build(i: number, j: number): Generator<void, Entry, void> {
     const group = new THREE.Group();
+    const trees: Tree[] = [];
     const { pack, route, chunks } = this.world;
     if (!route || !chunks) throw new Error('Campos stream needs the SP-123 route');
     const tile = pack.tile(i,j);
@@ -96,6 +107,7 @@ export class TownStream {
       const material = townGroundMaterial(this.materials, overlay, tile);
       yield;
       const ground = yield* townGround(this.world, tile, material);
+      if (j >= 0) yield* summitMeadow(this.world, ground.mesh);
       yield;
       floor = ground.floor;
       shadeRoots = ground.shadeRoots;
@@ -143,15 +155,23 @@ export class TownStream {
       if (tile) {
         const spans = chunks.spans.get(key);
         if (spans?.length) {
-          const deck = pavement(route, spans);
+          const deck = serraPavement(group, route, spans);
           roadView(group, deck);
           group.add(deck);
         }
         if (canPlant && floor) {
           const rect = { ix, iz, sizeX: W/2, sizeZ: D/2 };
+          if (iz >= 0 && this.assets) {
+            const available = canPlant;
+            yield* mountSlopeGrass(group, {
+              road: route, rect, floor,
+              allowed: (x, z, gap) => (gap < 12 || this.world.blend.weight(x,z) > .8)
+                && available(x,z,4) && !this.world.water.sample(x,z),
+            });
+          }
           const plants = this.assets === undefined ? undefined : new ForestPlanting(this.assets?.groundCover);
           const forest = townForest(tile, pack.manifest.transform.altitudeOffsetM, this.world.blend, plants);
-          const landscape = roadLandscape(route, rect, floor, spans ?? [], this.materials, undefined, canPlant, forest, verge?.(rect), plants, this.assets?.guardPost);
+          const landscape = roadLandscape(route, rect, floor, spans ?? [], this.materials, undefined, canPlant, forest, verge?.(rect), plants, this.assets?.guardPost, group);
           landscapeView(group, landscape);
           if (spans?.length && this.assets) bankCover(route,spans,floor,canPlant).attach(group,this.assets);
           if (plants && this.assets) {
@@ -179,7 +199,8 @@ export class TownStream {
             if (ix === 10 && iz === -13) girardiTrees(plants, floor);
             if (gazeboTile(tile) || capivariTile(tile) || chavesTile(tile)) parkTrees(plants,rect,floor,gazeboTile(tile),chavesTile(tile));
             shadeRoots?.(plants);
-            forestSector(group, landscape, plants, this.assets, THREE.MathUtils.smoothstep((iz + .5) * D/2, 0, D));
+            for (const t of plants.trees) if (t.model < 3 && !t.low) trees.push(t);
+            forestSector(group, landscape, plants, this.assets, THREE.MathUtils.smoothstep((iz + .5) * D/2, 0, D), false, true);
           }
           group.add(landscape);
           yield;
@@ -190,7 +211,9 @@ export class TownStream {
         group.add(part);
       }
     }
-    return { i, j, group };
+    // Without forest assets the road registers its view callbacks on each child tile.
+    if (!tile && !this.assets) refreshTileViews(group);
+    return { i, j, group, trees };
   }
 
   private pump(i: number, j: number, budget = 5) {

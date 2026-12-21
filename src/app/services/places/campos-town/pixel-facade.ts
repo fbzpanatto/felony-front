@@ -26,14 +26,24 @@ export const pixelFacade = `
     vec3 facade = surface * shadowTint;
     float plaster = smoothstep(.19, .58, value);
     facade += wall * plaster * surface * vec3(.12, .105, .052);
+    float lodge = vWall.y;
+    float timber = wall * warm * (1. - plaster);
+    float cream = smoothstep(.26, .79, vHouse.w);
+    vec3 lime = mix(vec3(.83, .98, 1.07), vec3(1.13, 1., .78), cream);
+    float plinth = 1. - smoothstep(.56, .68, vHouse.y);
+    facade *= mix(vec3(1.), lime, wall * plaster);
+    facade *= 1. - .29 * wall * plinth * (1. - lodge);
+    facade *= mix(vec3(1.), vec3(1.08, .79, .66), timber);
     facade *= 1. + wall * warm * (1. - plaster) * relief * .54;
     float glass = wall * facadePane(paint) * smoothstep(.1, .72, vHouse.y);
     float stripe = step(.74, fract(.38 * along - .53 * vHouse.y + vHouse.w));
     vec3 sky = vec3(.011, .030, .064) * (1. + stripe * detail * 1.15);
     facade = mix(facade, facade * .62 + sky * (.09 + .91 * daylight), glass);
 
-    vec3 slate = surface * vec3(.86, .94, 1.12);
-    vec3 clay = surface * vec3(1.21, .94, .81) + vec3(.027, .008, .004) * daylight;
+    float patina = smoothstep(.17, .86, fract(vHouse.w * 3.31));
+    vec3 slate = surface * mix(vec3(.74, .87, 1.12), vec3(.89, 1.07, .97), patina);
+    vec3 clay = surface * mix(vec3(1.08, .78, .72), vec3(1.24, 1.17, .89), patina)
+      + vec3(.023, .009, .004) * daylight;
     vec3 tiles = mix(slate, clay, warm) * (1. + slope * relief);
     outgoingLight = mix(facade, tiles, roof) + totalEmissiveRadiance;
   }

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { makeCanvas, canvasTexture } from './canvas-texture';
+import { pixelFoliageSurface } from './pixel-surface';
+import { pixelCoat } from './pixel-coat';
 
 export interface FoliageTime {
   value: number;
@@ -245,9 +247,11 @@ export class Foliage {
     });
     const time = this.foliageTime;
     mat.onBeforeCompile = (shader) => {
+      pixelFoliageSurface(shader);
       shader.uniforms['uFoliageTime'] = time;
+      shader.uniforms['pixelSway'] = pixelCoat;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uFoliageTime;')
+        .replace('#include <common>', '#include <common>\nuniform float uFoliageTime;\nuniform bool pixelSway;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           vec3 swayAt = vec3(0.0);
@@ -259,8 +263,9 @@ export class Foliage {
           #endif
           float swayH = max(position.y, 0.0);
           float swayPh = swayAt.x * 0.37 + swayAt.z * 0.29;
-          transformed.x += sin(uFoliageTime * 1.7 + swayPh) * 0.05 * swayH;
-          transformed.z += cos(uFoliageTime * 1.3 + swayPh * 1.3) * 0.035 * swayH;
+          float swayT = pixelSway ? floor(uFoliageTime * 5.0) / 5.0 : uFoliageTime;
+          transformed.x += sin(swayT * 1.7 + swayPh) * 0.05 * swayH;
+          transformed.z += cos(swayT * 1.3 + swayPh * 1.3) * 0.035 * swayH;
         }`);
     };
     mat.customProgramCacheKey = (): string => cards ? 'foliage-sway-cards' : 'foliage-sway';

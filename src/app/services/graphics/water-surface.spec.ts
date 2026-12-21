@@ -75,6 +75,18 @@ describe('water surface', () => {
       expect(flowing).not.toEqual(upstream);
       expect(sample(1 / 128)).not.toEqual(flowing);
       expect(sample(1)).toEqual(flowing);
+      const depth = geometry.getAttribute('bedDepth');
+      const atDepth = (meters: number) => {
+        for (let i = 0; i < depth.count; i++) depth.setX(i, meters);
+        depth.needsUpdate = true;
+        return sample(0);
+      };
+      const gravel = atDepth(.08), shelf = atDepth(.54), channel = atDepth(1.8);
+      const sum = (pixels: Uint8Array, index: number) =>
+        pixels.reduce((total, v, i) => total + (i % 4 === index ? v : 0), 0);
+      expect(sum(gravel,0)).toBeGreaterThan(sum(shelf,0));
+      expect(sum(shelf,1)).toBeGreaterThan(sum(channel,1));
+      expect(atDepth(1)).toEqual(flowing);
       pixelCoat.value = false;
       expect(sample(0)).toEqual(upstream);
       geometry.deleteAttribute('waterFlow');

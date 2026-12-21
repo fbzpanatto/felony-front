@@ -112,6 +112,23 @@ describe('Taubaté corridor', () => {
     }
   });
 
+  it('centres SP-123 traffic on each side of the double yellow through lane transitions', () => {
+    const hit = { path: 0, s: 0, seg: 0, dist: 0 };
+    const sections = town.route!.sections;
+    let worst = 0;
+    for (let i = 2; i < sections.length - 1; i++) {
+      const s = sections[i];
+      for (const direction of [1, -1]) {
+        const offset = s.divider - direction * LANE_WIDTH / 2;
+        const x = CAMPOS_TOP.x + s.p.x + s.tz * offset;
+        const z = CAMPOS_TOP.z + s.p.z - s.tx * offset;
+        const found = nearestOnPaths(atlas, x, z, true, LANE_WIDTH, s.tx * direction, s.tz * direction, hit, CAMPOS_TOP.y + s.p.y);
+        worst = Math.max(worst, found ? hit.dist : Infinity);
+      }
+    }
+    expect(worst).toBeLessThan(.25);
+  });
+
   it('loads both SP-123 lanes before leaving Campos without a GPS target', async () => {
     const graph = runToEnd(pursuitSteps(town));
     const active = new LaneAtlas();
@@ -143,12 +160,13 @@ describe('Taubaté corridor', () => {
         expect(network.paths[hit.path].edgeId.startsWith(network === active ? 'sp070|' : 'campos|')).toBeTrue();
       }
       for (let m = 30; m <= 4030; m += 100) {
-        const { p, tx, tz } = sectionAt(town.route!.sections, m);
+        const { p, tx, tz, divider } = sectionAt(town.route!.sections, m);
         const x = CAMPOS_TOP.x + p.x, z = CAMPOS_TOP.z + p.z;
         const roads = streetMapRoads(active, { x, z, scale: 1 });
         expect(ctx.isPointInStroke(roads, x, z)).withContext('map ' + m).toBeTrue();
         for (const direction of [-1, 1]) {
-          expect(nearestOnPaths(police, x, z, true, 5, tx*direction, tz*direction, hit, CAMPOS_TOP.y + p.y))
+          const offset = divider - direction * LANE_WIDTH / 2;
+          expect(nearestOnPaths(police, x+tz*offset, z-tx*offset, true, 5, tx*direction, tz*direction, hit, CAMPOS_TOP.y + p.y))
             .withContext('police ' + m + '/' + direction).toBeTrue();
         }
         traffic.sync(active.coverage(Math.round(x/TILE_WIDTH_M), Math.round(z/TILE_DEPTH_M), 1));

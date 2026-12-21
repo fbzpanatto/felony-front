@@ -1,4 +1,8 @@
 import { bankCover } from './understory';
+import { mountSerraMeadow } from './serra-clearing';
+import { mountSlopeGrass } from './serra-slope';
+import type { SerraOrigin } from './serra-spot';
+import { inSerraPilot, mountSerraPilot } from './serra-pilot';
 import { kilometerSigns } from './kilometer-signs';
 import { ROAD_DEPTH } from '../../graphics/road-depth';
 import { drain, pacer } from '../../city/street-pacer';
@@ -7,9 +11,10 @@ import { fanHeight, refineTerrain } from './terrain-detail';
 import { roadView, landscapeView } from './road-view';
 import { terrainCover } from '../../graphics/land-cover';
 import { forestTerrain } from '../campos-town/forest-frame';
+import { onChunkView } from '../../graphics/chunk-view-cull';
 import { pavementFinish } from './pavement-finish';
-import { GuardBeam } from './guard-beam';
-import { bridgeBarrier, kerb, kerbFace, sidewalk, walk, type StripCut, type WalkAccess } from './road-border';
+import { GuardBeam, serraBeam } from './guard-beam';
+import { bridgeBarrier, kerb, kerbFace, sidewalk, walk, type EdgePaint, type StripCut, type WalkAccess } from './road-border';
 import type { GuardPost } from './guard-post';
 import { highwayTrees, mountainTrees, type MountainForest } from '../campos-town/mountain-forest';
 import { ForestPlanting } from '../campos-town/forest-planting';
@@ -105,8 +110,9 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
   mesh.geometry.setAttribute('rockExposure', new THREE.Float32BufferAttribute(exposure, 1));
   mesh.geometry.setAttribute('soilExposure', new THREE.Float32BufferAttribute(earth, 1));
   mesh.castShadow = castsShadow;
-  function shadeRoots(plants: ForestPlanting) {
+  function shadeRoots(plants: ForestPlanting, animeOnly = false) {
     const tint = mesh.geometry.getAttribute('color');
+    const shade = animeOnly ? new Float32Array(tint.count) : undefined;
     for (const {base, height, low} of plants.trees) {
       if (low) continue;
       const u = (base.x - ix * sizeX) / STEP, v = (base.z - iz * sizeZ) / STEP;
@@ -117,14 +123,17 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
         const k = j * (countX + 1) + i;
         const weight = Math.max(0, 1 - (u-i)**2 - (v-j)**2);
         const factor = 1 - strength * weight * weight;
-        tint.setXYZ(k, tint.getX(k)*factor, tint.getY(k)*factor, tint.getZ(k)*factor);
+        if (shade) shade[k] = 1 - (1 - shade[k]) * factor;
+        else tint.setXYZ(k, tint.getX(k)*factor, tint.getY(k)*factor, tint.getZ(k)*factor);
       }
     }
+    if (shade) mesh.geometry.setAttribute('groveShade', new THREE.BufferAttribute(shade, 1));
   }
   return { mesh, floor, shadeRoots };
 }
 
 const highway = pavementFinish(material);
+const serraHighway = pavementFinish(material, true);
 const asphalt = new THREE.Color(0x45494a), shoulder = new THREE.Color(0x82796b);
 const gutterBank = new THREE.Color(0xa6a39c), channel = new THREE.Color(0x696660);
 const white = new THREE.Color(0xe7e3d6), yellow = new THREE.Color(0xf1bf50), concrete = new THREE.Color(0x868783);
@@ -145,6 +154,21 @@ export function pavement(...args: Parameters<typeof pavementSteps>) {
   return drain(pavementSteps(...args));
 }
 
+export function serraPavement(root: THREE.Group, road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip) {
+  const deck = pavement(road, spans, skipEdge);
+  illustratePavement(root, deck);
+  return deck;
+}
+
+export function illustratePavement(root: THREE.Object3D, deck: THREE.Mesh) {
+  const original = deck.material;
+  const beam = serraBeam(deck);
+  onChunkView(root, (_, __, ___, ____, _____, ______, view) => {
+    deck.material = view.anime ? serraHighway : original;
+    beam?.(view.anime);
+  });
+}
+
 function bandEdge(radius: number, n: number, divisions: number, bands: number) {
   const column = divisions === bands ? n : Math.round(n*divisions/bands);
   return (2*column/divisions - 1)*radius;
@@ -153,7 +177,7 @@ function bandEdge(radius: number, n: number, divisions: number, bands: number) {
 export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip,
   streets?: {
     access?: WalkAccess;
-    edgeLine?: (s: RoadSection, side: -1 | 1) => number;
+    edgeLine?: (s: RoadSection, side: -1 | 1) => EdgePaint;
     parapet?: (x: number, z: number) => number;
     laneWidth: (section: RoadSection) => number;
     walkWidth: (section: RoadSection, side: -1 | 1) => number;
@@ -191,8 +215,19 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     if (!finish) return;
     const paint = color === white || color === yellow;
     const layer = paint ? -2 : color === shoulder || gutter ? -1 : color === asphalt ? s.radius : 0;
-    finish.push(left - s.divider, s.meters, paint ? -1 : left, layer,
-      right - s.divider, s.meters, paint ? 1 : right, layer);
+    const verge = layer === -1;
+    const a = verge ? (Math.abs(left) - s.radius) / RAIL_OFFSET : left;
+    const b = verge ? (Math.abs(right) - s.radius) / RAIL_OFFSET : right;
+    finish.push(left - s.divider, s.meters, paint ? -1 : a, layer,
+      right - s.divider, s.meters, paint ? 1 : b, layer);
+  }
+  function paintPair(s: RoadSection, paint: EdgePaint, side: number) {
+    for (const offset of [-.07 * side, .07 * side]) {
+      const x = paint.x + paint.nx * offset, z = paint.z + paint.nz * offset;
+      vertices.push(x, (streets?.level?.(x,z) ?? s.p.y) + .025, z);
+      white.toArray(colors, colors.length);
+    }
+    uv!.push(s.meters, 0, s.meters, 0);
   }
   const pause = streets?.level && pacer();
   for (const i of spans) {
@@ -259,9 +294,15 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     verge(1);
     for (const side of [-1, 1] as const) {
       if (streets && skipEdge?.(a, side)) continue;
-      const p = streets?.edgeLine?.(a,side) ?? side * (a.radius - EDGE_INSET);
-      const q = streets?.edgeLine?.(b,side) ?? side * (b.radius - EDGE_INSET);
-      strip(p - .07, p + .07, q - .07, q + .07, white, .025);
+      if (streets?.edgeLine) {
+        const k = vertices.length / 3;
+        paintPair(a, streets.edgeLine(a,side), side);
+        paintPair(b, streets.edgeLine(b,side), side);
+        indices.push(k, k+2, k+1, k+1, k+2, k+3);
+      } else {
+        const p = side * (a.radius - EDGE_INSET), q = side * (b.radius - EDGE_INSET);
+        strip(p - .07, p + .07, q - .07, q + .07, white, .025);
+      }
       if (!streets && skipEdge?.(a, side)) continue;
       const outerA = side * (a.radius + RAIL_OFFSET), outerB = side * (b.radius + RAIL_OFFSET);
       if (a.layout.structure === 'tunnel') {
@@ -320,16 +361,20 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
 }
 
 const mountainMaterials = new WeakMap<Record<string, THREE.Material>, THREE.MeshStandardMaterial>();
+const bankMaterials = new WeakMap<Record<string, THREE.Material>, THREE.MeshStandardMaterial>();
 const groundMaterials = new WeakMap<Record<string, THREE.Material>, THREE.MeshStandardMaterial>();
 
-export function roadGroundMaterial(materials: Record<string, THREE.Material>, mountain = false): THREE.MeshStandardMaterial {
-  const cache = mountain ? mountainMaterials : groundMaterials;
+export function roadGroundMaterial(materials: Record<string, THREE.Material>, mountain = false, trial = false): THREE.MeshStandardMaterial {
+  const cache = mountain && trial ? bankMaterials : mountain ? mountainMaterials : groundMaterials;
   const cached = cache.get(materials);
   if (cached) return cached;
   const grassMaterial = material.clone();
   grassMaterial.map = (materials['pilotGrass'] as THREE.MeshStandardMaterial).map;
   terrainCover(grassMaterial);
-  if (mountain) grassMaterial.defines = { ...grassMaterial.defines, CAMPOS_BANKS: 1 };
+  if (mountain) {
+    grassMaterial.defines = { ...grassMaterial.defines, CAMPOS_BANKS: 1 };
+    if (trial) grassMaterial.defines['BANK_TRIAL'] = 1;
+  }
   cache.set(materials, grassMaterial);
   return grassMaterial;
 }
@@ -383,25 +428,37 @@ export function disposeRoadTile(tile: THREE.Group): void {
 }
 
 export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
-  materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip, forest?: MountainForest, post?: GuardPost): Generator<void, THREE.Group, void> {
+  materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip, forest?: MountainForest, post?: GuardPost,
+  origin: SerraOrigin | undefined = forest?.origin): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
-  const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials,label === 'SP-123'));
+  const mountain = label === 'SP-123';
+  const illustrated = mountain || label === 'SP-070';
+  const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials, mountain));
   yield;
   const local = chunks.spans.get(key);
   const plants = forest && new ForestPlanting(forest.assets.groundCover, forest.highway);
   const trees = plants && (forest?.highway ? highwayTrees(plants) : mountainTrees(plants, forest?.origin));
-  const landscape = roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, plants, post ?? forest?.assets.guardPost);
   const root = forest?.root ?? tile;
+  const landscape = roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, plants,
+    post ?? forest?.assets.guardPost, illustrated ? root : undefined);
   roadView(root, ground.mesh);
   landscapeView(root, landscape);
-  if (label === 'SP-123' && local?.length && forest) bankCover(road,local,ground.floor).attach(root,forest.assets);
+  if (illustrated && local?.length && forest) {
+    if (!mountain) yield;
+    bankCover(road, local, ground.floor).attach(root, forest.assets, mountain ? true : 'anime-only');
+  }
   if (forest) forestTerrain(forest.root ?? tile, ground.mesh, forest.assets);
-  if (plants && label === 'SP-123') ground.shadeRoots(plants);
-  if (plants && forest) forestSector(forest.root ?? tile, landscape, plants, forest.assets, 1, forest.highway);
+  if (plants && illustrated) ground.shadeRoots(plants, !mountain);
+  if (plants && forest) forestSector(root, landscape, plants, forest.assets, 1, forest.highway, illustrated);
   tile.add(ground.mesh, landscape);
+  if (illustrated) {
+    if (mountain && inSerraPilot(rect, origin)) yield* mountSerraPilot(root, tile, rect, road, local, ground, STEP, origin);
+    else mountSerraMeadow(root, ground.mesh, origin);
+    yield* mountSlopeGrass(root, { road, rect, floor: ground.floor, origin });
+  }
   yield;
   if (local) {
-    const pavedRoad = pavement(road, local, skipEdge);
+    const pavedRoad = illustrated ? serraPavement(root, road, local, skipEdge) : pavement(road, local, skipEdge);
     pavedRoad.castShadow = true;
     roadView(root, pavedRoad);
     tile.add(pavedRoad);
@@ -411,8 +468,8 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
 }
 
 export function roadTile(road: RealRoad, rect: RoadRect, key: string, chunks: ReturnType<typeof roadChunks>,
-  materials: Record<string, THREE.Material>, label: string, forest?: MountainForest): THREE.Group {
-  const steps = roadTileSteps(road, rect, key, chunks, materials, label, undefined, forest);
+  materials: Record<string, THREE.Material>, label: string, forest?: MountainForest, origin?: SerraOrigin): THREE.Group {
+  const steps = roadTileSteps(road, rect, key, chunks, materials, label, undefined, forest, undefined, origin);
   let step = steps.next();
   while (!step.done) step = steps.next();
   return step.value;

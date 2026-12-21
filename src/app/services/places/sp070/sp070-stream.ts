@@ -4,6 +4,9 @@ import { mountainAssets, type ForestAssets } from '../campos-town/forest-assets'
 import * as THREE from 'three';
 import { CAMPOS_TOP, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
+import { registerHighwaySky } from '../../graphics/highway-sky';
+import { refreshTileViews } from '../../graphics/chunk-view-cull';
+import { illustrateSite } from './sp070-site-art';
 import type { Buckets } from '../../city/buckets';
 import type { Chunk } from '../../city/chunk-mesh';
 import type { StreetTileLanes } from '../../traffic/street/lane-graph';
@@ -51,6 +54,7 @@ function runFor<T>(steps: Generator<void, T, void>): { readonly value: T } | nul
 /** Streams the SP-070 highway into the open world: the pack loads once near the north exit, meshes stream per half tile. */
 export class Sp070Stream {
   private readonly root = new THREE.Group();
+  private releaseSky?: () => void;
   private readonly tiles = new Map<string, THREE.Group>();
   private phase: Phase = 'idle';
   private pack: Sp070Pack | null = null;
@@ -238,6 +242,7 @@ export class Sp070Stream {
     const west = yield* buildCarriageway(pack, 'w', this.exitX, pack.heightAt);
     const east = yield* buildCarriageway(pack, 'e', this.exitX, (x, z) => west.terrainHeight(x, z));
     this.road = yield* assembleSp070(pack, east, west, this.exitX);
+    this.releaseSky = registerHighwaySky(this.scene, SAO_PAULO_PORTAL.out, east.sections, west.sections);
     this.addUTurn(this.road);
     this.phase = 'ready';
     console.info(`SP-070: ready ${Math.round(performance.now() - this.started)} ms after the first request`);
@@ -251,6 +256,7 @@ export class Sp070Stream {
       this.siteObjects.push(bulb);
       this.root.add(bulb);
     }
+    refreshTileViews(this.root);
     markStaticShadowDirty();
   }
 
@@ -297,6 +303,7 @@ export class Sp070Stream {
   }
 
   private attach(chunk: Chunk): void {
+    illustrateSite(chunk.group, this.materials['solid']);
     this.root.add(chunk.group);
     chunk.group.matrixWorldNeedsUpdate = true;
     for (const mesh of chunk.nightMeshes) mesh.visible = this.night;
@@ -318,6 +325,7 @@ export class Sp070Stream {
     } catch (error: unknown) {
       console.warn('SP-070 site failed', target.id, error);
     }
+    refreshTileViews(this.root);
     markStaticShadowDirty();
   }
 
@@ -326,6 +334,8 @@ export class Sp070Stream {
     const at = sitePlacement(plaza, approach);
     this.attach(site(bk => drawTollPlaza(bk, plaza), at));
     const arms = new TollArms(plaza, at), sign = tollSign(plaza, approach);
+    illustrateSite(arms.mesh, this.materials['solid']);
+    illustrateSite(sign, this.materials['solid']);
     this.arms.set(plaza.id, arms);
     this.siteObjects.push(arms.mesh, sign);
     this.root.add(arms.mesh, sign);
@@ -342,6 +352,7 @@ export class Sp070Stream {
   }
 
   dispose(): void {
+    this.releaseSky?.();
     for (const chunk of this.siteChunks) {
       for (const geometry of chunk.ownedGeos) geometry.dispose();
       for (const batch of chunk.ownedBatches) batch.dispose();
@@ -417,7 +428,7 @@ export class Sp070Stream {
     if (this.forest === undefined) return false;
     const forest = this.forest ? { assets: this.forest, origin: CAMPOS_TOP, highway: !serra } : undefined;
     this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials,
-      serra ? 'SP-123' : SP070_LABEL, road.sites.skipEdge, forest, this.guardPost) };
+      serra ? 'SP-123' : SP070_LABEL, road.sites.skipEdge, forest, this.guardPost, serra ? forest?.origin : CAMPOS_TOP) };
     return this.pumpTile(here);
   }
 }

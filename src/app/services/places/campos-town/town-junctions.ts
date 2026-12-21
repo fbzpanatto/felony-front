@@ -81,10 +81,17 @@ export function junctionPairs(roads: Approach[], routes: StreetPath[], streets: 
   }
   const exits = (id: number) => {
     const result = new Set<number>();
-    for (const next of routes[id].succ) {
-      if (!internal.has(next)) result.add(next);
-      else for (const target of routes[next].succ) if (!internal.has(target)) result.add(target);
+    const visited = new Set<number>();
+    function follow(next: number) {
+      if (!internal.has(next)) {
+        result.add(next);
+        return;
+      }
+      if (visited.has(next)) return;
+      visited.add(next);
+      for (const target of routes[next].succ) follow(target);
     }
+    for (const next of routes[id].succ) follow(next);
     return result;
   };
   return { group, internal, exits };

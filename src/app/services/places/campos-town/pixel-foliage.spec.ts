@@ -40,6 +40,15 @@ describe('Campos Pixel Art vegetation', () => {
       const broad = color(2, true), pine = color(1, true);
       expect(broad[0]).toBeGreaterThan(broad[1]);
       expect(pine[1]).toBeGreaterThan(pine[0]);
+      const araucaria = color(0, true);
+      expect(araucaria[2]).toBeGreaterThan(pine[2]);
+      expect(araucaria[1]).toBeGreaterThan(araucaria[0]);
+      tree.setColorAt(0, new T.Color(.94, 1, 1));
+      tree.instanceColor!.needsUpdate = true;
+      const cool = color(2, true);
+      expect(cool[1]).toBeGreaterThan(cool[0]);
+      tree.setColorAt(0, new T.Color(1.3, 1, 1));
+      tree.instanceColor!.needsUpdate = true;
       expect(color(2, false)).toEqual(initial);
       for (const rock of [3, 5]) expect(color(rock, true)).toEqual(color(rock, false));
       for (const ground of [4, 6]) expect(color(ground, true)).not.toEqual(color(ground, false));

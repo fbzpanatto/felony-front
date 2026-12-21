@@ -1,9 +1,18 @@
+import { serraRidges } from './serra-ridges';
+import { cloudVisibility } from './anime-reflection';
+
 export const pixelSky = `
+  uniform float camposAnime;
+  uniform sampler2D camposCloudMap;
   uniform bool pixelSky;
+  uniform vec2 pixelAtmosphere;
 
   float twilight(float sunHeight) {
     return (1. - smoothstep(.085, .185, sunHeight)) * (1. - smoothstep(.52, .94, night));
   }
+
+  ${serraRidges}
+  ${cloudVisibility}
 
   vec3 paintedSky(vec3 dir, float az, float dusk, out float cover) {
     float h = max(dir.y, 0.);
@@ -16,10 +25,19 @@ export const pixelSky = `
     vec3 upper = mix(vec3(.005, .007, .038), topColor * vec3(.64, .94, .96), light);
     upper = mix(upper, vec3(.075, .108, .29), dusk);
     float level = mix(h, floor(h * 56. + .5) / 56., .38);
-    vec3 sky = mix(horizon, middle, smoothstep(.045, .22, level));
-    sky = mix(sky, upper, smoothstep(.17, .42, level));
+    float rise = smoothstep(.045, .22, level);
+    float fall = smoothstep(.17, .42, level);
+    vec3 sky = mix(horizon, middle, rise);
+    sky = mix(sky, upper, fall);
+    vec3 shift = vec3(0.);
+    if (pixelAtmosphere.x > 0. && dusk > 0.) {
+      float morning = smoothstep(-.35, .35, sunDir.x);
+      vec3 tint = mix(vec3(-.24, -.35, .45), vec3(-.33, -.035, .43), morning);
+      float band = smoothstep(.11, .24, level) * (1. - fall);
+      shift = tint * (pixelAtmosphere.x * dusk * band * (1. - .35 * az));
+    }
     cover = 0.;
-    if (h < .055 || cloudCover <= 0.) return sky;
+    if (h < .055 || cloudCover <= 0.) return sky + shift;
 
     vec2 uv = dir.xz * (.43 / (.16 + h)) + vec2(.0018, .0008) * time;
     float bank = texture2D(ridgeMap, uv).r;
@@ -37,7 +55,7 @@ export const pixelSky = `
     trim = mix(trim, vec3(1.62, .81, .32), dusk);
     vec3 cloud = mix(base, face, step(-.025, relief));
     cloud = mix(cloud, trim, step(.067, relief));
-    return mix(sky, cloud, cover * .94);
+    return mix(sky, cloud, cover * .94) + shift * (1. - cover);
   }
 `;
 
@@ -58,5 +76,7 @@ export const pixelRidges = `
     valley = mix(valley, peaks.z, bands.b) - h;
     float mist = .19 * step(.03, valley) + .24 * step(.065, valley);
     mountains = mix(rock * (.85 + .24 * facet), distant, mist);
+    float separation = pixelAtmosphere.y * day * (1. - bands.b) * (1. - bands.g);
+    mountains += separation * (.8 + mist) * vec3(.12, .14, .18);
   }
 `;

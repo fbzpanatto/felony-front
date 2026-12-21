@@ -8,7 +8,7 @@ import { buildFuelStation } from '../../city/fuel-station';
 import { Lot } from '../../city/lot';
 import { LATIN_ROOF_DECKS } from '../../city/styles/latin-roofs';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
-import { surface } from '../real-road/road-mesh';
+import { illustratePavement, surface } from '../real-road/road-mesh';
 import { PAD_DROP_M, PAD_OVERLAP_M, SEPARATOR_REACH_M, sectionAt, type Sp070Obb, type Sp070Plaza, type Sp070Sites, type Sp070Station } from './sp070-sites';
 import type { Sp070UTurn, UTurnRow } from './sp070-uturn';
 
@@ -168,14 +168,26 @@ function barrier(vertices: number[], colors: number[], indices: number[], points
   });
 }
 
+function sitePavement(vertices: number[], indices: number[], colors: number[], finish: number[]): THREE.Mesh {
+  const deck = surface(vertices, indices, colors);
+  const data = new Float32Array(vertices.length / 3 * 4);
+  data.set(finish);
+  deck.geometry.setAttribute('pavement', new THREE.BufferAttribute(data, 4));
+  illustratePavement(deck, deck);
+  return deck;
+}
+
 export function padMesh(road: RealRoad, sites: Sp070Sites): THREE.Mesh {
   const { from, to } = sites.station;
   const rows = road.sections.filter(s => s.meters >= from && s.meters <= to);
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
   const top = new THREE.Color(0x45494a), edge = new THREE.Color(0x82796b);
+  const finish: number[] = [];
   const at = (s: (typeof rows)[number], offset: number, y: number, tone: THREE.Color): void => {
     vertices.push(s.p.x + s.tz * offset, s.p.y + y, s.p.z - s.tx * offset);
     tone.toArray(colors, colors.length);
+    const extent = s.radius + sites.padAt(s.meters);
+    finish.push(offset - s.divider, s.meters, tone === top ? offset : 1, tone === top ? extent : -1);
   };
   rows.forEach(s => {
     at(s, -(s.radius - PAD_OVERLAP_M), -PAD_DROP_M, top);
@@ -198,7 +210,7 @@ export function padMesh(road: RealRoad, sites: Sp070Sites): THREE.Mesh {
     h: BARRIER_H_M * smooth(s.meters, separator.from, separator.from + NOSE_M) * (1 - smooth(s.meters, separator.to - NOSE_M, separator.to)),
   })));
   barrier(vertices, colors, indices, outline.map((o): BarrierPoint => ({ x: o.x, y: road.sample(o.x, o.z).height - PAD_DROP_M, z: o.z, nx: o.hx, nz: o.hz, h: BARRIER_H_M })));
-  return surface(vertices, indices, colors);
+  return sitePavement(vertices, indices, colors, finish);
 }
 
 const BULB_ASPHALT = new THREE.Color(0x45494a), BULB_SHOULDER = new THREE.Color(0x82796b);
@@ -206,18 +218,27 @@ const BULB_WHITE = new THREE.Color(0xe7e3d6), BULB_RAIL = new THREE.Color(0xb0aa
 
 export function uturnMesh(uturn: Sp070UTurn): THREE.Mesh {
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
-  const pair = (s: UTurnRow, left: number, right: number, color: THREE.Color, lift: number, top: number): void => {
+  const finish: number[] = [];
+  const entry = uturn.centre[0];
+  let distance = entry ? uturn.sample(entry.x, entry.z).along : 0;
+  const pair = (s: UTurnRow, left: number, right: number, color: THREE.Color, lift: number, top: number, along: number): void => {
     vertices.push(s.x + s.tz * left, s.y + lift, s.z - s.tx * left, s.x + s.tz * right, s.y + top, s.z - s.tx * right);
     color.toArray(colors, colors.length);
     color.toArray(colors, colors.length);
+    const paint = color === BULB_WHITE;
+    const layer = paint ? -2 : color === BULB_ASPHALT ? s.hw : color === BULB_SHOULDER ? -1 : 0;
+    const across = (x: number) => layer === -1 ? (Math.abs(x) - s.hw) / RAIL_OFFSET : x;
+    finish.push(left, along, paint ? -1 : across(left), layer, right, along, paint ? 1 : across(right), layer);
   };
   uturn.centre.forEach((a, i) => {
     const b = uturn.centre[i + 1];
     if (!b) return;
+    const start = distance;
+    distance += Math.hypot(b.x - a.x, b.z - a.z);
     const strip = (l0: number, r0: number, l1: number, r1: number, color: THREE.Color, lift = 0, top = lift): void => {
       const k = vertices.length / 3;
-      pair(a, l0, r0, color, lift, top);
-      pair(b, l1, r1, color, lift, top);
+      pair(a, l0, r0, color, lift, top, start);
+      pair(b, l1, r1, color, lift, top, distance);
       if (r0 < l0) indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       else indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
     };
@@ -237,7 +258,7 @@ export function uturnMesh(uturn: Sp070UTurn): THREE.Mesh {
       strip(outerA, outerA, outerB, outerB, BULB_SHOULDER, side > 0 ? 0 : -1, side > 0 ? -1 : 0);
     }
   });
-  return surface(vertices, indices, colors);
+  return sitePavement(vertices, indices, colors, finish);
 }
 
 const SIGN_BEFORE_M = 300;

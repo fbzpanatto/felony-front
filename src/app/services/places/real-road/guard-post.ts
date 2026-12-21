@@ -1,9 +1,31 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pilotNightUniforms } from '../../graphics/pilot-night';
+import { bindSceneInk } from '../../graphics/anime-light';
+import { onChunkView } from '../../graphics/chunk-view-cull';
+import { applyRailLights } from '../../graphics/rail-headlights';
 
 export type GuardPost = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
 let pending: Promise<GuardPost | undefined> | undefined;
+const finishes = new WeakMap<T.MeshStandardMaterial, T.MeshStandardMaterial>();
+
+export function serraPost(root: T.Group, mesh: T.InstancedMesh, base: T.MeshStandardMaterial): void {
+  let finish = finishes.get(base);
+  if (!finish) {
+    finish = base.clone();
+    finish.customProgramCacheKey = () => 'serra-post-' + base.customProgramCacheKey();
+    finish.onBeforeCompile = (shader, renderer) => {
+      base.onBeforeCompile(shader, renderer);
+      bindSceneInk(shader);
+      applyRailLights(shader);
+    };
+    finishes.set(base, finish);
+  }
+  const painted = finish;
+  onChunkView(root, (_, __, ___, ____, _____, ______, view) => {
+    mesh.material = view.anime ? painted : base;
+  });
+}
 
 export function loadGuardPost() {
   return pending ??= new GLTFLoader().loadAsync('/assets/places/real-road/guard-post.glb').then(({ scene }) => {

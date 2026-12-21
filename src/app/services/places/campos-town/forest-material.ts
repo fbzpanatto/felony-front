@@ -1,5 +1,5 @@
 import { pixelFoliage } from './pixel-foliage';
-import { treeAlbedo } from './tree-canopy';
+import { leafBreakup, leafNoise, treeAlbedo } from './tree-canopy';
 import * as T from 'three';
 
 const noise = 'fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))';
@@ -9,7 +9,7 @@ export function nearFoliage(material: T.MeshStandardMaterial, model: number) {
   material.customProgramCacheKey = () => tree ? 'nearTree' : 'nearGround';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      'varying float coverage;\n' +
+      'varying float coverage;\nvarying vec3 leafPos;\n' +
       shader.vertexShader
         .replace(
           '#include <begin_vertex>',
@@ -28,13 +28,14 @@ export function nearFoliage(material: T.MeshStandardMaterial, model: number) {
         #ifdef USE_INSTANCING
           mvPosition.xyz = (instanceMatrix * mvPosition).xyz;
         #endif
+        leafPos = (modelMatrix * vec4(mvPosition.xyz, 1.)).xyz;
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;
       `
         );
-    if (tree) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + treeAlbedo);
+    if (tree) shader.fragmentShader = leafNoise + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + treeAlbedo + leafBreakup);
     shader.fragmentShader =
-      'varying float coverage;\n' +
+      'varying float coverage;\nvarying vec3 leafPos;\n' +
       shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
 import { CAMPOS_TOP, TILE_DEPTH_M } from '../../models/world-descriptor';
 import { GraphicsService } from '../graphics.service';
-import { beamPose, beamShape, bodyShape, updateTownHeadlights } from '../places/campos-town/town-headlights';
+import { beamPose, beamShape, bodyShape, beamPower, updateTownHeadlights } from '../places/campos-town/town-headlights';
 import { loadTown } from '../places/campos-town/town-loader';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
 import { ParticleFx } from './particle-fx';
@@ -90,20 +90,23 @@ describe('Campos ground effects', () => {
     car.mesh.rotation.set(.14,2.6,0,'YXZ');
     try {
       for (let frame = 0; frame < 2; frame++) {
-        updateTownHeadlights(car,town,true);
+        updateTownHeadlights(car,town,1);
         expect(beamShape.z).toBeGreaterThan(0);
         expect(beamPose.z).toBeCloseTo(Math.sin(2.6),6);
         expect(beamPose.w).toBeCloseTo(Math.cos(2.6),6);
         expect(car.beam.visible).toBeFalse();
       }
-      updateTownHeadlights(car,null,true);
+      updateTownHeadlights(car,null,.5);
       expect(beamShape.z).toBe(0);
       expect(car.beam.visible).toBeTrue();
       expect(bodyShape.z).toBeGreaterThan(0);
-      updateTownHeadlights(car,null,false);
+      expect(beamPower.value).toBe(.5);
+      updateTownHeadlights(car,null,0);
       expect(bodyShape.z).toBe(0);
+      expect(beamPower.value).toBe(0);
+      expect(car.beam.visible).toBeFalse();
     } finally {
-      updateTownHeadlights(car,null,false);
+      updateTownHeadlights(car,null,0);
     }
   });
 });

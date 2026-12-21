@@ -43,7 +43,6 @@ export abstract class CameraRig {
   private readonly mountainView = new MountainCamera(40, 1, 0.5, 2000);
   private readonly cameraBack = new THREE.Vector3();
   private mountainBlend = 0;
-  private mountainRoll = 0;
   private travelYaw = 0;
   private mountainPitch = 0;
   private draggingOrbit = false;
@@ -77,13 +76,15 @@ export abstract class CameraRig {
     }
     this.mountainCameraExperiment.set(this.mountainYaw !== undefined);
     this.mountainBlend = 0;
-    this.mountainRoll = 0;
     this.travelYaw = this.mountainYaw ?? 0;
     this.mountainPitch = 0;
     this.draggingOrbit = false;
   }
   private mouseLookWanted = false;
   protected renderer!: THREE.WebGLRenderer;
+  renderInterior(scene: THREE.Scene, camera: THREE.Camera): void {
+    this.renderer.render(scene, camera);
+  }
   protected camIso!: THREE.OrthographicCamera;
   protected camThirdPerson?: ThirdPersonCamera;
   private thirdPersonWanted = false;
@@ -338,17 +339,14 @@ export abstract class CameraRig {
     if (this.mountainYaw !== undefined) {
       if (spd > 3) {
         const rear = Math.atan2(-vz, -vx);
-        this.travelYaw = angleDamp(this.travelYaw, rear, 3, dt);
+        this.travelYaw = angleDamp(this.travelYaw, rear, 6, dt);
       }
       if (!this.draggingOrbit && this.mountainCameraFollow() && spd > 3) {
-        const next = angleDamp(this.mountainYaw, this.travelYaw, 2.3, dt);
-        this.mountainYaw += clamp(next - this.mountainYaw, -1.5 * dt, 1.5 * dt);
+        const next = angleDamp(this.mountainYaw, this.travelYaw, 5, dt);
+        this.mountainYaw += clamp(next - this.mountainYaw, -3 * dt, 3 * dt);
       }
       const blend = 1 - Math.exp(-2 * dt);
       this.mountainBlend += (1 - this.mountainBlend) * blend;
-      const lateralSpeed = vx * Math.cos(angle) - vz * Math.sin(angle);
-      const roll = manual ? 0 : clamp(lateralSpeed / 15, -1, 1) * 0.022;
-      this.mountainRoll += (roll - this.mountainRoll) * blend;
       tx -= 4 * this.mountainBlend * Math.cos(this.mountainYaw);
       tz -= 4 * this.mountainBlend * Math.sin(this.mountainYaw);
     }
@@ -428,7 +426,6 @@ export abstract class CameraRig {
         this.cameraBack.set(cameraX, height, cameraZ), pullback - 1
       );
       camera.quaternion.copy(this.camIso.quaternion);
-      camera.rotateZ(this.mountainRoll);
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfHeight / (distance * pullback)));
       camera.setViewOffset(aspect, 1, 0, -shift, aspect, 1);
       this.setActiveCamera(camera);

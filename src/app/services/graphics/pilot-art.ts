@@ -1,3 +1,4 @@
+import { pixelAsphaltSurface, pixelFoliageSurface } from './pixel-surface';
 import { cityLandCover } from './land-cover';
 import * as THREE from 'three';
 import { makeCanvas } from './canvas-texture';
@@ -245,9 +246,11 @@ export function registerPilotMaterials(mat: Record<string, THREE.Material>): voi
   foliage.anisotropy = 1;
   PILOT_LEAF_TONES.forEach((tone, i) => {
     mat['pilotLeaf' + i] = std(tone, { map: foliage, alphaTest: 0.35, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
+    mat['pilotLeaf' + i].onBeforeCompile = shader => pixelFoliageSurface(shader);
   });
   mat['pilotBark'] = std(0x6a5442, { flatShading: true });
   mat['pilotAsphaltTile'] = std(0xffffff, { map: texture(512, 512, asphaltPaint), roughness: 0.99 });
+  mat['pilotAsphaltTile'].onBeforeCompile = shader => pixelAsphaltSurface(shader);
   mat['pilotWear'] = std(0xffffff, { map: texture(256, 512, wearPaint), roughness: 0.89 });
   const paint = texture(192, 96, markPaint, false);
   for (const [key, tone] of PILOT_PAINT) {
@@ -266,6 +269,7 @@ export function pilotAsphaltKey(mat: Record<string, THREE.Material>): string {
   tex.repeat.set(4, 4);
   tex.anisotropy = 8;
   mat['pilotAsphalt'] = std(0xffffff, { map: tex, roughness: 0.99 });
+  mat['pilotAsphalt'].onBeforeCompile = shader => pixelAsphaltSurface(shader);
   seed = saved;
   return 'pilotAsphalt';
 }

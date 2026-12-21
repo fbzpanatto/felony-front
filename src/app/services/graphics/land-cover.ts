@@ -1,11 +1,12 @@
 import { pixelCoat as pixelArt } from './pixel-coat';
+import { bindSceneInk } from './anime-light';
 import { pixelGround } from './pixel-ground';
 import { waterSurface } from './water-surface';
 import * as THREE from 'three';
 
 let fields: THREE.DataTexture | undefined;
 
-function fieldMap(): THREE.DataTexture {
+export function fieldMap(): THREE.DataTexture {
   if (fields) return fields;
   const size = 256;
   const pixels = new Uint8Array(size * size * 4);
@@ -136,13 +137,16 @@ function riverFinish(water: THREE.MeshStandardMaterial, bed = false, finish = ''
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vDepthToBed = bedDepth;');
       shader.fragmentShader = 'varying float vDepthToBed;\n' + shader.fragmentShader;
     }
-    waterSurface(shader, bed ? 'if (vDepthToBed <= 0.025) discard; float waterDepth = smoothstep(0.0, 1.45, vDepthToBed);'
+    waterSurface(shader, bed ? `
+      if (vDepthToBed <= .025) discard;
+      float waterDepth = pixelWater ? clamp(vDepthToBed / 1.8, 0., 1.) : smoothstep(0., 1.45, vDepthToBed);`
       : 'float waterDepth = 1.0;', finish);
   };
 }
 
 export function terrainCover(material: THREE.MeshStandardMaterial): void {
   material.onBeforeCompile = shader => {
+    bindSceneInk(shader);
     shader.uniforms['pixelTerrain'] = pixelArt;
     shader.uniforms['landFields'] = { value: fieldMap() };
     const varying = 'varying float vEarth; varying float vRock; varying float vUp; varying vec3 vGround;\n';

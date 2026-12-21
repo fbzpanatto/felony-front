@@ -1,4 +1,4 @@
-import { prepareCanopy, treeAlbedo } from '../../../../src/app/services/places/campos-town/tree-canopy';
+import { leafBreakup, leafNoise, prepareCanopy, treeAlbedo } from '../../../../src/app/services/places/campos-town/tree-canopy';
 import { forestNames } from '../../../../src/app/services/places/campos-town/forest-assets';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -32,18 +32,22 @@ export async function trees(renderer: T.WebGLRenderer) {
     );
     proxy.material.customProgramCacheKey = () => tree ? 'atlasTree' : 'atlasGround';
     proxy.material.onBeforeCompile = (shader) => {
-      if (tree) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + treeAlbedo);
+      // Unit-height models stand in for ~15 m trees, seen through an orthographic camera.
+      if (tree) shader.fragmentShader = '#define LEAF_NORMAL atlasViewNormal\n#define vViewPosition vec3(0., 0., 1.)\n#define isOrthographic true\n' +
+        leafNoise + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + treeAlbedo + leafBreakup);
       shader.vertexShader =
-        'varying vec3 treeNormal;\n' +
+        'varying vec3 treeNormal, leafPos, atlasViewNormal;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
         #include <begin_vertex>
         treeNormal=normal;
+        leafPos=position*15.;
+        atlasViewNormal=normalMatrix*normal;
       `
         );
       shader.fragmentShader =
-        'varying vec3 treeNormal;\nlayout(location=1) out vec4 atlasNormal;\n' +
+        'varying vec3 treeNormal, leafPos, atlasViewNormal;\nlayout(location=1) out vec4 atlasNormal;\n' +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
           `

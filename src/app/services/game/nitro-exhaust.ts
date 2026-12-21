@@ -17,7 +17,7 @@ const tip = new THREE.Vector3();
 const exhaustDirection = new THREE.Vector3();
 
 export function fireNitroExhaust(player: Vehicle, graphics: GraphicsService): void {
-  if (player.type === 'moto') {
+  if (player.spec.cls === 'bike') {
     const exhaust = player.body.getObjectByName(MOTO_EXHAUST_NAME);
     if (!exhaust) return;
     const w = exhaust.getWorldPosition(tip);

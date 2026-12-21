@@ -1,5 +1,8 @@
+import { pixelAsphaltSurface } from '../../graphics/pixel-surface';
+import { bindSceneInk } from '../../graphics/anime-light';
 import * as THREE from 'three';
 import { LANE_WIDTH } from './real-road';
+import { serraAsphalt, serraShoulder } from './serra-asphalt';
 
 function aggregate(): THREE.DataTexture {
   const size = 256;
@@ -55,7 +58,8 @@ export const asphaltAge = `
   float rubber = 1.0 - smoothstep(-0.22, 0.12, weathering);
 `;
 
-export const highwayFinish = `
+function highwaySurface(serra: boolean): string {
+  return `
   vec2 metres = vPavement.xy;
   vec2 grain = texture2D(aggregateMap, metres / 6.4).rg - 0.5;
   float grit = grain.r;
@@ -64,6 +68,7 @@ export const highwayFinish = `
   float streak = texture2D(aggregateMap, metres / vec2(32.0, 743.0)).r - 0.5;
   float radius = vPavement.w;
   if (radius > 0.0) {
+    ${serra ? 'vec3 roadBase = diffuseColor.rgb;' : ''}
     ${asphaltAge}
     float across = abs(vPavement.z);
     float dust = smoothstep(radius - 0.65, radius, across + 0.22 * mottling);
@@ -75,24 +80,33 @@ export const highwayFinish = `
       + 0.28 * faded + 0.29 * weathering
       - track * (0.12 + 0.29 * rubber + 0.17 * streak) - seam * 0.16;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.118, 0.101, 0.081), dust * 0.64);
+    ${serra ? serraAsphalt : ''}
   } else if (radius < -0.5 && radius > -1.5) {
+    ${serra ? `if (inkActive) { ${serraShoulder} } else` : ''}
     diffuseColor.rgb *= 0.55 + 0.47 * grit + 0.31 * mottling;
   } else if (radius < -1.5) {
     float rim = smoothstep(0.58, 1.0, abs(vPavement.z));
     float wear = 0.13 + 0.44 * grit + 0.24 * mottling + 0.14 * streak + rim * (0.22 + 0.45 * grit);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06), clamp(wear, 0.0, 0.76));
   }`;
+}
 
-export function pavementFinish(base: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+export const highwayFinish = highwaySurface(false);
+const mountainFinish = highwaySurface(true);
+
+export function pavementFinish(base: THREE.MeshStandardMaterial, serra = false): THREE.MeshStandardMaterial {
   const material = base.clone();
+  if (serra) material.customProgramCacheKey = () => 'serraAsphalt';
   material.onBeforeCompile = shader => {
+    if (serra) bindSceneInk(shader);
     shader.uniforms['aggregateMap'] = { value: aggregateMap };
     shader.uniforms['laneWidth'] = { value: LANE_WIDTH };
     shader.vertexShader = 'attribute vec4 pavement; varying vec4 vPavement;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vPavement = pavement;');
     shader.fragmentShader = 'uniform sampler2D aggregateMap; uniform float laneWidth; varying vec4 vPavement;\n' + shader.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + highwayFinish);
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + (serra ? mountainFinish : highwayFinish));
     shader.fragmentShader = dryPavement(shader.fragmentShader);
+    pixelAsphaltSurface(shader, 'vPavement.w > 0. ? 1. : 0.');
   };
   return material;
 }

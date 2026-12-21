@@ -1,3 +1,4 @@
+import { alpineSky } from './campos-scenery';
 import { Color, DataTexture, FogExp2, LinearFilter, Vector3, MathUtils, RedFormat, RepeatWrapping } from 'three';
 import { pixelRidges } from './pixel-sky';
 import { mountainOrigin } from '../challenges/mountain/campos-data';
@@ -8,6 +9,12 @@ import { mulberry32 } from '../../models/utils';
 
 export class SerraFog extends FogExp2 {
   constructor() { super(0xa3bbcf, 0.00282); }
+
+  followRoute(horizon: Color, night: number, x: number, z: number): void {
+    const worldX = x - mountainOrigin.x + CAMPOS_TOP.x;
+    const worldZ = z - mountainOrigin.z + CAMPOS_TOP.z;
+    camposHaze(this, horizon, mountainWeight(worldX, worldZ), night, worldZ);
+  }
 }
 
 export function ridgeOrigin(out: Vector3, challenge: boolean): void {
@@ -24,11 +31,13 @@ export function mountainWeight(x: number, z: number): number {
   return 1 - MathUtils.smoothstep(Math.max(Math.abs(x - CAMPOS_TOP.x), -dz, dz - 9000), 5800, 7500);
 }
 
-export function camposHaze(fog: FogExp2, horizon: Color, weight: number, night: number): void {
+export function camposHaze(fog: FogExp2, horizon: Color, weight: number, night: number, z: number): void {
   fog.color.copy(horizon);
   fog.color.r *= 1 - 0.23 * weight;
   fog.color.g *= 1 - 0.11 * weight;
-  fog.density = PILOT_FOG_DENSITY * (1 + weight * (0.23 + 0.17 * night));
+  const town = 1 - MathUtils.smoothstep(z - CAMPOS_TOP.z, 0, 1200);
+  const density = MathUtils.lerp(1.23 + 0.17 * night, 0.72 + 0.23 * night, town);
+  fog.density = PILOT_FOG_DENSITY * MathUtils.lerp(1, density, weight);
 }
 
 let relief: DataTexture | undefined;
@@ -93,8 +102,7 @@ export function canopyMap(): DataTexture {
   return canopy;
 }
 
-export const mountainHorizon = `
-  if (ridgeStrength > 0.0 && h < 0.23) {
+export const camposPeaks = `
     // Translating a noise slice with the car reshapes the ridges instead of moving them.
     vec3 eye = vec3(2.714, (cameraPosition.y + skyOrigin.y) / 2900.0, -16.83);
     vec3 elevation = vec3(
@@ -103,6 +111,23 @@ export const mountainHorizon = `
       texture2D(ridgeMap, eye.xz + dir.xz * 0.68).r);
     vec3 peaks = vec3(0.055,0.018,-0.028) + elevation * vec3(0.099,0.11,0.134)
       - clamp(eye.y, -0.047, 0.08) * vec3(0.47,0.79,1.47);
+`;
+
+export const camposFoothill = `
+    vec2 foothill = eye.xz + dir.xz * 0.36;
+    float crest = texture2D(ridgeMap, foothill * 3.1).r * 0.075 - 0.018;
+    float grove = texture2D(ridgeMap, foothill * 32.0).r;
+    crest += (grove - 0.5) * 0.011;
+    vec2 treeline = foothill * 8.8;
+    float crown = texture2D(canopyMap, treeline).r;
+    float canopyHeight = crown * (0.006 + 0.009 * grove);
+`;
+
+export const mountainHorizon = `
+  ${alpineSky}
+  vec3 openSky = col;
+  if (serraAnime < 1. && ridgeStrength > 0.0 && h < 0.23) {
+    ${camposPeaks}
     vec3 bands = smoothstep(vec3(h - 0.0022), vec3(h + 0.0022), peaks);
     float warmth = az * sunLow * sunVis;
     vec3 air = mix(hazeColor, sunColor, 0.21 * warmth);
@@ -120,15 +145,19 @@ export const mountainHorizon = `
     vec3 mountains = mix(air, slope, shade);
     mountains += sunColor * warmth * pow(sd, 32.0) * (1.0 - bands.b) * 0.14;
 
+    if (camposAnime > 0.) {
+      float facet = smoothstep(-.09,.13,fold + .17*light);
+      vec3 back = mix(vec3(.208,.442,.68),vec3(.3,.55,.735),facet);
+      vec3 middle = mix(vec3(.073,.21,.316),vec3(.138,.34,.427),facet);
+      vec3 flank = mix(vec3(.032,.136,.166),vec3(.107,.26,.152),facet);
+      vec3 hillside = mix(mix(back,middle,bands.g),flank,bands.b);
+      float veil = smoothstep(.01,.087,mix(mix(peaks.x,peaks.y,bands.g),peaks.z,bands.b) - h);
+      float clearDay = camposAnime * dayF * (1. - twilight(sunN.y));
+      mountains = mix(mountains,mix(hillside,air,.24 * veil),clearDay * .94);
+    }
     ${pixelRidges}
-    vec2 foothill = eye.xz + dir.xz * 0.36;
+    ${camposFoothill}
     float localHeight = h + clamp(eye.y, -0.047, 0.08) / 0.36;
-    float crest = texture2D(ridgeMap, foothill * 3.1).r * 0.075 - 0.018;
-    float grove = texture2D(ridgeMap, foothill * 32.0).r;
-    crest += (grove - 0.5) * 0.011;
-    vec2 treeline = foothill * 8.8;
-    float crown = texture2D(canopyMap, treeline).r;
-    float canopyHeight = crown * (0.006 + 0.009 * grove);
     float nearBand = smoothstep(localHeight - 0.0014, localHeight + 0.0014, crest + canopyHeight);
     if (nearBand > 0.0) {
       float drop = max(0.0, crest - localHeight);
@@ -146,6 +175,10 @@ export const mountainHorizon = `
       mountains = mix(mountains, mix(forest, air, veil * (1.0 - 0.19 * foliage)), nearBand);
     }
     mountains = mix(mountains, hazeColor, smoothstep(0.02, 0.17, -h));
-    col = mix(col, mountains, ridgeStrength * max(max(bands.r, bands.g), max(bands.b, nearBand)));
+    ridgeCover = ridgeStrength * max(max(bands.r, bands.g), max(bands.b, nearBand));
+    col = mix(col, mountains, ridgeCover);
+  }
+  if (serraAnime > 0. && h < .33) {
+    col = mix(col, serraHorizon(openSky,dir,h,az,sunN,sunVis),serraAnime);
   }
 `;

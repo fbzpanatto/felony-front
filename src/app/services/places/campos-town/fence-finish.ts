@@ -1,9 +1,11 @@
 import { MeshStandardMaterial } from 'three';
+import { pixelCoat } from '../../graphics/pixel-coat';
 import { aggregateMap } from '../real-road/pavement-finish';
 
 export const fenceFinish = new MeshStandardMaterial({ roughness: 1 });
 
 fenceFinish.onBeforeCompile = shader => {
+  shader.uniforms['pixelFence'] = pixelCoat;
   shader.uniforms['fenceGrain'] = { value: aggregateMap };
   shader.vertexShader = 'varying vec4 vFence;\n' + shader.vertexShader.replace('#include <color_vertex>', `
     #include <color_vertex>
@@ -22,12 +24,18 @@ fenceFinish.onBeforeCompile = shader => {
       vColor.rgb *= (.47 + .42 * vFence.w) * (.88 + .19 * seed.x);
     }
   `);
-  shader.fragmentShader = 'uniform sampler2D fenceGrain; varying vec4 vFence;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+  shader.fragmentShader = 'uniform bool pixelFence; uniform sampler2D fenceGrain; varying vec4 vFence;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
     #include <color_fragment>
     vec2 fibre = texture2D(fenceGrain, vFence.xy).rg - .5;
     float bottom = 1. - smoothstep(.06, .48, vFence.w + .26 * fibre.y);
     float variation = dot(fibre, mix(vec2(.56,.69), vec2(.84,1.12), vFence.z));
     diffuseColor.rgb *= max(.22, 1. + variation - .34 * bottom);
     diffuseColor.rgb += vFence.z * vec3(.059,.051,.041) * smoothstep(.73,1.,vFence.w + .35 * fibre.x);
+    if (pixelFence) {
+      float cap = smoothstep(.81,.94,vFence.w + .09*fibre.x);
+      vec3 granite = mix(vec3(.61,.73,.69), vec3(1.14,1.11,1.), smoothstep(.14,.63,vFence.w));
+      vec3 pine = mix(vec3(.78,.48,.35),vec3(1.29,.97,.57),cap);
+      diffuseColor.rgb *= mix(granite,pine,vFence.z);
+    }
   `);
 };

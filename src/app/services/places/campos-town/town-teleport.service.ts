@@ -1,3 +1,4 @@
+import { SERRA_SPOT } from '../real-road/serra-spot';
 import { inject, Injectable, signal } from '@angular/core';
 import { CAMPOS_TOP, SAO_PAULO_ORIGIN } from '../../../models/world-descriptor';
 import { SAO_PAULO_SPOTS, saoPauloSpot, type SaoPauloSpot } from '../sao-paulo/sao-paulo-spots';
@@ -5,6 +6,7 @@ import { CityService } from '../../city.service';
 import { GameLoopService } from '../../game-loop.service';
 
 const spots = {
+  serraPilot: SERRA_SPOT,
   summit: { x: 2.56, z: 30, angle: Math.PI - .0135 },
   capivari: { x: 4061, z: -3626, angle: -1.40 },
   adhemar: { x: 669, z: -1234, angle: -1.8 },

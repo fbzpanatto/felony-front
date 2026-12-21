@@ -13,6 +13,7 @@ export interface Plant {
   yaw: number;
   distance: number;
   level: number;
+  illustrated?: boolean;
   coverage?: number;
   facing?: number[][];
 }

@@ -1,3 +1,7 @@
+import { placeGrass, serraGrass } from '../real-road/serra-grass';
+import { serraInk } from '../real-road/serra-ink';
+import { animeTreeCards } from './anime-tree-cards';
+import { AnimeTreeBatch, TREE_BUDGET } from './anime-tree-batch';
 import { keepsVisibleDetail, MountainCamera } from '../../graphics/mountain-camera';
 import * as T from 'three';
 import { afterChunkViews, onChunkView } from '../../graphics/chunk-view-cull';
@@ -48,7 +52,12 @@ class ForestFrame {
   private readonly shadow = new T.Frustum();
   private readonly projection = new T.Matrix4();
   private readonly matrix = new T.Matrix4();
+  private ink?: AnimeTreeBatch;
+  private grass?: T.InstancedMesh;
+  private readonly blades: Plant[] = [];
   private ground?: T.InstancedMesh;
+  private cards?: T.InstancedMesh;
+  private readonly printed: Plant[] = [];
   allowance = 0;
   private budget = 0;
   private highwayOnly = true;
@@ -68,55 +77,71 @@ class ForestFrame {
 
   sector(offset: T.Vector3, highway = false) {
     this.highwayOnly &&= highway;
-    if (!this.plants.length && !this.floor.length) this.parent.position.subVectors(offset, this.scene.position);
+    if (!this.plants.length && !this.floor.length && !this.blades.length) this.parent.position.subVectors(offset, this.scene.position);
     this.delta.subVectors(offset, this.scene.position).sub(this.parent.position);
   }
 
-  tree(t: Tree, triangles: number) {
+  tree(t: Tree, triangles: number, illustrated = false) {
     const origin = t.base.clone().add(this.delta);
-    this.plants.push({ key: (origin.x + this.parent.position.x).toFixed(3) + ',' + (origin.z + this.parent.position.z).toFixed(3), origin, model: t.model, size: t.height, girth: t.girth,
+    this.plants.push({ key: (origin.x + this.parent.position.x).toFixed(3) + ',' + (origin.z + this.parent.position.z).toFixed(3), origin, illustrated, model: t.model, size: t.height, girth: t.girth,
       yaw: t.yaw, tone: t.tone, distance: t.distance, level: 2 });
     this.budget += triangles;
   }
 
-  low(t: Pick<Tree,'base' | 'height' | 'yaw' | 'model' | 'tone' | 'distance'>, coverage = 1) {
-    this.floor.push({ key: '', coverage, origin: t.base.clone().add(this.delta), size: t.height, model: t.model,
+  low(t: Pick<Tree,'base' | 'height' | 'yaw' | 'model' | 'tone' | 'distance'>, coverage = 1, illustratedGrass = false) {
+    (illustratedGrass ? this.blades : this.floor).push({ key: '', coverage, origin: t.base.clone().add(this.delta), size: t.height, model: t.model,
       yaw: t.yaw, tone: t.tone, distance: t.distance, level: 2 });
   }
 
   private groundCover() {
-    const count = this.floor.length;
+    this.ground = this.billboards(this.floor, this.ground, 'floor');
+    this.cards = this.billboards(this.printed, this.cards, 'crown');
+    this.grass = this.billboards(this.blades, this.grass, 'grass');
+    this.blades.length = 0;
+    this.printed.length = 0;
+  }
+
+  private billboards(plants: Plant[], mesh: T.InstancedMesh | undefined, kind: 'crown' | 'grass' | 'floor') {
+    const count = plants.length;
     if (!count) {
-      if (this.ground) this.ground.visible = false;
-      return;
+      if (mesh) mesh.visible = false;
+      return mesh;
     }
-    if (!this.ground || count > this.ground.instanceMatrix.count) {
-      if (this.ground) {
-        this.parent.remove(this.ground);
-        this.ground.dispose();
+    if (!mesh || count > mesh.instanceMatrix.count) {
+      const material = mesh?.material ?? (kind === 'crown' ? animeTreeCards() : kind === 'grass' ? serraInk() : this.assets.material);
+      if (mesh) {
+        this.parent.remove(mesh);
+        mesh.dispose();
       }
-      this.ground = new T.InstancedMesh(this.assets.quad, this.assets.material, T.MathUtils.ceilPowerOfTwo(Math.max(count, 512)));
-      this.ground.frustumCulled = false;
-      this.ground.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      this.parent.add(this.ground);
+      mesh = new T.InstancedMesh(kind === 'grass' ? serraGrass() : this.assets.quad, material, T.MathUtils.ceilPowerOfTwo(Math.max(count, 512)));
+      mesh.receiveShadow = kind !== 'floor';
+      if (kind === 'grass') mesh.name = 'SP-123 · Capim';
+      if (kind === 'crown') mesh.name = 'Campos · Mata intermediária';
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      this.parent.add(mesh);
     }
-    const mesh = this.ground;
     mesh.visible = true;
     mesh.count = count;
     for (let i = 0; i < count; i++) {
-      const t = this.floor[i];
-      const m = this.matrix.makeRotationY(t.yaw).setPosition(t.origin);
-      m.elements[11] = t.coverage ?? 1;
-      m.elements[4] = 3 * t.model;
-      m.elements[5] = t.size;
-      m.elements[6] = t.distance;
-      m.elements[7] = t.girth ?? 1;
-      m.elements[13] += t.size * .5;
+      const t = plants[i];
+      const m = this.matrix;
+      if (kind === 'grass') placeGrass(m, t);
+      else {
+        m.makeRotationY(t.yaw).setPosition(t.origin);
+        m.elements[11] = t.coverage ?? 1;
+        m.elements[4] = 3 * t.model;
+        m.elements[5] = t.size;
+        m.elements[6] = t.distance;
+        m.elements[7] = t.girth ?? 1;
+        m.elements[13] += t.size * .5;
+      }
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, t.tone);
     }
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor!.needsUpdate = true;
+    return mesh;
   }
 
   private clipTerrain(eye: T.Frustum) {
@@ -141,11 +166,12 @@ class ForestFrame {
   }
 
   private finish(camera: T.Camera, eye: T.Frustum) {
+    this.ink?.begin();
     const reuse = this.highwayOnly || camera instanceof T.PerspectiveCamera;
     this.highwayOnly = true;
     const saved = this.clipTerrain(eye);
-    this.parent.visible = !!(this.plants.length || this.floor.length);
-    const ground = this.floor.length;
+    this.parent.visible = !!(this.plants.length || this.floor.length || this.blades.length);
+    const ground = this.floor.length + this.blades.length;
     const plants = this.plants;
     if (!plants.length) {
       this.groundCover();
@@ -165,15 +191,35 @@ class ForestFrame {
     const minimumTotal = plants.length * 2;
     // Preserve all crowns even when a single sector has no off-screen terrain.
     budget = Math.max(budget, Math.min(minimumTotal, this.allowance + saved)) - minimumTotal;
-    const result = this.plan(plants, this.costs, Math.max(0, Math.min(budget, 40000)), true,
+    const result = this.plan(plants, this.costs, Math.max(0, Math.min(budget, TREE_BUDGET)), true,
       (plant, level) => this.facing(plant, camera, this.offset, level), keepsVisibleDetail(camera), camera instanceof MountainCamera);
+    let spare = result.budget;
     for (const list of [plants, result.transitions]) {
       for (const plant of list) {
-        if (plant.level === 2) this.floor.push(plant);
-        else if (plant.level >= 0) this.solid.push(plant);
+        if (plant.level < 0) continue;
+        if (!plant.illustrated) {
+          (plant.level === 2 ? this.floor : this.solid).push(plant);
+          continue;
+        }
+        if (plant.level === 2) {
+          this.printed.push(plant);
+          continue;
+        }
+        this.ink ??= new AnimeTreeBatch(this.parent);
+        const faces = plant.facing?.[plant.level];
+        const original = faces ? faces.length / 3 : this.costs[plant.model][plant.level];
+        const extra = this.ink.costs[plant.model][plant.level] - original;
+        if (extra > spare) {
+          this.printed.push(plant);
+          spare += original - 2;
+          continue;
+        }
+        spare -= extra;
+        this.ink.add(plant);
       }
     }
     this.groundCover();
+    this.ink?.finish();
     this.draw(this.solid, reuse);
     this.solid.length = 0;
     const levels = [0, 0, 0], bands = [[0, 0], [0, 0], [0, 0]];
@@ -184,7 +230,7 @@ class ForestFrame {
       levels[t.level]++;
       band[1]++;
     }
-    this.stats = { transition: result.stats, levels, bands, saved, remaining: result.budget,
+    this.stats = { transition: result.stats, levels, bands, saved, remaining: spare,
       total: plants.length, ground };
     plants.length = this.floor.length = this.budget = this.allowance = 0;
   }
