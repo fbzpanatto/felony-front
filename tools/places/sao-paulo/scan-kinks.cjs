@@ -27,15 +27,20 @@ const levels = [...new Set(Object.values(manifest.roads).map(r => r.level ?? 0))
 const layers = levels.map(level => new TownPack(manifest, packTiles.map(t => ({ ...t })), TOWN_WIDTHS, level));
 const ground = new TownPack(manifest, packTiles);
 const world = new TownWorld(ground, { x: 0, y: 0, z: 0 }, null, layers);
+// AREA=x,z scans only the tiles around a point.
+const AREA = process.env.AREA?.split(',').map(Number);
 const jobs = [ground, ...layers].flatMap(pack => {
   const grade = pack === ground ? world.grade : new TownGrade(pack);
-  return manifest.tiles.map(({ i, j }) => ({ pack, tile: pack.tile(i, j), grade })).filter(job => job.pack.spans(job.tile).size);
+  return manifest.tiles.map(({ i, j }) => ({ pack, tile: pack.tile(i, j), grade })).filter(job => job.pack.spans(job.tile).size)
+    .filter(({ tile }) => !AREA || Math.hypot(tile.minX + 240 - AREA[0], tile.minZ + 180 - AREA[1]) < 400);
 });
 
 // Kerb top edge, as drawn by road-mesh, for every visible side of every strip.
 const found = [], sharp = [];
 const SHARP = Number(process.env.SHARP ?? 3);
 const WINDOW = 4, DENT = Number(process.env.DENT ?? .08);
+// A wave: the kerb bends one way and back within a few metres, both tighter than WAVE_R.
+const WAVE_R = Number(process.env.WAVE_R ?? 14), WAVE_SPAN = 6, WAVE_GAP = 10;
 let joints = 0;
 const inside = (tile, [x, z]) => x >= tile.minX && x < tile.minX + 480 && z >= tile.minZ && z < tile.minZ + 360;
 const heading = s => Math.atan2(s.v[1] - s.u[1], s.v[0] - s.u[0]);
@@ -118,6 +123,22 @@ for (const { pack, tile, grade } of jobs) {
       if (Math.abs(t0) - Math.max(Math.abs(turns[k - 1]), Math.abs(t1)) > 5 && Math.abs(t0) <= 3 * Math.max(Math.abs(turns[k - 1]), Math.abs(t1), 1)) found.push({ kind: 'joint', tile: `${tile.i},${tile.j}${pack.level ? '@' + pack.level : ''}`, x: +at[0].toFixed(1), z: +at[1].toFixed(1), score: +Math.abs(t0).toFixed(1) });
       if (Math.abs(t0) > 8 && Math.abs(t0) > 3 * Math.max(Math.abs(turns[k - 1]), Math.abs(t1), 1)) found.push({ kind: 'corner', tile: `${tile.i},${tile.j}${pack.level ? '@' + pack.level : ''}`, x: +at[0].toFixed(1), z: +at[1].toFixed(1), score: +Math.abs(t0).toFixed(1) });
     }
+    const bendAt = k => {
+      const [ax,az] = res[k - WAVE_SPAN], [bx,bz] = res[k], [cx,cz] = res[k + WAVE_SPAN];
+      const cross = (bx-ax)*(cz-az) - (bz-az)*(cx-ax);
+      return 2 * cross / (Math.hypot(bx-ax,bz-az)*Math.hypot(cx-bx,cz-bz)*Math.hypot(cx-ax,cz-az) || 1e9);
+    };
+    const bends = res.map((_, k) => k >= WAVE_SPAN && k < res.length - WAVE_SPAN ? bendAt(k) : 0);
+    for (let k = 0, last = -Infinity; k < bends.length; k++) {
+      if (Math.abs(bends[k]) < 1 / WAVE_R || k - last < WAVE_GAP * 2) continue;
+      for (let j = k + 2 * WAVE_SPAN / 2; j < Math.min(bends.length, k + WAVE_GAP * 2); j++) {
+        if (bends[j] * Math.sign(bends[k]) > -1 / WAVE_R) continue;
+        const at = res[Math.round((k + j) / 2)];
+        if (inside(tile, at)) found.push({ kind: 'wave', tile: `${tile.i},${tile.j}${pack.level ? '@' + pack.level : ''}`, x: +at[0].toFixed(1), z: +at[1].toFixed(1), score: +Math.min(1 / Math.abs(bends[k]), 1 / Math.abs(bends[j])).toFixed(1) });
+        last = k;
+        break;
+      }
+    }
     // Kerb radius of curvature from points one metre apart along the chain.
     let j0 = 0, j2 = 0;
     for (let i = 1; i < pts.length - 1; i++) {
@@ -142,6 +163,8 @@ for (const { pack, tile, grade } of jobs) {
     }
     if (best > .015 && best < 2.5) {
       const turn = Math.abs(turnOf(s, match));
+      // Two kerbs meeting head on with no nose between them leave a needle of sidewalk.
+      if (turn > 120) found.push({ kind: 'needle', tile: `${tile.i},${tile.j}${pack.level ? '@' + pack.level : ''}`, x: +s.v[0].toFixed(1), z: +s.v[1].toFixed(1), score: +best.toFixed(2), turn: +turn.toFixed(1) });
       if (turn < 30) found.push({ kind: 'step', tile: `${tile.i},${tile.j}${pack.level ? '@' + pack.level : ''}`, x: +s.v[0].toFixed(1), z: +s.v[1].toFixed(1), score: +best.toFixed(2), turn: +turn.toFixed(1) });
     }
   }

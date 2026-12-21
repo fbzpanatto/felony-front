@@ -15,7 +15,7 @@ import type { VehicleFactoryService } from '../../vehicle-factory.service';
 import { steerViaduct, syncTrailerVisuals, syncVisuals, type AimPoint } from '../car-step-motion';
 import { rideStreetDeck } from '../../game/vehicle-support';
 import { MedianRecovery } from './median-recovery';
-import { driveTo, routeProgress, steeringLook } from './street-driver';
+import { driveTo, routeProgress, steeringLook, swingAt } from './street-driver';
 import { onPlaceRoad, placeRoadCollide } from '../../game/place-support';
 import { stepImpactSlide, stepSpin } from '../../../models/vehicle-impact';
 import { nearestDir, removeCarAt } from '../grid-dir';
@@ -442,7 +442,7 @@ export class StreetTraffic {
       const path = this.paths[state.path]!;
       const backing = state.recovery.step(t, path.fx[state.seg]!, path.fz[state.seg]!, dt, this.deps.sensors, ctx, this.terrain);
       if (!backing) {
-        this.aimAt(path, state, steeringLook(t));
+        this.aimAt(path, state, steeringLook(t), t.spec.len > CONFIG.TRAFFIC_LONG_VEHICLE);
         driveTo(t, this.aim, target, dt, this.controls, this.terrain);
       }
       if (this.advance(t, state, routeProgress(t, path, state.seg, state.s, dt))) return true;
@@ -935,7 +935,7 @@ export class StreetTraffic {
     return false;
   }
 
-  private aimAt(path: StreetPath, state: CarState, look: number): void {
+  private aimAt(path: StreetPath, state: CarState, look: number, long = false): void {
     let target = path, at = state.s + look, k = state.seg;
     if (at > path.length && state.next >= 0) {
       at -= path.length;
@@ -952,7 +952,7 @@ export class StreetTraffic {
     while (k < last && target.cum[k + 1]! < at) k++;
     const span = target.cum[k + 1]! - target.cum[k]!;
     const u = span > 0 ? clamp((at - target.cum[k]!) / span, 0, 1) : 0;
-    const lateral = state.passing || state.detourGoal ? state.detourGoal : target === path ? state.yieldGoal : 0;
+    const lateral = (state.passing || state.detourGoal ? state.detourGoal : target === path ? state.yieldGoal : 0) + (long ? swingAt(target, at) : 0);
     this.aim.x = target.xs[k]! + (target.xs[k + 1]! - target.xs[k]!) * u - target.fz[k]! * lateral;
     this.aim.z = target.zs[k]! + (target.zs[k + 1]! - target.zs[k]!) * u + target.fx[k]! * lateral;
   }

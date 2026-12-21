@@ -1,4 +1,4 @@
-// Plan view of kerbs, centrelines and junction nodes around a point: node plot-kerbs.cjs x z [radius] -> out/kerbs.png
+// Plan view of kerbs, centrelines and junction nodes around a point: [PLACE=campos-town] node plot-kerbs.cjs x z [radius] -> out/kerbs.png
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -16,7 +16,7 @@ buildSync({
   bundle: true, platform: 'node', outfile, logLevel: 'error', loader: { '.glsl': 'text' },
 });
 const { TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownGrade, TownWorld, drain, RAIL_OFFSET } = require(outfile);
-const root = path.resolve(__dirname, '../../../public/assets/places/sao-paulo/v1');
+const root = path.resolve(__dirname, '../../../public/assets/places', process.env.PLACE ?? 'sao-paulo', 'v1');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
 const tiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(path.join(root, `t_${i}_${j}.json`))));
 const levels = [...new Set(Object.values(manifest.roads).map(r => r.level ?? 0))].filter(Boolean);

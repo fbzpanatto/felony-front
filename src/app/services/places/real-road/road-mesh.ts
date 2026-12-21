@@ -158,6 +158,7 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     laneWidth: (section: RoadSection) => number;
     walkWidth: (section: RoadSection, side: -1 | 1) => number;
     level?: (x: number, z: number) => number;
+    stripe?: (section: RoadSection, offset: number) => boolean;
   }) {
   const beam = new GuardBeam();
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
@@ -287,6 +288,7 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
       // A disappearing lane must stop before its stripe crosses the solid edge line.
       const clearance = EDGE_INSET + 0.07 + (opposing ? 0.18 : 0.07);
       if (Math.abs(p) + clearance > a.radius || Math.abs(q) + clearance > b.radius) continue;
+      if (streets?.stripe && !streets.stripe(a, p)) continue;
       if (opposing) {
         strip(p - 0.18, p - 0.06, q - 0.18, q - 0.06, yellow, 0.025);
         strip(p + 0.06, p + 0.18, q + 0.06, q + 0.18, yellow, 0.025);

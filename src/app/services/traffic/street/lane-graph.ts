@@ -44,6 +44,8 @@ export interface StreetPath {
   merge: number;
   ringPrev: number;
   turnRadius?: number;
+  /** Peak sideways shift of a long vehicle through this turn, in aim lateral units (positive = driver's right). */
+  swing?: number;
   curv?: Float64Array;
   laneSlot?: { readonly fromLeft: number; readonly count: number };
 }

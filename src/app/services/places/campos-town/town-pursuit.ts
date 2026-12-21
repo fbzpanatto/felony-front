@@ -3,19 +3,19 @@ import { CELL_M, cellKey, finish, type StreetLaneGraph, type StreetPath } from '
 import { ENTRANCE_SPLIT, type TownSpan } from './town-pack';
 import type { TownOrigin, TownWorld } from './town-world';
 import { townNetwork, type TownNetwork } from './town-network';
-import { townTrafficSteps, type Approach, type Point } from './town-traffic';
+import { laneShift, townTrafficSteps, type Approach, type Point } from './town-traffic';
 
 export type TownGraph = StreetLaneGraph & { traffic: StreetLaneGraph };
 interface Link { start: number; end: number; first: number; last: number }
 
-function lane(points: Point[], shift: number, id: number, TOP: TownOrigin, prefix: string): StreetPath {
+function lane(points: Point[], shift: readonly number[], id: number, TOP: TownOrigin, prefix: string): StreetPath {
   const xs: number[] = [], zs: number[] = [], tx: number[] = [], tz: number[] = [];
   const start = points[0], end = points[points.length-1];
   for (let i = 0; i < points.length; i++) {
     const p = points[i], a = points[i-1] ?? p, b = points[i+1] ?? p;
     const dx = b.x-a.x, dz = b.z-a.z, scale = 1 / Math.hypot(dx,dz);
     const taper = Math.min(1, Math.hypot(p.x-start.x,p.z-start.z)/12, Math.hypot(p.x-end.x,p.z-end.z)/12);
-    const offset = DRIVE_SIDE * shift * taper;
+    const offset = DRIVE_SIDE * shift[i] * taper;
     xs.push(TOP.x + p.x + dz*scale*offset);
     zs.push(TOP.z + p.z - dx*scale*offset);
     tx.push(dx*scale);
@@ -31,7 +31,7 @@ function lane(points: Point[], shift: number, id: number, TOP: TownOrigin, prefi
 export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(world)): Generator<void, TownGraph> {
   const paths: StreetPath[] = [], links: Link[] = [];
   const exits = new Map<number, number[]>(), cells = new Map<number, number[]>();
-  function add(points: Point[], shift: number, link: Link) {
+  function add(points: Point[], shift: readonly number[], link: Link) {
     const id = paths.length, path = lane(points, shift, id, net.origin, net.prefix);
     paths.push(path);
     links.push(link);
@@ -54,15 +54,16 @@ export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(w
   }
   function trace(start: number, edge: TownSpan) {
     if (edge.road.oneWay && edge.a !== start) return;
-    const points: Point[] = [];
+    const points: Point[] = [], shifts: number[] = [];
     const first = edge.a === start ? edge.b : edge.a;
-    const shift = edge.road.oneWay ? 0 : edge.laneWidth * .4;
+    const shift = !edge.road.oneWay;
     let node = start;
     for (;;) {
       const forward = edge.a === node;
       const end = forward ? edge.b : edge.a;
       const a = edge, b = { x: edge.x+edge.dx, y: edge.y+edge.dy, z: edge.z+edge.dz };
       points.push(forward ? a : b);
+      shifts.push(laneShift(edge));
       if (junction(end)) {
         points.push(forward ? b : a);
         // The shared OSM node splits into two physical lane centres.
@@ -71,12 +72,13 @@ export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(w
           const tip = points.at(-1)!;
           points[points.length-1] = { ...tip, x: tip.x+edge.endRadius/2 };
         }
-        approaches.push({ points, start, end, shift: shift ? edge.laneWidth / 2 : 0 });
+        approaches.push({ points, start, end, shift: shifts });
         // Police routes link every arm at a node, so an arm eased off the node must still reach its centre.
         const head = net.anchors.get(start), tail = net.anchors.get(end);
-        const route = [...(head && Math.hypot(head.x-points[0].x,head.z-points[0].z) > .01 ? [head] : []), ...points,
-          ...(tail && Math.hypot(tail.x-points.at(-1)!.x,tail.z-points.at(-1)!.z) > .01 ? [tail] : [])];
-        add(route, shift, { start, end, first, last: node });
+        const lead = head && Math.hypot(head.x-points[0].x,head.z-points[0].z) > .01 ? [head] : [];
+        const trail = tail && Math.hypot(tail.x-points.at(-1)!.x,tail.z-points.at(-1)!.z) > .01 ? [tail] : [];
+        const offsets = [...lead.map(() => shifts[0]), ...shifts, ...[points[0], ...trail].map(() => shifts.at(-1)!)];
+        add([...lead, ...points, ...trail], offsets.map(o => o * .8), { start, end, first, last: node });
         return;
       }
       const arms = streets.get(end)!;
@@ -100,8 +102,9 @@ export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(w
     points.push(s.p);
     if (points.length < 26 && k < sections.length-1) continue;
     const end = Number.MAX_SAFE_INTEGER-k;
-    add(points, 2.4, { start, end, first: end, last: start });
-    add(points.reverse(), 2.4, { start: end, end: start, first: start, last: end });
+    const summit = points.map(() => 2.4);
+    add(points, summit, { start, end, first: end, last: start });
+    add(points.reverse(), summit, { start: end, end: start, first: start, last: end });
     points = [s.p];
     start = end;
     if (paths.length % 32 < 2) yield;

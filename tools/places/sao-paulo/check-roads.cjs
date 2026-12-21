@@ -27,6 +27,9 @@ const levels = [...new Set(Object.values(manifest.roads).map(road => road.level 
 const packs = levels.map(level => new TownPack(manifest, level ? tiles.map(tile => ({ ...tile })) : tiles, TOWN_WIDTHS, level));
 console.log(`${packs.length} layers (${levels.join(', ')}), ${Math.round(performance.now() - start)} ms`);
 const failures = [];
+// Rua Rino Pieralini (r 6.24) ends square on Rua Capitão Cavalcanti (r 4.75): its round cap would bulge the far kerb.
+const ground = packs[levels.indexOf(0)];
+if (ground.clearance(-2324.8 + .18 * 5.25, 7472.6 + .98 * 5.25) <= 0) failures.push('wide arm cap bulges the far kerb at node 387903254');
 let sections = 0, worst = 0;
 for (const pack of packs) for (const { i, j } of manifest.tiles) {
   const tile = pack.tile(i, j);

@@ -1,5 +1,5 @@
 import { capivariGateMargin, squareSiteAt } from './square-sites';
-import { openCorners } from './town-junctions';
+import { openCorners, THROUGH_COS } from './town-junctions';
 import { alignSplits, smoothAlignment } from './town-alignment';
 import { taperSplits, widenTurns } from './town-turns';
 import { BANK_REACH, bankHeight, TERRACE_REACH, terraceHeight, type Terrace } from './town-earthworks';
@@ -95,6 +95,7 @@ export class TownPack {
   private readonly cells = new Map<number, TownSpan[]>();
   private readonly tiles = new Map<number, TownTile>();
   private readonly circles = new Set<number>();
+  private readonly flatEnds = new Map<TownSpan, number>();
   readonly connections = new Map<number, TownSpan[]>();
   readonly degree = new Map<number, number>();
   readonly anchors = new Map<number, { x: number; y: number; z: number }>();
@@ -133,9 +134,19 @@ export class TownPack {
     }
     smoothAlignment(this.connections, ENTRANCE_SPLIT);
     alignSplits(this.connections, this.anchors, ENTRANCE_SPLIT);
-    openCorners(this.connections);
+    openCorners(this.connections, this.campos);
     widenTurns(this.connections, widths.avenueEdge);
     taperSplits(this.connections,manifest.roads);
+    for (const [node, arms] of this.connections) {
+      if (arms.length < 3 || this.circles.has(node)) continue;
+      const cap = this.capRadius(node);
+      const away = (s: TownSpan) => (s.a === node ? 1 : -1) * Math.sqrt(s.invLengthSq);
+      for (const s of arms) {
+        // A street that runs on through the node only changes width there; squaring it off would step its kerb.
+        if (arms.some(o => o !== s && (o.dx*s.dx + o.dz*s.dz) * away(o) * away(s) < -THROUGH_COS)) continue;
+        if ((s.a === node ? s.radius : s.endRadius) > cap) this.flatEnds.set(s, (this.flatEnds.get(s) ?? 0) | (s.a === node ? 1 : 2));
+      }
+    }
     for (const span of spans) this.indexCells(span);
     if (this.tiles.size !== manifest.tiles.length || manifest.tiles.some(t => !this.tile(t.i, t.j))) {
       throw new Error('Incomplete Campos pack');
@@ -237,6 +248,28 @@ export class TownPack {
     }
   }
 
+  /** Within the lanes of a wider street that `own` does not meet: that street's lane paint wins there. */
+  paintedOver(x: number, z: number, own: TownSpan): boolean {
+    const nearby = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!nearby) return false;
+    const width = Math.max(own.radius, own.endRadius);
+    for (const s of nearby) {
+      if (s.way === own.way || s.a === own.a || s.a === own.b || s.b === own.a || s.b === own.b) continue;
+      const wider = Math.max(s.radius, s.endRadius);
+      if (wider < width || wider === width && s.way > own.way) continue;
+      const rx = x - s.x, rz = z - s.z;
+      const t = MathUtils.clamp((rx * s.dx + rz * s.dz) * s.invLengthSq, 0, 1);
+      if (Math.hypot(rx - t * s.dx, rz - t * s.dz) < MathUtils.lerp(s.radius, s.endRadius, t) - s.laneWidth / 2) return true;
+    }
+    return false;
+  }
+
+  /** The asphalt a junction can fill around its node: an arm wider than every other ends square there. */
+  capRadius(node: number): number {
+    const radii = this.connections.get(node)!.map(s => s.a === node ? s.radius : s.endRadius).sort((a, b) => b - a);
+    return radii[1] ?? radii[0];
+  }
+
   clearance(x: number, z: number, limit = BLEND, includeCaps = false): number {
     const nearby = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!nearby) return limit;
@@ -247,7 +280,9 @@ export class TownPack {
       const d2 = (rx - t * s.dx) ** 2 + (rz - t * s.dz) ** 2;
       let gap = Math.sqrt(d2) - MathUtils.lerp(s.radius, s.endRadius, t);
       // A side road ends at the ring. Its round cap must not cut the inner island.
-      if (!includeCaps && (t === 0 || t === 1) && s.road.junction !== 'roundabout' && this.circles.has(t === 0 ? s.a : s.b)) {
+      // An arm wider than the street it meets would bulge that street's far kerb with its round cap.
+      const ring = s.road.junction !== 'roundabout' && this.circles.has(t === 0 ? s.a : s.b);
+      if (!includeCaps && (t === 0 || t === 1) && (ring || (this.flatEnds.get(s) ?? 0) & (t === 0 ? 1 : 2))) {
         const beyond = (rx*s.dx + rz*s.dz)*s.invLengthSq - t;
         gap = Math.max(gap, Math.abs(beyond)/Math.sqrt(s.invLengthSq));
       }

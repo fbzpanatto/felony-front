@@ -1,6 +1,8 @@
 import { BUS_WHEELBASE_RATIO, STREET_CONFIG, KANJO_WHEELBASE_RATIO } from '../../../models/street-config';
 import type { VehicleType } from '../../../models/types';
+import { DRIVE_SIDE } from '../../../models/road-profile';
 import type { StreetPath } from '../../traffic/street/lane-graph';
+import { swingAt } from '../../traffic/street/turn-swing';
 import type { TownNetwork } from './town-network';
 
 export function minimumRadius(type: VehicleType): number {
@@ -29,12 +31,42 @@ function capacity(path: StreetPath, net: TownNetwork): number {
   return radius;
 }
 
+const SWING_STEP_M = .25, SWING_MAX_M = 2, SWING_ROOM_M = 1.5;
+
+// Worst kerb room of a bus body, its axis on the path tangent, shifted by the path's swing.
+function room(path: StreetPath, net: TownNetwork): number {
+  const TOP = net.origin, bus = STREET_CONFIG.VEHICLES.bus, half = bus.wid/2, reach = bus.len/2;
+  let worst = Infinity;
+  for (let k = 0; k < path.angle.length; k++) {
+    const fx = Math.sin(path.angle[k]), fz = Math.cos(path.angle[k]), e = swingAt(path,path.cum[k]);
+    const x = path.xs[k]-TOP.x-fz*e, z = path.zs[k]-TOP.z+fx*e;
+    for (const along of [-reach,0,reach]) for (const across of [-half,half]) {
+      worst = Math.min(worst,-net.clearance(x+fx*along-fz*across,z+fz*along+fx*across));
+    }
+  }
+  return worst;
+}
+
+// Long vehicles swing towards the free side of the road: the opposing lanes under DRIVE_SIDE.
+function swing(path: StreetPath, net: TownNetwork): void {
+  const bend = Math.abs(Math.atan2(Math.sin(path.angle.at(-1)!-path.angle[0]),Math.cos(path.angle.at(-1)!-path.angle[0])));
+  if (path.kind !== 'connector' || bend < .6) return;
+  let best = 0, bestRoom = room(path,net);
+  for (let e = SWING_STEP_M; bestRoom < SWING_ROOM_M && e <= SWING_MAX_M; e += SWING_STEP_M) {
+    path.swing = DRIVE_SIDE*e;
+    const value = room(path,net);
+    if (value > bestRoom+.05) { best = path.swing; bestRoom = value; }
+  }
+  path.swing = best || undefined;
+}
+
 // A feasible entry must also lead to a feasible exit, even through consecutive junctions.
 export function* measureClearance(paths: StreetPath[], net: TownNetwork): Generator<void> {
   const incoming: number[][] = paths.map(() => []);
   const queue: number[] = [];
   for (const p of paths) {
     p.turnRadius = capacity(p,net);
+    swing(p,net);
     for (const id of p.succ) incoming[id].push(p.id);
     queue.push(p.id);
     if (p.id % 64 === 0) yield;

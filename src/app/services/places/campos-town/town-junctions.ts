@@ -12,20 +12,34 @@ export const TURN_RADIUS = Math.ceil(Math.max(
 export const APPROACH = TURN_RADIUS + bus.wid + 2;
 
 type Span = TownSpan & { radius: number; endRadius: number };
+const PARTING_COS = .5;
+export const THROUGH_COS = Math.cos(Math.PI / 6);
 
 function ordinary(arms: readonly TownSpan[]): boolean {
   return arms.length >= 3 && !arms.some(s => s.road.junction === 'roundabout' || s.a === ENTRANCE_SPLIT || s.b === ENTRANCE_SPLIT);
 }
 
-export function openCorners(streets: ReadonlyMap<number, Span[]>): void {
+// A two-way street parting into its one-way pair: its kerbs run on along the pair and a mouth flare bulges them.
+function parting(node: number, arms: readonly TownSpan[]): boolean {
+  const pair = arms.filter(s => s.road.oneWay);
+  if (arms.length !== 3 || pair.length !== 2) return false;
+  const [a, b] = pair.map(s => (s.a === node ? 1 : -1) / Math.hypot(s.dx, s.dz));
+  return (pair[0].dx*pair[1].dx + pair[0].dz*pair[1].dz) * a * b > PARTING_COS;
+}
+
+export function openCorners(streets: ReadonlyMap<number, Span[]>, flareThrough = false): void {
   for (const [node, arms] of streets) {
-    if (!ordinary(arms)) continue;
+    if (!ordinary(arms) || parting(node, arms)) continue;
     const wide = [4027191287, 2377098171, 2734830540, 2724396335, 3773388398].includes(node) || arms.some(arm => {
       const other = streets.get(arm.a === node ? arm.b : arm.a)!;
       return ordinary(other) && arms.length + other.length >= 7 && 1/Math.sqrt(arm.invLengthSq) < bus.len;
     });
+    const heading = (s: Span) => (s.a === node ? 1 : -1) * Math.sqrt(s.invLengthSq);
     for (const first of arms) {
       if (first.road.oneWay || first.corridor) continue;
+      // A flare on a street that runs on through the junction bulges the kerb across from the mouth; Campos keeps its measured flares.
+      const through = arms.some(s => s !== first && (s.dx*first.dx + s.dz*first.dz) * heading(s) * heading(first) < -THROUGH_COS);
+      if (!flareThrough && through) continue;
       let span = first, from = node, distance = 0;
       const reach = node === 2377098339 ? 34 : wide ? 44 : APPROACH;
       const extra = reach > APPROACH ? 4.5 : node === 2376435104 ? 2.5 : 1;

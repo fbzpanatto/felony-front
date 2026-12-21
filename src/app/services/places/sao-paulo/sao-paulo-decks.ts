@@ -28,6 +28,8 @@ export function deckStructure(road: TownRoad, floor: (x: number, z: number) => n
   for (const k of road.spans) {
     const a = road.sections[k], b = road.sections[k+1];
     for (const side of [-1, 1] as const) {
+      // An edge inside another deck's pavement would hang its fascia through that deck's lanes.
+      if (road.skipEdge(a, side)) continue;
       const [ta, tb, la, lb] = [edge(a,road,side,0), edge(b,road,side,0), edge(a,road,side,FASCIA_M), edge(b,road,side,FASCIA_M)];
       if (side > 0) quad(out, ta, la, lb, tb);
       else quad(out, ta, tb, lb, la);

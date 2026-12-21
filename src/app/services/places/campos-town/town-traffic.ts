@@ -3,13 +3,20 @@ import type { TownNetwork } from './town-network';
 import { roundTurn } from './town-arc';
 import { APPROACH, junctionPairs, TURN_RADIUS } from './town-junctions';
 import { DRIVE_SIDE } from '../../../models/road-profile';
+import { MathUtils } from 'three';
 import {
   CELL_M, cellKey, conflictZone, finish, hermite, type StreetJunctionInfo, type StreetLaneGraph, type StreetPath,
 } from '../../traffic/street/lane-graph';
 import type { TownSpan } from './town-pack';
 
 export interface Point { x: number; y: number; z: number }
-export interface Approach { points: Point[]; start: number; end: number; shift: number }
+/** Lane centre offsets per segment of `points`, measured towards the driver's side. */
+export interface Approach { points: Point[]; start: number; end: number; shift: number[] }
+
+// A one-way road with an even lane count has a dashed line on its axis.
+export function laneShift(span: TownSpan): number {
+  return span.road.oneWay && span.road.lanes % 2 ? 0 : span.laneWidth / 2;
+}
 
 function trim(node: number, arms: readonly TownSpan[], length: number, tip: Point, net: TownNetwork): number {
   if (net.portals.has(node)) return 0;
@@ -31,7 +38,10 @@ function lane(road: Approach, id: number, net: TownNetwork): StreetPath {
   const length = distances.at(-1)!;
   const from = trim(start, streets.get(start)!, length, points[0], net);
   const to = length - trim(end, streets.get(end)!, length, points.at(-1)!, net);
-  const samples: Point[] = [];
+  // SP-070 lanes meet a one-way portal at its centre.
+  const pin = (node: number) => net.portals.has(node) && streets.get(node)!.every(span => span.road.oneWay);
+  const pinStart = pin(start), pinEnd = pin(end);
+  const samples: Point[] = [], raw: number[] = [];
   // Survey points can be closer together than the lateral offset of a lane.
   const steps = Math.max(1, Math.round((to-from)/4));
   let segment = 1;
@@ -41,13 +51,20 @@ function lane(road: Approach, id: number, net: TownNetwork): StreetPath {
     const a = points[segment-1], b = points[segment];
     const u = (distance-distances[segment-1])/(distances[segment]-distances[segment-1]);
     samples.push({ x: a.x+(b.x-a.x)*u, y: a.y+(b.y-a.y)*u, z: a.z+(b.z-a.z)*u });
+    raw.push(shift[segment-1]);
   }
+  const offsets = raw.map((_, i) => {
+    const near = raw.slice(Math.max(0,i-3), i+4);
+    const step = (to-from)/steps;
+    const reach = Math.min(pinStart ? i*step : Infinity, pinEnd ? (steps-i)*step : Infinity);
+    return DRIVE_SIDE * near.reduce((sum, value) => sum+value, 0) / near.length * MathUtils.smoothstep(reach, 6, 28);
+  });
 
   const xs: number[] = [], zs: number[] = [], tx: number[] = [], tz: number[] = [];
   for (let i = 0; i < samples.length; i++) {
     const p = samples[i], a = samples[i-1] ?? p, b = samples[i+1] ?? p;
     const dx = b.x-a.x, dz = b.z-a.z, norm = Math.hypot(dx,dz);
-    const offset = DRIVE_SIDE * shift;
+    const offset = offsets[i];
     xs.push(TOP.x+p.x+offset*dz/norm);
     zs.push(TOP.z+p.z-offset*dx/norm);
     tx.push(dx/norm);
@@ -57,7 +74,7 @@ function lane(road: Approach, id: number, net: TownNetwork): StreetPath {
   for (let i = xs.length-2; i > 0; i--) {
     const dx = xs[i+1]-xs[i], dz = zs[i+1]-zs[i];
     if (dx*tx[i] + dz*tz[i] > 1.5) continue;
-    for (const values of [xs, zs, tx, tz, samples]) values.splice(i,1);
+    for (const values of [xs, zs, tx, tz, samples, offsets]) values.splice(i,1);
   }
   const originalX = xs.slice(), originalZ = zs.slice();
   for (let pass = 0; pass < 12; pass++) {
@@ -68,7 +85,7 @@ function lane(road: Approach, id: number, net: TownNetwork): StreetPath {
       const bend = Math.atan2(Math.abs(ax*bz-az*bx),ax*bx+az*bz);
       if (bend*TURN_RADIUS <= (a+b)*.5) continue;
       const x = xs[i]+(bx-ax)*.28, z = zs[i]+(bz-az)*.28;
-      if (Math.hypot(x-originalX[i],z-originalZ[i]) > Math.max(1,shift*.55) || net.clearance(x-TOP.x,z-TOP.z) > -1.65) continue;
+      if (Math.hypot(x-originalX[i],z-originalZ[i]) > Math.max(1,Math.abs(offsets[i])*.55) || net.clearance(x-TOP.x,z-TOP.z) > -1.65) continue;
       xs[i] = x;
       zs[i] = z;
       changed = true;

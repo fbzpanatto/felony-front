@@ -1,7 +1,7 @@
 import { CONFIG } from '../../../models/constants';
 import { Vehicle } from '../../../models/vehicle';
 import { attachTrailer, followTrailer } from '../../traffic/trailer';
-import { driveTo, routeProgress, steeringLook } from '../../traffic/street/street-driver';
+import { driveTo, routeProgress, steeringLook, swingAt } from '../../traffic/street/street-driver';
 import { StreetPopulation } from '../../traffic/street/street-population';
 import { minimumRadius } from './town-clearance';
 import { LaneAtlas } from '../../traffic/street/lane-atlas';
@@ -9,6 +9,9 @@ import { CAMPOS_LANE_KEY, townLanes } from './town-lanes';
 import { runToEnd } from '../sp070/sp070-road';
 import { loadTown } from './town-loader';
 import { pursuitSteps } from './town-pursuit';
+import { laneShift } from './town-traffic';
+import { DRIVE_SIDE } from '../../../models/road-profile';
+import type { TownSpan } from './town-pack';
 
 describe('Campos civilian traffic', () => {
   it('joins the lanes continuously and reserves crossing movements near home', async () => {
@@ -92,5 +95,24 @@ describe('Campos civilian traffic', () => {
     expect(gaps.map(p => p.id)).toEqual([]);
     const outside = paths.filter(p => p.kind === 'connector' && p.turnRadius! > 0 && p.xs.some((x,i) => !world.onRoad(x,p.zs[i])));
     expect(outside.map(p => p.id)).toEqual([]);
+    const swung = paths.filter(p => p.swing);
+    expect(swung.length).toBeGreaterThan(0);
+    expect(swung.every(p => p.kind === 'connector' && Math.sign(p.swing!) === DRIVE_SIDE && Math.abs(p.swing!) <= 2)).toBeTrue();
+    const turn = swung[0];
+    expect(Math.abs(swingAt(turn,0))).toBe(0);
+    expect(swingAt(turn,turn.length/2)).toBe(turn.swing!);
+    expect(Math.abs(swingAt(turn,turn.length))).toBe(0);
   }, 60000);
+
+  it('keeps every lane centre off the painted lane lines', () => {
+    const w = 3.4;
+    for (const [oneWay, lanes] of [[true,1],[true,2],[true,3],[true,4],[true,5],[false,2],[false,4],[false,6],[false,8]] as const) {
+      const shift = laneShift({ laneWidth: w, road: { oneWay, lanes } } as unknown as TownSpan);
+      // Same paint layout as town-road: lines at divider + (n - travelLanes) * w.
+      const travel = oneWay ? lanes : lanes/2, divider = oneWay ? w*lanes/2 : 0;
+      const centres = Array.from({ length: lanes }, (_,n) => divider + (n+.5-travel)*w);
+      const near = Math.min(...centres.map(c => Math.abs(Math.abs(shift)-Math.abs(c))));
+      expect(near).withContext(`${oneWay ? 'one' : 'two'}-way ${lanes}`).toBeLessThan(1e-9);
+    }
+  });
 });

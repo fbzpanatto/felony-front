@@ -10,6 +10,7 @@ import type { TownBarriers } from './town-walls';
 
 const sides = [-1, 1] as const;
 const CONTEXT = 40;
+const KERB_STEP = 4 * Math.PI / 180;
 
 function continuation(links: TownSpan[], span: TownSpan, node: number) {
   if (links.length === 2) return links[0] === span ? links[1] : links[0];
@@ -111,6 +112,7 @@ export interface TownRoad {
   edgeLine: (s: RoadSection, side: -1 | 1) => number;
   walkWidth: (s: RoadSection, side: -1 | 1) => number;
   laneCount: (s: RoadSection) => number;
+  stripe: (s: RoadSection, offset: number) => boolean;
   laneWidth: (s: RoadSection) => number;
   skipEdge: (s: RoadSection, side: -1 | 1) => boolean;
 }
@@ -123,6 +125,10 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   const blocked = new Map<RoadSection, number>();
   const corners = new TownCorners(pack, blocked);
   const caps = new Map<number, RoadSection>();
+  const cap = (node: number, s: RoadSection) => {
+    const radius = Math.min(s.radius, pack.capRadius(node));
+    if (radius > (caps.get(node)?.radius ?? 0)) caps.set(node, { ...s, radius });
+  };
   const skipEdge = (s: RoadSection, side: -1 | 1) => !!((blocked.get(s) ?? 0) & (side < 0 ? 1 : 2));
   const halo = 64;
   const runs: RoadSection[][] = [];
@@ -141,7 +147,12 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     const fork = span.road === pack.manifest.roads[229002366] ? forks[0]
       : span.road === pack.manifest.roads[258848034] ? forks[1] : undefined;
     const length = 1 / Math.sqrt(span.invLengthSq);
-    const count = Math.ceil(length / (span.road.junction === 'roundabout' ? .7 : 1.25));
+    // A short survey span can turn tens of degrees; the outer kerb would fan out in coarse steps.
+    const turn = Math.acos(MathUtils.clamp((a.tangent.x*b.tangent.x + a.tangent.z*b.tangent.z) /
+      Math.hypot(a.tangent.x, a.tangent.z) / Math.hypot(b.tangent.x, b.tangent.z), -1, 1));
+    // Only a fan tighter than the road half width: a gentler span pivots its inner kerb on a shared point.
+    const fan = length < turn * Math.min(a.radius, b.radius) ? Math.ceil(turn / KERB_STEP) : 0;
+    const count = Math.max(Math.ceil(length / (span.road.junction === 'roundabout' ? .7 : 1.25)), fan);
     let prev = section(a, b, span, length, 0, count, grade);
     const run = [prev];
     if (span.road.junction !== 'roundabout') runs.push(run);
@@ -150,7 +161,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       continue;
     }
     if (local) sections.push(prev);
-    if (local && a.junction && prev.radius > (caps.get(span.a)?.radius ?? 0)) caps.set(span.a, prev);
+    if (local && a.junction) cap(span.a, prev);
     for (let i = 1; i <= count; i++) {
       const next = section(a, b, span, length, i, count, grade);
       if (local) {
@@ -164,7 +175,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       pending.push([prev, next, local, !!fork && prev.p.z > -73, span.road.lanes === 4]);
       prev = next;
     }
-    if (local && b.junction && prev.radius > (caps.get(span.b)?.radius ?? 0)) caps.set(span.b, prev);
+    if (local && b.junction) cap(span.b, prev);
   }
   roundInnerKerbs(runs);
   for (const [a, b, local, median, boulevard] of pending) {
@@ -221,5 +232,10 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     return MathUtils.lerp(summit.p.y,y,MathUtils.smoothstep(Math.abs(x*summit.tx+z*summit.tz),0,6));
   } : grade.at;
   return { level, sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
-    laneCount: s => widths.get(s)!.road.lanes, laneWidth: s => widths.get(s)?.laneWidth ?? 0 };
+    laneCount: s => widths.get(s)!.road.lanes, laneWidth: s => widths.get(s)?.laneWidth ?? 0,
+    // Streets laid over each other (an avenue merged onto its midline beside its own carriageways) paint once.
+    stripe: (s, offset) => {
+      const span = widths.get(s);
+      return !span || !pack.paintedOver(s.p.x + s.tz*offset, s.p.z - s.tx*offset, span);
+    } };
 }

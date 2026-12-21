@@ -26,6 +26,7 @@ from grade_separation import structures  # noqa: E402
 from level_spacing import clear_sides  # noqa: E402
 from ramp_levels import promote_ramps
 from level_sharing import share_levels  # noqa: E402
+from spurs import SPUR_M, prune_spurs  # noqa: E402
 from osm_tags import lanes, layer  # noqa: E402
 
 geo = town.geo
@@ -233,6 +234,8 @@ def main() -> None:
     edges, avenues = consolidate(edges, points, ways)
     print(f'{avenues} divided avenues merged onto their midline')
     print(f'{separate(edges, points, ways)} carriageway nodes pushed apart')
+    edges, spurs = prune_spurs(edges, points, set(PORTALS))
+    print(f'{spurs} dead-end stubs under {SPUR_M} m dropped')
     rounded = round_bends(edges, points, PORTALS, PERIMETER)
     town.align_roundabouts(rounded, points, ways)
     sampled = town.densify(rounded, points)

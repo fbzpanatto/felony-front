@@ -5,6 +5,8 @@ import type { VehicleControls, VehicleDriveAdapter } from '../../../models/vehic
 import type { AimPoint } from '../car-step-motion';
 import type { StreetPath } from './lane-graph';
 
+export { swingAt } from './turn-swing';
+
 export function steeringLook(car: Vehicle): number {
   return Math.max(3, car.wheelbase * .85) + Math.max(0, car.speed) * .48;
 }

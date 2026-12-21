@@ -26,11 +26,13 @@ Read this file directly from any agent or editor. No agent API, chat history or 
 1. Derive the minimum from the governing profile. Measure the rendered lane through entry, apex, exit and tile seams. Include points between mesh samples. Report minimum distances to paint and collision separately. Exclude shoulders, gutters and sidewalks from lane width.
 2. Check both directions with the longest and widest relevant vehicles. For bicycle steering, divide wheelbase by the tangent of maximum steering angle to estimate minimum low-speed radius. Account for speed-dependent steering during playtests.
 3. Sweep the full body along a feasible path. Include corners, overhangs, rear off-tracking, opposing traffic and barriers. Verify the assigned side through gaps in paint. A center point or nominal width alone cannot prove clearance.
-4. If width passes but steering fails, improve the approach, bend radius or local widening. Preserve vehicle dimensions and steering limits. Add a regression at the actual site and verify which routes the general suite visits.
+4. Let long vehicles swing wide in a tight turn instead of changing their route. Measure the body's room along each tight connector and store a lateral swing towards the free side, at most 2 m (`swing` in `town-clearance.ts`). Apply it only between 30% and 70% of the turn, so both ends still meet the lane centres (`swingAt`). Prove it with the real-code sim `tools/street-traffic/heavy-turns.cjs`: buses and trucks, right and left turns, kerb touches and unfinished turns. Skip turns whose lanes run over decks, because a node sim has no deck surfaces.
+5. If width passes but steering fails, improve the approach, bend radius or local widening. Preserve vehicle dimensions and steering limits. Add a regression at the actual site and verify which routes the general suite visits.
 
 ## Keep surfaces and boundaries consistent
 
 - Probe wheel heights, pitch and roll at several offsets and speeds. Blend shared pavement at grade. Keep vertically separated decks independent. Look for hidden curbs and drops where overlapping surfaces end.
+- Paint each lane line once. Where streets overlap (a merged avenue beside its own carriageways), the wider street's lane lines win and the narrower street drops its own lines inside them. Lane paths sit at lane centres, never on a dashed line. See [lugar-real](../lugar-real/SKILL.md#big-cities-são-paulo).
 - Match visible gutter depth and slope to tire support, gravity and grip. Keep tires grounded on flat asphalt. Avoid artificial lift or automatic steering into gutters.
 - Trace barriers through corners, guardrail transitions and seams. Match visible ends to collision in position and height. Preserve intentional crossings and driveways. Test cars, pedestrians and pursuing officers separately. Where vaulting exists, require a reachable barrier and clear landing. Check hand contact before lateral movement and a continuous descent.
 
