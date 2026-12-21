@@ -25,7 +25,8 @@ from carriageway_spacing import separate  # noqa: E402
 from grade_separation import structures  # noqa: E402
 from level_spacing import clear_sides  # noqa: E402
 from ramp_levels import promote_ramps
-from level_sharing import share_levels  # noqa: E402
+from level_sharing import match_sides, share_levels  # noqa: E402
+from doubles import drop_doubles, drop_stubs  # noqa: E402
 from spurs import SPUR_M, prune_spurs  # noqa: E402
 from islets import simplify_islets  # noqa: E402
 from osm_tags import lanes, layer  # noqa: E402
@@ -239,6 +240,9 @@ def main() -> None:
     print(f'{spurs} dead-end stubs under {SPUR_M} m dropped')
     edges, collapsed, dropped = simplify_islets(edges, points, ways, set(PORTALS))
     print(f'{collapsed} small islets collapsed into one junction, {dropped} leftover blocks opened')
+    edges, doubles = drop_doubles(edges, points, ways, set(PORTALS))
+    edges, stubs = drop_stubs(edges, points, ways, set(PORTALS))
+    print(f'{doubles} streets drawn inside a wider parallel street dropped, {stubs} dead-end stubs into a street dropped')
     rounded = round_bends(edges, points, PORTALS, PERIMETER)
     town.align_roundabouts(rounded, points, ways)
     sampled = town.densify(rounded, points)
@@ -251,8 +255,10 @@ def main() -> None:
     graded = street_level(heights, dem, {n: p for n, p in xyz.items() if n not in lifted})
     sampled, promoted = promote_ramps(sampled, ways, xyz, lifted, graded, heights)
     print(f'{promoted} ramp samples off the ground moved into their structure level')
-    sampled, shared = share_levels(sampled, ways, xyz)
+    sampled, shared = share_levels(sampled, ways, xyz, graded)
     print(f'{shared} samples moved onto the level of a road they overlap at the same height')
+    sampled, sides = match_sides(sampled, ways, xyz, graded)
+    print(f'{sides} structure samples moved to the side of the ground they lie on')
     seam = min(xyz) - 1
     # The SP-070 lead's ground is flat 0 past the portal edge: ease into it as the SP-070 pack eases out at its own edge.
     def edge_ground(d: geo.Dem, x: np.ndarray, z: np.ndarray) -> np.ndarray:
