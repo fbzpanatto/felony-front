@@ -119,9 +119,9 @@ export class KeyBindings {
       case 'KeyG': if (live && !e.repeat) this.actions.setRespawn(); break;
       case 'Escape': if (this.inRun()) this.actions.backToMenu(); break;
       case 'KeyP': if (this.host.state === 'PLAYING') this.clock.toggle(); break;
-      case 'Digit1': this.quality.setManual(0, 'low', 'QUALIDADE: BAIXA (MÁXIMA PERFORMANCE)'); break;
-      case 'Digit2': this.quality.setManual(1, 'medium', 'QUALIDADE: MÉDIA'); break;
-      case 'Digit3': this.quality.setManual(2, 'high', 'QUALIDADE: ALTA (MELHORES GRÁFICOS)'); break;
+      case 'Digit1': if (!e.repeat) this.graphics.setDriveCamera(0); break;
+      case 'Digit2': if (!e.repeat) this.graphics.setDriveCamera(1); break;
+      case 'Digit3': if (!e.repeat) this.graphics.setDriveCamera(2); break;
     }
   }
 

@@ -37,7 +37,7 @@ describe('Drift exit', () => {
     let peak = atRelease;
     let straight = -1;
     for (let i = 0; i < 120; i++) {
-      car.step(dt, { throttle: 0, brake: 0, steer: 0, handbrake: false }, true, 0, {});
+      car.step(dt, { throttle: 0, brake: 0, steer: 0, handbrake: false, selfAlign: true }, true, 0, {});
       peak = Math.max(peak, Math.abs(car.slipAngle));
       if (straight < 0 && Math.abs(car.slipAngle) < CONFIG.DRIFT_EXIT_SLIP) straight = i * dt;
     }

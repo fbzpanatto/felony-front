@@ -414,14 +414,6 @@ export abstract class LoopRuntime {
       }
       return true;
     }
-    if (event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      if (!event.repeat && this.streetInputAllowed()) this.graphics.toggleDriveCamera();
-      return true;
-    }
-    if (typeof FELONY_DEV_SERVE !== 'undefined' && FELONY_DEV_SERVE && event.code === 'KeyV') {
-      if (!event.repeat && this.streetInputAllowed()) this.graphics.toggleCamera();
-      return true;
-    }
     if (this.garage.isGarageAppOpen()) return true;
     if (this.garage.isCardexOpen()) {
       if (event.code === 'KeyB' && !event.repeat) this.garage.closeCardex();

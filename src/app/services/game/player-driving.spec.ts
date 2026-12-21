@@ -23,19 +23,22 @@ describe('Keyboard throttle', () => {
     driving.reset();
   });
 
-  it('defaults to immediate full throttle and restores saved settings', () => {
-    keys['KeyW'] = true;
-    driving.readInput(CONFIG.FIXED_DT);
-    expect(driving.input.throttle).toBe(1);
+  const setThrottle = (key: 'linearity' | 'saturation', value: number): void => {
+    const next = { ...gameState.keyboardThrottle(), [key]: value };
+    (gameState as { keyboardThrottle: () => typeof next }).keyboardThrottle = () => next;
+  };
 
-    gameState.setKeyboardThrottle('linearity', 50);
-    gameState.setKeyboardThrottle('saturation', 70);
-    expect(new GameStateService().keyboardThrottle()).toEqual({ linearity: 50, saturation: 70, selfAlign: true });
+  it('defaults to the base ramp', () => {
+    keys['KeyW'] = true;
+    driving.readInput(CONFIG.THROTTLE_BASE_LINEARITY / 200);
+    expect(driving.input.throttle).toBeCloseTo(0.5);
+    driving.readInput(CONFIG.THROTTLE_BASE_LINEARITY / 200);
+    expect(driving.input.throttle).toBe(1);
   });
 
   it('ramps up to the saturation limit and starts over after release', () => {
-    gameState.setKeyboardThrottle('linearity', 100);
-    gameState.setKeyboardThrottle('saturation', 60);
+    setThrottle('linearity', 100);
+    setThrottle('saturation', 60);
 
     keys['KeyW'] = true;
     driving.readInput(0.25);
@@ -55,11 +58,11 @@ describe('Keyboard throttle', () => {
     const full = new Vehicle('player', 'sedan', 0);
     const partial = new Vehicle('player', 'sedan', 0);
     keys['KeyW'] = true;
-    driving.readInput(CONFIG.FIXED_DT);
+    driving.readInput(1);
     full.step(CONFIG.FIXED_DT, driving.input, true);
 
-    gameState.setKeyboardThrottle('saturation', 40);
-    driving.readInput(CONFIG.FIXED_DT);
+    setThrottle('saturation', 40);
+    driving.readInput(1);
     partial.step(CONFIG.FIXED_DT, driving.input, true);
     expect(full.speed).toBeGreaterThan(0);
     expect(partial.speed).toBeCloseTo(full.speed * 0.4, 10);

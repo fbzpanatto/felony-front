@@ -59,6 +59,17 @@ export abstract class CameraRig {
     }
   }
 
+  setDriveCamera(view: 0 | 1 | 2): void {
+    if (view === 0) return this.resetCamera();
+    if (view === 1) {
+      if (this.thirdPersonWanted) this.resetCamera();
+      if (this.mountainYaw === undefined) this.setMountainCamera(this.showcasePose.angle);
+      return;
+    }
+    this.setMountainCamera();
+    if (!this.thirdPersonWanted) this.toggleCamera();
+  }
+
   setMountainCamera(heading?: number): void {
     this.spawnViewReady = false;
     if (heading === undefined) {

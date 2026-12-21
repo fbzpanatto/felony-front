@@ -245,7 +245,7 @@ export class VehiclePhysics {
     const steerMax = S.steerMax || CONFIG.STEER_MAX;
     const released = Math.abs(ctl.steer) < 0.01;
     // A released wheel self-aligns with the direction of travel, so a slide keeps its countersteer.
-    const aligning = released && ctl.selfAlign !== false && ctl.throttle < 0.05 && vehicle.drifting && vehicle.driftSide !== 0 && S.cls === 'car';
+    const aligning = released && ctl.selfAlign === true && ctl.throttle < 0.05 && vehicle.drifting && vehicle.driftSide !== 0 && S.cls === 'car';
     const target = aligning
       ? -vehicle.driftSide * Math.min(Math.abs(vehicle.slipAngle), steerMax * fade)
       : ctl.steer * steerMax * fade;
@@ -312,6 +312,10 @@ export class VehiclePhysics {
       // ou seja, saldo positivo — ele não saía do lugar. Acima de STEER_DRAG_SPEED o valor
       // é idêntico ao anterior, então a dirigibilidade em velocidade não muda.
       let driftLoss = 0;
+      if (vehicle.drifting) {
+        const deep = clamp((Math.atan2(Math.abs(vehicle.lateral), vAbs) - CONFIG.DRIFT_DEEP_ANGLE) / 0.35, 0, 1);
+        a -= speedSign * CONFIG.DRIFT_DEEP_DRAG * deep;
+      }
       if (vehicle.drifting && !ctl.handbrake) {
         const scrubLoss = CONFIG.DRIFT_SCRUB * Math.max(1, vAbs / CONFIG.DRIFT_SCRUB_SPEED) * Math.sin(Math.atan2(Math.abs(vehicle.lateral), vAbs));
         a -= Math.sign(vehicle.speed) * scrubLoss;

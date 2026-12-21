@@ -36,7 +36,7 @@ export class SettingsComponent {
     { keys: ['C'], action: 'Celular e missões' },
     { keys: ['L'], action: 'Limitador de velocidade' },
     { keys: ['Arrastar com o botão esquerdo'], action: 'Girar a câmera' },
-    { keys: ['Y'], action: 'Alternar câmera entre isométrica, perspectiva e terceira pessoa' },
+    { keys: ['1', '2', '3'], action: 'Câmera isométrica, em perspectiva e em terceira pessoa' },
     { keys: ['H'], action: 'Buzina' },
   ];
   public readonly audio = inject(AudioService);

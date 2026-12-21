@@ -89,37 +89,6 @@
       </div>
       } @else {
         <section id="controls-panel" role="tabpanel" aria-labelledby="controls-tab">
-          <section class="settings-section throttle-settings">
-            <h2 class="section-title">ACELERADOR DO TECLADO (W / ↑)</h2>
-            <div class="setting-row throttle-row">
-              <label class="row-name" for="throttle-linearity">Linearidade</label>
-              <strong aria-hidden="true">{{ gameState.keyboardThrottle().linearity }}%</strong>
-              <p class="row-desc" id="linearity-help">0% responde na hora. 100% leva 1 segundo para atingir o limite.</p>
-              <input #linearity id="throttle-linearity" type="range" min="0" max="100" step="1"
-                     aria-describedby="linearity-help" [attr.aria-valuetext]="gameState.keyboardThrottle().linearity + '%'"
-                     [value]="gameState.keyboardThrottle().linearity"
-                     (input)="gameState.setKeyboardThrottle('linearity', linearity.valueAsNumber)">
-            </div>
-            <div class="setting-row throttle-row">
-              <label class="row-name" for="throttle-saturation">Saturação</label>
-              <strong aria-hidden="true">{{ gameState.keyboardThrottle().saturation }}%</strong>
-              <p class="row-desc" id="saturation-help">Limita quanto do acelerador você usa com a tecla pressionada.</p>
-              <input #saturation id="throttle-saturation" type="range" min="10" max="100" step="1"
-                     aria-describedby="saturation-help" [attr.aria-valuetext]="gameState.keyboardThrottle().saturation + '%'"
-                     [value]="gameState.keyboardThrottle().saturation"
-                     (input)="gameState.setKeyboardThrottle('saturation', saturation.valueAsNumber)">
-            </div>
-            <button type="button" class="setting-row"
-                    [class.on]="gameState.keyboardThrottle().selfAlign"
-                    [attr.aria-pressed]="gameState.keyboardThrottle().selfAlign"
-                    (click)="gameState.setSelfAlign(!gameState.keyboardThrottle().selfAlign)">
-              <span class="row-text">
-                <span class="row-name">CONTRA-ESTERÇO AUTOMÁTICO</span>
-                <span class="row-desc">Ao soltar as teclas no drift, o volante alinha sozinho com a traseira</span>
-              </span>
-              <span class="toggle" [class.on]="gameState.keyboardThrottle().selfAlign"><span class="knob"></span></span>
-            </button>
-          </section>
           <dl class="controls-list">
             @for (control of controls; track control.action) {
               <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
@@ -130,7 +99,7 @@
     </div>
 
     <div class="settings-footer">
-      <span class="footer-hint">AS PREFERÊNCIAS FICAM SALVAS NO NAVEGADOR. DURANTE A PARTIDA, A QUALIDADE TAMBÉM TROCA COM 1 / 2 / 3.</span>
+      <span class="footer-hint">AS PREFERÊNCIAS FICAM SALVAS NO NAVEGADOR.</span>
     </div>
 
   </div>

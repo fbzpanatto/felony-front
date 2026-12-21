@@ -249,10 +249,6 @@ export class ChallengeService {
       if (pressed && !event.repeat && this.run) cycleNeon(this.run.car);
       return;
     }
-    if (event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      if (pressed && !event.repeat) this.toggleCameraExperiment();
-      return;
-    }
     const nitro = event.code === 'ShiftLeft' || event.code === 'ShiftRight';
     if (nitro || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].includes(event.code)) {
       if (event.target instanceof HTMLButtonElement && event.code === 'Space') return;

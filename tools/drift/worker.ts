@@ -17,7 +17,7 @@ function replay({ body, vehicle }: { body: DriftBody; vehicle: ApiVehicleSpec })
   const base = factorySpec(type, vehicleSpec(vehicle));
   Object.assign(CONFIG.VEHICLES, { [type]: base });
   const spec = challengeVehicleSpec(base, driftBuild(type, body.levels));
-  const run = new DriftRun(camposRoute(body.direction), type, spec, body.throttle);
+  const run = new DriftRun(camposRoute(body.direction), type, spec, { linearity: 0, saturation: 100 });
   const track = trajectory(run, body.inputs);
   if (!track) return null;
   if (!run.attempt.result || run.attempt.result.reason || run.timeMs >= RANK_LIMIT_MS) return null;

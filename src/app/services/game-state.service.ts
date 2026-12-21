@@ -1,31 +1,8 @@
 import { integrity } from './game/integrity';
 import { Injectable, signal, computed } from '@angular/core';
 import { PoliceState } from '../models/types';
-import { clamp } from '../models/utils';
 
-type KeyboardThrottle = Readonly<{ linearity: number; saturation: number; selfAlign: boolean }>;
-type ThrottlePercent = 'linearity' | 'saturation';
-
-const THROTTLE_PREF_KEY = 'game_keyboard_throttle';
-const DEFAULT_THROTTLE: KeyboardThrottle = { linearity: 0, saturation: 100, selfAlign: true };
-
-function throttlePercent(setting: ThrottlePercent, value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_THROTTLE[setting];
-  return clamp(Math.round(value), setting === 'saturation' ? 10 : 0, 100);
-}
-
-function loadKeyboardThrottle(): KeyboardThrottle {
-  try {
-    const stored = JSON.parse(localStorage.getItem(THROTTLE_PREF_KEY) ?? 'null') as Partial<KeyboardThrottle> | null;
-    return {
-      linearity: throttlePercent('linearity', stored?.linearity),
-      saturation: throttlePercent('saturation', stored?.saturation),
-      selfAlign: stored?.selfAlign !== false,
-    };
-  } catch {
-    return DEFAULT_THROTTLE;
-  }
-}
+const KEYBOARD_THROTTLE = { linearity: 0, saturation: 100, steer: 0 } as const;
 
 export type GpsTarget = 'oficina' | 'cofre' | 'casa' | 'destino';
 export const GPS_ICONS: Record<GpsTarget, string> = {
@@ -68,23 +45,7 @@ export class GameStateService {
   public isShopOpen = signal(false);
   /** Modal de Configurações aberto pela tela inicial. */
   public isSettingsOpen = signal(false);
-  private readonly throttleSettings = signal(loadKeyboardThrottle());
-  public readonly keyboardThrottle = this.throttleSettings.asReadonly();
-
-  public setKeyboardThrottle(setting: ThrottlePercent, value: number): void {
-    this.saveThrottle({ ...this.keyboardThrottle(), [setting]: throttlePercent(setting, value) });
-  }
-
-  public setSelfAlign(on: boolean): void {
-    this.saveThrottle({ ...this.keyboardThrottle(), selfAlign: on });
-  }
-
-  private saveThrottle(settings: KeyboardThrottle): void {
-    this.throttleSettings.set(settings);
-    try {
-      localStorage.setItem(THROTTLE_PREF_KEY, JSON.stringify(settings));
-    } catch {}
-  }
+  public readonly keyboardThrottle = () => KEYBOARD_THROTTLE;
 
   public webglError = signal(false);
 
