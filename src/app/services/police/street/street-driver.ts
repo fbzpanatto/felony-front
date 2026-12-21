@@ -1,7 +1,7 @@
 import { followingReturn } from './pursuit-junction';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
-import { REAR_TURN_SPEED, StreetReturnPlanner } from './street-return-planner';
+import { StreetReturnPlanner } from './street-return-planner';
 import { stopProfile, turnSpeedFor } from '../../../models/drive-math';
 import { checkOBBCollision, clamp, lerp, wrapAngle } from '../../../models/utils';
 import { terrainGrip, terrainSpeedScale } from '../../../models/vehicle-physics';
@@ -17,7 +17,6 @@ import type { PoliceContext } from '../model';
 import type { StreetSense } from './street-sense';
 import { boxSpacing, StreetContainment, TACTIC_PERIOD } from './street-containment';
 import { canOverlap, coverTurn, flankAim, teamSpeed } from './street-team';
-import { isHeadOn } from './street-head-on';
 import { StreetInterception } from './street-interception';
 import { SHOVE_SPEED } from './street-shove';
 import { StreetTurnaround, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
@@ -114,6 +113,7 @@ export class StreetDriver {
     if (this.interception.unit === sc && !sc.direct) this.interception.cancel('perda de perseguição direta');
     if (!sc.turnSide && !sc.onRail && !sc.direct && !sc.queueRecovery && sc.mode !== 'reverse' && sc.escapeT <= 0) this.navigation.rebind(sc, dt);
     else if (sc.onRail && this.navigation.rerouteDue(sc)) this.navigation.chooseNext(sc);
+    this.navigation.followTrail(sc);
     this.plan(sc, dt, ctx, dist, alongside);
     if (sc.mode === 'chase' && !sc.turnSide && ctx.forEachVehicleInto && sc.want > 0) {
       const passing = sc.passing ? sc.bendPass?.target : undefined;
@@ -202,7 +202,7 @@ export class StreetDriver {
         sc.want = teamSpeed(sc, dist, player.groundSpeed(), cap, dt);
         sc.trace?.speed(sc.want, 'formação');
       } else if (c.type === 'swat' && !ctx.onFoot && !ctx.hidden && !sc.radioAim) {
-        sc.want = isHeadOn(c, player) ? Math.min(cap, REAR_TURN_SPEED) : cap;
+        sc.want = cap;
       } else if ((c.onPlaceRoad || this.navigation.solo) && sc.close && !sc.radioAim && !ctx.onFoot && !ctx.hidden && !sc.queueRecovery &&
         !sc.passing && !sc.squeezing && (player.pos.x - c.pos.x) * Math.sin(c.angle) + (player.pos.y - c.pos.y) * Math.cos(c.angle) > dist * 0.7) {
         sc.want = pressureSpeed(c, player, dist, sc.grip, cap);
@@ -222,7 +222,7 @@ export class StreetDriver {
         !this.walls.clearPath(c, this.aim.x, this.aim.z, c.spec.wid / 2, true)) this.navigation.aimRail(sc, Math.min(look, LOOK_BASE), this.passing.neighbors);
     } else {
       sc.predicting = false;
-      if (this.navigation.pilot?.contraflow.plan(sc, this.navigation, ctx, dist, this.walls, this.deps.city)) {
+      if ((this.navigation.pilot ?? this.navigation.trail).contraflow.plan(sc, this.navigation, ctx, dist, this.walls, this.deps.city)) {
         sc.trace?.speed(sc.want, 'contramão');
       } else {
         this.navigation.offRailAim(sc);
@@ -240,7 +240,7 @@ export class StreetDriver {
     if (sc.rearTime > 0) sc.want = Math.min(sc.want, sc.rearYield ? REAR_YIELD_SPEED : this.returns.approachLimit(sc));
     sc.trace?.speed(sc.want, sc.rearTime > 0 ? 'recuo' : 'retorno');
     sc.desire = sc.want;
-    const pursuing = (sc.close || !!sc.bendPass?.target && sc.passing) && !braking && !this.hazardClose && this.interception.unit !== sc &&
+    const pursuing = sc.mode === 'chase' && !braking && !this.hazardClose && this.interception.unit !== sc &&
       this.containment.front !== sc && this.navigation.flank.unit !== sc;
     this.passing.limitByLeader(sc, dt, ctx, passLook, pursuing);
     sc.trace?.speed(sc.want, 'veículo à frente');

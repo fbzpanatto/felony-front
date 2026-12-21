@@ -59,7 +59,7 @@ function checkTranchesi(world, { CONFIG, BUS_WHEELBASE_RATIO, CAMPOS_TOP, TownBa
     for (const side of [-1,1]) {
       if (road.skipEdge(a,side)) continue;
       const u = road.edgeLine(a,side), v = road.edgeLine(b,side);
-      paint.add(a.p.x+a.tz*u,a.p.z-a.tx*u,b.p.x+b.tz*v,b.p.z-b.tx*v);
+      paint.add(u.x,u.z,v.x,v.z);
     }
   }
 

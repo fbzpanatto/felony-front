@@ -61,13 +61,13 @@ export class StreetWallSight {
     const horizon = reaction + speed * speed / (2 * brake) + car.halfLen;
     const radius = car.spec.wid / 2;
     const reach = car.halfLen - radius;
+    const clearance = radius + Math.min(0.35, speed * 0.02);
     let x = car.pos.x, z = car.pos.y, angle = car.angle;
     if (car.onPlaceRoad) {
       const fx = Math.sin(angle), fz = Math.cos(angle);
       const extra = Math.max(0, speed - 20);
       const ahead = reach + Math.min(14, speed * (0.3 + Math.min(0.05, extra * 0.005)));
-      const margin = Math.min(0.35, extra * 0.03);
-      if (this.blocked(car, x + fx * ahead, z + fz * ahead, radius + margin)) {
+      if (this.blocked(car, x + fx * ahead, z + fz * ahead, clearance)) {
         const closing = -(fx * this.normal.x + fz * this.normal.y);
         if (closing > 0) this.steering = fz * this.normal.x - fx * this.normal.y;
         if (closing * speed > WALL_IMPACT_MIN || closing > 0.6) {
@@ -98,8 +98,11 @@ export class StreetWallSight {
       x += vx * dt;
       z += vz * dt;
       if (car.onPlaceRoad) {
-        if (!this.blocked(car, x + fx * reach, z + fz * reach, radius)) continue;
-        if (-(vx * this.normal.x + vz * this.normal.y) <= WALL_IMPACT_MIN) continue;
+        if (!this.blocked(car, x + fx * reach, z + fz * reach, clearance)) continue;
+        const closing = -(vx * this.normal.x + vz * this.normal.y);
+        if (closing <= 0) continue;
+        if (d < speed * 0.35) this.steering = fz * this.normal.x - fx * this.normal.y;
+        if (closing <= WALL_IMPACT_MIN) continue;
         return Math.sqrt(2 * brake * Math.max(0, d - reaction));
       }
       const yaw = (angle - previousAngle) / dt;

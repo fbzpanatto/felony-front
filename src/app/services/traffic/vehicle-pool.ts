@@ -1,3 +1,4 @@
+import { clearScuffs } from '../../models/paint-scuffs';
 import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
 import { VehicleType } from '../../models/types';
@@ -24,6 +25,7 @@ export class VehiclePool {
   push(car: Vehicle): void {
     let bucket = this.byType.get(car.type);
     if (!bucket) { bucket = []; this.byType.set(car.type, bucket); }
+    clearScuffs(car);
     car.mesh.visible = false;
     bucket.push(car);
     this.count++;

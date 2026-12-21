@@ -28,6 +28,21 @@ describe('solo pilot trajectory', () => {
     expect(trail.choose(approach,paths,car)).toBe(-1);
   });
 
+  it('lets team units far behind read an exit the player took up to the team reach', () => {
+    const car = new Vehicle('police','interceptor',0);
+    const player = new Vehicle('player','sedan',0);
+    const solo = new SoloTrail(), team = new SoloTrail(180);
+    const paths = [approach, turn(0.25,0), turn(0,4)];
+    player.vel.set(20,0);
+    for (let x=-10;x<150;x+=2) {
+      player.pos.set(x, x < 30 ? 0 : 0.6*(x-30));
+      solo.record(player);
+      team.record(player);
+    }
+    expect(solo.choose(approach,paths,car)).toBe(-1);
+    expect(team.choose(approach,paths,car)).toBe(2);
+  });
+
   it('rejects another deck and a connector below the turning radius', () => {
     const car = new Vehicle('police','interceptor',0);
     const trail = new SoloTrail();

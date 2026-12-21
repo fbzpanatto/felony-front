@@ -1,5 +1,11 @@
 import { Color, SRGBColorSpace } from 'three';
+import { superbikeRaceIndex } from '../../models/traffic-brands';
 import type { Vehicle } from '../../models/vehicle';
+import { SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
+
+export function superbikeTrafficPaint(cars: readonly Vehicle[], current?: number, livery = superbikeRaceIndex(Math.random())): number {
+  return SUPERBIKE_RACE_PAINTS[livery] ?? trafficPaint(SUPERBIKE_SOLID_PAINTS, cars, current);
+}
 
 function paintFamily(hex: number): string {
   const { h, s, l } = new Color(hex).getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace);

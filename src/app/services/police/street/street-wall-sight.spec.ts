@@ -33,6 +33,25 @@ describe('police obstacle prediction', () => {
       expect(walls.speedLimit(car, { x: 0, z: 20 }, 20, 1)).toBe(Infinity);
       expect(walls.steering).toBe(0);
     });
+
+    it(`steers away from a grazing approach on side ${side} without braking`, () => {
+      const car = new Vehicle('police', 'interceptor', 0);
+      const rails = new TownBarriers();
+      const edge = side * (car.spec.wid / 2 + 0.2);
+      rails.add(edge, 2, edge, 4);
+      setPlaceRoad({
+        covers: () => true, support: () => undefined, groundY: () => 0,
+        collide: (pos, radius, out) => rails.push(pos.x, pos.y, radius, out) > 0,
+      });
+      ridePlaceRoad(car);
+      car.angle = 0;
+      car.speed = 16;
+      const walls = new StreetWallSight({ collideBuildings: () => null });
+      expect(walls.speedLimit(car, { x: side, z: 20 }, 16, 1)).toBe(Infinity);
+      expect(walls.steering * side).toBeLessThan(0);
+      expect(walls.speedLimit(car, { x: -side, z: 20 }, 16, 1)).toBe(Infinity);
+      expect(walls.steering).toBe(0);
+    });
   }
 
   it('holds the brake when the front bumper is already against a barrier', () => {

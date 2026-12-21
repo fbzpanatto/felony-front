@@ -1,12 +1,24 @@
 import { Vehicle } from '../../models/vehicle';
+import { superbikeRaceIndex } from '../../models/traffic-brands';
+import { SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
 import { FIXED_COLORS, SEDAN_PALETTE } from '../vehicles/factory/vehicle-mix';
-import { trafficPaint } from './traffic-paint';
+import { superbikeTrafficPaint, trafficPaint } from './traffic-paint';
 
 describe('trafficPaint', () => {
   const blue = 0x1f5fbf;
   const red = 0xc02a2a;
   const palette = [blue, red];
   const car = (hex: number) => new Vehicle('traffic', 'hatch', hex);
+
+  it('reserves one in ten Superbike rolls for all five racing designs combined', () => {
+    const rolls = Array.from({ length: 1000 }, (_, i) => superbikeRaceIndex(i / 1000));
+    expect(rolls.filter(index => index === -1).length).toBe(900);
+    for (const [index, paint] of SUPERBIKE_RACE_PAINTS.entries()) {
+      expect(rolls.filter(slot => slot === index).length).toBe(20);
+      expect(superbikeTrafficPaint([], SUPERBIKE_SOLID_PAINTS[0], index)).toBe(paint);
+    }
+    expect(superbikeRaceIndex(0.10)).toBe(-1);
+  });
 
   it('counts different shades of blue together across models', () => {
     const fleet = [new Vehicle('traffic', 'muscle', 0x1846a6), car(blue), car(red)];

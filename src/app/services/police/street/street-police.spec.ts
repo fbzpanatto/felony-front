@@ -1389,8 +1389,10 @@ describe('street police', () => {
         car.speed = 9;
         car.vel.set(0, car.speed);
         return { car, onRail: false, direct: true, mode: 'chase', offset: 0, passing: false,
-          passAngle: NaN, passLine: 0, want: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true };
+          passAngle: NaN, passLine: 0, want: 0, capScale: 1, cls: rig.police.classes.medium, trailPhase: 0, close: true,
+          threePoint: { active: false }, jamT: 0, support: 0, coverExit: -1 };
       });
+      for (const unit of squad) (rig.police['states'] as Map<Vehicle, unknown>).set(unit.car, unit);
       const police = rig.police['driver'] as unknown as {
         plan(cop: typeof squad[number], dt: number, ctx: PoliceContext, dist: number): void;
         move(cop: typeof squad[number], dt: number): void;
@@ -1752,7 +1754,7 @@ describe('street pursuit maneuvers', () => {
     expect(driver.interception.unit).toBeUndefined();
   });
 
-  it('reserves one front unit through the real chase loop and releases it on a bend', () => {
+  it('reserves one front unit through the real chase loop and keeps charging after a bend releases it', () => {
     const { rig, driver, unit } = approach(true);
     rig.police['spawnTimer'] = 20;
     rig.run(0.3, false);
@@ -1761,7 +1763,7 @@ describe('street pursuit maneuvers', () => {
     rig.player.roadCurv = 0.05;
     rig.run(0.1, false);
     expect(driver.interception.unit).toBeUndefined();
-    expect(unit.want).toBeLessThan(20);
+    expect(unit.want).toBeGreaterThan(20);
   });
 
   it('cancels the brake check when the forward path leaves the road', () => {

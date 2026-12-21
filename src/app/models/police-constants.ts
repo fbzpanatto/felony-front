@@ -171,8 +171,8 @@ export const POLICE_CONFIG = {
   COP_PIT_YAW_MAX: 1.3,
   COP_PIT_SPIN_TIME: 0.45,
 
-  COP_BOX_TRIGGER_SPEED: 18,
-  COP_BOX_HOLD_SPEED: 22,
+  COP_BOX_TRIGGER_SPEED: 22,
+  COP_BOX_HOLD_SPEED: 26,
   COP_BOX_CLOSE_GAIN: 0.9,
   COP_BOX_CRAWL: 3,
   COP_BOX_FRONT_BRAKE: 0.8,
@@ -232,14 +232,14 @@ export const POLICE_CONFIG = {
   COP_CHASE_SPEED_MIN: 1.02,
   COP_CHASE_SPEED_MAX: 1.08,
   COP_TRAIL_MIN_M: 6,
-  COP_TRAIL_MAX_M: 25,
+  COP_TRAIL_MAX_M: 16,
   COP_TRAIL_DRIFT_MIN: 0.15,
   COP_TRAIL_DRIFT_MAX: 0.4,
   COP_TRAIL_FULL_SPEED: 15,
   COP_CLOSE_HEAT: 5,
-  COP_CLOSE_UNITS: 2,
+  COP_CLOSE_UNITS: 3,
   COP_CLOSE_M: 12,
-  COP_CLOSE_PAD_M: 10,
+  COP_CLOSE_PAD_M: 4,
   COP_CLOSE_STICKY_M: 4,
   COP_SPAWN_AHEAD_COS: 0.5,
   COP_SPAWN_AHEAD_FAR: 200,
@@ -272,6 +272,8 @@ export interface CopClassTuning {
   readonly driftMin: number;
   readonly driftMax: number;
   readonly pit: boolean;
+  /** Takes the junction exits the player took; false keeps the route field, so the unit cuts ahead instead of tailing. */
+  readonly followTrail: boolean;
   readonly spec: Partial<VehicleSpec>;
 }
 
@@ -281,21 +283,21 @@ export const COP_CLASSES: Readonly<Record<CopClassId, CopClassTuning>> = {
     capMin: POLICE_CONFIG.COP_CHASE_SPEED_MIN, capMax: POLICE_CONFIG.COP_CHASE_SPEED_MAX,
     trailMin: POLICE_CONFIG.COP_TRAIL_MIN_M, trailMax: POLICE_CONFIG.COP_TRAIL_MAX_M,
     driftMin: POLICE_CONFIG.COP_TRAIL_DRIFT_MIN, driftMax: POLICE_CONFIG.COP_TRAIL_DRIFT_MAX,
-    pit: true, spec: {},
+    pit: true, followTrail: true, spec: {},
   },
   heavy: {
     type: 'swat',
     capMin: 0.85, capMax: 0.95,
     trailMin: 4, trailMax: 12,
     driftMin: 0.15, driftMax: 0.3,
-    pit: false, spec: { maxSpeed: 48, accel: 5, hp: 520, mass: 8 },
+    pit: false, followTrail: false, spec: { maxSpeed: 48, accel: 5, hp: 520, mass: 8 },
   },
   fast: {
     type: 'interceptor-c5',
     capMin: 1.08, capMax: 1.15,
-    trailMin: 14, trailMax: 34,
+    trailMin: 8, trailMax: 20,
     driftMin: 0.3, driftMax: 0.6,
-    pit: true, spec: { maxSpeed: 75, accel: 9.0, hp: 70, mass: 1 },
+    pit: true, followTrail: true, spec: { maxSpeed: 75, accel: 9.0, hp: 70, mass: 1 },
   },
 };
 

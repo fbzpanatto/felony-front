@@ -53,7 +53,7 @@ describe('solo pilot predictive passing', () => {
   it('only starts an early pass when solo pursuit owns the steering', () => {
     const planPass = spyOn(SoloPass.prototype, 'plan').and.callThrough();
     for (const change of [{}, {pitArmed:true}, {boxing:true}, {turnSide:1}, {queueRecovery:true},
-      {direct:true}, {support:1}, {rearTime:1}, {grip:0.8}, {mode:'search'}, {team:true}]) {
+      {direct:true}, {rearTime:1}, {grip:0.8}, {mode:'search'}, {team:true}]) {
       const {lane,lead,ctx,sc,neighbors,plan,walls,city} = setup();
       plan();
       const nav = {paths:[lane],solo:!('team' in change)} as unknown as StreetNavigation;
@@ -75,7 +75,7 @@ describe('solo pilot predictive passing', () => {
     }
   });
 
-  it('keeps team plans per cruiser and leaves assigned tactics in control', () => {
+  it('gives every chasing cruiser its own pass plan, wingmen and close teammates included', () => {
     const {lane,ctx,sc,neighbors,plan,walls,city} = setup();
     plan();
     const nav = {paths:[lane],solo:false} as unknown as StreetNavigation;
@@ -89,13 +89,7 @@ describe('solo pilot predictive passing', () => {
     const other = setup().sc;
     other.seenAge = 0;
     other.support = 2;
-    check(other);
-    expect(other.passPlan).toBeUndefined();
-    other.support = 0;
     neighbors.push(sc.car);
-    check(other);
-    expect(other.passPlan).toBeUndefined();
-    neighbors.pop();
     check(other);
     expect(other.passPlan).toBeDefined();
     expect(other.passPlan).not.toBe(sc.passPlan);

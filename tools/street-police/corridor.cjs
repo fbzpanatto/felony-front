@@ -4,16 +4,22 @@ const path = require('node:path');
 module.exports = async function(api, town, world) {
   const fetch = global.fetch;
   global.fetch = async url => ({ok:true, json: () => require(path.resolve(__dirname, '../../public' + url))});
-  const pack = await api.loadCorridor().finally(() => { global.fetch = fetch; });
+  const [pack, cityWorld] = await Promise.all([api.loadCorridor(), api.loadSaoPaulo()])
+    .finally(() => { global.fetch = fetch; });
   const x = api.sp070ExitX(api.DEFAULT_STREET_SEED);
   const west = api.drain(api.buildCarriageway(pack, 'w', x, pack.heightAt));
   const east = api.drain(api.buildCarriageway(pack, 'e', x, (x,z) => west.terrainHeight(x,z)));
   const road = api.drain(api.assembleSp070(pack, east, west, x));
-  const lanes = api.drain(api.sp070LanesSteps(road, []));
+  const ports = api.saoPauloPorts();
+  const lanes = api.drain(api.sp070LanesSteps(road, ports));
   const atlas = new api.LaneAtlas();
   api.drain(atlas.add(api.CAMPOS_LANE_KEY, api.townLanes(town.traffic)));
   const local = api.camposNavigation(town);
   assert.equal(api.pursuitNetwork(town, atlas), local);
+  const campos = atlas.paths.length;
+  const saoPaulo = api.drain(api.saoPauloTrafficSteps(cityWorld));
+  api.drain(atlas.add(api.SAO_PAULO_LANE_KEY, saoPaulo));
+  const urban = atlas.paths.length;
   for (const [i,j] of lanes.tiles()) {
     const tile = api.drain(lanes.tile(i,j));
     if (tile) api.drain(atlas.add(i+','+j, tile));
@@ -23,17 +29,34 @@ module.exports = async function(api, town, world) {
   assert.notEqual(graph, local);
   assert.equal(graph, api.pursuitNetwork(town, atlas));
   const {paths} = graph;
-  const urban = town.traffic.paths.length;
-  const incoming = paths.find(p=>p.id>=urban && p.succ.some(id=>id<urban));
-  const outgoing = paths.find(p=>p.id<urban && p.succ.some(id=>id>=urban));
+  const incoming = paths.find(p=>p.id>=urban && p.succ.some(id=>id<campos));
+  const outgoing = paths.find(p=>p.id<campos && p.succ.some(id=>id>=urban));
   assert(incoming && outgoing, 'Missing Campos / SP-123 link');
   assert.equal(atlas.stats.unstitchedPorts, 0);
   assert.equal(atlas.stats.stitchMisses, 0, "Mismatched atlas ports");
   const active = new Set();
   for (const ids of town.traffic.buckets.values()) for (const id of ids) active.add(id);
+  for (const ids of saoPaulo.graph.buckets.values()) for (const id of ids) active.add(campos + id);
   for (let id = urban; id < paths.length; id++) if (!(atlas.flags[id] & api.GHOST)) active.add(id);
   require('./check-network.cjs')(paths, urban, active, incoming.id, api.LANE_WIDTH);
-  assert(!atlas.paths[incoming.id].succ.some(id => id < urban));
+  const joined = new Set();
+  for (const id of active) {
+    for (const next of paths[id].succ) {
+      const fromCity = id >= campos && id < urban && next >= urban;
+      const intoCity = next >= campos && next < urban && id >= urban;
+      if (!fromCity && !intoCity) continue;
+      const highway = fromCity ? next : id;
+      const slab = atlas.slabOf(highway);
+      const key = slab.lanes.keys[highway - slab.base];
+      const port = ports.find(p => p.key === key);
+      assert.equal(port?.direction, fromCity ? 1 : -1, 'Wrong portal direction ' + key);
+      const a = paths[id], b = paths[next];
+      assert(Math.hypot(a.xs.at(-1)-b.xs[0], a.zs.at(-1)-b.zs[0]) < .01, 'Offset portal ' + key);
+      joined.add(key);
+    }
+  }
+  assert.deepEqual(joined, new Set(ports.map(p => p.key)), 'Missing São Paulo / SP-070 link');
+  assert(!atlas.paths[incoming.id].succ.some(id => id < campos));
   assert(!atlas.paths[outgoing.id].succ.some(id => id >= urban));
   const roadAt = (x,z) => world.covers(x,z) ? world : road;
   api.setPlaceRoad({roadAt});

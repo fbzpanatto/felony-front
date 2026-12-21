@@ -148,6 +148,12 @@ async function roads() {
       if (local.length) chunks.set(key,local);
     }
     const axis = road.frames[dir].road, other = dir === 'e' ? w : e;
+    const end = dir === 'e' ? axis.sections[0]! : axis.sections.at(-1)!;
+    const sign = dir === 'e' ? 1 : -1;
+    const x = end.p.x - sign * end.tz * end.radius / 2;
+    const z = end.p.z + sign * end.tx * end.radius / 2;
+    assert(x < -TILE_WIDTH_M / 2 && road.covers(x, z), 'Missing SP-070 pavement at the São Paulo seam');
+    assert(!road.covers(x - sign * end.tx, z - sign * end.tz), 'SP-070 extends past the São Paulo seam');
     for (const { p, tx, tz, radius } of axis.sections) {
       const alt = other.surfaceSample(p.x,p.z);
       if (alt.offset < radius+alt.radius && Math.abs(alt.height-p.y) > 1) corridor.stacked++;

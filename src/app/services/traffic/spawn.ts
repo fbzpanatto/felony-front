@@ -9,7 +9,7 @@ import { VehiclePool } from './vehicle-pool';
 import { attachTrailer, trailerCenter } from './trailer';
 import { FIXED_COLORS } from '../vehicles/factory/vehicle-mix';
 import { repaintRig } from '../vehicles/stylized/kaido/glb';
-import { trafficPaint } from './traffic-paint';
+import { superbikeTrafficPaint, trafficPaint } from './traffic-paint';
 
 type SpawnVisible = (x: number, z: number) => boolean;
 
@@ -33,9 +33,11 @@ export class TrafficSpawner {
       if (visible(rear.x, rear.z) || this.cars.some(c => (c.pos.x - rear.x) ** 2 + (c.pos.y - rear.z) ** 2 < clear)) return null;
     }
     let t: Vehicle;
-    const pooled = this.pool.pop(type, livery);
+    const meshLivery = type === 'superbike' ? undefined : livery;
+    const pooled = this.pool.pop(type, meshLivery);
     const palette = FIXED_COLORS[type];
-    const paint = palette && palette.length > 1 ? trafficPaint(palette, this.cars, pooled?.color) : undefined;
+    const paint = type === 'superbike' ? superbikeTrafficPaint(this.cars, pooled?.color, livery)
+      : palette && palette.length > 1 ? trafficPaint(palette, this.cars, pooled?.color) : undefined;
     if (pooled) {
       t = pooled;
       t.respawn();
@@ -47,7 +49,7 @@ export class TrafficSpawner {
       // possíveis com só 31 pré-aquecidas — o resto era construído DURANTE o jogo (engasgo).
       const hex = paint ?? this.vehicleFactory.colorFor(type);
       t = new Vehicle('traffic', type, hex, {
-        variant: this.vehicleFactory.variantFor(type), liveryId: livery ?? trafficLiveryId(type),
+        variant: this.vehicleFactory.variantFor(type), liveryId: meshLivery ?? trafficLiveryId(type),
       });
       this.vehicleFactory.createMesh(t, this.scene);
     }

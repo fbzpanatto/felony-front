@@ -100,5 +100,6 @@ module.exports = function convoy({ api, paths, cases, setup, place, dt }) {
     assert(near>0 && flank>0);
     assert.equal(peak,8);
     assert.equal(conflict,0);
+    assert.equal(hits,0,`Convoy hit a barrier (traffic=${traffic})`);
   }
 };

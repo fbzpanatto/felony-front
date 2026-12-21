@@ -1,4 +1,4 @@
-import { clearScuffs } from '../models/paint-scuffs';
+import { suspendDamage, type TrafficDamageFrame } from '../models/paint-scuffs';
 import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { GraphicsService } from './graphics.service';
@@ -122,11 +122,11 @@ export class TrafficService {
   forecast(car: Vehicle, time: number) { return this.street?.forecast(car, time); }
   isStealable(car: Vehicle) { return !car.isTrailer && (car.stopped || car.speed < 2.5); }
 
-  updateVisualLod(x: number, y: number, z: number): void {
+  updateVisualLod(x: number, y: number, z: number, frame?: TrafficDamageFrame): void {
     for (const car of this.cars) {
       if (!car.mesh?.visible) continue;
       const distanceSquared = (x - car.pos.x) ** 2 + (y - car.roadY) ** 2 + (z - car.pos.y) ** 2;
-      updateTrafficLod(car, distanceSquared);
+      updateTrafficLod(car, distanceSquared, frame);
       updateTextureLampVisibility(car.body, car.role === 'traffic' && distanceSquared >= TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
     }
   }
@@ -156,7 +156,7 @@ export class TrafficService {
     car.vel.set(0, 0);
     car.dir = nearestDir(Math.sin(car.angle), Math.cos(car.angle));
     car.limiter = false;
-    clearScuffs(car);
+    suspendDamage(car);
     car.role = 'traffic';
     if (supportsTrafficLod(car.type)) {
       void prepareTrafficLod(car).catch(error => console.warn('Traffic LOD unavailable', car.type, error));

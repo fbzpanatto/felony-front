@@ -25,7 +25,7 @@ describe('team pursuit decisions', () => {
     sc.want = sc.desire = 32;
     const lane = finish({kind:'lane', edgeId:'main', junction:-1, rank:1, speedCap:40, ring:null,
       xs:[0,0], zs:[0,120], tx:[0,0], tz:[1,1]}, 0, [])!;
-    const nav = {paths:[lane],solo,field:{target:0},interceptPath:1} as unknown as StreetNavigation;
+    const nav = {paths:[lane],solo,field:{target:0},interceptPath:1,chaseCap:(sc: StreetCop) => sc.car.spec.maxSpeed} as unknown as StreetNavigation;
     const lead = new Vehicle('traffic','sedan',0);
     lead.pos.set(0,51);
     lead.angle = 0;

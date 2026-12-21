@@ -22,7 +22,7 @@ export class StreetTeam {
     const p = ctx.player;
     this.timer -= dt;
     if (busy || list.length < 2 || ctx.heat < 1 || ctx.onFoot || ctx.hidden || p.speed < -1 ||
-      p.driftSpinT > 0 || (!p.onPlaceRoad && ((p.speed > 13 && ctx.heat < 5) || p.drifting || Math.abs(p.roadCurv) > 0.025 || Math.abs(p.steer) > 0.2))) {
+      p.driftSpinT > 0 || (!p.onPlaceRoad && (p.drifting || Math.abs(p.roadCurv) > 0.025 || Math.abs(p.steer) > 0.35))) {
       this.timer = this.coverTime = this.replanTime = 0;
       for (const sc of list) {
         sc.support = sc.wing = sc.reactionT = 0;

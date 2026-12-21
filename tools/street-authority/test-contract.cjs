@@ -18,7 +18,7 @@ try {
   else if (!readFileSync(world).equals(readFileSync(runtime))) {
     throw new Error('Street runtime outdated. Run npm run build:street-world -- --local.');
   }
-  execFileSync(process.execPath, ['--test', payload, 'campos.test.cjs', 'highway.test.cjs', 'street-manifest.test.cjs'], {
+  execFileSync(process.execPath, ['--test', payload, 'campos.test.cjs', 'highway.test.cjs', 'sao-paulo.test.cjs', 'street-manifest.test.cjs'], {
     cwd: __dirname, stdio: 'inherit', env: { ...process.env, STREET_WORLD: world },
   });
 } finally {

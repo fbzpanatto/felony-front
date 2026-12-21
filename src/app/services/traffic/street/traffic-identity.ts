@@ -1,5 +1,5 @@
 import { mulberry32 } from '../../../models/utils';
-import { trafficLiveryId } from '../../../models/traffic-brands';
+import { superbikeRaceIndex, trafficLiveryId } from '../../../models/traffic-brands';
 import { rosterType } from '../../../models/traffic-types';
 
 export interface TrafficObservation {
@@ -21,7 +21,8 @@ function randomFor(seed: string, id: string) {
 export function trafficAppearance(seed: string, id: string) {
   const random = randomFor(seed, id);
   const type = rosterType(random());
-  return { type, livery: trafficLiveryId(type, random()), availabilityRoll: random() };
+  const livery = type === 'superbike' ? superbikeRaceIndex(random()) : trafficLiveryId(type, random());
+  return { type, livery, availabilityRoll: random() };
 }
 
 const spacing = [70, 45, 28, 20] as const;

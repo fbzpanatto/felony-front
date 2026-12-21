@@ -4,6 +4,12 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
+import { solidPaints, racePaints, stolenSuperbikePaint } from '../../../felony-backend/src/services/superbike-paint';
+import { SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../src/app/models/vehicle-paints';
+import { DEFAULT_STREET_SEED } from '../../src/app/services/city/world-seed';
+import { trafficAppearance } from '../../src/app/services/traffic/street/traffic-identity';
 import { of } from 'rxjs';
 import { streetPlaySchema } from '../../../felony-backend/src/interfaces/street-play';
 import { environment } from '../../src/environments/environment';
@@ -58,4 +64,24 @@ test('street HTTP payloads survive the backend schema unchanged', async () => {
     }
   }
   assert.equal(streetPlaySchema.safeParse({ ...calls[0].body, cashCents: 100 }).success, false);
+});
+
+test('the garage reproduces each Superbike paint from its confirmed street source', async t => {
+  assert.deepEqual(solidPaints, SUPERBIKE_SOLID_PAINTS);
+  assert.deepEqual(racePaints, SUPERBIKE_RACE_PAINTS);
+  const worker = new Worker(process.env['STREET_WORLD']!);
+  t.after(() => worker.terminate());
+  const slots = new Set<number>();
+  for (let i = 0; i < 200000 && slots.size < 6; i++) {
+    const source = '13:-133:' + Math.floor(i / 8) + ':' + i % 8;
+    const { type, livery } = trafficAppearance(DEFAULT_STREET_SEED, source);
+    if (type !== 'superbike' || livery === undefined || slots.has(livery)) continue;
+    worker.postMessage({ id: i, method: 'superbikeLivery', args: [source] });
+    const [reply] = await once(worker, 'message');
+    assert.ifError(reply.error);
+    assert.equal(reply.result, livery);
+    assert.equal(stolenSuperbikePaint(reply.result), SUPERBIKE_RACE_PAINTS[livery] ?? SUPERBIKE_SOLID_PAINTS[0]);
+    slots.add(livery);
+  }
+  assert.equal(slots.size, 6);
 });

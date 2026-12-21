@@ -43,6 +43,8 @@ const ROUTE_LOOK_S = 0.25;
 const ROUTE_BUDGET_MS = 2;
 const SEARCH_SPLIT_LOST_S = 0.5;
 const SEARCH_SPLIT_REACH_M = 38;
+const TEAM_TRAIL_M = 180;
+const TRAIL_EXIT_M = 90;
 
 export class StreetNavigation {
   readonly flank = new PursuitFlank();
@@ -54,6 +56,7 @@ export class StreetNavigation {
   searchSplit: { unit: StreetCop; approach: number; exit: number } | null = null;
   railAimDistance = 0;
   pilot?: SoloTrail;
+  readonly trail = new SoloTrail(TEAM_TRAIL_M);
   get solo(): boolean { return !!this.pilot; }
   set solo(active: boolean) { this.pilot = active ? new SoloTrail() : undefined; }
   playerTop = 0;
@@ -76,6 +79,7 @@ export class StreetNavigation {
 
   reset(): void {
     this.pilot?.clear();
+    this.trail.clear();
     this.routeLook = 0;
     this.flank.reset();
     this.routeFrame = undefined;
@@ -87,7 +91,7 @@ export class StreetNavigation {
   useGraph(graph = this.deps.graph, sameWorld = false): void {
     if (graph === this.graph) return;
     const previous = this.paths;
-    if (!sameWorld) this.pilot?.clear();
+    if (!sameWorld) { this.pilot?.clear(); this.trail.clear(); }
     else this.pilot?.recovery.reset();
     this.graph = graph;
     this.paths = graph.paths;
@@ -324,6 +328,8 @@ export class StreetNavigation {
     if (trail >= 0) { sc.next = trail; return; }
     const flank = this.flank.next(sc, path);
     if (flank !== undefined && path.succ.includes(flank)) { sc.next = flank; return; }
+    const followed = this.trailExit(sc, path);
+    if (followed >= 0) { sc.next = followed; return; }
     const split = this.searchSplit;
     if (split?.unit === sc && split.approach === path.id && path.succ.includes(split.exit)) {
       sc.next = split.exit;
@@ -343,6 +349,23 @@ export class StreetNavigation {
     }
     const prefer = path.prefer.length ? path.prefer : path.succ;
     sc.next = prefer.length === 0 ? -1 : prefer.length === 1 ? prefer[0]! : prefer[Math.floor(Math.random() * prefer.length)]!;
+  }
+
+  recordTrail(player: Vehicle, seen: boolean): void {
+    if (this.pilot) return;
+    if (seen) this.trail.record(player);
+    else if (this.sense.trailCold()) this.trail.clear();
+  }
+
+  followTrail(sc: StreetCop): void {
+    if (!sc.onRail || this.paths[sc.path]!.length - sc.s > TRAIL_EXIT_M) return;
+    const exit = this.trailExit(sc, this.paths[sc.path]!);
+    if (exit >= 0 && exit !== sc.next) this.chooseNext(sc);
+  }
+
+  private trailExit(sc: StreetCop, path: StreetPath): number {
+    if (this.pilot || !sc.cls.followTrail || sc.mode !== 'chase' || path.kind !== 'lane' || path.succ.length < 2) return -1;
+    return this.trail.choose(path, this.paths, sc.car);
   }
 
   bind(sc: StreetCop, path: number, s: number, seg: number): void {

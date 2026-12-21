@@ -215,6 +215,7 @@ export class StreetPolice {
     this.radio?.update(ctx, this.sense, this.navigation.graph, ground, !!air?.hasLock());
     this.deps.pit?.tick(dt, ctx.player);
     this.navigation.route(dt, heat, ctx.frameTime);
+    this.navigation.recordTrail(ctx.player, heat > 0 && !ctx.onFoot && !ctx.hidden && this.sense.anchorAge < CONFIG.COP_TRAIL_SIGHT_GRACE);
     this.spawnTick(dt, ctx, heat);
     if (!solo) this.coordinate(dt, ctx, heat);
     this.stepAll(dt, ctx, heat);
@@ -236,7 +237,7 @@ export class StreetPolice {
     this.team.update(this.list, ctx, dt, this.roadblock.close || pit || !!interception.unit || (heat >= 5 && !!this.containment.front),
       this.navigation.flank.unit, this.navigation);
     this.navigation.splitSearch(heat);
-    this.navigation.flank.update(dt, this.navigation, this.sense, this.list, heat < 3 || !!ctx.hidden || !!ctx.onFoot ||
+    this.navigation.flank.update(dt, this.navigation, this.sense, this.list, heat < 2 || !!ctx.hidden || !!ctx.onFoot ||
       this.roadblock.close || pit || !!interception.unit || !!this.containment.front);
   }
 

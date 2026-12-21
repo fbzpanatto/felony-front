@@ -5,6 +5,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { streetClockCorrection, streetFailure, temporaryEntryFailure } from './street-entry';
 import { STREET_VERSION } from './street-version';
 import type { CollectibleItem } from '../../models/collectibles';
+import { SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
 import type { Vehicle } from '../../models/vehicle';
 import type { PlayerApiService } from '../api/player-api.service';
 
@@ -18,6 +19,7 @@ type StreetPose = { readonly position: StreetPoint; readonly onFoot: boolean };
 export type StreetTrailSample = readonly [x: number, y: number, z: number, elapsedMs: number, onFoot: boolean];
 export interface StreetGarageReceipt extends StreetEventReceipt {
   readonly arrival: readonly StreetTrailSample[];
+  readonly solidPaint?: number;
 }
 
 type StreetAction =
@@ -269,7 +271,9 @@ export class StreetWorldAuthority {
     const session = this.session;
     if (!proof || !session || proof.runId !== runId || session.runId !== runId) return null;
     this.record(session, this.pose(), performance.now(), true);
-    return { ...proof, arrival: session.trail.slice() };
+    const receipt = { ...proof, arrival: session.trail.slice() };
+    if (vehicle.type !== 'superbike' || !SUPERBIKE_SOLID_PAINTS.some(hex => hex === vehicle.color)) return receipt;
+    return { ...receipt, solidPaint: vehicle.color };
   }
 
   async collect(origin: StreetPoint, direction: StreetPoint, source?: string): Promise<StreetResponse | null> {

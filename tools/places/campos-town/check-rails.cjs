@@ -46,9 +46,15 @@ module.exports = function checkRails(world, tiles, api) {
       for (const side of [-1,1]) {
         if (road.skipEdge(a,side)) continue;
         const from = road.edgeLine(a,side), to = road.edgeLine(b,side);
-        paint.add(a.p.x+a.tz*from, a.p.z-a.tx*from, b.p.x+b.tz*to, b.p.z-b.tx*to);
+        paint.add(from.x, from.z, to.x, to.z);
         const x = a.p.x + a.tz*side*(a.radius+.7), z = a.p.z - a.tx*side*(a.radius+.7);
         const u = b.p.x + b.tz*side*(b.radius+.7), v = b.p.z - b.tx*side*(b.radius+.7);
+        const dot = (u-x)*(to.x-from.x) + (v-z)*(to.z-from.z);
+        assert(dot >= -1e-6, 'Edge paint folds back at ' + [x,z]);
+        if (Math.hypot(u-x,v-z) > .5) {
+          const cross = (u-x)*(to.z-from.z) - (v-z)*(to.x-from.x);
+          assert(Math.abs(cross) < .2*dot, 'Edge paint diverges from kerb at ' + [x,z]);
+        }
         for (const t of [.25,.5,.75]) {
           assert(barriers.push(x+t*(u-x),z+t*(v-z),.02,normal) > 0, 'Missing vehicle barrier at ' + [x,z]);
         }
@@ -56,8 +62,12 @@ module.exports = function checkRails(world, tiles, api) {
           const offset = side * (section.radius + .7);
           const x = section.p.x + section.tz * offset, z = section.p.z - section.tx * offset;
           const key = [x.toFixed(3), z.toFixed(3), section.p.y.toFixed(3)].join(',');
-          if (tips.has(key)) tips.delete(key);
-          else tips.set(key, { x, z });
+          const line = section === a ? from : to;
+          const other = tips.get(key);
+          if (other) {
+            assert(Math.hypot(line.x-other.line.x,line.z-other.line.z) < .01, 'Broken edge paint at ' + [x,z]);
+            tips.delete(key);
+          } else tips.set(key, { x, z, line });
           assert(pack.clearance(x,z) >= .049, 'Rail on pavement at ' + [x,z]);
         }
       }

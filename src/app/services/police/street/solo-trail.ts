@@ -24,6 +24,8 @@ export class SoloTrail {
   private count = 0;
   private distance = 0;
 
+  constructor(private readonly reach = DIRECT_EXIT) {}
+
   clear(): void {
     this.recovery.reset();
     this.approach = undefined;
@@ -92,7 +94,7 @@ export class SoloTrail {
       if (along < -8 || along > (i === this.count - 1 ? 20 : 8) || Math.abs(dx * lane.fz[k]! - dz * lane.fx[k]!) > 7 ||
           Math.abs(point.y - lane.ys[k + 1]!) > 3 || point.fx * lane.fx[k]! + point.fz * lane.fz[k]! < 0.65) continue;
       const entered = point.distance - along;
-      if (this.distance - entered > DIRECT_EXIT) return;
+      if (this.distance - entered > this.reach) return;
       while (i > 0 && this.back(i - 1).distance - entered <= 28) i--;
       return this.back(i).distance - entered >= 7 ? this.back(i) : undefined;
     }

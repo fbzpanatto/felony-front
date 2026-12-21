@@ -1,3 +1,4 @@
+import { markWallImpact } from '../../game/wall-damage';
 import { MountainCamera } from '../../graphics/mountain-camera';
 import { TrafficForecast } from './traffic-forecast';
 import { signalApproachBrake, STREET_STOP_MARGIN as STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
@@ -964,9 +965,17 @@ export class StreetTraffic {
     if (!t.trailer && !state.knocked && this.paths[state.path]!.turnRadius !== undefined) {
       state.recovery.observe(t, wall?.x ?? 0, wall?.y ?? 0, dt);
     }
-    if (this.hitSolids(t, state)) impact = Math.max(impact, t.resolveWorldCollision(this.normal, dt));
+    if (impact > 2) t.wallNormal.copy(this.normal);
+    if (this.hitSolids(t, state)) {
+      const solid = t.resolveWorldCollision(this.normal, dt);
+      if (solid > impact) {
+        t.wallNormal.copy(this.normal);
+        impact = solid;
+      }
+    }
     if (impact > 2.0) {
       t.damage(impact * CONFIG.WALL_DAMAGE * 0.8);
+      markWallImpact(t, impact);
       this.deps.graphics.sparks(t.pos.x, t.pos.y, 0xffffff, Math.min(10, impact));
     }
     if (t.fireTimer > 0) {

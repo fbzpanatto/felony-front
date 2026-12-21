@@ -1,5 +1,6 @@
 import { BUS_STOPS, BUS_DWELL_MS, BUS_RADIUS } from '../../src/app/services/places/campos-town/bus-line';
 import { parentPort } from 'node:worker_threads';
+import { trafficAppearance } from '../../src/app/services/traffic/street/traffic-identity';
 import { DEFAULT_STREET_SEED, loadPlaces, makeWorld, stickerId } from './world';
 import { streetServiceAt } from '../../src/app/services/city/street-service-zone';
 import { CAMPOS_SERVICES } from '../../src/app/services/places/campos-town/town-services';
@@ -32,6 +33,10 @@ const methods = {
   inspectTraffic: world.inspectTraffic,
   movementClear: (segments: readonly (readonly [{ x: number; z: number }, { x: number; z: number }])[]) =>
     segments.every(([from, to]) => (1 - world.movementFraction(from, to)) * Math.hypot(to.x - from.x, to.z - from.z) <= 0.008),
+  superbikeLivery: (source: string) => {
+    const appearance = trafficAppearance(DEFAULT_STREET_SEED, source);
+    return appearance.type === 'superbike' ? appearance.livery : null;
+  },
   stickerId,
 };
 type Request = { [Key in keyof typeof methods]: {
@@ -49,6 +54,7 @@ function dispatch(request: Request): unknown {
     case 'inspectTraffic': return methods.inspectTraffic(...request.args);
     case 'validateTraffic': return methods.validateTraffic(...request.args);
     case 'movementClear': return methods.movementClear(...request.args);
+    case 'superbikeLivery': return methods.superbikeLivery(...request.args);
     case 'stickerId': return methods.stickerId(...request.args);
   }
 }

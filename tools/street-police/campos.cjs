@@ -14,6 +14,9 @@ const { outputFiles } = buildSync({
     export { loadCorridor } from './places/taubate/corridor';
     export { buildCarriageway, assembleSp070, sp070ExitX } from './places/sp070/sp070-road';
     export { sp070LanesSteps } from './places/sp070/sp070-lanes';
+    export { loadSaoPaulo, saoPauloTrafficSteps } from './places/sao-paulo/sao-paulo-world';
+    export { SAO_PAULO_LANE_KEY } from './places/sao-paulo/sao-paulo-lanes';
+    export { saoPauloPorts } from './places/sao-paulo/sao-paulo-portal';
     export { LaneAtlas } from './traffic/street/lane-atlas';
     export { townLanes, CAMPOS_LANE_KEY } from './places/campos-town/town-lanes';
     export { DEFAULT_STREET_SEED } from './city/world-seed';

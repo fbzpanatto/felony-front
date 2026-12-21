@@ -20,6 +20,7 @@ import { GAP_BRAKE_SHARE, OVERTAKE_RATE, SCAN_MAX, SoloPass } from './solo-pass'
 import { TeamBendPass } from './team-bend-pass';
 
 const OVERTAKE_SLOWER = 2;
+const TEAMMATE_PASS_SLOWER = 4;
 const GAP_LOOK_PER_MPS = 1.4;
 const PASS_ALIGNMENT_S = 0.8;
 const GAP_LEFT_M = 9;
@@ -83,16 +84,15 @@ export class StreetPassing {
       const scan = this.scan;
       const v = Math.abs(c.speed);
       const brake = c.spec.brake * GAP_BRAKE_SHARE;
-      const chase = !this.navigation.solo && pursuing && sc.support <= 1 &&
-        !sc.wing && sc.coverExit < 0 && !sc.pitReady && !sc.rearYield && !sc.radioAim;
+      const chase = !this.navigation.solo && pursuing && sc.coverExit < 0 && !sc.pitReady && !sc.rearYield && !sc.radioAim;
       const lead = chase && sc.seenAge === 0 &&
-        (c.type === 'interceptor' || c.type === 'interceptor-c5' && sc.bendDistance > Math.max(24, v * 1.4) &&
+        (c.type !== 'interceptor-c5' || sc.bendDistance > Math.max(24, v * 1.4) &&
           this.neighbors.some(other => other.role === 'traffic'));
       const lane = (this.navigation.solo || chase) && sc.onRail && !sc.direct && sc.mode === 'chase' ? this.navigation.paths[sc.path] : undefined;
-      const eligible = lane?.kind === 'lane' && (chase || !sc.support) && !sc.queueRecovery && !sc.pitArmed &&
+      const eligible = lane?.kind === 'lane' && !sc.queueRecovery && !sc.pitArmed &&
         !sc.boxing && !sc.rearTime && !sc.escapeT && !c.onViaduct && !ctx.onFoot && !ctx.hidden;
       const bend = chase && eligible && !lane.ring && !sc.turnSide && !sc.threePoint.active && c.onPlaceRoad &&
-        (c.type === 'interceptor' || c.type === 'interceptor-c5') && c.speed > 0 && c.stun <= 0 && sc.grip >= 0.95 &&
+        c.speed > 0 && c.stun <= 0 && sc.grip >= 0.95 &&
         ctx.traffic?.forecast && (sc.bendPass?.target || sc.cornering || sc.bendDistance < Math.max(24, v * 1.5));
       if (bend && !scan.blocker && !sc.passing) scanBend(sc, lane, this.neighbors, scan, Math.min(scan.reach, look));
       if (bend && (sc.bendPass?.target || scan.blocker?.role === 'traffic')) {
@@ -104,9 +104,7 @@ export class StreetPassing {
         }
       }
       if (sc.bendPass?.target) sc.bendPass.reset();
-      const teamPass = lead && eligible && !sc.turnSide && !lane.ring && sc.grip >= 0.95 && Math.abs(sc.bend) <= 0.025 &&
-        !this.neighbors.some(other => other !== c && other.role === 'police' && other.alive &&
-          Math.abs(other.roadY - c.roadY) <= VERT_GATE && other.pos.distanceToSquared(c.pos) < 18 ** 2);
+      const teamPass = lead && eligible && !sc.turnSide && !lane.ring && sc.grip >= 0.95 && Math.abs(sc.bend) <= 0.025;
       const approach = this.navigation.solo && eligible;
       const anticipate = approach || teamPass;
       if (anticipate && !sc.turnSide) releaseDepartingCar(sc, lane, this.aim, scan, this.neighbors, ctx);
@@ -131,14 +129,13 @@ export class StreetPassing {
         along > 1 && scan.gap < passLook && Math.cos(c.angle - teammate.car.angle) > 0.55 &&
         (sc.cornering || teammate.cornering || Math.abs(teammate.car.steer) > 0.18 ||
           (sc.onRail && sc.bendDistance < Math.max(10, v * 1.2)));
-      const convoy = teammate && sc.onRail && teammate.onRail && !sc.close && sc.path === teammate.path &&
+      const overtake = slowed && !!teammate && !teammate.passing && teammate.mode !== 'reverse' &&
+        this.navigation.chaseCap(teammate) < sc.want - TEAMMATE_PASS_SLOWER;
+      const convoy = teammate && !overtake && sc.onRail && teammate.onRail && !sc.close && sc.path === teammate.path &&
         sc.next === teammate.next && teammate.s > sc.s && !sc.passing && !sc.queueRecovery && !heldUp &&
         along > 5 && scan.gap < passLook && !sc.pitArmed && !sc.boxing;
-      const queuedTurn = slowed && !stranded && sc.support > 0 && c.onPlaceRoad && !sc.queueRecovery && !sc.passing && along > 2 &&
-        (sc.onRail || sc.trackingRoad) && this.navigation.paths[sc.path]!.length - sc.s <
-          Math.min(65, v * (1 + (scan.gap + 4 * c.halfLen) / Math.max(1, v - along)));
       const recovering = this.navigation.solo && !sc.onRail && !sc.direct && !sc.queueRecovery && sc.mode === 'chase';
-      const canPass = !recovering && !queuedTurn && !followTurn && (sc.mode === 'chase' || sc.mode === 'search') &&
+      const canPass = !recovering && !followTurn && (sc.mode === 'chase' || sc.mode === 'search') &&
         (!sc.cornering || approach && canPassBend(sc, lane, blocker, scan.gap));
       if (followTurn || convoy) {
         const spacing = convoy ? Math.min(16, 2 + v * 0.65) : Math.min(9, 2 + v * 0.42);
@@ -156,7 +153,7 @@ export class StreetPassing {
         sc.queueRecovery = false;
         sc.rebindT = 0;
       }
-      if (!target && canPass && (sc.queueRecovery || (slowed && (blocker?.role !== 'police' || bypass)) || sc.passing)) {
+      if (!target && canPass && (sc.queueRecovery || (slowed && (blocker?.role !== 'police' || bypass || overtake)) || sc.passing)) {
         target = this.freeLane(sc, ctx, passLook, scan.gap, teamPass);
       }
       if (anticipate && sc.passing && Math.abs(sc.offset) >= c.spec.wid && target * sc.offset <= 0 &&
