@@ -58,11 +58,12 @@ export function mesclarBuilds(novo: StoredVehicle, antigo: StoredVehicle | undef
 }
 
 const PF_MAX = 100;
-const EXPO_MAX = 1 - Math.exp(-PF_MAX / 35);
+const PF_SCALE = 18;
+const EXPO_MAX = 1 - Math.exp(-PF_MAX / PF_SCALE);
 
 export function ganhoPf(n: number, teto = 0.12): number {
   const pontos = Math.min(PF_MAX, Math.max(0, n));
-  const exponencial = (1 - Math.exp(-pontos / 35)) / EXPO_MAX;
+  const exponencial = (1 - Math.exp(-pontos / PF_SCALE)) / EXPO_MAX;
   const progresso = 0.6 * exponencial + 0.4 * (pontos / PF_MAX);
   return teto * progresso;
 }
@@ -74,8 +75,8 @@ export function aplicarPontosPf(spec: SpecEditavel, ups: UpgradeLevels, type: Ve
   const longitudinal = civil ? 1.15 : 1;
   const pfMass = spec.mass * (1 - ganhoPf(ups.mass, 0.06));
   const inercia = spec.mass / pfMass;
-  spec.accel *= (1 + ganhoPf(ups.accel, 0.15)) * longitudinal * inercia;
-  spec.brake *= (1 + ganhoPf(ups.brake, 0.15)) * longitudinal * inercia;
+  spec.accel *= (1 + ganhoPf(ups.accel, 0.18)) * longitudinal * inercia;
+  spec.brake *= (1 + ganhoPf(ups.brake, 0.18)) * longitudinal * inercia;
   spec.maxSpeed *= 1 + ganhoPf(ups.maxSpeed);
   spec.grip *= (1 + ganhoPf(ups.grip * 2, 0.12)) * controle;
   spec.maxLateralG *= (1 + ganhoPf(ups.maxLateralG * 2, 0.12)) * controle;

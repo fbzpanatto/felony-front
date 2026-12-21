@@ -24,7 +24,7 @@ describe('Organic City cornering parts', () => {
     const mods = ids.map(id => PART_BY_ID.get(id)!.mods);
     applyPartMods(spec, mods, mods[0].grip);
     expect(spec.maxSpeed / stock.maxSpeed).toBeCloseTo(1.12, 8);
-    expect(spec.accel / stock.accel).toBeCloseTo(1.25 * 1.15, 8);
+    expect(spec.accel / stock.accel).toBeCloseTo(1.25 * 1.18, 8);
     expect(spec.brake / stock.brake).toBeCloseTo(1.13 / 0.96, 8);
     expect(spec.grip / stock.grip).toBeCloseTo(1.22, 8);
     expect(spec.hp / stock.hp).toBeCloseTo(0.89, 8);
