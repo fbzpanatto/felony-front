@@ -11,7 +11,7 @@ import type { PartMods, PartSlot, PartTier } from '../../models/part';
  *    menos glamouroso; peso é ouro (o carro empurra, não é empurrado). A soma
  *    ponderada vira um "poder" em % de aderência equivalente.
  *
- * 2. A curva de preço das peças mecânicas mantém as âncoras originais.
+ * 2. O preço mecânico interpola as faixas de poder.
  *
  * 3. **Quanto custa a RARIDADE?** Cada peça ocupa um slot e é uma instância
  *    única (motor, turbo, pneu...). O fator de slot e o de tier existem para um
@@ -62,7 +62,7 @@ const FATOR_DO_SLOT: Readonly<Record<PartSlot, number>> = {
 const FATOR_DO_TIER: Readonly<Record<PartTier, number>> = { 1: 1.0, 2: 1.35, 3: 1.8, 4: 2.4 };
 
 const ANCORAS_DE_PODER: readonly (readonly [number, number])[] = [
-  [0, 0], [15, 500], [30, 1500], [45, 3000],
+  [0, 0], [7.5, 500], [15, 1500], [22.5, 3000],
 ];
 
 /**
@@ -113,7 +113,7 @@ function precoDoPoder(poder: number): number {
     if (p <= x1) return y0 + ((p - x0) / (x1 - x0)) * (y1 - y0);
   }
   const ultimo = ANCORAS_DE_PODER[ANCORAS_DE_PODER.length - 1];
-  return ultimo[1] + (p - ultimo[0]) * 100;
+  return ultimo[1] + (p - ultimo[0]) * 200;
 }
 
 /**

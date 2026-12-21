@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
 import { Vehicle } from '../../models/vehicle';
 import { GarageService } from '../garage.service';
 import { FIXED_COLORS } from '../vehicles/factory/vehicle-mix';
@@ -32,9 +33,24 @@ describe('workshopRepaint', () => {
     }
   });
 
+  it('offers only the four solids even when the stolen Superbike has a race design', () => {
+    const garage = jasmine.createSpyObj<GarageService>('GarageService', ['salvarPintura']);
+    for (const color of FIXED_COLORS.superbike!) {
+      const available = SUPERBIKE_SOLID_PAINTS.filter(hex => hex !== color);
+      for (const [index, expected] of available.entries()) {
+        const { v, painted } = car(color, true);
+        v.type = 'superbike';
+        workshopRepaint(garage, v, () => (index + 0.5) / available.length);
+        expect(v.color).toBe(expected);
+        expect(painted).toEqual([expected]);
+        expect(garage.salvarPintura).toHaveBeenCalledWith('car-1', expected);
+      }
+    }
+  });
+
   it('preserves stored colours on cars with a fixed livery', () => {
     const garage = jasmine.createSpyObj<GarageService>('GarageService', ['salvarPintura']);
-    for (const type of ['muscle', 'apex', 'powerrage', 'ttrscup', 'kaido', 'bavarian', 'delta', 'dmc', 'shogun', 'kanjo', 'kansainx', 'escort', 'esprit', 'ronin'] as const) {
+    for (const type of ['muscle', 'apex', 'powerrage', 'ttrscup', 'kaido', 'bavarian', 'chevette', 'delta', 'dmc', 'shogun', 'kanjo', 'kansainx', 'escort', 'esprit', 'ronin'] as const) {
       const { v, painted } = car(0x112233, true);
       v.type = type;
       expect(FIXED_COLORS[type]?.length).toBe(1);

@@ -1,4 +1,5 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
+import { SUPERBIKE_SOLID_PAINTS } from '../models/vehicle-paints';
 import { VehicleType } from '../models/types';
 import { CONFIG } from '../models/constants';
 import { GameStateService } from './game-state.service';
@@ -473,7 +474,8 @@ export class GarageService {
   }
 
   public salvarPintura(carId: string, paint: number): void {
-    if (!this.getStoredCar(carId)) return;
+    const car = this.getStoredCar(carId);
+    if (!car || (car.type === 'superbike' && !SUPERBIKE_SOLID_PAINTS.some(hex => hex === paint))) return;
     this.patchStoredCar(carId, (c) => ({ ...c, paint }));
     if (this.auth.autenticado()) this.api.updateVehiclePaint(carId, paint).subscribe({ error: () => undefined });
   }

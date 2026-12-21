@@ -25,9 +25,9 @@ describe('tuning effects', () => {
     const slick = PART_BY_ID.get('slick')!.mods;
     const suspension = PART_BY_ID.get('susp-coil')!.mods;
     applyPartMods(s, [slick, suspension], slick.grip);
-    expect(s.maxLateralG).toBeCloseTo(base().maxLateralG * 1.15, 5);
-    expect(s.grip).toBeCloseTo(base().grip * 1.34, 5);
-    expect(s.driftGrip).toBeCloseTo(base().driftGrip * 1.30, 5);
+    expect(s.maxLateralG).toBeCloseTo(base().maxLateralG * 1.08, 5);
+    expect(s.grip).toBeCloseTo(base().grip * 1.17, 5);
+    expect(s.driftGrip).toBeCloseTo(base().driftGrip * 1.15, 5);
   });
 
   it('drift tire loosens the rear and widens the spin margin; slick holds it', () => {

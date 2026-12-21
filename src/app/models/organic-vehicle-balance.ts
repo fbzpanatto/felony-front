@@ -15,6 +15,7 @@ export const ORGANIC_LATERAL_G: Readonly<Record<VehicleType, number>> = {
   kansainx: 0.91,
   delta: 0.89,
   gol: 0.79,
+  chevette: 0.74,
   escort: 0.88,
   dmc: 0.77,
   // Related trims, period tires or vehicle-class estimates.
@@ -27,6 +28,7 @@ export const ORGANIC_LATERAL_G: Readonly<Record<VehicleType, number>> = {
   muscle: 0.88,
   charger69: 0.70,
   moto: 1.00,
+  superbike: 1.10,
   taxi: 0.78,
   pickup: 0.76,
   van: 0.68,

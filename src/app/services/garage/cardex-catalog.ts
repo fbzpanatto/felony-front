@@ -45,6 +45,8 @@ const entries: CardexEntry[] = [
   { num: '#035', id: 'powerrage', name: 'Strong Rage', category: 'sport' },
   { num: '#036', id: 'ttrs', name: 'TT RS', category: 'sport' },
   { num: '#037', id: 'ttrscup', name: 'TT RS Cup', category: 'sport' },
+  { num: '#038', id: 'chevette', name: 'Chevette', category: 'street' },
+  { num: '#039', id: 'superbike', name: 'Superbike', category: 'bike' },
 ];
 
 export const CARDEX_CATALOG: CardexEntry[] = entries.map(entry => ({

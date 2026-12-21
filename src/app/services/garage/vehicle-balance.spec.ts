@@ -133,9 +133,9 @@ describe('Vehicle balance through the garage', () => {
 
       const upgraded = spawn();
       expect(upgraded.spec.drivetrain).toBe(base.drivetrain);
-      const massFactor = 1 - ganhoPf(stats.mass, 0.15);
+      const massFactor = 1 - ganhoPf(stats.mass, 0.06);
       expect(upgraded.mass).toBeCloseTo(base.mass * massFactor * 0.96, 8);
-      expect(upgraded.spec.accel).toBeCloseTo(base.accel * (1.15 + ganhoPf(stats.accel, 0.35)) * 1.16 / (massFactor * 0.96), 8);
+      expect(upgraded.spec.accel).toBeCloseTo(base.accel * 1.15 * (1 + ganhoPf(stats.accel, 0.15)) * 1.16 / (massFactor * 0.96), 8);
       expect(timeTo100(upgraded)).toBeCloseTo(computeTrueStats(upgraded.spec).time100, 8);
       expect(garage.getStoredCar(id)?.activeBuildSlot).toBe(2);
       expect(garage.getStoredCar(id)?.upgrades.frontierPoints).toBe(2);

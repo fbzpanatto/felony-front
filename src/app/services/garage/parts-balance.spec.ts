@@ -5,6 +5,31 @@ import { PART_BY_ID, partsOfSlot } from './parts-catalog';
 import { aplicarPontosPf, emptyUpgradeLevels } from './stored-vehicle';
 
 describe('Organic City cornering parts', () => {
+  it('keeps the entry build below 12% extra acceleration', () => {
+    const stock = CONFIG.VEHICLES.hatch;
+    const spec = { ...stock };
+    const ids = ['engine-cam', 'turbo-junk', 'gearbox-short', 'chassis-strip'];
+    applyPartMods(spec, ids.map(id => PART_BY_ID.get(id)!.mods));
+    expect(spec.accel / stock.accel).toBeCloseTo(1.09 / 0.98, 8);
+    expect(spec.maxSpeed).toBeCloseTo(stock.maxSpeed, 8);
+  });
+
+  it('limits the complete track build including inertia and 100 acceleration PF', () => {
+    const stock = { ...CONFIG.VEHICLES.sedan };
+    aplicarPontosPf(stock, emptyUpgradeLevels(), 'sedan');
+    const spec = { ...CONFIG.VEHICLES.sedan };
+    aplicarPontosPf(spec, { ...emptyUpgradeLevels(), accel: 100 }, 'sedan');
+    const ids = ['slick', 'engine-race', 'turbo-race', 'gearbox-seq', 'brake-endurance',
+      'susp-track', 'chassis-monocoque', 'nitro-proto'];
+    const mods = ids.map(id => PART_BY_ID.get(id)!.mods);
+    applyPartMods(spec, mods, mods[0].grip);
+    expect(spec.maxSpeed / stock.maxSpeed).toBeCloseTo(1.12, 8);
+    expect(spec.accel / stock.accel).toBeCloseTo(1.25 * 1.15, 8);
+    expect(spec.brake / stock.brake).toBeCloseTo(1.13 / 0.96, 8);
+    expect(spec.grip / stock.grip).toBeCloseTo(1.22, 8);
+    expect(spec.hp / stock.hp).toBeCloseTo(0.89, 8);
+  });
+
   it('retains 80% of factory drift grip without changing normal grip', () => {
     const stock = CONFIG.VEHICLES.tofu86;
     const spec = { ...stock };
@@ -21,9 +46,9 @@ describe('Organic City cornering parts', () => {
     const mods = ids.map(id => PART_BY_ID.get(id)!.mods);
     const before = spec.maxLateralG;
     applyPartMods(spec, mods, mods[0].grip);
-    expect(spec.maxLateralG).toBeCloseTo(before * 1.28, 8);
-    expect(spec.maxLateralG).toBeGreaterThanOrEqual(1.65);
-    expect(spec.maxLateralG).toBeLessThanOrEqual(1.8);
+    expect(spec.maxLateralG).toBeCloseTo(before * 1.145, 8);
+    expect(spec.maxLateralG).toBeGreaterThanOrEqual(1.42);
+    expect(spec.maxLateralG).toBeLessThanOrEqual(1.44);
   });
 
   it('keeps braking independent of cornering at every tier', () => {

@@ -1,15 +1,10 @@
-import { WeightPreviewComponent } from '../weight-preview/weight-preview.component';
+import { WorkshopComponent } from '../workshop/workshop.component';
 import {
-  ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked,
+  ChangeDetectionStrategy, Component, computed, inject, input, signal,
 } from '@angular/core';
 import { GameStateService } from '../../services/game-state.service';
 import { GarageService } from '../../services/garage.service';
-import { PartsService, type BackpackItem } from '../../services/parts.service';
-import {
-  EQUIP_SLOTS, TIER_COLOR, TIER_LABEL,
-  type EquipSlot, type PartDef, type PartMods, type PartSlot,
-} from '../../models/part';
-import { modLines as linhasDeMods, partArt, type ModLine } from '../../services/garage/parts-presentation';
+import { PartsService } from '../../services/parts.service';
 import {
   GRUPO_DO_EIXO, SETUP_ADVANCED_UI, SETUP_AXES_UI, SETUP_PRESETS, desbloqueiosDoAvancado,
   type AdvancedField, type CarSetup, type SetupAdvancedGroupUi, type SetupAdvancedFieldUi,
@@ -17,22 +12,10 @@ import {
 } from '../../models/car-setup';
 import { computeTrueStats, indiceDeBuild, linhasDyno, type DynoRow } from '../../services/garage/dyno';
 
-/**
- * BANCADA — o "character sheet" do carro, na tela inicial.
- *
- * Papel: mostrar os OITO slots (motor, turbo, câmbio, freio, suspensão,
- * chassi, pneu e nitro), o ACERTO (seletores de 3 posições + presets, TUNNING
- * P0.6), o DYNO (antes → depois, P1.2) e a mochila de peças — com drag &
- * drop de verdade. Pneu e nitro são peças como as outras: compra cria UMA
- * instância, equipa em UM carro, e arrastar para a mochila libera para outro.
- *
- * Slot vazio = peça de fábrica. No pneu isso é o "Pneu de Rua" (sem
- * instância, ×1.00), que é o que o carro calça ao sair da loja.
- */
 @Component({
   selector: 'app-parts-bench',
   standalone: true,
-  imports: [WeightPreviewComponent],
+  imports: [WorkshopComponent],
   templateUrl: './parts-bench.component.html',
   styleUrl: './parts-bench.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,29 +28,7 @@ export class PartsBenchComponent {
   public readonly carId = input.required<string | null>();
   public readonly only = input.required<'parts' | 'setup' | 'dyno'>();
 
-  public readonly slots = EQUIP_SLOTS;
-  public readonly tierColor = TIER_COLOR;
-  public readonly tierLabel = TIER_LABEL;
-  public readonly partArt = partArt;
-
-  /** Slot clicado (para o painel de detalhe). */
-  public readonly selectedSlot = signal<EquipSlot | null>(null);
-  /** Instância clicada — de um slot ou da mochila. */
-  public readonly selectedInstance = signal<string | null>(null);
-
-  /** Instância sendo arrastada (null = nada). */
-  public readonly drag = signal<string | null>(null);
-  public readonly overSlot = signal<EquipSlot | null>(null);
-  public readonly overBackpack = signal(false);
-  public readonly canStoreDrag = computed(() => {
-    const id = this.drag();
-    const vehicle = this.carId();
-    return !!id && !!vehicle && this.parts.equippedOn(id) === vehicle;
-  });
-
   public readonly build = computed(() => this.parts.buildRating(this.carId()));
-  public readonly backpack = computed<BackpackItem[]>(() => this.parts.backpackFor(this.carId()));
-
   // ── Acerto (TUNNING P0.6): seletores de 3 posições + presets de um clique ────
   public readonly positions = [-2, 0, 2] as const;
   public readonly presetHints: Record<string, string> = {
@@ -133,103 +94,6 @@ export class PartsBenchComponent {
   });
 
   readonly dynoDetails = computed(() => this.dynoLinhas().filter(line => !this.dynoHighlights().includes(line)));
-
-  constructor() {
-    // Trocar de carro no carrossel não pode deixar um detalhe "preso" apontando
-    // para uma peça do carro anterior.
-    effect(() => {
-      this.carId();
-      untracked(() => {
-        this.selectedInstance.set(null);
-        this.selectedSlot.set(null);
-        this.drag.set(null);
-        this.overSlot.set(null);
-        this.overBackpack.set(false);
-      });
-    }, { allowSignalWrites: true });
-  }
-
-  // ── Leitura para o template ────────────────────────────────────────────────
-
-  public defOfSlot(slot: PartSlot): PartDef | null {
-    return this.parts.partInSlot(this.carId(), slot)?.def ?? null;
-  }
-
-  public instanceOfSlot(slot: PartSlot): string | null {
-    return this.parts.partInSlot(this.carId(), slot)?.instance.id ?? null;
-  }
-
-  public selectedPart(): { def: PartDef; instanceId: string; equippedOn: string | null } | null {
-    const instanceId = this.selectedInstance();
-    const inst = this.parts.instance(instanceId);
-    const def = this.parts.def(inst?.partId);
-    if (!instanceId || !inst || !def) return null;
-    return { def, instanceId, equippedOn: this.parts.equippedOn(instanceId) };
-  }
-
-  public carNameOf(carId: string | null): string {
-    if (!carId) return '—';
-    const car = this.garage.getStoredCar(carId);
-    const entry = car ? this.garage.CATALOG.find((c) => c.id === car.type) : null;
-    return entry?.name ?? 'OUTRO CARRO';
-  }
-
-  public modLines(mods: PartMods): ModLine[] {
-    return linhasDeMods(mods);
-  }
-
-  /** Rótulo do tier: pneu não usa os nomes de "de quebrada/protótipo". */
-  public tierLabelOf(def: PartDef): string {
-    return def.slot === 'tire' ? 'PNEU' : this.tierLabel[def.tier];
-  }
-
-  /** Badge do pneu instalado: grip multiplicado, ou "DRIFT" no pneu de drift. */
-  public tireBadge(def: PartDef): string {
-    const grip = def.mods.grip ?? 0;
-    if (grip) return `×${(1 + grip / 100).toFixed(2)}`;
-    const drift = def.mods.driftGrip ?? 0;
-    return drift < 0 ? 'DRIFT' : 'PNEU';
-  }
-
-  public chipTier(def: PartDef): string {
-    return def.slot === 'tire' ? 'PNEU' : `T${def.tier}`;
-  }
-
-  public slotLabel(slot: PartSlot): string {
-    return this.slots.find((entry) => entry.key === slot)?.label ?? '';
-  }
-
-  // ── Seleção / ações por clique (drag & drop não é a única porta) ───────────
-
-  public selectSlot(slot: EquipSlot): void {
-    this.selectedSlot.set(slot);
-    this.selectedInstance.set(this.instanceOfSlot(slot));
-  }
-
-  public selectBackpackItem(item: BackpackItem): void {
-    this.selectedInstance.set(item.instance.id);
-    this.selectedSlot.set(null);
-  }
-
-  public async equipSelected(): Promise<void> {
-    const alvo = this.selectedPart();
-    if (!alvo) return;
-    const carId = this.carId();
-    if (!carId) {
-      this.gameState.toast('SEM CARRO NA GARAGEM — ESCOLHA UM VEÍCULO', '#ffd23f');
-      return;
-    }
-    await this.parts.equip(alvo.instanceId, carId);
-  }
-
-  public async removeSelected(): Promise<void> {
-    const alvo = this.selectedPart();
-    if (alvo) await this.parts.unequipInstance(alvo.instanceId);
-  }
-
-  public openWorkshop(): void {
-    this.gameState.isShopOpen.set(true);
-  }
 
   // ── Acerto: presets de um clique e paradas clicáveis (clique E teclado) ───
 
@@ -345,92 +209,5 @@ export class PartsBenchComponent {
   /** A frase de consequência da parada atual do eixo. */
   public dicaDoEixo(eixo: SetupAxisUi): string {
     return eixo.dicas[this.positionIndex(this.setup()[eixo.key])];
-  }
-
-  // ── Drag & drop ────────────────────────────────────────────────────────────
-
-  public onDragStartPart(event: DragEvent, instanceId: string): void {
-    this.iniciarDrag(event, instanceId);
-  }
-
-  public onDragStartSlot(event: DragEvent, slot: EquipSlot): void {
-    const id = this.instanceOfSlot(slot);
-    if (id) this.iniciarDrag(event, id);
-  }
-
-  public onDragEnd(): void {
-    this.drag.set(null);
-    this.overSlot.set(null);
-    this.overBackpack.set(false);
-  }
-
-  public onDragOver(event: DragEvent, slot: EquipSlot): void {
-    if (!this.drag() || this.canStoreDrag()) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = this.slotAccepts(slot) ? 'move' : 'none';
-    this.overSlot.set(slot);
-  }
-
-  public onDragLeave(slot: EquipSlot): void {
-    if (this.overSlot() === slot) this.overSlot.set(null);
-  }
-
-  public async onDrop(event: DragEvent, slot: EquipSlot): Promise<void> {
-    event.preventDefault();
-    event.stopPropagation();
-    const instanceId = this.drag();
-    const aceita = this.slotAccepts(slot);
-    this.onDragEnd();
-    if (!instanceId) return;
-    if (!aceita) {
-      this.gameState.toast('ESSA PEÇA NÃO ENCAIXA AQUI', '#ff2b2b');
-      return;
-    }
-    const carId = this.carId();
-    if (carId && await this.parts.equip(instanceId, carId) && this.carId() === carId) {
-      this.selectSlot(slot);
-    }
-  }
-
-  public onBackpackDragOver(event: DragEvent): void {
-    if (!this.canStoreDrag()) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-    this.overBackpack.set(true);
-  }
-
-  public onBackpackDragLeave(event: DragEvent): void {
-    const target = event.currentTarget as HTMLElement;
-    if (!(event.relatedTarget instanceof Node) || !target.contains(event.relatedTarget)) {
-      this.overBackpack.set(false);
-    }
-  }
-
-  public async onBackpackDrop(event: DragEvent): Promise<void> {
-    event.preventDefault();
-    const instanceId = this.drag();
-    const canStore = this.canStoreDrag();
-    this.onDragEnd();
-    if (!instanceId || !canStore) return;
-    const carId = this.carId();
-    if (await this.parts.unequipInstance(instanceId) && this.carId() === carId) {
-      this.selectedSlot.set(null);
-      this.selectedInstance.set(instanceId);
-    }
-  }
-
-  private iniciarDrag(event: DragEvent, instanceId: string): void {
-    this.drag.set(instanceId);
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      // Firefox só inicia o drag com dado no dataTransfer.
-      event.dataTransfer.setData('text/plain', instanceId);
-    }
-  }
-
-  public slotAccepts(slot: EquipSlot): boolean {
-    const instanceId = this.drag();
-    if (!instanceId || this.canStoreDrag()) return false;
-    return this.parts.def(this.parts.instance(instanceId)?.partId)?.slot === slot;
   }
 }

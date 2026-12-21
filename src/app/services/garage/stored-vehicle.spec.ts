@@ -6,11 +6,11 @@ import { aplicarPontosPf, emptyUpgradeLevels, ganhoPf, mesclarBuilds, newStoredV
 describe('ganhoPf', () => {
   it('combines exponential and linear gains through the last PF', () => {
     expect(ganhoPf(0)).toBe(0);
-    expect(ganhoPf(10)).toBeCloseTo(0.22458, 4);
-    expect(ganhoPf(30)).toBeCloseTo(0.38180, 4);
+    expect(ganhoPf(10)).toBeCloseTo(0.02378, 4);
+    expect(ganhoPf(30)).toBeCloseTo(0.05837, 4);
     for (let n = 1; n <= 100; n++) expect(ganhoPf(n)).toBeGreaterThan(ganhoPf(n - 1));
-    expect(ganhoPf(100)).toBe(0.5);
-    expect(ganhoPf(101)).toBe(0.5);
+    expect(ganhoPf(100)).toBe(0.12);
+    expect(ganhoPf(101)).toBe(0.12);
   });
 });
 
@@ -25,7 +25,7 @@ describe('aplicarPontosPf', () => {
       return spec.hp;
     };
     expect(strength(100)).toBeGreaterThan(strength(99));
-    expect(strength(100)).toBeCloseTo(VEHICLE_SPECS.bavarian.hp * 1.5 * 1.08, 8);
+    expect(strength(100)).toBeCloseTo(VEHICLE_SPECS.bavarian.hp * 1.2 * 1.08, 8);
   });
 
   for (const type of Object.keys(ORGANIC_LATERAL_G) as (keyof typeof ORGANIC_LATERAL_G)[]) {
@@ -34,10 +34,11 @@ describe('aplicarPontosPf', () => {
       for (const n of [0, 1, 5, 20, 1000]) {
         const spec = { ...base };
         aplicarPontosPf(spec, { ...emptyUpgradeLevels(), grip: n, maxLateralG: n, accel: n * 2, brake: n * 2 }, type);
-        const remaining = 1 - ganhoPf(n * 2, 1);
+        const progress = ganhoPf(n * 2, 1);
         for (const key of ['grip', 'maxLateralG', 'accel', 'brake'] as const) {
-          const range = police ? 0.5 : key === 'grip' || key === 'maxLateralG' ? 0.3 : 0.35;
-          expect(spec[key] / base[key]).toBeCloseTo(1.5 - range * remaining, 10);
+          const control = key === 'grip' || key === 'maxLateralG';
+          const factory = police ? 1 : control ? 1.2 : 1.15;
+          expect(spec[key] / base[key]).toBeCloseTo(factory * (1 + (control ? 0.12 : 0.15) * progress), 10);
         }
         expect(spec.maxSpeed).toBe(base.maxSpeed);
         expect(spec.hp).toBe(base.hp);
@@ -45,10 +46,10 @@ describe('aplicarPontosPf', () => {
     });
   }
 
-  it('mass points remove up to 15% and improve acceleration and braking', () => {
+  it('mass points remove up to 6% and improve acceleration and braking', () => {
     const spec = { ...base };
     aplicarPontosPf(spec, { ...emptyUpgradeLevels(), mass: 100 }, 'kaido');
-    const factor = 0.85;
+    const factor = 0.94;
     expect(spec.mass).toBeCloseTo(base.mass * factor, 6);
     expect(spec.accel).toBeCloseTo(base.accel * 1.15 / factor, 6);
     expect(spec.brake).toBeCloseTo(base.brake * 1.15 / factor, 6);
@@ -64,8 +65,8 @@ describe('aplicarPontosPf', () => {
   it('each CONTROLE level uses two PF over the remaining range', () => {
     const spec = { ...base };
     aplicarPontosPf(spec, { ...emptyUpgradeLevels(), grip: 5, maxLateralG: 5 }, 'kaido');
-    expect(spec.grip).toBeCloseTo(base.grip * (1.2 + ganhoPf(10, 0.3)), 9);
-    expect(spec.maxLateralG).toBeCloseTo(base.maxLateralG * (1.2 + ganhoPf(10, 0.3)), 9);
+    expect(spec.grip).toBeCloseTo(base.grip * 1.2 * (1 + ganhoPf(10)), 9);
+    expect(spec.maxLateralG).toBeCloseTo(base.maxLateralG * 1.2 * (1 + ganhoPf(10)), 9);
   });
 });
 
