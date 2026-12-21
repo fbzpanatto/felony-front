@@ -36,6 +36,19 @@ export function makeDriveChecks(
     throw new Error(`Streaming did not settle at ${JSON.stringify(focus)}`);
   };
   const settle = () => pump(spawn, () => runtime.readinessAt(spawn).ready);
+  const westboundSeam = () => {
+    const radius = runtime.footprintRadius;
+    const first = (districtCellAt(spawn).i - 0.5) * CONFIG.CHUNK;
+    for (let x = first; x > runtime.source.physical.extent.minX; x -= CONFIG.CHUNK) {
+      const from = { x: x + radius + 0.15, z: spawn.z };
+      const target = keyFor({ x: x - 1, z: spawn.z });
+      if (runtime.source.ownerKeys(keyFor(from)).includes(target)) continue;
+      if (runtime.surfaceAt(from.x, spawn.z)?.isRoad && runtime.surfaceAt(x - 1, spawn.z)?.isRoad) {
+        return { from, target };
+      }
+    }
+    throw new Error('No westbound road seam with independent current support');
+  };
   const resources = () => [...runtime.city.chunks.values()]
     .flatMap(chunk => [...chunk.ownedGeos, ...chunk.ownedBatches.map(batch => batch.geometry)]);
   const observeDisposals = () => {
@@ -59,14 +72,14 @@ export function makeDriveChecks(
     }
     return [key, hash >>> 0, bytes, chunk.group.userData['solidos']];
   });
-  const place = (point: DistrictPoint, angle: number, speed = 0, lateralPush = 0) => {
+  const place = (point: DistrictPoint, angle: number, speed = 0, deltaVx = 0) => {
     const player = runtime.player;
     player.respawn();
     player.pos.set(point.x, point.z);
     player.angle = angle;
     player.speed = speed;
     player.vel.set(Math.sin(angle) * speed, Math.cos(angle) * speed);
-    player.push.set(lateralPush, 0);
+    if (deltaVx) player.applyImpulse(deltaVx * player.mass, 0);
   };
   const blockedBeforePhysics = (label: string) => {
     const before = position(), ticks = runtime.ticks;
@@ -134,20 +147,23 @@ export function makeDriveChecks(
     },
     safety() {
       check(tangent.x === -1 && tangent.z === 0, 'The hot-seam fixture requires its westbound recovery lane');
-      const seamX = (districtCellAt(spawn).i - 0.5) * CONFIG.CHUNK;
       const radius = runtime.footprintRadius;
-      const from = { x: seamX + radius + 0.15, z: spawn.z };
-      const target = keyFor({ x: seamX - 1, z: spawn.z });
-      pump(spawn, () => runtime.city.chunks.has(target) && runtime.readinessAt(from).ready);
-      const incoming = runtime.city.chunks.get(target)!;
+      const { from, target } = westboundSeam();
       place(from, 0, 0, -100);
+      const lateralReach = radius + runtime.player.vel.length() * dt;
+      pump(from, () => runtime.readinessAt(from, lateralReach).ready);
+      const incoming = runtime.city.chunks.get(target)!;
       graphics.scene.remove(incoming.group);
       check(runtime.readinessAt(from).ready, 'Fixture lost the current footprint before testing lookahead');
+      check(runtime.readinessAt(from, lateralReach).missing.includes(target), 'Lateral push missed the detached seam');
       blockedBeforePhysics('100 m/s lateral push into unready seam');
       graphics.scene.add(incoming.group);
       check(runtime.step({}) && position().x < from.x - 0.8, 'Restored seam did not permit the lateral displacement');
       place(from, -Math.PI / 2, runtime.player.spec.maxSpeed);
       graphics.scene.remove(incoming.group);
+      check(runtime.readinessAt(from).ready, 'Forward approach lost current support');
+      check(runtime.readinessAt(from, radius + runtime.player.spec.maxSpeed * dt).missing.includes(target),
+        'Forward approach missed the detached seam');
       blockedBeforePhysics('Forward high-speed seam');
       graphics.scene.add(incoming.group);
       let hotTicks = 0;

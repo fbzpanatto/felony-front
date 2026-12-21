@@ -12,10 +12,21 @@ describe('Shared driving and guarded motion', () => {
   it('shares brake, steer, drift and nitro input with the stock vehicle', () => {
     const controls = new DriveControls();
     const player = driver();
-    controls.read(dt, { KeyD: true, ArrowUp: true, KeyS: true, Space: true, ShiftLeft: true }, false, stockThrottle, player);
+    const keys = { KeyD: true, ArrowUp: true, KeyS: true, Space: true, ShiftLeft: true };
+    const pedalTime = CONFIG.THROTTLE_BASE_LINEARITY / 100;
+    const steerTime = CONFIG.STEER_BASE_LINEARITY / 100;
+    for (let frame = 1; frame <= Math.ceil(Math.max(pedalTime, steerTime) / dt); frame++) {
+      controls.read(dt, keys, false, stockThrottle, player);
+      const pedal = Math.min(1, frame * dt / pedalTime);
+      expect(controls.input.throttle).toBeCloseTo(pedal, 12);
+      expect(controls.input.brake).toBeCloseTo(pedal, 12);
+      expect(controls.input.steer).toBeCloseTo(-Math.min(1, frame * dt / steerTime), 12);
+      expect(controls.input.handbrake).toBeTrue();
+      expect(controls.boosting).toBe(player.usesDriftBrake);
+    }
     expect(controls.input).toEqual({ throttle: 1, brake: 1, steer: -1, handbrake: true });
-    expect(controls.boosting).toBe(player.usesDriftBrake);
     controls.read(dt, { KeyW: true, ShiftRight: true }, false, stockThrottle, player);
+    expect(controls.input).toEqual({ throttle: 1, brake: 0, steer: -1 + dt / steerTime, handbrake: false });
     expect(controls.speedMultiplier(player)).toBe(CONFIG.BOOST_MULT);
     controls.advanceBoost(dt, player);
     expect(controls.boost).toEqual(CONFIG.BOOST_MAX - CONFIG.BOOST_DRAIN * dt);
