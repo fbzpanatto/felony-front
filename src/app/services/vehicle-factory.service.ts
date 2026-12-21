@@ -1,8 +1,8 @@
+import { DamagePrewarm } from './vehicles/damage-prewarm';
 import { prepareDamage, supportsPanelDamage } from '../models/paint-scuffs';
 import { receiveHeadlights } from './places/campos-town/town-headlights';
 import { preloadTruckCab } from './vehicles/stylized/truck/glb';
 import { prepareTrafficLod, supportsTrafficLod } from './vehicles/traffic-lod';
-import { preloadMotoGlb } from './vehicles/stylized/moto/glb';
 import {Injectable, OnDestroy} from '@angular/core';
 import * as THREE from 'three';
 import { GraphicsService } from './graphics.service';
@@ -24,6 +24,7 @@ import { applyNight, createBaseMaterials } from './vehicles/factory/vehicle-mate
   providedIn: 'root'
 })
 export class VehicleFactoryService implements OnDestroy {
+  readonly damagePrewarm = new DamagePrewarm();
   private geoCache = new Map<string, THREE.BufferGeometry>();
   public lampMatHead!: THREE.MeshStandardMaterial;
   public lampMatTail!: THREE.MeshStandardMaterial;
@@ -75,9 +76,10 @@ export class VehicleFactoryService implements OnDestroy {
     onProgresso?: (feito: number, total: number) => void,
     msPorQuadro = 12,
   ): Promise<void> {
-    const types: VehicleType[] = ['kanjo', 'bus', 'van', 'tofu86', 'sedan', 'taxi', 'pickup', 'hatch', 'escort', 'delta', 'bavarian', 'kaido', 'ttrs', 'ttrscup', 'esprit'];
-    await Promise.all([...types.map(type => getStylizedRigModule(type)?.ready?.()), preloadMotoGlb(), preloadTruckCab()]);
     const alvos = this.alvosDePrewarm();
+    const rigs = new Set(alvos.map(target => target.type));
+    await Promise.all([...Array.from(rigs, type => this.glbReady(type)), preloadTruckCab()]);
+    const anime = graphics.post.enabled && graphics.post.visualStyle() === 'anime';
     const warmGroup = new THREE.Group();
     const warmVehicles: Vehicle[] = [];
 
@@ -94,6 +96,10 @@ export class VehicleFactoryService implements OnDestroy {
         try {
           this.createMesh(warm, warmGroup as unknown as THREE.Scene);
           warmVehicles.push(warm);
+          if (rigs.delete(alvo.type)) {
+            await this.glbReady(alvo.type);
+            this.damagePrewarm.prepare(warm, graphics.skyMat, anime);
+          }
         } catch (e) {
           console.warn(`[VehicleFactoryService] prewarm falhou para ${alvo.type}/${alvo.color.toString(16)}:`, e);
         }
@@ -121,6 +127,7 @@ export class VehicleFactoryService implements OnDestroy {
   }
 
   dispose(): void {
+    this.damagePrewarm.dispose();
     disposeAllStylizedRigAssets();
     disposeSemiLiveryMaterials();
   }
@@ -197,7 +204,7 @@ export class VehicleFactoryService implements OnDestroy {
     scene.add(v.mesh);
     // Chassi passa a balançar sobre as rodas (ver `Vehicle.rigSuspension`).
     v.rigSuspension();
-    if (supportsPanelDamage(v)) {
+    if (v.role === 'player' && supportsPanelDamage(v)) {
       const mesh = v.mesh;
       void module.ready?.().then(() => {
         if (v.mesh === mesh) prepareDamage(v);
@@ -236,7 +243,7 @@ export class VehicleFactoryService implements OnDestroy {
     this.createRigMesh(v, scene, rigModule);
   }
 
-  public setNight(isNight: boolean, headlampsOn: boolean = false) {
-    applyNight(this.lampMatHead, this.lampMatTail, headlampsOn);
+  public setNight(isNight: boolean, headlampsOn: boolean = false, level = 1) {
+    applyNight(this.lampMatHead, this.lampMatTail, headlampsOn, level);
   }
 }

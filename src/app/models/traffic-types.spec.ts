@@ -20,6 +20,8 @@ describe('Civil traffic rarity', () => {
     }
     expect(day.get('ttrscup')).toBe(4);
     expect(night.get('ttrscup')).toBe(12);
+    expect(day.get('superbike')).toBe(4);
+    expect(night.get('superbike')).toBe(12);
     expect(day.get('ttrs')).toBe(40);
     expect(night.get('ttrs')).toBe(40);
     expect(day.get('dmc')).toBe(30);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { animeCoat } from '../../../graphics/anime-coat';
 
 type Role = 'head' | 'tail' | 'reverse' | 'blinkL' | 'blinkR';
 export type LampMaps<T> = Partial<Record<Role, T>>;
@@ -296,11 +297,14 @@ export function attachTextureLamps(root: THREE.Object3D, skin: THREE.Object3D, l
   const overlays: { role: Role; mesh: THREE.Mesh }[] = [];
   for (const role of Object.keys(lamps.parts) as Role[]) {
     const part = lamps.parts[role]!;
+    const blending = part.aperture ? THREE.NormalBlending : THREE.AdditiveBlending;
     // A measured aperture covers texture flecks while lit. Inactive roles stay transparent on shared lenses.
     const mat = new THREE.MeshBasicMaterial({
       map: part.aperture ? null : part.mask,
       alphaMap: part.aperture ? part.mask : null,
-      blending: part.aperture ? THREE.NormalBlending : THREE.AdditiveBlending,
+      blending, blendSrc: THREE.SrcAlphaFactor,
+      blendDst: part.aperture ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       color: 0x000000, transparent: true, depthWrite: false, fog: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
@@ -340,6 +344,8 @@ export function attachTextureLamps(root: THREE.Object3D, skin: THREE.Object3D, l
     const mesh = new THREE.Mesh(part.geometry, mat);
     mesh.name = `glb_lamp_${role}`;
     mesh.onBeforeRender = () => {
+      // Anime stores paint and glass tags in destination alpha.
+      mat.blending = animeCoat.value ? THREE.CustomBlending : blending;
       const power = intensity(role, drivers);
       mat.color.copy(glow).multiplyScalar(power);
       if (part.aperture) mat.opacity = Math.min(1, power);

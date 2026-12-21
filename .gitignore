@@ -9,6 +9,7 @@
 !/public/fonts/
 !/public/assets/
 /public/assets/*
+!/public/assets/interiors/
 !/public/assets/roads/
 !/public/assets/grass/
 !/public/assets/facades/
@@ -27,6 +28,7 @@
 
 # 3D assets and raw JS files
 *.glb
+!/public/assets/interiors/*.glb
 !/public/assets/buildings/urban/*.glb
 !/public/assets/buildings/urban/lod*/*.glb
 !/public/assets/places/campos-town/forest/*.glb
@@ -101,7 +103,7 @@ yarn-error.log
 .history/*
 
 # Miscellaneous
-/.angular/cache
+/.angular/
 .sass-cache/
 /connect.lock
 /coverage
@@ -133,6 +135,8 @@ Thumbs.db
 !/public/assets/cars/apex/livery.jpg
 !/public/assets/cars/delta/
 !/public/assets/cars/delta/model.glb
+!/public/assets/cars/chevette/
+!/public/assets/cars/chevette/model.glb
 !/public/assets/cars/gol/
 !/public/assets/cars/gol/model.glb
 !/public/assets/cars/powerrage/
@@ -151,6 +155,8 @@ Thumbs.db
 !/public/assets/cars/dmc/model.glb
 !/public/assets/cars/moto/
 !/public/assets/cars/moto/model.glb
+!/public/assets/cars/superbike/
+!/public/assets/cars/superbike/model.glb
 !/public/assets/cars/bavarian/
 !/public/assets/cars/bavarian/model.glb
 !/public/assets/cars/bavarian/livery.jpg

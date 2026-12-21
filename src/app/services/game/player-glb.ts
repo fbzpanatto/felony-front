@@ -2,16 +2,33 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CONFIG } from '../../models/constants';
+import { bindCharacter } from '../graphics/anime-character';
 import { vaultRig } from './vault-pose';
 import type { PlayerPerson } from './player-model';
+import { paintedAtlas } from './anime-player/paint';
+import { runner } from './anime-player/runner';
+import { relaxedStance } from './anime-player/stance';
 
 type Character = 'urban-man' | 'police-officer';
 const templates = new Map<Character, Promise<GLTF>>();
 
+async function loadTemplate(character: Character): Promise<GLTF> {
+  const loader = new GLTFLoader();
+  if (character === 'police-officer') return loader.loadAsync('assets/characters/police-officer.glb');
+  const asset = await loader.loadAsync('assets/characters/urban-man-rig.gltf');
+  const map = paintedAtlas(512);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: .88 });
+  runner(asset.scene, material, true);
+  relaxedStance(asset.scene);
+  asset.scene.updateMatrixWorld(true);
+  return asset;
+}
+
 export async function installPlayerGlb(person: PlayerPerson, character: Character = 'urban-man'): Promise<void> {
   let template = templates.get(character);
   if (!template) {
-    template = new GLTFLoader().loadAsync(`assets/characters/${character}.glb`)
+    template = loadTemplate(character)
       .catch((error: unknown) => { templates.delete(character); throw error; });
     templates.set(character, template);
   }
@@ -19,18 +36,11 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
   const model = clone(asset.scene);
   model.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(model, true);
-  const scale = 1.82 / (bounds.max.y - bounds.min.y);
+  const scale = (character === 'urban-man' ? 1.80 : 1.82) / (bounds.max.y - bounds.min.y);
   model.scale.setScalar(scale);
   const baseY = -bounds.min.y * scale;
   const rig = person.userData;
-  for (const [side, angle] of [['Left', -0.27], ['Right', 0.27]] as const) {
-    const arm = model.getObjectByName('mixamorig' + side + 'Arm');
-    if (!arm?.parent) throw new Error('Missing player arm: ' + side);
-    const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(
-      arm.parent.getWorldQuaternion(new THREE.Quaternion()).invert()
-    );
-    arm.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
-  }
+  if (character === 'police-officer') lowerOfficerArms(model);
   const mixer = new THREE.AnimationMixer(model);
   const action = (name: string) => {
     const clip = THREE.AnimationClip.findByName(asset.animations, name);
@@ -50,6 +60,7 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
   });
   model.name = character;
   person.add(model);
+  bindCharacter(person, model, character);
   const strikeAction = character === 'police-officer' ? action('baton-strike') : undefined;
   if (strikeAction) {
     strikeAction.setLoop(THREE.LoopOnce, 1);
@@ -74,4 +85,15 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
     if (vault) poseVault(vault);
   };
   rig.updateModel(0, 0, 0);
+}
+
+function lowerOfficerArms(model: THREE.Object3D): void {
+  for (const [side, angle] of [['Left', -0.27], ['Right', 0.27]] as const) {
+    const arm = model.getObjectByName('mixamorig' + side + 'Arm');
+    if (!arm?.parent) throw new Error('Missing player arm: ' + side);
+    const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(
+      arm.parent.getWorldQuaternion(new THREE.Quaternion()).invert()
+    );
+    arm.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+  }
 }

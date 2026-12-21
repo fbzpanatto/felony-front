@@ -9,6 +9,7 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | `sedan` | Installed GLB | Black Civic EG coupe with smoked glass and large, thin five-point star rims, awaiting review | [Installed model](../../public/assets/cars/sedan/model.glb) |
 | `hatch` | Finished vehicle | In progress | [Status](vehicles/hatch.md) |
 | `delta` | Installed GLB | Lancia Delta Integrale with fixed REPSOLTO rally livery and white procedural rally wheels, awaiting review | [Installed model](../../public/assets/cars/delta/model.glb) |
+| `chevette` | Installed GLB | Blue rear-wheel-drive compact with steel wheels, awaiting review | [Installed model](../../public/assets/cars/chevette/model.glb) |
 | `gol` | Installed GLB | Blue two-door street hatch, awaiting review | [Installed model](../../public/assets/cars/gol/model.glb) |
 | `powerrage` | Installed GLB | White sports coupe with fixed gold, blue and black graphics, awaiting review | [Installed model](../../public/assets/cars/powerrage/model.glb) |
 | `ttrs` | Installed GLB | TT RS coupe with four factory finishes, awaiting review | [Installed model](../../public/assets/cars/ttrs/model.glb) |
@@ -37,6 +38,7 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | `interceptor` | Installed GLB | White Patrol SUV with the navy and teal checkered Patrulha de San Paolo livery, procedural wheels, smoked glass and a red-blue light bar, awaiting review | [Installed model](../../public/assets/cars/interceptor/model.glb) |
 | `swat` | — | Unassessed | — |
 | `moto` | — | Unassessed | — |
+| `superbike` | Installed GLB | Racing motorcycle with a fixed fairing, four workshop colors and five theft-exclusive racing designs on a shared atlas, awaiting review | [Installed model](../../public/assets/cars/superbike/model.glb) |
 
 ## Roster discrepancy
 

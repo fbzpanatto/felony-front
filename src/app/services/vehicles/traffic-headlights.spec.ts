@@ -69,6 +69,20 @@ describe('Traffic headlights', () => {
     expect(lights.incoming.count).toBe(0);
   });
 
+  it('fades traffic and police projections together at dawn', () => {
+    const cars = [car(0), car(1, 'interceptor')];
+    const update = (level: number) => lights.update(scene, texture, 0, 0, 0, [cars[0]], [cars[1]], null, level);
+    update(1);
+    const power = batch().geometry.getAttribute('floor1');
+    const full = power.getW(0);
+    expect(full).toBeGreaterThan(0);
+    update(.5);
+    expect(batch().count).toBe(2);
+    for (let i = 0; i < 2; i++) expect(power.getW(i)).toBeCloseTo(full / 2, 6);
+    lights.hide();
+    expect(batch().visible).toBeFalse();
+  });
+
   it('keeps both beams visible over a changing crossfall between the ends and midpoint', () => {
     const vehicle = car(0);
     const grade = (x: number, z: number) =>

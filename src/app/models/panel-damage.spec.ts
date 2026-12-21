@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { wheelSlotsFor } from '../services/vehicles/factory/wheels';
 import { getStylizedRigModule } from '../services/vehicles/stylized/registry';
-import { clearScuffs, prepareDamage, repairFinish, scuffPaint, supportsPanelDamage } from './paint-scuffs';
+import { clearScuffs, prepareDamage, repairFinish, scuffPaint, supportsPanelDamage, syncPanelDamage } from './paint-scuffs';
 import { Vehicle } from './vehicle';
 
 function uniforms(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>, name: string): THREE.Vector4[] {
@@ -10,10 +10,13 @@ function uniforms(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMater
   return shader.uniforms[name].value;
 }
 
-describe('Player panel damage', () => {
-  it('keeps damage exclusive to player vehicles', () => {
-    expect(supportsPanelDamage(new Vehicle('traffic', 'sedan', 0))).toBeFalse();
-    expect(supportsPanelDamage(new Vehicle('police', 'interceptor', 0))).toBeFalse();
+describe('Vehicle panel damage', () => {
+  it('supports the player, civilians and police without treating trailers as cars', () => {
+    expect(supportsPanelDamage(new Vehicle('traffic', 'sedan', 0))).toBeTrue();
+    const trailer = new Vehicle('traffic', 'semi', 0);
+    trailer.tractor = new Vehicle('traffic', 'semi', 0);
+    expect(supportsPanelDamage(trailer)).toBeFalse();
+    expect(supportsPanelDamage(new Vehicle('police', 'interceptor', 0))).toBeTrue();
     expect(supportsPanelDamage(new Vehicle('player', 'taxi', 0))).toBeTrue();
   });
 
@@ -85,6 +88,21 @@ describe('Player panel damage', () => {
       expect(body.material).toBe(paint);
       expect(car.body.getObjectByName('glb_glass')).toBe(sharedGlass);
       if (sharedGlass && window) expect(sharedGlass.material).toBe(window);
+      if (type !== 'hatch' && type !== 'interceptor') return;
+      car.role = type === 'hatch' ? 'traffic' : 'police';
+      side(25);
+      syncPanelDamage(car, false);
+      const dented = body.geometry.getAttribute('position').array.slice();
+      syncPanelDamage(car, true);
+      expect(body.geometry).toBe(other.geometry);
+      for (let i = 0; i < 4; i++) side(4);
+      syncPanelDamage(car, false);
+      expect(body.geometry.getAttribute('position').array.every((v, i) => v === dented[i])).toBeTrue();
+      expect(uniforms(car.body.getObjectByName('glb_glass') as typeof body, 'paneHits')[0].w).toBeLessThan(0);
+      repairFinish(car);
+      syncPanelDamage(car, false);
+      expect(body.geometry).toBe(other.geometry);
+      expect(car.body.getObjectByName('glb_glass')).toBe(sharedGlass);
     });
   }
 });

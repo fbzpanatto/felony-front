@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import { FIXED_COLORS } from '../factory/vehicle-mix';
 import { wheelSlotsFor } from '../factory/wheels';
+import { repaintRig } from './kaido/glb';
 import { getStylizedRigModule } from './registry';
 
 const bodies = [
@@ -12,6 +13,7 @@ const bodies = [
   ['powerrage', 2.1595, 1.4420, 4.5780],
   ['ttrs', 2.0922, 1.3262, 4.5003],
   ['ttrscup', 2.241, 1.3291, 4.6891],
+  ['chevette', 2.1502, 1.3411, 4.3005],
   ['bavarian', 2.2407, 1.2767, 4.8844],
   ['esprit', 2.0472, 1.2083, 4.6006],
 ] as const;
@@ -54,6 +56,13 @@ describe('Passenger GLB rigs', () => {
       });
       a.refs.frontWheelPivots[0].rotation.y = 0.3;
       expect(b.refs.frontWheelPivots[0].rotation.y).toBe(0);
+      if (type === 'chevette') {
+        expect(repaintRig(a.root, 0xff0000)).toBeFalse();
+        expect(a.root.getObjectByName('glb_glass')).toBeInstanceOf(THREE.Mesh);
+        for (const role of ['blinkL', 'blinkR', 'reverse']) {
+          expect(a.root.getObjectByName('glb_lamp_' + role)).toBeInstanceOf(THREE.Mesh);
+        }
+      }
       if (type === 'powerrage') {
         const glass = a.root.getObjectByName('glb_glass') as typeof body;
         expect(glass.material.color.b).toBeGreaterThan(glass.material.color.r);

@@ -1,5 +1,7 @@
-import { Matrix4, Mesh, Triangle, Vector3, Vector4 } from 'three';
+import { BufferGeometry, Matrix4, Mesh, Triangle, Vector3, Vector4 } from 'three';
 import type { Vehicle } from './vehicle';
+
+const panes = new WeakMap<BufferGeometry, { matrix: Matrix4; width: number; height: number; faces: Triangle[][] }>();
 
 export class WindowImpact {
   private readonly triangles: Triangle[][] = [[], [], [], []];
@@ -7,6 +9,13 @@ export class WindowImpact {
   private readonly point = new Vector3();
 
   constructor(glass: Mesh, local: Matrix4, private readonly car: Vehicle) {
+    const cached = panes.get(glass.geometry);
+    const { wid, hgt } = car.spec;
+    if (cached && cached.width === wid && cached.height === hgt &&
+      local.elements.every((value, i) => Math.abs(value - cached.matrix.elements[i]) < 1e-6)) {
+      this.triangles = cached.faces;
+      return;
+    }
     const { index, attributes } = glass.geometry;
     const pos = attributes['position'];
     const vertex = (i: number) => new Vector3().fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(local);
@@ -21,6 +30,7 @@ export class WindowImpact {
       const pane = side ? (center.x > 0 ? 0 : 1) : (normal.z > 0 ? 2 : 3);
       this.triangles[pane].push(triangle);
     }
+    panes.set(glass.geometry, { matrix: local, width: wid, height: hgt, faces: this.triangles });
   }
 
   place(hit: Vector4, pane: number, x: number, z: number, strength: number): void {

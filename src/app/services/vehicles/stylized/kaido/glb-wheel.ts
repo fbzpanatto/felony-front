@@ -1,10 +1,11 @@
+import { chevetteWheel } from '../chevette-wheel';
 import { ventedFiveWheel } from '../vented-five-wheel';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RIM_FINISH, TIRE_FINISH } from '../finish';
 import { mapNeutralMetal, mapTireProfile, TIRE_COLOR, TIRE_TEXTURE } from './tire-texture';
 
-export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo' | 'rally' | 'ventedFive';
+export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo' | 'rally' | 'ventedFive' | 'chevette';
 
 // Unit wheel for a kit wheel mesh scaled (w, r, r): radius 1 in YZ, width 1 along X, spun by rotation.x.
 // Rim radius over tire radius: 0.66 is a real 18" on the game's tire; above ~0.8 the sidewall vanishes.
@@ -167,8 +168,8 @@ export function proceduralWheel(style: RimStyle, side: number, widthScale: numbe
   const key = `${style}:${side}:${widthScale.toFixed(4)}:${ri}:${lipColor}`;
   let geo = cache.get(key);
   if (geo) return geo;
-  if (style === 'ventedFive' || style === 'hubcap' || style === 'bolo' || style === 'rally') {
-    const build = { ventedFive: ventedFiveWheel, bolo: boloWheel, hubcap: hubcapWheel, rally: rallyWheel }[style];
+  if (style === 'chevette' || style === 'ventedFive' || style === 'hubcap' || style === 'bolo' || style === 'rally') {
+    const build = { chevette: chevetteWheel, ventedFive: ventedFiveWheel, bolo: boloWheel, hubcap: hubcapWheel, rally: rallyWheel }[style];
     geo = build(ri, side).scale(widthScale, 1, 1);
     cache.set(key, geo);
     return geo;

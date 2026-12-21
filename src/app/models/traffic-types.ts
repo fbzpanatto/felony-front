@@ -7,17 +7,17 @@ const common: Mix = [
 ];
 
 const special: Mix = [
-  ['ttrscup', 0.1], ['powerrage', 0.1],
+  ['superbike', 0.1], ['ttrscup', 0.1], ['powerrage', 0.1],
   ['countach', 0.25], ['dmc', 0.25], ['apex', 0.25], ['ronin', 0.25], ['kaido', 0.25],
   ['ttrs', 0.5], ['fuoco', 0.5], ['kansainx', 0.5], ['delta', 0.5], ['charger69', 0.5],
   ['bavarian', 1], ['shogun', 1], ['esprit', 1], ['tofu86', 1],
-  ['kanjo', 2], ['escort', 2], ['gol', 2],
+  ['kanjo', 2], ['escort', 2], ['gol', 2], ['chevette', 2],
 ];
 
 const nightCars = new Set<VehicleType>([
-  'ttrscup', 'powerrage', 'apex', 'ronin', 'kaido', 'fuoco', 'kansainx', 'shogun', 'tofu86', 'kanjo',
+  'superbike', 'ttrscup', 'powerrage', 'apex', 'ronin', 'kaido', 'fuoco', 'kansainx', 'shogun', 'tofu86', 'kanjo',
 ]);
-const dayCars = new Set<VehicleType>(['countach', 'dmc', 'delta', 'charger69', 'esprit', 'escort', 'gol']);
+const dayCars = new Set<VehicleType>(['countach', 'dmc', 'delta', 'charger69', 'esprit', 'escort', 'gol', 'chevette']);
 const total = (mix: Mix): number => mix.reduce((sum, [, weight]) => sum + weight, 0);
 
 function buildMix(shift: number): Mix {

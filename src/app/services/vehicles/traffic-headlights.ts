@@ -1,4 +1,5 @@
 import { IncomingHeadlights } from '../graphics/incoming-headlights';
+import { addRailLight, clearRailLights, collectVehicleLights, trafficBeamLimit as LIMIT } from '../graphics/rail-headlights';
 import * as THREE from 'three';
 import type { Vehicle } from '../../models/vehicle';
 import { placeGroundY } from '../game/place-support';
@@ -8,7 +9,6 @@ import type { TownWorld } from '../places/campos-town/town-world';
 import { renderedForward } from '../graphics/render-interpolator';
 import { TRAFFIC_LOD_FAR_DISTANCE_SQUARED } from './traffic-lod';
 
-const LIMIT = 8;
 const LENGTH = 10;
 const WIDTH = 3.5;
 const STEP = LENGTH / 8;
@@ -72,13 +72,15 @@ export class TrafficHeadlights {
   private batch?: THREE.InstancedMesh;
 
   hide(): void {
+    clearRailLights();
     this.incoming.count = 0;
     if (this.batch) this.batch.visible = false;
     this.nearest.length = 0;
   }
 
   update(scene: THREE.Scene, texture: THREE.Texture, x: number, y: number, z: number,
-    traffic: readonly Vehicle[], police: readonly Vehicle[], town: TownWorld | null = null): void {
+    traffic: readonly Vehicle[], police: readonly Vehicle[], town: TownWorld | null = null, level = 1,
+    anime = false, receiver?: Vehicle): void {
     this.hide();
     this.select(traffic, x, y, z);
     this.select(police, x, y, z);
@@ -89,10 +91,11 @@ export class TrafficHeadlights {
     batch.count = 0;
     for (let i = 0; i < this.nearest.length; i++) {
       const car = this.nearest[i];
-      if (!this.fit(car, batch.position, batch.count, this.distances[i], town)) continue;
+      if (!this.fit(car, batch.position, batch.count, this.distances[i], town, level, anime)) continue;
       batch.setMatrixAt(batch.count++, this.matrix);
     }
     if (!batch.count) return;
+    if (anime) collectVehicleLights(receiver?.mesh?.position ?? batch.position, receiver?.halfLen ?? 2, this.incoming);
     batch.instanceMatrix.needsUpdate = true;
     for (const row of this.rows) row.needsUpdate = true;
     batch.visible = true;
@@ -118,7 +121,8 @@ export class TrafficHeadlights {
     }
   }
 
-  private fit(car: Vehicle, origin: THREE.Vector3, slot: number, distanceSq: number, town: TownWorld | null): boolean {
+  private fit(car: Vehicle, origin: THREE.Vector3, slot: number, distanceSq: number,
+    town: TownWorld | null, level: number, anime: boolean): boolean {
     const p = car.mesh.position;
     const dir = renderedForward(car.mesh, this.forward);
     const length = Math.hypot(dir.x, dir.z);
@@ -128,8 +132,8 @@ export class TrafficHeadlights {
     const offset = bike ? 0 : car.spec.wid * .36;
     const width = WIDTH + 2 * offset;
     const nose = bike ? car.spec.len * .39 : car.halfLen;
-    this.incoming.add(origin, p, dx, dz, dir.y / length, Math.min(1.1, car.spec.hgt * .46),
-      nose, offset, LENGTH, WIDTH);
+    const height = Math.min(1.1, car.spec.hgt * .46);
+    if (!anime) this.incoming.add(origin, p, dx, dz, dir.y / length, height, nose, offset, LENGTH, WIDTH);
     const startX = p.x + dx * nose, startZ = p.z + dz * nose;
     let previous = p.y + dir.y / length * nose;
     for (let i = 0; i < this.rows.length; i++) {
@@ -144,8 +148,9 @@ export class TrafficHeadlights {
         y + THREE.MathUtils.clamp(right - center, -.55, .55));
     }
     const fade = 1 - THREE.MathUtils.smoothstep(distanceSq, 24 ** 2, TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
+    addRailLight(p, dx, dz, dir.y / length, height, nose, offset, LENGTH, WIDTH, fade);
     this.rows[0].setW(slot, offset / WIDTH);
-    this.rows[1].setW(slot, fade * .16);
+    this.rows[1].setW(slot, fade * .16 * level);
     this.matrix.set(
       dz * width, 0, dx * LENGTH, startX - origin.x + dx * LENGTH / 2,
       0, 1, 0, 0,

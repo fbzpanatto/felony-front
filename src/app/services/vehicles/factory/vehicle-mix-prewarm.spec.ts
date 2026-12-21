@@ -1,12 +1,12 @@
-import { PAINT, VEHICLE_PAINTS } from '../../../models/vehicle-paints';
+import { PAINT, SUPERBIKE_RACE_PAINTS, VEHICLE_PAINTS } from '../../../models/vehicle-paints';
 import { buildPrewarmTargets, CIVIL_MIX } from './vehicle-mix';
 
 describe('buildPrewarmTargets', () => {
-  it('warms only the four assigned colours for each repaintable model', () => {
+  it('warms only the assigned paints for each repaintable model', () => {
     const targets = buildPrewarmTargets();
     const used = new Set<number>();
     for (const [type, palette] of Object.entries(VEHICLE_PAINTS)) {
-      expect(new Set<number>(palette).size).withContext(type).toBe(4);
+      expect(new Set<number>(palette).size).withContext(type).toBe(type === 'superbike' ? 4 + SUPERBIKE_RACE_PAINTS.length : 4);
       expect(targets.filter(target => target.type === type).map(target => target.color)).withContext(type).toEqual([...palette]);
       palette.forEach(color => used.add(color));
     }

@@ -13,7 +13,7 @@ import { TIRE_TEXTURE } from './stylized/kaido/tire-texture';
 import { buildSemiRig, buildSemiTrailerRig } from './stylized/semi/rig';
 
 describe('traffic LOD', () => {
-  for (const type of ['gol', 'dmc'] as const) {
+  for (const type of ['gol', 'chevette', 'dmc'] as const) {
     it(`shares the ${type} tread and restores it after switching to simplified wheels`, async () => {
       const module = getStylizedRigModule(type)!;
       const spec = CONFIG.VEHICLES[type];
@@ -101,7 +101,7 @@ describe('traffic LOD', () => {
     const chassis = new THREE.SphereGeometry(1, 48, 24);
     const tire = new THREE.TorusGeometry(0.75, 0.25, 16, 48);
     for (const type of [
-      'shogun', 'dmc', 'kaido', 'apex', 'powerrage', 'ttrs', 'ttrscup', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
+      'shogun', 'dmc', 'kaido', 'apex', 'powerrage', 'ttrs', 'ttrscup', 'muscle', 'bus', 'gol', 'chevette', 'tofu86', 'moto', 'superbike',
       'charger69', 'esprit', 'bavarian', 'escort', 'kanjo', 'delta',
       'fuoco', 'ronin', 'countach', 'kansainx',
     ] as const) {

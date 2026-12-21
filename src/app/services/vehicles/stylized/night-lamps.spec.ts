@@ -6,7 +6,7 @@ import { updateTextureLampVisibility } from './kaido/glb-texture-lamps';
 import { getStylizedRigModule } from './registry';
 
 describe('Night lamps', () => {
-  for (const type of ['moto', 'shogun', 'kansainx'] as const) {
+  for (const type of ['moto', 'superbike', 'chevette', 'shogun', 'kansainx'] as const) {
     it(`switches both ${type} lenses with daylight and allows daytime braking`, async () => {
       const module = getStylizedRigModule(type)!;
       const spec = CONFIG.VEHICLES[type];
@@ -22,6 +22,10 @@ describe('Night lamps', () => {
         const material = mesh.material as THREE.MeshBasicMaterial;
         const image = (material.alphaMap ?? material.map)!.image as ImageData;
         expect([image.width, image.height]).toEqual([1024, 1024]);
+      }
+      if (type === 'superbike') {
+        expect(front.parent).toBe(root.getObjectByName('body')!);
+        expect(rear.parent).toBe(front.parent);
       }
       if (type === 'moto') {
         const pivot = refs.frontWheelPivots[0];

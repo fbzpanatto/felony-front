@@ -222,6 +222,14 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
       addSlot(side * W * 0.4233, radius, L * 0.30435, radius, tireWidth, true);
       addSlot(side * W * 0.4233, radius, -L * 0.30362, radius, tireWidth, false);
     }
+  } else if (type === 'chevette') {
+    const radius = spec.hgt * 0.206;
+    const width = W * 0.121;
+    for (const side of [1, -1]) {
+      const hubX = side * W * 0.3865;
+      addSlot(hubX, radius, L * 0.3172, radius, width, true);
+      addSlot(hubX, radius, -L * 0.269, radius, width, false);
+    }
   } else if (type === 'gol') {
     const radius = spec.hgt * 0.2205;
     const width = W * 0.1344;

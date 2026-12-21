@@ -289,7 +289,8 @@ export class VehicleCollisions {
           const z = v.pos.y + nz * reach + nx * this.contact.tangentOffset;
           const floor = v.roadY + ((x - v.pos.x) * fx + (z - v.pos.y) * fz) * v.roadGrade;
           const slide = (v.vel.y - o.vel.y) * nx - (v.vel.x - o.vel.x) * nz;
-          if (playerIsV || playerIsO) scuffPaint(this.host.player, x, z, approach, playerIsV ? -nx : nx, playerIsV ? -nz : nz);
+          if (dmgV > 0 || playerIsV) scuffPaint(v, x, z, approach, -nx, -nz);
+          if (dmgO > 0 || playerIsO) scuffPaint(o, x, z, approach, nx, nz);
           this.graphics.impact({ x, z, floor, nx, nz, speed: approach, slide, wall: false });
         }
         if (v === this.host.player || o === this.host.player) this.graphics.addShake(Math.min(1.5, approach * 0.05));

@@ -1,3 +1,4 @@
+import { syncPanelDamage, suspendDamage, type TrafficDamageFrame } from '../../models/paint-scuffs';
 import { smoothWheelMaterial } from './stylized/kaido/merged-wheel-tread';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -22,7 +23,7 @@ const geometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 const vehicles = new WeakMap<Vehicle, { parts: LodPart[]; distant: boolean }>();
 
 const wheelLodTypes = new Set<VehicleType>([
-  'shogun', 'dmc', 'kaido', 'apex', 'powerrage', 'ttrs', 'ttrscup', 'muscle', 'bus', 'gol', 'tofu86', 'moto',
+  'shogun', 'dmc', 'kaido', 'apex', 'powerrage', 'ttrs', 'ttrscup', 'muscle', 'bus', 'gol', 'chevette', 'tofu86', 'moto', 'superbike',
   'charger69', 'esprit', 'bavarian', 'escort', 'kanjo', 'delta',
   'fuoco', 'ronin', 'countach', 'kansainx', 'interceptor', 'interceptor-c5', 'swat',
 ]);
@@ -93,6 +94,8 @@ function simplify(mesh: THREE.Mesh, wheel: boolean, maxError: number): THREE.Buf
     return source;
   }
   far.setIndex(new THREE.BufferAttribute(output.slice(0, count), 1));
+  // The original paint index addresses the full mesh, not these reduced triangles.
+  if (!wheel && 'paintIndex' in source.userData) far.userData['lodPaint'] = true;
   for (const [name, attribute] of Object.entries(base.attributes)) far.setAttribute(name, attribute);
   far.boundingBox = source.boundingBox;
   far.boundingSphere = source.boundingSphere;
@@ -114,6 +117,7 @@ export async function prepareTrafficLod(vehicle: Vehicle): Promise<void> {
   const wheelsOnly = wheelsOnlyTrafficLod(vehicle.type);
   const wheelError = wheelsOnly ? 0.012 : 0.035;
   const bodyError = vehicle.type === 'taxi' || vehicle.type === 'sedan' ? 0.0035 : 0.012;
+  if (!wheelsOnly) suspendDamage(vehicle);
   const body = wheelsOnly ? undefined : vehicle.body.getObjectByName('body');
   if (!wheelsOnly && !(body instanceof THREE.Mesh)) return;
   const parts: LodPart[] = [];
@@ -128,16 +132,18 @@ export async function prepareTrafficLod(vehicle: Vehicle): Promise<void> {
   if (parts.length) vehicles.set(vehicle, { parts, distant: false });
 }
 
-export function updateTrafficLod(vehicle: Vehicle, distanceSquared: number): void {
+export function updateTrafficLod(vehicle: Vehicle, distanceSquared: number, frame?: TrafficDamageFrame): void {
   const lod = vehicles.get(vehicle);
-  if (!lod) return;
+  if (!lod) return syncPanelDamage(vehicle, distanceSquared >= TRAFFIC_LOD_FAR_DISTANCE_SQUARED, frame, distanceSquared);
   const traffic = vehicle.role === 'traffic' && (!vehicle.tractor || vehicle.tractor.role === 'traffic');
   const police = vehicle.role === 'police' && (vehicle.type === 'interceptor' || vehicle.type === 'interceptor-c5' || vehicle.type === 'swat');
   const distant = (traffic || police) && distanceSquared >= (lod.distant ? NEAR_DISTANCE_SQUARED : TRAFFIC_LOD_FAR_DISTANCE_SQUARED);
-  if (distant === lod.distant) return;
+  if (distant === lod.distant) return syncPanelDamage(vehicle, distant, frame, distanceSquared);
+  if (distant) syncPanelDamage(vehicle, true);
   lod.distant = distant;
   for (const { mesh, near, far, nearMaterial, farMaterial } of lod.parts) {
     mesh.geometry = distant ? far : near;
     if (nearMaterial && farMaterial) mesh.material = distant ? farMaterial : nearMaterial;
   }
+  if (!distant) syncPanelDamage(vehicle, false, frame, distanceSquared);
 }

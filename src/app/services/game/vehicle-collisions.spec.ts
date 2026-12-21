@@ -1,3 +1,7 @@
+import * as THREE from 'three';
+import { TrafficDamageFrame } from '../../models/paint-scuffs';
+import { updateTrafficLod } from '../vehicles/traffic-lod';
+import { VehiclePool } from '../traffic/vehicle-pool';
 import { TownBarriers } from '../places/campos-town/town-walls';
 import { setPlaceRoad } from './place-support';
 import { policeShove, StreetShove } from '../police/street/street-shove';
@@ -191,6 +195,91 @@ describe('vehicle contact response', () => {
       expect(player.pos.distanceTo(carStart) > 0).toBe(blocked);
     }
   });
+
+  it('shows a civilian-police crash without the player, closest vehicle first', () => {
+    const player = new Vehicle('player', 'sedan', 0);
+    player.pos.set(0, -25);
+    const civilian = new Vehicle('traffic', 'sedan', 0);
+    const cop = new Vehicle('police', 'interceptor', 0);
+    const paint = new THREE.MeshStandardMaterial();
+    const panels = [civilian, cop].map(car => {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(car.spec.wid, 1.2, car.spec.len, 4, 4, 4), paint);
+      panel.name = 'body';
+      panel.position.y = .6;
+      car.body = new THREE.Group().add(panel);
+      return panel;
+    });
+    cop.pos.y = civilian.halfLen + cop.halfLen - .1;
+    civilian.speed = 18;
+    civilian.vel.set(0, 18);
+    const collisions = collisionsFor(player, civilian);
+    (collisions['police'].list as jasmine.Spy).and.returnValue([cop]);
+    collisions.buildAllVehicles();
+    collisions.rebuildGrid();
+    collisions.collideVehicles(CONFIG.FIXED_DT);
+    const frame = new TrafficDamageFrame();
+    const draw = () => {
+      updateTrafficLod(cop, 900, frame);
+      updateTrafficLod(civilian, 625, frame);
+      frame.flush();
+    };
+    draw();
+    expect(panels[0].material).not.toBe(paint);
+    expect(panels[1].material).toBe(paint);
+    draw();
+    expect(panels[1].material).not.toBe(paint);
+    expect(player.hp).toBe(player.maxHp);
+  });
+
+  for (const role of ['traffic', 'police'] as const) {
+    it(`deforms both sides of a ${role} collision and restores recycled geometry`, () => {
+      const player = new Vehicle('player', 'sedan', 0);
+      const other = new Vehicle(role, role === 'traffic' ? 'sedan' : 'interceptor', 0);
+      const paint = new THREE.MeshStandardMaterial();
+      const parts = [player, other].map(car => {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(car.spec.wid, 1.2, car.spec.len, 4, 4, 4), paint);
+        panel.name = 'body';
+        panel.position.y = .6;
+        car.body = new THREE.Group();
+        car.body.add(panel);
+        car.mesh = new THREE.Group();
+        car.mesh.add(car.body);
+        return panel;
+      });
+      const original = parts[1].geometry;
+      other.pos.y = player.halfLen + other.halfLen - .1;
+      player.speed = 18;
+      player.vel.set(0, 18);
+      collide(player, other);
+      expect(parts[0].material).not.toBe(paint);
+      other.angle = Math.PI;
+      other.pos.set(120, 80);
+      updateTrafficLod(other, 10000);
+      expect(parts[1].geometry).toBe(original);
+      updateTrafficLod(other, 0);
+      const at = (i: number, z: number) => {
+        const a = parts[i].geometry.getAttribute('restPoint');
+        const b = parts[i].geometry.getAttribute('position');
+        let movement = 0;
+        for (let k = 0; k < a.count; k++) {
+          if (a.getZ(k) * z > 0) movement = Math.max(movement, Math.abs(a.getZ(k) - b.getZ(k)));
+        }
+        return movement;
+      };
+      expect(at(0, 1)).toBeGreaterThan(0);
+      expect(at(0, -1)).toBe(0);
+      expect(at(1, -1)).toBeGreaterThan(0);
+      expect(at(1, 1)).toBe(0);
+      updateTrafficLod(other, 10000);
+      expect(parts[1].material).toBe(paint);
+      updateTrafficLod(other, 0);
+      expect(at(1, -1)).toBeGreaterThan(0);
+      new VehiclePool().push(other);
+      updateTrafficLod(other, 0);
+      expect(parts[1].geometry).toBe(original);
+      expect(parts[1].material).toBe(paint);
+    });
+  }
 
   it('shares closing speed on impact and keeps the player moving forward', () => {
     const player = new Vehicle('player', 'sedan', 0);

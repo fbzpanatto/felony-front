@@ -1,3 +1,4 @@
+import { markWallImpact } from './wall-damage';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import type { Vehicle } from '../../models/vehicle';
@@ -22,6 +23,7 @@ export function resolveWallImpact(v: Vehicle, normal: THREE.Vector2, dt: number,
   } else {
     v.damage(impact * CONFIG.WALL_DAMAGE);
   }
+  if (v.role !== 'player') markWallImpact(v, impact);
   return impact;
 }
 

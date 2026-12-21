@@ -8,22 +8,30 @@ import { paintAtlas } from '../kaido/glb-paint-atlas';
 import { proceduralWheel, WHEEL_MATERIALS } from '../kaido/glb-wheel';
 import { makeMesh } from '../kit';
 import { StylizedRig, StylizedRigContext, StylizedRigModule } from '../types';
+import { loadRaceAtlas, raceMaterial } from './race-paint';
 import { motoLayout, steerPivot } from './layout';
 
-const URL = 'assets/cars/moto/model.glb';
-export const MOTO_GLB = {
-  url: URL, lenses: false, baseColor: 0xeca812,
-  variants: VEHICLE_PAINTS.moto,
-  factoryPaint: VEHICLE_PAINTS.moto[0],
-  shaderPaint: true,
-  paintMap: 'assets/cars/moto/paint-mask.png',
-} satisfies GlbConfig;
+type Bike = 'moto' | 'superbike';
+function bikeConfig(type: Bike, baseColor: number) {
+  const variants = VEHICLE_PAINTS[type];
+  return {
+    url: `assets/cars/${type}/model.glb`, lenses: false, baseColor,
+    variants, factoryPaint: variants[0], shaderPaint: true,
+    paintMap: `assets/cars/${type}/paint-mask.png`,
+  } satisfies GlbConfig;
+}
+
+export const MOTO_GLB = bikeConfig('moto', 0xeca812);
+export const SUPERBIKE_GLB = bikeConfig('superbike', 0xf20810);
+const configs = { moto: MOTO_GLB, superbike: SUPERBIKE_GLB };
 export const MOTO_EXHAUST_NAME = 'exhaustOutlet';
 const PARTS = ['moto_body', 'moto_steer', 'moto_front', 'moto_rear'] as const;
 type Part = (typeof PARTS)[number];
 
 interface MotoTemplate {
+  type: Bike;
   meshes: Record<Part, THREE.Mesh>;
+  races: THREE.Texture | null;
   head: TextureLamps;
   tail: TextureLamps;
   frontHub: THREE.Vector3;
@@ -33,26 +41,28 @@ interface MotoTemplate {
 const NO_LAMP = new THREE.BufferGeometry();
 // Sport bike rim over tire radius: a 17" rim fills more of the wheel than a car's.
 const MOTO_RIM_RATIO = 0.72;
-const sizes = new Map<Part, { r: number; half: number }>();
-let template: Promise<MotoTemplate> | null = null;
+const sizes = new WeakMap<THREE.BufferGeometry, { r: number; half: number }>();
 
 function hubOf(mesh: THREE.Mesh): THREE.Vector3 {
   mesh.geometry.computeBoundingBox();
   return mesh.geometry.boundingBox!.getCenter(new THREE.Vector3());
 }
 
-function loadTemplate(): Promise<MotoTemplate> {
-  return (template ??= Promise.all([
-    new GLTFLoader().loadAsync(URL),
-    loadLampMask('assets/cars/moto/head-lamp-mask.png'),
-    loadLampMask('assets/cars/moto/tail-lamp-mask.png'),
-    new THREE.TextureLoader().loadAsync(MOTO_GLB.paintMap),
-  ]).then(([gltf, headMask, tailMask, mask]) => {
+function loadTemplate(type: Bike): Promise<MotoTemplate> {
+  const folder = `assets/cars/${type}`;
+  const config = configs[type];
+  return Promise.all([
+    new GLTFLoader().loadAsync(config.url),
+    loadLampMask(`${folder}/head-lamp-mask.png`),
+    loadLampMask(`${folder}/tail-lamp-mask.png`),
+    new THREE.TextureLoader().loadAsync(config.paintMap),
+    type === 'superbike' ? loadRaceAtlas() : null,
+  ]).then(([gltf, headMask, tailMask, mask, races]) => {
     gltf.scene.updateMatrixWorld(true);
     const meshes = {} as Record<Part, THREE.Mesh>;
     for (const name of PARTS) {
       const mesh = gltf.scene.getObjectByName(name);
-      if (!(mesh instanceof THREE.Mesh)) throw new Error(`moto glb: missing ${name}`);
+      if (!(mesh instanceof THREE.Mesh)) throw new Error(`${type} glb: missing ${name}`);
       mesh.geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
       if (mesh.material instanceof THREE.MeshStandardMaterial) {
         Object.assign(mesh.material, PAINT_FINISH);
@@ -64,14 +74,11 @@ function loadTemplate(): Promise<MotoTemplate> {
     for (const material of new Set([meshes.moto_body.material, meshes.moto_steer.material])) {
       if (material instanceof THREE.MeshStandardMaterial && material.map) material.map = paintAtlas(material.map, mask);
     }
-    const head = buildTextureLamps(meshes.moto_steer.geometry, null, {}, { head: headMask });
+    const headMesh = type === 'superbike' ? meshes.moto_body : meshes.moto_steer;
+    const head = buildTextureLamps(headMesh.geometry, null, {}, { head: headMask });
     const tail = buildTextureLamps(meshes.moto_body.geometry, null, {}, { tail: tailMask });
-    return { meshes, head, tail, frontHub: hubOf(meshes.moto_front), rearHub: hubOf(meshes.moto_rear) };
-  }));
-}
-
-export async function preloadMotoGlb(): Promise<void> {
-  await loadTemplate();
+    return { type, meshes, races, head, tail, frontHub: hubOf(meshes.moto_front), rearHub: hubOf(meshes.moto_rear) };
+  });
 }
 
 // Tire, rim and hub are one island. Walking rings inward, the rubber keeps the tire width and the rim narrows it, so rubber
@@ -115,10 +122,12 @@ function tireSize(src: THREE.BufferGeometry): { r: number; half: number } {
 }
 
 function wheelSize(t: MotoTemplate, part: 'moto_front' | 'moto_rear'): { r: number; half: number } {
-  let size = sizes.get(part);
+  const geometry = t.meshes[part].geometry;
+  let size = sizes.get(geometry);
   if (!size) {
     const hub = part === 'moto_front' ? t.frontHub : t.rearHub;
-    sizes.set(part, (size = tireSize(t.meshes[part].geometry.clone().translate(-hub.x, -hub.y, -hub.z))));
+    size = tireSize(geometry.clone().translate(-hub.x, -hub.y, -hub.z));
+    sizes.set(geometry, size);
   }
   return size;
 }
@@ -127,14 +136,18 @@ function rootSpace(root: THREE.Object3D, o: THREE.Object3D): THREE.Matrix4 {
   return root.matrixWorld.clone().invert().multiply(o.matrixWorld);
 }
 
-function paint(src: THREE.Material | THREE.Material[], hex: number): THREE.Material | THREE.Material[] {
+function paint(t: MotoTemplate, part: Part, hex: number): THREE.Material | THREE.Material[] {
+  const src = t.meshes[part].material;
   if (!(src instanceof THREE.MeshStandardMaterial) || !src.map) return src;
-  return atlasMaterial(src, src.map, MOTO_GLB, MOTO_GLB.variants.some(color => color === hex) ? hex : MOTO_GLB.factoryPaint);
+  const config = configs[t.type];
+  const race = t.races && raceMaterial(src, t.races, config.baseColor, hex);
+  if (race) return race;
+  return atlasMaterial(src, src.map, config, config.variants.some(color => color === hex) ? hex : config.factoryPaint);
 }
 
 function skinPart(t: MotoTemplate, part: Part, local: THREE.Matrix4, hex: number): THREE.Mesh {
   const src = t.meshes[part];
-  const mesh = new THREE.Mesh(src.geometry, paint(src.material, hex));
+  const mesh = new THREE.Mesh(src.geometry, paint(t, part, hex));
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.applyMatrix4(local);
   return mesh;
@@ -144,7 +157,8 @@ function dressWheel(wheel: THREE.Mesh, t: MotoTemplate, part: 'moto_front' | 'mo
   const { r, half } = wheelSize(t, part);
   wheel.geometry = proceduralWheel('five', 0, 1, MOTO_RIM_RATIO);
   wheel.material = WHEEL_MATERIALS as THREE.Material[];
-  wheel.scale.set(2 * half * scale, r * scale, r * scale);
+  const width = t.type === 'superbike' && part === 'moto_front' ? 0.14 : 2 * half * scale;
+  wheel.scale.set(width, r * scale, r * scale);
   wheel.position.copy(hubInRoot.applyMatrix4(rootSpace(root, wheel.parent!).invert()));
 }
 
@@ -165,37 +179,45 @@ function dress(rig: StylizedRig, t: MotoTemplate, hex: number): { mesh: THREE.Me
   // The opening and muffler axis are measured in the installed GLB's coordinates.
   const exhaust = new THREE.Object3D();
   exhaust.name = MOTO_EXHAUST_NAME;
-  exhaust.position.set(0.090, 0.455, -0.383).applyMatrix4(place);
-  exhaust.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0.21, 0.52, -1).normalize());
+  const fixedNose = t.type === 'superbike';
+  if (fixedNose) exhaust.position.set(-0.102, 0.321, -0.231);
+  else exhaust.position.set(0.090, 0.455, -0.383);
+  exhaust.position.applyMatrix4(place);
+  const direction = fixedNose ? new THREE.Vector3(-0.18, 0.84, -1) : new THREE.Vector3(0.21, 0.52, -1);
+  exhaust.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), direction.normalize());
   exhaust.scale.set(0.45, 0.45, 0.70);
   root.add(exhaust);
   const steer = skinPart(t, 'moto_steer', rootSpace(root, pivot).invert().multiply(place), hex);
   steer.name = 'moto_steer';
   pivot.add(steer);
   const drivers = { head: refs.headLamp, tail: refs.tailLamp };
-  attachTextureLamps(root, steer, t.head, drivers);
+  attachTextureLamps(root, fixedNose ? body : steer, t.head, drivers);
   attachTextureLamps(root, body, t.tail, drivers);
   dressWheel(front, t, 'moto_front', t.frontHub.clone().applyMatrix4(place), root, scale);
   dressWheel(rear, t, 'moto_rear', t.rearHub.clone().applyMatrix4(place), root, scale);
   return [{ mesh: body, part: 'moto_body' }, { mesh: steer, part: 'moto_steer' }];
 }
 
-export function motoGlbModule(base: StylizedRigModule): StylizedRigModule {
+export function motoGlbModule(base: StylizedRigModule, type: Bike): StylizedRigModule {
+  let pending: Promise<MotoTemplate> | undefined;
+  const load = () => pending ??= loadTemplate(type);
   return {
     ...base,
-    ready: preloadMotoGlb,
+    types: [type],
+    async ready() { await load(); },
     build(ctx) {
       const rig = base.build(ctx);
       let hex = ctx.bodyColor;
       let painted: { mesh: THREE.Mesh; part: Part }[] = [];
       let template: MotoTemplate | null = null;
-      void loadTemplate().then(t => {
+      void load().then(t => {
         template = t;
         painted = dress(rig, t, hex);
       });
       registerRepaint(rig.root, next => {
         hex = next;
-        for (const p of painted) p.mesh.material = paint(template!.meshes[p.part].material, next);
+        if (!template) return;
+        for (const p of painted) p.mesh.material = paint(template, p.part, next);
       });
       return rig;
     },

@@ -1,4 +1,4 @@
-import { VEHICLE_PAINTS } from '../../../models/vehicle-paints';
+import { SUPERBIKE_SOLID_PAINTS, VEHICLE_PAINTS } from '../../../models/vehicle-paints';
 import { VehicleType } from '../../../models/types';
 import { CIVIL_MIX } from '../../../models/traffic-types';
 
@@ -40,6 +40,7 @@ export const FIXED_COLORS: Readonly<Partial<Record<VehicleType, readonly number[
   powerrage: [0xe3e8f0],
   ttrscup:   [0xffdf12],
   bavarian:  [0xb8bcc4],
+  chevette:  [0x2e74b5],
   delta:     [0x21508f],
   escort:    [0xd8dadd],
 };
@@ -79,7 +80,7 @@ export function randomCivilColor(): number {
 }
 
 export function colorFor(type: VehicleType): number {
-  const fixas = FIXED_COLORS[type];
+  const fixas = type === 'superbike' ? SUPERBIKE_SOLID_PAINTS : FIXED_COLORS[type];
   if (fixas && fixas.length > 0) {
     return fixas.length === 1 ? fixas[0] : fixas[Math.floor(Math.random() * fixas.length)];
   }

@@ -6,7 +6,7 @@ import { GOL_GLB } from './gol-glb';
 import {
   CHARGER_GLB, COUNTACH_GLB, FUOCO_GLB, GlbConfig, HATCH_GLB, PICKUP_GLB, SEDAN_GLB, TOFU_GLB,
 } from './kaido/glb';
-import { MOTO_GLB } from './moto/glb';
+import { MOTO_GLB, SUPERBIKE_GLB } from './moto/glb';
 import { TTRS_GLB } from './ttrs-glb';
 import { VAN_GLB } from './van-glb';
 
@@ -15,7 +15,7 @@ type PaintType = keyof typeof VEHICLE_PAINTS;
 const configs: Record<PaintType, GlbConfig> = {
   sedan: SEDAN_GLB, hatch: HATCH_GLB, pickup: PICKUP_GLB, charger69: CHARGER_GLB,
   fuoco: FUOCO_GLB, countach: COUNTACH_GLB, tofu86: TOFU_GLB, gol: GOL_GLB,
-  ttrs: TTRS_GLB, moto: MOTO_GLB, bus: BUS_GLB, van: VAN_GLB,
+  ttrs: TTRS_GLB, moto: MOTO_GLB, superbike: SUPERBIKE_GLB, bus: BUS_GLB, van: VAN_GLB,
 };
 
 describe('GLB paint palettes', () => {

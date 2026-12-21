@@ -21,13 +21,14 @@ export function applyNight(
   lampMatHead: THREE.MeshStandardMaterial | undefined,
   lampMatTail: THREE.MeshStandardMaterial | undefined,
   headlampsOn: boolean,
+  level = 1,
 ): void {
   if (!lampMatHead || !lampMatTail) return;
   if (headlampsOn) {
     lampMatHead.emissive.setHex(0xffffff);
-    lampMatHead.emissiveIntensity = 2.5;
+    lampMatHead.emissiveIntensity = 2.5 * level;
     lampMatTail.emissive.setHex(0xff2b2b);
-    lampMatTail.emissiveIntensity = 2.0;
+    lampMatTail.emissiveIntensity = 2.0 * level;
     return;
   }
   lampMatHead.emissive.setHex(0xffffcc);

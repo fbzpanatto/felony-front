@@ -43,6 +43,11 @@ const trafficLiveryPools = {
   semi: appearancePools(SEMI_BRAND_IDS.length),
 };
 
+// The street worker and the garage use -1 for ordinary paint and 0..4 for race designs.
+export function superbikeRaceIndex(roll: number): number {
+  return roll < 0.10 ? Math.floor(roll * 50) : -1;
+}
+
 export function trafficLiveryId(type: VehicleType, roll?: number): number | undefined {
   if (type !== 'truck' && type !== 'semi') return undefined;
   return pickAppearance(trafficLiveryPools[type], roll ?? Math.random());

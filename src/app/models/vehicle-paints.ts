@@ -10,6 +10,13 @@ export const PAINT = {
 type Paint = typeof PAINT[keyof typeof PAINT];
 type Palette = readonly [Paint, Paint, Paint, Paint];
 
+export const SUPERBIKE_SOLID_PAINTS = [PAINT.red, PAINT.blue, PAINT.white, PAINT.black] as const;
+export const SUPERBIKE_RACE_PAINTS = [PAINT.orange, PAINT.sky, PAINT.lime, PAINT.purple, PAINT.yellow] as const;
+
+type FactoryPaints = Partial<Record<Exclude<VehicleType, 'superbike'>, Palette>> & {
+  superbike: readonly [...Palette, ...typeof SUPERBIKE_RACE_PAINTS];
+};
+
 export const VEHICLE_PAINTS = {
   charger69: [PAINT.orange, PAINT.black, PAINT.yellow, PAINT.white],
   pickup: [PAINT.blue, PAINT.red, PAINT.black, PAINT.graphite],
@@ -21,6 +28,7 @@ export const VEHICLE_PAINTS = {
   gol: [PAINT.blue, PAINT.wine, PAINT.brown, PAINT.sky],
   ttrs: [PAINT.blue, PAINT.red, PAINT.yellow, PAINT.graphite],
   moto: [PAINT.yellow, PAINT.lime, PAINT.red, PAINT.black],
+  superbike: [...SUPERBIKE_SOLID_PAINTS, ...SUPERBIKE_RACE_PAINTS],
   bus: [PAINT.blue, PAINT.gold, PAINT.graphite, PAINT.red],
   van: [PAINT.orange, PAINT.white, PAINT.blue, PAINT.graphite],
-} as const satisfies Partial<Record<VehicleType, Palette>>;
+} as const satisfies FactoryPaints;
