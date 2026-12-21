@@ -1,6 +1,7 @@
 import { PILOT_SITE } from '../../models/viaduct';
 import { CONFIG } from '../../models/constants';
 import { VehicleType } from '../../models/types';
+import { SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
 import { Vehicle } from '../../models/vehicle';
 import { GameStateService } from '../game-state.service';
 import { GarageService } from '../garage.service';
@@ -16,7 +17,9 @@ export function createPlayerVehicle(
   instanceId: string,
   vehicleInstanceId: string | undefined,
 ): Vehicle {
-  const paint = fixedCarPaint(vehicleType) ?? garage.getStoredCar(instanceId)?.paint ?? color;
+  const fallback = vehicleType === 'superbike' && !SUPERBIKE_SOLID_PAINTS.some(c => c === color)
+    ? SUPERBIKE_SOLID_PAINTS[0] : color;
+  const paint = fixedCarPaint(vehicleType) ?? garage.getStoredCar(instanceId)?.paint ?? fallback;
   return new Vehicle('player', vehicleType, paint, {
     player: true,
     customSpec: garage.getModifiedVehicleSpec(instanceId) || garage.getBaseVehicleSpec(vehicleType),
@@ -27,7 +30,8 @@ export function createPlayerVehicle(
 /** Workshop escape: a palette colour other than the current one, painted live and kept on the garage car. */
 export function workshopRepaint(garage: GarageService, player: Vehicle, rand: () => number = Math.random): void {
   if (fixedCarPaint(player.type) !== undefined) return;
-  const palette = (FIXED_COLORS[player.type] ?? []).filter(c => c !== player.color);
+  const choices = player.type === 'superbike' ? SUPERBIKE_SOLID_PAINTS : FIXED_COLORS[player.type];
+  const palette = (choices ?? []).filter(c => c !== player.color);
   if (!palette.length) return;
   const hex = palette[Math.floor(rand() * palette.length)];
   if (!player.body || !repaintRig(player.body, hex)) return;

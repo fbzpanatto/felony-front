@@ -1,4 +1,5 @@
 import { prepareDestination, type Destination } from './test-drive';
+import { HomeVisit } from '../interiors/home-visit';
 import { BusDriver } from './bus-driver';
 import { RideOffer, type RideWanted } from './ride-offer';
 import { effect, signal, inject, isDevMode } from '@angular/core';
@@ -219,6 +220,15 @@ export abstract class LoopRuntime {
   protected readonly economy: Economy;
   /** Grade espacial e colisão entre veículos — `game/vehicle-collisions.ts`. */
   protected readonly collisions: VehicleCollisions;
+  readonly homeVisit = new HomeVisit();
+  protected atHomeDoor(): boolean {
+    if (!this.city.town || !this.onFoot || !this.streetInputAllowed() || this.foot.enteringVehicle) {
+      this.homeVisit.reset();
+      return false;
+    }
+    return this.homeVisit.approach(this.foot.actorX(),this.foot.footY,this.foot.actorZ(),this.graphics);
+  }
+
   /** O jogador a pé — `game/on-foot.ts`. */
   protected readonly foot: OnFoot;
   /** Casa, cofre e oficina — `game/zones.ts`. */
@@ -378,6 +388,21 @@ export abstract class LoopRuntime {
   }
 
   private handleMenuKeys(event: KeyboardEvent): boolean {
+    if (this.homeVisit.inside()) {
+      if (event.code === 'KeyE' && !event.repeat && this.streetInputAllowed()) this.homeVisit.interact();
+      return !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','KeyP'].includes(event.code);
+    }
+    if (event.code === 'KeyE') {
+      if (event.repeat) return true;
+      if (this.atHomeDoor()) {
+        if (this.heat > 0) this.gameState.toast('PERCA A POLÍCIA ANTES DE ENTRAR EM CASA', '#ff8a3d');
+        else {
+          this.foot.footVel.set(0,0);
+          this.homeVisit.interact();
+        }
+        return true;
+      }
+    }
     if (this.teleporting() && event.code !== 'Escape' && event.code !== 'KeyR') return true;
     if (this.challenges.screen() !== 'closed') {
       return !(this.challenges.screen() === 'drive' && ['Digit1', 'Digit2', 'Digit3'].includes(event.code));

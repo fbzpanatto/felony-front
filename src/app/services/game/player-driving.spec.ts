@@ -30,7 +30,7 @@ describe('Keyboard throttle', () => {
 
     gameState.setKeyboardThrottle('linearity', 50);
     gameState.setKeyboardThrottle('saturation', 70);
-    expect(new GameStateService().keyboardThrottle()).toEqual({ linearity: 50, saturation: 70 });
+    expect(new GameStateService().keyboardThrottle()).toEqual({ linearity: 50, saturation: 70, selfAlign: true });
   });
 
   it('ramps up to the saturation limit and starts over after release', () => {

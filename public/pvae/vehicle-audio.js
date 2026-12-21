@@ -36,6 +36,19 @@ export const vehicleAudio = /** @type {const} */ ({
       pulseBalance: 0.99, exhaustBalance: 0.94, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
+  chevette: {
+    voice: 'i4',
+    transmission: {
+      idleRpm: 820, redlineRpm: 5800, gearRedlineSpeedsMps: [11, 19, 28, 39],
+      reverseRedlineSpeedMps: 10.5, upshiftRpm: [3200, 5450],
+      downshiftRpm: 1750, shiftSeconds: 0.18, shiftLoadCut: 0.5,
+    },
+    timbre: {
+      softWidth: 0.024, hardWidth: 0.01, events: inlineFourEvents,
+      response: [3100, 0.78, 130], delays: [0.0018, 0.0027], pipes: [120, 195, 380], intake: [575, 1630],
+      pulseBalance: 0.97, exhaustBalance: 0.9, turbo: 0, supercharger: 0, blowerCycles: 0,
+    },
+  },
   gol: {
     voice: 'i4',
     transmission: {
@@ -210,6 +223,19 @@ export const vehicleAudio = /** @type {const} */ ({
       events: evenSixEvents,
       response: [4650, 1.12, 125], delays: [0.0013, 0.0017], pipes: [158, 218, 410], intake: [660, 2950],
       pulseBalance: 1, exhaustBalance: 0.98, turbo: 0.96, turbine: [2670, 0.38, 23], supercharger: 0, blowerCycles: 0,
+    },
+  },
+  superbike: {
+    voice: 'i4-moto',
+    transmission: {
+      idleRpm: 1500, redlineRpm: 15200, gearRedlineSpeedsMps: [19, 28, 37, 45, 53, 61],
+      reverseRedlineSpeedMps: 15, upshiftRpm: [8900, 14700],
+      downshiftRpm: 5100, shiftSeconds: 0.06, shiftLoadCut: 0.6,
+    },
+    timbre: {
+      bass: 0.74, softWidth: 0.011, hardWidth: 0.004, events: inlineFourEvents,
+      response: [10200, 1.18, 70], delays: [0.0006, 0.00085], pipes: [285, 485, 980], intake: [1530, 3650],
+      pulseBalance: 1, exhaustBalance: 0.99, turbo: 0, supercharger: 0, blowerCycles: 0,
     },
   },
   moto: {

@@ -9,7 +9,7 @@ describe('Vehicle driving', () => {
   const accelerate = { throttle: 1, brake: 0, steer: 0, handbrake: false };
   const space = { ...accelerate, steer: 1, handbrake: true };
 
-  for (const type of ['moto', 'bus', 'truck', 'semi', 'sedan'] as const) {
+  for (const type of ['moto', 'superbike', 'bus', 'truck', 'semi', 'sedan'] as const) {
     it(`reverses on the sidewalk while steering in a ${type}`, () => {
       const vehicle = new Vehicle('player', type, 0xffffff);
       for (let i = 0; i < 180; i++) vehicle.step(CONFIG.FIXED_DT, reverse, false);
@@ -35,7 +35,7 @@ describe('Vehicle driving', () => {
     expect(driveAgainstReverse).toBeCloseTo(forwardDrive, 8);
   });
 
-  for (const type of ['moto', 'bus', 'truck', 'semi'] as const) {
+  for (const type of ['moto', 'superbike', 'bus', 'truck', 'semi'] as const) {
     it(`brakes a ${type} to rest with Space and holds it on a slope`, () => {
       const vehicle = new Vehicle('player', type, 0xffffff);
       vehicle.speed = 12;

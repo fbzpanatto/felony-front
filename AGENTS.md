@@ -7,7 +7,7 @@
 
 ## TypeScript organization
 - Keep each feature and responsibility in its own focused file, service, or class. Keep integration points small.
-- Aim to keep each TypeScript file under 500 lines. Move new responsibilities into separate modules before reaching that size. For existing oversized files, propose extraction before refactoring.
+- Limit each file to 500 lines. Split responsibilities into focused modules before reaching the limit. For existing oversized files, propose extraction before refactoring.
 
 ## Comandos
 - Dev: `npm start`

@@ -74,6 +74,16 @@
           </span>
           <span class="toggle" [class.on]="gameState.thirdPersonMarker()"><span class="knob"></span></span>
         </button>
+        <button type="button" class="setting-row"
+                [class.on]="gameState.gMeter()"
+                [attr.aria-pressed]="gameState.gMeter()"
+                (click)="gameState.setGMeter(!gameState.gMeter())">
+          <span class="row-text">
+            <span class="row-name">CÍRCULO DE G</span>
+            <span class="row-desc">Mostrar para onde vai o peso do carro e o limite de aderência</span>
+          </span>
+          <span class="toggle" [class.on]="gameState.gMeter()"><span class="knob"></span></span>
+        </button>
       </section>
 
       </div>
@@ -99,6 +109,16 @@
                      [value]="gameState.keyboardThrottle().saturation"
                      (input)="gameState.setKeyboardThrottle('saturation', saturation.valueAsNumber)">
             </div>
+            <button type="button" class="setting-row"
+                    [class.on]="gameState.keyboardThrottle().selfAlign"
+                    [attr.aria-pressed]="gameState.keyboardThrottle().selfAlign"
+                    (click)="gameState.setSelfAlign(!gameState.keyboardThrottle().selfAlign)">
+              <span class="row-text">
+                <span class="row-name">CONTRA-ESTERÇO AUTOMÁTICO</span>
+                <span class="row-desc">Ao soltar as teclas no drift, o volante alinha sozinho com a traseira</span>
+              </span>
+              <span class="toggle" [class.on]="gameState.keyboardThrottle().selfAlign"><span class="knob"></span></span>
+            </button>
           </section>
           <dl class="controls-list">
             @for (control of controls; track control.action) {

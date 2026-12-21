@@ -5,6 +5,8 @@ import type { Sp070Road } from '../places/sp070/sp070-road';
 export type PlaceRoad = Pick<Sp070Road, 'covers' | 'support' | 'collide' | 'groundY'> & {
   footObstacle?(x: number, z: number, radius: number, normal: THREE.Vector2, solidOnly: boolean): number;
   vaultHeight?(x: number, z: number): number | null;
+  /** Layered roads keep a vehicle to the deck nearest this height. */
+  atHeight?(y: number): void;
 };
 
 export function footObstacle(x: number, z: number, radius: number, normal: THREE.Vector2, solidOnly = false): number {
@@ -52,6 +54,7 @@ export function placeRoadCollide(v: Vehicle, out: THREE.Vector2, contact?: { str
   oldX = v.pos.x, oldZ = v.pos.y, oldAngle = v.angle): THREE.Vector2 | null {
   const placeRoad = coveredRoad(v.pos.x, v.pos.y) ?? coveredRoad(oldX, oldZ);
   if (!placeRoad) return null;
+  placeRoad.atHeight?.(v.roadY);
   if (!sweepRoad(v, placeRoad, out, oldX, oldZ, oldAngle)) return null;
   if (contact) contact.structural = true;
   return out;

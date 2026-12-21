@@ -28,6 +28,8 @@ export class HudPublisher {
   private hudAccum = 0;
   private dialVehicle: Vehicle | null = null;
   private mapAccum = 0;
+  private gPrevX = 0;
+  private gPrevZ = 0;
   private streetGpsGraph: StreetLaneGraph | null = null;
   private streetSpan: TownSpan | null = null;
   private streetGps: StreetGps | null = null;
@@ -84,6 +86,8 @@ export class HudPublisher {
     driftRatio: 0,
     driftState: 'off' as 'off' | 'on' | 'spin',
     driftDeg: 0,
+    gX: 0,
+    gY: 0,
   };
 
   constructor(
@@ -176,6 +180,18 @@ export class HudPublisher {
     hs.driftState = onFoot ? 'off' : player.driftSpinT > 0 ? 'spin' : player.drifting ? 'on' : 'off';
     hs.driftRatio = hs.driftState === 'off' ? 0 : Math.max(-1, Math.min(1, player.slipAngle / player.driftSpinSlip));
     hs.driftDeg = hs.driftState === 'off' ? 0 : Math.round(Math.abs(player.slipAngle) * 180 / Math.PI);
+    const gRef = (player.spec.maxLateralG || 0.8) * 9.81;
+    if (dt > 0 && !onFoot) {
+      const ax = (player.vel.x - this.gPrevX) / dt, az = (player.vel.y - this.gPrevZ) / dt;
+      const sin = Math.sin(player.angle), cos = Math.cos(player.angle);
+      const blend = Math.min(1, dt * 8);
+      hs.gX += ((ax * cos - az * sin) / gRef - hs.gX) * blend;
+      hs.gY += ((ax * sin + az * cos) / gRef - hs.gY) * blend;
+    } else {
+      hs.gX = hs.gY = 0;
+    }
+    this.gPrevX = player.vel.x;
+    this.gPrevZ = player.vel.y;
     hs.boost = this.driving.boost;
     hs.boostExhausted = this.driving.boostExhausted;
     hs.hp = onFoot ? this.foot.footHp : player.hp;

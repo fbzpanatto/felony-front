@@ -73,7 +73,10 @@ export abstract class GameSession extends LoopRuntime {
       await this.graphics.prewarmTrafficTextures([...this.traffic.list(), ...this.police.list()], stillLoading);
       if (!stillLoading()) return;
     }
-    this.graphics.render(0, this.onFoot ? null : this.player, this.traffic.list(), this.police.list());
+    this.vehicleFactory.damagePrewarm.render(this.scene, () => {
+      this.graphics.render(0, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(),
+        undefined, this.onFoot ? this.player : undefined);
+    });
     const renderEpoch = this.worldEpoch;
     await loadingFrame();
     if (renderEpoch !== this.worldEpoch) return;
@@ -411,6 +414,7 @@ export abstract class GameSession extends LoopRuntime {
   protected resetGame(scene: THREE.Scene, instanceId: string = '', color: number = 0xff2e88, isDemo: boolean = true,
     newOrigin: boolean = true) {
     this.worldEpoch++;
+    this.homeVisit.reset();
     this.streetAuthority.stop();
     this.gameState.clearMessages();
     this.clock.clear();

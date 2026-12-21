@@ -66,6 +66,7 @@ export class MainMenuComponent {
     { id: 'bavarian', name: 'Bavarian M' },
     { id: 'delta', name: 'Spear D.' },
     { id: 'gol', name: 'Square' },
+    { id: 'chevette', name: 'Chevette' },
     { id: 'escort', name: 'Vau Rally RS' },
     { id: 'apex', name: 'Apex Rotary' },
     { id: 'powerrage', name: 'Strong Rage' },
@@ -89,6 +90,7 @@ export class MainMenuComponent {
     { id: 'truck', name: 'Caminhão' },
     { id: 'bus', name: 'Ônibus' },
     { id: 'moto', name: 'Moto' },
+    { id: 'superbike', name: 'Superbike' },
     { id: 'esprit', name: 'Flower Esprit' }
   ];
 

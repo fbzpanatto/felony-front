@@ -1,4 +1,6 @@
 import { PostProcessingService } from '../../services/post-processing.service';
+import { ORIGINAL, REFINED, type PixelArtSettings } from '../../services/graphics/pixel-art-settings';
+import { atmosphereSettings, ORIGINAL_ATMOSPHERE, REFINED_ATMOSPHERE, type AtmosphereSettings } from '../../services/graphics/atmosphere-settings';
 import { setShadowMode, shadowMode, type ShadowTrial } from '../../services/graphics/sun-trial';
 import { DevPoliceComponent } from './dev-police.component';
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
@@ -39,17 +41,61 @@ export class DevMenuComponent implements OnDestroy {
   readonly tabs = ['Luz', 'Trânsito', 'Mapa', 'Pintura'] as const;
   readonly tab = signal<typeof this.tabs[number]>('Luz');
   readonly left = signal(false);
-  readonly pixelArt = inject(PostProcessingService).pixelArt;
+  private readonly post = inject(PostProcessingService);
+  readonly visualStyle = this.post.visualStyle;
+  readonly styles = [
+    { id: 'natural', name: 'Natural' },
+    { id: 'pixel', name: 'Pixel Art 3D' },
+    { id: 'anime', name: 'Anime' },
+  ] as const;
+  readonly pixelArt = this.post.pixelArt;
+  readonly pixelSettings = this.post.pixelSettings;
+  readonly original = ORIGINAL;
+  readonly refined = REFINED;
+  readonly artControls = [
+    { key: 'general', label: 'Dithering geral' },
+    { key: 'asphalt', label: 'Asfalto' },
+    { key: 'foliage', label: 'Vegetação distante' },
+  ] as const;
+
+  matchesArt(settings: PixelArtSettings): boolean {
+    return this.artControls.every(({ key }) => this.pixelSettings()[key] === settings[key]);
+  }
+
+  adjustArt(key: keyof PixelArtSettings, value: number): void {
+    this.pixelSettings.update(current => ({ ...current, [key]: value }));
+  }
+
+  readonly atmosphere = atmosphereSettings;
+  readonly atmosphereOriginal = ORIGINAL_ATMOSPHERE;
+  readonly atmosphereRefined = REFINED_ATMOSPHERE;
+  readonly atmosphereControls = [
+    { key: 'twilight', label: 'Gradiente do crepúsculo' },
+    { key: 'ridges', label: 'Profundidade das cristas' },
+  ] as const;
+  readonly atmosphereName = computed(() => {
+    const current = this.atmosphere();
+    const matches = (preset: AtmosphereSettings) => this.atmosphereControls.every(({ key }) => current[key] === preset[key]);
+    if (matches(ORIGINAL_ATMOSPHERE)) return 'Original';
+    if (matches(REFINED_ATMOSPHERE)) return 'Refinada';
+    return 'Personalizada';
+  });
+
+  adjustAtmosphere(key: keyof AtmosphereSettings, value: number): void {
+    this.atmosphere.update(current => ({ ...current, [key]: value }));
+  }
+
   readonly shadowMode = shadowMode;
   readonly setShadowMode = setShadowMode;
   readonly shadows = [
     { id: 'fixed', name: 'Original', detail: 'Luz fixa, limite nítido' },
     { id: 'stable', name: 'Suave', detail: 'Luz fixa, limite gradual' },
-    { id: 'hybrid', name: 'Híbrida · padrão', detail: 'Sol em movimento, sombras em etapas' },
-    { id: 'dynamic', name: 'Dinâmica', detail: 'Sol e sombras a cada quadro' },
+    { id: 'hybrid', name: 'Híbrida', detail: 'Sol em movimento, sombras em etapas' },
+    { id: 'dynamic', name: 'Dinâmica · padrão', detail: 'Sol e sombras a cada quadro' },
   ] as const satisfies readonly { id: ShadowTrial; name: string; detail: string }[];
   readonly hours = [6, 9, 12, 15, 18, 22];
   readonly destinations = [
+    ['serraPilot', 'SP-123 · km 34,5'],
     ['summit', 'SP-123 · km 46'], ['capivari', 'Capivari'],
     ['adhemar', 'Adhemar de Barros'], ['macedo', 'Macedo Soares'],
   ] as const;

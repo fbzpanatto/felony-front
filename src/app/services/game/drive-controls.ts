@@ -1,7 +1,7 @@
 import { CONFIG } from '../../models/constants';
 import type { VehicleControls } from '../../models/vehicle-physics';
 import type { Vehicle } from '../../models/vehicle';
-import type { GameStateService } from '../game-state.service';
+import type { Throttle } from '../challenges/drift-run';
 
 export class DriveControls {
   boost = 100;
@@ -17,7 +17,7 @@ export class DriveControls {
   }
 
   read(dt: number, keys: Readonly<Record<string, boolean>>, onFoot: boolean,
-    settings: { keyboardThrottle(): ReturnType<GameStateService['keyboardThrottle']> }, player: Pick<Vehicle, 'usesDriftBrake'>): void {
+    settings: { keyboardThrottle(): Throttle }, player: Pick<Vehicle, 'usesDriftBrake'>): void {
     this.input.steer = (keys['ArrowLeft'] || keys['KeyA'] ? 1 : 0) - (keys['ArrowRight'] || keys['KeyD'] ? 1 : 0);
     if (!onFoot && (keys['ArrowUp'] || keys['KeyW'])) {
       const { linearity, saturation } = settings.keyboardThrottle();
@@ -30,6 +30,7 @@ export class DriveControls {
     }
     this.input.brake = (keys['ArrowDown'] || keys['KeyS']) ? 1 : 0;
     this.input.handbrake = !!keys['Space'];
+    this.input.selfAlign = settings.keyboardThrottle().selfAlign !== false;
     this.boosting = !!(keys['ShiftLeft'] || keys['ShiftRight']) && this.boost > 0 && !this.boostExhausted && !onFoot
       && this.input.throttle > 0 && (!this.input.handbrake || player.usesDriftBrake);
   }

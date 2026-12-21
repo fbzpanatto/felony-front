@@ -1,5 +1,6 @@
 import type { ForestAssets } from '../../places/campos-town/forest-assets';
-import { refreshTileViews } from '../../graphics/chunk-view-cull';
+import { onChunkView, refreshTileViews } from '../../graphics/chunk-view-cull';
+import { reliefMaterial, RELIEF_RANGE } from '../../places/campos-town/valley-haze';
 import * as THREE from 'three';
 import { groundHeight, mountainOrigin, type SerraDirection } from './campos-data';
 import { camposRoute } from './campos-route';
@@ -48,7 +49,21 @@ function build(direction: SerraDirection, short: boolean, materials: Record<stri
   hills.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   hills.deleteAttribute('normal');
   hills.setIndex(farIndices);
-  const ridges = new THREE.Mesh(hills, new THREE.MeshStandardMaterial({ color: 0x586e5a, roughness: 1 }));
+  const original = new THREE.MeshStandardMaterial({ color: 0x586e5a, roughness: 1 });
+  const ridges = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(hills, original);
+  const stageOffset = new THREE.Vector3();
+  let painted: THREE.ShaderMaterial | undefined;
+  onChunkView(ridges, (_, __, ___, ____, _____, scene, view) => {
+    const fog = scene.fog;
+    if (!view.anime || !(fog instanceof THREE.FogExp2)) {
+      ridges.material = original;
+      return;
+    }
+    painted ??= reliefMaterial(RELIEF_RANGE, stageOffset);
+    painted.uniforms['horizon'].value.copy(fog.color);
+    painted.uniforms['stageDensity'].value = fog.density;
+    ridges.material = painted;
+  });
   let lastX = Infinity, lastZ = Infinity;
   function update(x: number, z: number) {
     const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
@@ -57,6 +72,7 @@ function build(direction: SerraDirection, short: boolean, materials: Record<stri
     lastZ = cz;
     mesh.clear();
     ridges.position.set((cx + 0.5) * TILE, 0, (cz + 0.5) * TILE);
+    stageOffset.copy(ridges.position).sub(mountainOrigin);
     const heights = hills.getAttribute('position');
     for (let k = 0; k < heights.count; k++) {
       const localX = heights.getX(k), localZ = heights.getZ(k);
@@ -73,12 +89,12 @@ function build(direction: SerraDirection, short: boolean, materials: Record<stri
       const key = i + ',' + j;
       let tile = tiles.get(key);
       if (!tile) tile = roadTile(route, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials, LABEL,
-        assets ? { assets, origin: mountainOrigin } : undefined);
+        assets ? { assets, origin: mountainOrigin } : undefined, mountainOrigin);
       tiles.delete(key);
       tiles.set(key, tile);
       mesh.add(tile);
     }
-    if (assets) refreshTileViews(mesh);
+    refreshTileViews(mesh);
     while (tiles.size > 25) {
       const [key, tile] = tiles.entries().next().value!;
       tiles.delete(key);

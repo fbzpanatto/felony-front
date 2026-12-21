@@ -20,6 +20,7 @@ export interface VehicleControls {
   reverseThrottle?: number;
   steer: number;
   handbrake: boolean;
+  selfAlign?: boolean;
 }
 
 export type WheelFinish = 'asphalt' | 'paving' | 'grass';
@@ -122,6 +123,10 @@ export class VehiclePhysics {
     this.exitEase = false;
     this.lastFrontShift = 0;
     this.prevHandbrake = false;
+  }
+
+  private driftGripScale(vehicle: Vehicle, S: VehicleSpec): number {
+    return S.cls === 'car' && vehicle.role !== 'police' ? CONFIG.DRIFT_GRIP_SCALE : 1;
   }
 
   private easeExitSlip(vl: number, previousSlip: number, vf: number, dt: number): number {
@@ -240,7 +245,7 @@ export class VehiclePhysics {
     const steerMax = S.steerMax || CONFIG.STEER_MAX;
     const released = Math.abs(ctl.steer) < 0.01;
     // A released wheel self-aligns with the direction of travel, so a slide keeps its countersteer.
-    const aligning = released && ctl.throttle < 0.05 && vehicle.drifting && vehicle.driftSide !== 0 && S.cls === 'car';
+    const aligning = released && ctl.selfAlign !== false && ctl.throttle < 0.05 && vehicle.drifting && vehicle.driftSide !== 0 && S.cls === 'car';
     const target = aligning
       ? -vehicle.driftSide * Math.min(Math.abs(vehicle.slipAngle), steerMax * fade)
       : ctl.steer * steerMax * fade;
@@ -273,7 +278,7 @@ export class VehiclePhysics {
       if (ctl.throttle) {
         const offroadLoad = S.cls === 'heavy' && S.drivetrain === 'rwd' ? offroad * clamp(S.offroadMult, 0, 2) : 0;
         const recoveryMult = speedSign < 0 && !ctl.brake && !ctl.handbrake ? CONFIG.REVERSE_RECOVERY_MULT : 1;
-        a += ctl.throttle * accel * (vehicle.gutter?.grip ?? 1) * recoveryMult * driveLaunchFactor(S, vAbs, vehicle.role) * (1 - CONFIG.HEAVY_OFFROAD_DRIVE_LOSS * offroadLoad);
+        a += ctl.throttle * accel * (vehicle.drifting ? Math.cos(vehicle.slipAngle) : 1) * (vehicle.gutter?.grip ?? 1) * recoveryMult * driveLaunchFactor(S, vAbs, vehicle.role) * (1 - CONFIG.HEAVY_OFFROAD_DRIVE_LOSS * offroadLoad);
       }
       if (ctl.brake) {
         // Ré: no carro é marcha (fração da aceleração); na moto é o piloto empurrando.
@@ -308,7 +313,7 @@ export class VehiclePhysics {
       // é idêntico ao anterior, então a dirigibilidade em velocidade não muda.
       let driftLoss = 0;
       if (vehicle.drifting && !ctl.handbrake) {
-        const scrubLoss = CONFIG.DRIFT_SCRUB * Math.sin(Math.atan2(Math.abs(vehicle.lateral), vAbs));
+        const scrubLoss = CONFIG.DRIFT_SCRUB * Math.max(1, vAbs / CONFIG.DRIFT_SCRUB_SPEED) * Math.sin(Math.atan2(Math.abs(vehicle.lateral), vAbs));
         a -= Math.sign(vehicle.speed) * scrubLoss;
         driftLoss += scrubLoss;
       }
@@ -391,7 +396,7 @@ export class VehiclePhysics {
       this.steeringYawRate = yaw;
     }
     if (vehicle.driftSpinT > 0) {
-      yaw = this.dynamics.spinYaw(dt, vehicle.driftSpinT, yaw, (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip);
+      yaw = this.dynamics.spinYaw(dt, vehicle.driftSpinT, yaw, (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip * this.driftGripScale(vehicle, S));
       vehicle.driftSpinT = Math.max(0, vehicle.driftSpinT - dt);
     }
     const startAngle = vehicle.angle;
@@ -462,7 +467,7 @@ export class VehiclePhysics {
       this.exitEase = false;
     }
     let normalGrip = (S.grip || CONFIG.GRIP_NORMAL) * surfaceGrip;
-    let driftGrip = (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip;
+    let driftGrip = (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip * this.driftGripScale(vehicle, S);
 
     if (hpRatio < 0.35) {
       normalGrip *= (0.6 + hpRatio);

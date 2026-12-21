@@ -7,7 +7,7 @@ import { segment } from './course';
 import type { MountainRoute } from './mountain/campos-route';
 
 export const buttons = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-export type Throttle = { linearity: number; saturation: number };
+export type Throttle = { linearity: number; saturation: number; selfAlign?: boolean };
 
 export function encodeKeys(keys: Record<string, boolean>): string {
   return buttons[(keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) |

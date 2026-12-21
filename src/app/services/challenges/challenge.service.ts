@@ -1,4 +1,6 @@
 import { SerraFog } from '../graphics/campos-atmosphere';
+import { sceneInk } from '../graphics/anime-light';
+import { updateTownHeadlights } from '../places/campos-town/town-headlights';
 import { DriftGhost } from './drift-ghost';
 import { gutterHeight } from '../graphics/gutter-height';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
@@ -108,6 +110,8 @@ export class ChallengeService {
       }).catch(() => {
         this.notice.set('Falha ao carregar a serra. Reabra o desafio para tentar de novo.');
       });
+    } else if (!this.forest) {
+      void mountainAssets().then(assets => { if (assets) this.forest = assets; });
     }
     this.clearCar();
     this.notice.set('');
@@ -257,7 +261,7 @@ export class ChallengeService {
     }
   }
 
-  frame(dt: number): void {
+  frame(dt: number, headlamps?: number): void {
     const run = this.run;
     if (!this.stage || !run || this.screen() === 'paused') return;
     const { car, attempt, controls } = run;
@@ -321,6 +325,13 @@ export class ChallengeService {
       this.audio.update(dt, state);
     }
     car.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, dt);
+    if (headlamps !== undefined) {
+      updateTownHeadlights(car, null, headlamps);
+      const { fog, background } = this.graphics.scene;
+      if (fog instanceof SerraFog && background instanceof THREE.Color) {
+        fog.followRoute(background, sceneInk.inkNight.value, car.pos.x, car.pos.y);
+      }
+    }
     this.ghost.draw(run.ticks, car);
     updateNeon(car, dt, this.wheelSurface);
     this.roadHud.set(this.stage.route.telemetry(car.pos.x, car.pos.y, car));

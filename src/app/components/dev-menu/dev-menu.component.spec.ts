@@ -169,8 +169,49 @@ describe('Developer lighting controls', () => {
     try {
       click('.dev-open-btn');
       expect(root.querySelector('select')).toBeNull();
+      expect(root.querySelector('.visual-styles [aria-pressed=true]')?.textContent).toBe('Anime');
+      expect(root.querySelector('.shadows [aria-pressed=true]')?.textContent).toContain('Dinâmica · padrão');
       expect(menu.pixelArt()).toBeFalse();
-      click('.pixel');
+      expect(root.querySelector('.art')).toBeNull();
+      click('.visual-styles button', 1);
+      expect(menu.pixelArt()).toBeTrue();
+      expect(menu.pixelSettings()).toEqual({ general: 100, asphalt: 100, foliage: 100 });
+      click('.art .grid button', 1);
+      expect(menu.pixelSettings()).toEqual({ general: 100, asphalt: 85, foliage: 65 });
+      expect(menu.atmosphere()).toEqual({ twilight: 0, ridges: 0 });
+      click('.atmosphere summary');
+      click('.atmosphere .grid button', 1);
+      expect(menu.atmosphere()).toEqual(menu.atmosphereRefined);
+      expect(menu.pixelSettings()).toEqual(menu.refined);
+      const sliders = root.querySelectorAll<HTMLInputElement>('.atmosphere input');
+      expect(sliders.length).toBe(2);
+      sliders[0].value = '32';
+      sliders[0].dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(menu.atmosphereName()).toBe('Personalizada');
+      expect(menu.atmosphere().ridges).toBe(menu.atmosphereRefined.ridges);
+      click('.visual-styles button', 2);
+      expect(menu.visualStyle()).toBe('anime');
+      expect(menu.pixelArt()).toBeFalse();
+      expect(root.querySelectorAll('.visual-styles [aria-pressed=true]').length).toBe(1);
+      expect(root.querySelector('.art')).toBeNull();
+      expect(root.querySelector('.atmosphere')).toBeNull();
+      click('.visual-styles button', 1);
+      expect(menu.pixelSettings()).toEqual(menu.refined);
+      expect(menu.atmosphere().twilight).toBe(32);
+      const asphalt = root.querySelectorAll<HTMLInputElement>('.art input')[1];
+      asphalt.value = '43';
+      asphalt.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(menu.pixelSettings().asphalt).toBe(43);
+      expect(root.querySelector('.art [aria-pressed=true]')).toBeNull();
+      click('.art .restore');
+      expect(menu.pixelSettings()).toEqual(menu.original);
+      expect(asphalt.value).toBe('100');
+      expect(menu.atmosphere().twilight).toBe(32);
+      click('.atmosphere .restore');
+      expect(menu.atmosphere()).toEqual(menu.atmosphereOriginal);
+      expect(menu.pixelSettings()).toEqual(menu.original);
       expect(menu.pixelArt()).toBeTrue();
       for (const [i, choice] of menu.shadows.entries()) {
         click('.shadows button', i);
@@ -180,7 +221,8 @@ describe('Developer lighting controls', () => {
       click('.presets button', 3);
       expect(loop.setHour).toHaveBeenCalledWith(15);
       click('nav button', 2);
-      expect(root.querySelectorAll('.grid button').length).toBe(11);
+      expect(root.querySelector('.grid')?.textContent).toContain('SP-123 · km 34,5');
+      expect(root.querySelectorAll('.grid button').length).toBe(20);
       click('nav button');
       click('.icon');
       expect(root.querySelector('.dev-panel.left')).not.toBeNull();
@@ -188,12 +230,14 @@ describe('Developer lighting controls', () => {
       fixture.detectChanges();
       expect(menu.open()).toBeFalse();
       click('.dev-open-btn');
-      expect(root.querySelector('.pixel')?.getAttribute('aria-pressed')).toBe('true');
-      click('.pixel');
+      expect(root.querySelector('.visual-styles [aria-pressed=true]')?.textContent).toBe('Pixel Art 3D');
+      click('.visual-styles button');
+      expect(menu.visualStyle()).toBe('natural');
       expect(menu.pixelArt()).toBeFalse();
       expect(root.querySelector('.shadows [aria-pressed=true]')?.textContent).toContain('Dinâmica');
     } finally {
       menu.setShadowMode(original);
+      menu.atmosphere.set(menu.atmosphereOriginal);
     }
   });
 });

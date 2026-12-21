@@ -1,3 +1,4 @@
+import { TrafficDamageFrame } from '../models/paint-scuffs';
 import { RenderInterpolator } from './graphics/render-interpolator';
 import { updateTownHeadlights } from './places/campos-town/town-headlights';
 import { Injectable } from '@angular/core';
@@ -25,6 +26,7 @@ const NEAREST_COP_RANGE = 70;
   providedIn: 'root'
 })
 export class GameLoopService extends GameSession {
+  private readonly damageFrame = new TrafficDamageFrame();
   private readonly trafficHeadlights = new TrafficHeadlights();
   private readonly interp = new RenderInterpolator();
   private hiddenChallengeVehicles: THREE.Object3D[] | null = null;
@@ -120,19 +122,25 @@ export class GameLoopService extends GameSession {
       }
       this.trafficHeadlights.hide();
       this.city.town?.passengers?.hide();
-      this.challenges.frame(dt);
+      this.challenges.frame(dt, this.sky.challengeLight());
       perfFrameEnd(this.graphics.renderInfo);
       return;
     }
     if (this.hiddenChallengeVehicles) {
       for (const mesh of this.hiddenChallengeVehicles) mesh.visible = true;
       this.hiddenChallengeVehicles = null;
+      this.sky.challengeLight();
       this.graphics.updateCamera(1, this.player.pos.x, this.player.pos.y, 0, 0, false, this.player.angle);
     }
     if (this.devTools) this.roadRage.tickRoadRage(dt);   // atalho de calibragem (só em `ng serve`)
 
     try {
       if (this.mustLeaveGuestWorld()) this.leaveGuestWorld();
+      if (!this.homeVisit.inside()) this.atHomeDoor();
+      if (this.homeVisit.frame(this.graphics,this.bindings.keys,this.clock.paused ? 0 : dt,this.heat > 0)) {
+        perfFrameEnd(this.graphics.renderInfo);
+        return;
+      }
       if ((this.state === 'PLAYING' || this.state === 'MENU') && !this.clock.paused) this.playFrame(dt);
 
       const streetInput = this.streetInputAllowed();
@@ -162,7 +170,8 @@ export class GameLoopService extends GameSession {
       this.quality.track(dt, this.elapsed);
       const _pg = perfBegin();
       this.foot.updateJackingBar();
-      this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(), this.trafficHeadlights.incoming);
+      this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(),
+        this.trafficHeadlights.incoming, this.onFoot ? this.player : undefined);
       perfEnd('gfx.render', _pg);
     } catch (e) {
       console.error('[GameLoop] exceção no frame — frame pulado, jogo continua:', e);
@@ -207,10 +216,12 @@ export class GameLoopService extends GameSession {
       this.driving.renderTrails();
     }
 
-    const pose = this.player.mesh?.position;
-    updateTownHeadlights(this.player, pose && this.city.town?.at(pose.x, pose.z), this.vehicleFactory.lampMatTail.emissiveIntensity > 0);
-    updateNeon(this.player, dt, this.driving.wheelSurface);
     this.sky.update(dt);
+    const level = this.sky.headlampLevel;
+    this.graphics.mat['beam'].opacity = .27 * level;
+    const pose = this.player.mesh?.position;
+    updateTownHeadlights(this.player, pose && this.city.town?.at(pose.x, pose.z), level);
+    updateNeon(this.player, dt, this.driving.wheelSurface);
     this.graphics.updateFx(dt);
 
     const px = this.foot.actorX();
@@ -230,18 +241,20 @@ export class GameLoopService extends GameSession {
       angle,
       y,
       this.city.town?.at(x, z) ? y : 0, this.state === 'MENU');
-    this.traffic.updateVisualLod(px, py, pz);
-    if (this.vehicleFactory.lampMatHead.emissiveIntensity > 0) {
+    this.traffic.updateVisualLod(px, py, pz, this.damageFrame);
+    if (level > 0) {
       this.trafficHeadlights.update(this.scene, this.graphics.tex['beam'], x, y, z,
-        this.traffic.list(), this.police.list(), this.city.town?.at(x, z));
+        this.traffic.list(), this.police.list(), this.city.town?.at(x, z), level,
+        this.graphics.post.enabled && this.graphics.post.visualStyle() === 'anime', this.player);
     } else this.trafficHeadlights.hide();
     this.graphics.updatePlayerMarker(dt, this.state !== 'MENU' && !this.onFoot && !!this.player,
       px, (this.player?.roadY ?? 0) + (this.player?.spec.hgt ?? 0), pz);
     this.copMarks.length = 0;
     for (const cop of this.police.list()) {
-      if (cop.mesh?.visible) updateTrafficLod(cop, (px - cop.pos.x) ** 2 + (py - cop.roadY) ** 2 + (pz - cop.pos.y) ** 2);
+      if (cop.mesh?.visible) updateTrafficLod(cop, (px - cop.pos.x) ** 2 + (py - cop.roadY) ** 2 + (pz - cop.pos.y) ** 2, this.damageFrame);
       if (cop.alive && !cop.isBlock) this.copMarks.push(cop);
     }
+    this.damageFrame.flush();
     this.graphics.updateCopIndicators(this.copMarks, px, this.player?.roadY ?? 0, pz, !this.onFoot && this.state === 'PLAYING' && this.heat < 1, this.fmtDist);
     this.graphics.updateThreatIndicators(this.police.headOn(), px, this.player?.roadY ?? 0, pz, !this.onFoot && this.state === 'PLAYING' && this.heat >= 1, this.fmtDist);
     this.updateGps(px, pz);

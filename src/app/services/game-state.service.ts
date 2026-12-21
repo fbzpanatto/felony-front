@@ -3,12 +3,13 @@ import { Injectable, signal, computed } from '@angular/core';
 import { PoliceState } from '../models/types';
 import { clamp } from '../models/utils';
 
-type KeyboardThrottle = Readonly<{ linearity: number; saturation: number }>;
+type KeyboardThrottle = Readonly<{ linearity: number; saturation: number; selfAlign: boolean }>;
+type ThrottlePercent = 'linearity' | 'saturation';
 
 const THROTTLE_PREF_KEY = 'game_keyboard_throttle';
-const DEFAULT_THROTTLE: KeyboardThrottle = { linearity: 0, saturation: 100 };
+const DEFAULT_THROTTLE: KeyboardThrottle = { linearity: 0, saturation: 100, selfAlign: true };
 
-function throttlePercent(setting: keyof KeyboardThrottle, value: unknown): number {
+function throttlePercent(setting: ThrottlePercent, value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_THROTTLE[setting];
   return clamp(Math.round(value), setting === 'saturation' ? 10 : 0, 100);
 }
@@ -19,6 +20,7 @@ function loadKeyboardThrottle(): KeyboardThrottle {
     return {
       linearity: throttlePercent('linearity', stored?.linearity),
       saturation: throttlePercent('saturation', stored?.saturation),
+      selfAlign: stored?.selfAlign !== false,
     };
   } catch {
     return DEFAULT_THROTTLE;
@@ -69,8 +71,15 @@ export class GameStateService {
   private readonly throttleSettings = signal(loadKeyboardThrottle());
   public readonly keyboardThrottle = this.throttleSettings.asReadonly();
 
-  public setKeyboardThrottle(setting: keyof KeyboardThrottle, value: number): void {
-    const settings = { ...this.keyboardThrottle(), [setting]: throttlePercent(setting, value) };
+  public setKeyboardThrottle(setting: ThrottlePercent, value: number): void {
+    this.saveThrottle({ ...this.keyboardThrottle(), [setting]: throttlePercent(setting, value) });
+  }
+
+  public setSelfAlign(on: boolean): void {
+    this.saveThrottle({ ...this.keyboardThrottle(), selfAlign: on });
+  }
+
+  private saveThrottle(settings: KeyboardThrottle): void {
     this.throttleSettings.set(settings);
     try {
       localStorage.setItem(THROTTLE_PREF_KEY, JSON.stringify(settings));
@@ -207,6 +216,14 @@ export class GameStateService {
 
   public fps = signal(60);
   readonly thirdPersonMarker = signal(false);
+  readonly gMeter = signal(localStorage.getItem('game_g_meter') !== '0');
+  readonly gX = signal(0);
+  readonly gY = signal(0);
+
+  public setGMeter(on: boolean): void {
+    this.gMeter.set(on);
+    try { localStorage.setItem('game_g_meter', on ? '1' : '0'); } catch {}
+  }
   public quality = signal('HIGH');
   
   public isGameOver = signal(false);
@@ -342,7 +359,9 @@ export class GameStateService {
     searchLeft: number,
     driftRatio: number,
     driftState: 'off' | 'on' | 'spin',
-    driftDeg: number
+    driftDeg: number,
+    gX: number,
+    gY: number
   }>) {
     if (state.cash !== undefined) this.cash.set(state.cash);
     if (state.banked !== undefined) this.banked.set(state.banked);
@@ -376,5 +395,7 @@ export class GameStateService {
     if (state.driftRatio !== undefined) this.driftRatio.set(state.driftRatio);
     if (state.driftState !== undefined) this.driftState.set(state.driftState);
     if (state.driftDeg !== undefined) this.driftDeg.set(state.driftDeg);
+    if (state.gX !== undefined) this.gX.set(Math.round(state.gX * 50) / 50);
+    if (state.gY !== undefined) this.gY.set(Math.round(state.gY * 50) / 50);
   }
 }

@@ -237,6 +237,26 @@ export class AudioService {
     playTrafficHorn(this.master!, dist, temper, type);
   }
 
+  workshopTool(): void {
+    if (!this.canPlay() || !this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    for (const offset of [0, 0.055, 0.11, 0.165, 0.54, 0.595, 0.65, 0.705, 0.76]) {
+      const start = ctx.currentTime + offset;
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = offset < 0.5 ? 1750 : 1250;
+      filter.Q.value = 3;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.48, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.052);
+      source.connect(filter).connect(gain).connect(this.master);
+      source.start(start);
+      source.stop(start + 0.055);
+    }
+  }
+
   gutter(power: number) {
     if (this.canPlay()) playGutter(this.ctx!, this.master!, this.noiseBuf, power);
   }

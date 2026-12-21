@@ -13,6 +13,7 @@ type Horn = readonly [kind: HornKind, low: number, high?: number];
 const profiles: Record<VehicleType, Horn> = {
   sedan: ['snail', 400, 500],
   gol: ['disc', 420],
+  chevette: ['disc', 390],
   taxi: ['snail', 380, 475],
   van: ['disc', 335, 410],
   pickup: ['snail', 340, 425],
@@ -26,6 +27,7 @@ const profiles: Record<VehicleType, Horn> = {
   bavarian: ['snail', 410, 510],
   esprit: ['disc', 420, 500],
   moto: ['disc', 510],
+  superbike: ['disc', 540],
   ronin: ['snail', 390, 485],
   kaido: ['disc', 380, 480],
   kansainx: ['snail', 430, 535],

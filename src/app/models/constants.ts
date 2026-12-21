@@ -94,6 +94,7 @@ export const CONFIG = {
   DRIFT_KICK: 0.9,
   DRIFT_KICK_TIME: 0.35,
   DRIFT_SCRUB: 8,
+  DRIFT_SCRUB_SPEED: 18,
   DRIFT_EXIT_SLIP: 0.12,
   DRIFT_SPIN_GRIP: 0.65,
   DRIFT_NEUTRAL: 1.25,
@@ -124,6 +125,7 @@ export const CONFIG = {
   DRIFT_HB_DRAG_START: 55 / 3.6,
   DRIFT_HB_DRAG_END: 80 / 3.6,
   DRIFT_GRIP_RECOVER: 0.45,
+  DRIFT_GRIP_SCALE: 1.75,
   DRIFT_EXIT_SLIP_RATE: 1.1,
   DRIFT_EXIT_SLIP_RAMP: 3,
   DRIFT_LIFT_KICK: 3,
@@ -268,9 +270,9 @@ export const CONFIG = {
   // cobrada em tests/spec-parity.spec.ts lá).
   TIRE_UPGRADES: {
     'street': { name: 'Pneu de Rua', gripMult: 1.00, bonus: 0 },
-    'sport': { name: 'Pneu Sport', gripMult: 1.10, bonus: 10 },
-    'semi-slick': { name: 'Semi-Slick', gripMult: 1.20, bonus: 20, offroadMult: 1.20 },
-    'slick': { name: 'Slick de Corrida', gripMult: 1.30, bonus: 30, offroadMult: 1.35 },
+    'sport': { name: 'Pneu Sport', gripMult: 1.05, bonus: 5 },
+    'semi-slick': { name: 'Semi-Slick', gripMult: 1.10, bonus: 10, offroadMult: 1.20 },
+    'slick': { name: 'Slick de Corrida', gripMult: 1.15, bonus: 15, offroadMult: 1.35 },
     'drift': { name: 'Pneu de Drift', gripMult: 1.00, driftGripMult: 0.80, bonus: -1, offroadMult: 1.15 },
   } as Record<string, { name: string, gripMult: number, driftGripMult?: number, bonus: number, offroadMult?: number }>
 };

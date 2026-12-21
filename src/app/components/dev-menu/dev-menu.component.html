@@ -29,9 +29,13 @@
       <div #content class="content">
         @switch (tab()) {
           @case ('Luz') {
-            <button type="button" class="toggle pixel" [attr.aria-pressed]="pixelArt()" (click)="pixelArt.set(!pixelArt())">
-              <span>Pixel Art 3D</span><small>{{ pixelArt() ? 'Ligado' : 'Desligado' }}</small><i aria-hidden="true"></i>
-            </button>
+            <h3 id="dev-style">Estilo visual</h3>
+            <div class="visual-styles" role="group" aria-labelledby="dev-style">
+              @for (style of styles; track style.id) {
+                <button type="button" [attr.aria-pressed]="visualStyle() === style.id"
+                        (click)="visualStyle.set(style.id)">{{ style.name }}</button>
+              }
+            </div>
             <div class="dev-row-text"><label for="dev-clock">Hora do dia</label><output>{{ gameState.clock() }}</output></div>
             <input id="dev-clock" #hourInput type="range" min="0" max="23.75" step="0.25" [value]="hour()"
                    [attr.aria-valuetext]="gameState.clock()" (input)="gameLoop.setHour(hourInput.valueAsNumber)">
@@ -40,6 +44,42 @@
                 <button type="button" [attr.aria-pressed]="hour() >= h && hour() < h + .25" (click)="gameLoop.setHour(h)">{{ h }}h</button>
               }
             </div>
+            @if (pixelArt()) {
+              <section class="art" aria-label="Direção artística">
+                <h3>Direção artística</h3>
+                <div class="grid" role="group" aria-label="Configuração artística">
+                  <button type="button" [attr.aria-pressed]="matchesArt(original)" (click)="pixelSettings.set(original)">Original</button>
+                  <button type="button" [attr.aria-pressed]="matchesArt(refined)" (click)="pixelSettings.set(refined)">Refinada</button>
+                </div>
+                @for (control of artControls; track control.key) {
+                  <label class="dev-slider">
+                    <span class="dev-row-text">{{ control.label }}<b>{{ pixelSettings()[control.key] }}%</b></span>
+                    <input #amount type="range" min="0" max="100" step="1" [value]="pixelSettings()[control.key]"
+                           [attr.aria-label]="control.label" [attr.aria-valuetext]="pixelSettings()[control.key] + '%'"
+                           (input)="adjustArt(control.key, amount.valueAsNumber)">
+                  </label>
+                }
+                <button type="button" class="restore" (click)="pixelSettings.set(original)">Restaurar original</button>
+              </section>
+              <details class="atmosphere">
+                <summary>Atmosfera <b>{{ atmosphereName() }}</b></summary>
+                <div class="art">
+                  <div class="grid" role="group" aria-label="Atmosfera">
+                    <button type="button" [attr.aria-pressed]="atmosphereName() === 'Original'" (click)="atmosphere.set(atmosphereOriginal)">Original</button>
+                    <button type="button" [attr.aria-pressed]="atmosphereName() === 'Refinada'" (click)="atmosphere.set(atmosphereRefined)">Refinada</button>
+                  </div>
+                  @for (control of atmosphereControls; track control.key) {
+                    <label class="dev-slider">
+                      <span class="dev-row-text">{{ control.label }}<b>{{ atmosphere()[control.key] }}%</b></span>
+                      <input #amount type="range" min="0" max="100" step="1" [value]="atmosphere()[control.key]"
+                             [attr.aria-label]="control.label" [attr.aria-valuetext]="atmosphere()[control.key] + '%'"
+                             (input)="adjustAtmosphere(control.key, amount.valueAsNumber)">
+                    </label>
+                  }
+                  <button type="button" class="restore" (click)="atmosphere.set(atmosphereOriginal)">Restaurar atmosfera</button>
+                </div>
+              </details>
+            }
             <h3>Sombras</h3>
             <div class="shadows" role="group" aria-label="Modo de sombras">
               @for (choice of shadows; track choice.id) {
