@@ -1,6 +1,6 @@
 ---
 name: urbanismo
-description: Design and verify playable streets, intersections, bus and truck clearance, lots, sidewalks, street furniture, parks and landscaping in a driving game. Use for urbanismo, loteamento, trechos confusos, largura de faixa, muretas, mobiliário na grama or empty neighborhoods. Excludes standalone asset modeling and vehicle tuning.
+description: Design and verify playable streets, intersections, bus and truck clearance, lots, sidewalks, street furniture, parks and landscaping in a driving game. Use for urbanismo, loteamento, trechos confusos, largura de faixa, muretas, mobiliário na grama or empty neighborhoods. Excludes standalone asset modeling and vehicle tuning. For a mapped real place (São Paulo, Campos, SP-070), load lugar-real with it.
 ---
 
 # Urban design for a driving game
@@ -32,12 +32,12 @@ Read this file directly from any agent or editor. No agent API, chat history or 
 ## Keep surfaces and boundaries consistent
 
 - Probe wheel heights, pitch and roll at several offsets and speeds. Blend shared pavement at grade. Keep vertically separated decks independent. Look for hidden curbs and drops where overlapping surfaces end.
-- Paint each lane line once. Where streets overlap (a merged avenue beside its own carriageways), the wider street's lane lines win and the narrower street drops its own lines inside them. Lane paths sit at lane centres, never on a dashed line. See [lugar-real](../lugar-real/SKILL.md#big-cities-são-paulo).
+- Paint each lane line once. Where streets overlap (a merged avenue beside its own carriageways), the wider street's lane lines win and the narrower street drops its own lines inside them. Lane paths sit at lane centres, never on a dashed line. See [lugar-real](../lugar-real/references/sao-paulo.md).
 - Match visible gutter depth and slope to tire support, gravity and grip. Keep tires grounded on flat asphalt. Avoid artificial lift or automatic steering into gutters.
 - Trace barriers through corners, guardrail transitions and seams. Match visible ends to collision in position and height. Preserve intentional crossings and driveways. Test cars, pedestrians and pursuing officers separately. Where vaulting exists, require a reachable barrier and clear landing. Check hand contact before lateral movement and a continuous descent.
 
-- Kerbs must read as fair curves, with no kinks at junction mouths, dents along bends or needle islands. Measure them with a kerb scanner and plan-view plots before and after every geometry change, comparing defects by location. Round an inner kerb by opening it outward into the verge, never by smoothing or tilting the road normals: that sharpens the inside and cuts into the lanes on the outside. Leave kerbs owned by junction returns, hairpins and tile seams to the code that builds them. Give narrow fork islands a rounded nose that is paved out to the arms' lanes, choosing the cut by its gentlest turn rather than its width. When a dual carriageway meets a wider road, shift each half so its outer edge meets the wider road's edge before building kerbs; the kerb code cannot hide a step in the asphalt. Details and the traps that caught Campos are in [lugar-real](../lugar-real/SKILL.md#smooth-kerbs-junction-returns-and-island-noses) and [Campos](references/campos.md).
-- Remove leftover islands in the street graph, not in the kerb code. Collapse a small triangle into one junction and straighten its arms into it. Open a leftover block by dropping one side only when every route keeps a way round and each end stays a junction or a near-straight bend. Check bare paving, kerb waves and the layout probe before and after, and attribute new defects to the changed nodes. See `islets.py` in [lugar-real](../lugar-real/SKILL.md#big-cities-são-paulo).
+- Kerbs must read as fair curves, with no kinks at junction mouths, dents along bends or needle islands. Measure them with a kerb scanner and plan-view plots before and after every geometry change, comparing defects by location. Round an inner kerb by opening it outward into the verge, never by smoothing or tilting the road normals: that sharpens the inside and cuts into the lanes on the outside. Leave kerbs owned by junction returns, hairpins and tile seams to the code that builds them. Give narrow fork islands a rounded nose that is paved out to the arms' lanes, choosing the cut by its gentlest turn rather than its width. When a dual carriageway meets a wider road, shift each half so its outer edge meets the wider road's edge before building kerbs; the kerb code cannot hide a step in the asphalt. Details and the traps that caught Campos are in [kerbs](references/kerbs.md) and [Campos](references/campos.md).
+- Remove leftover islands in the street graph, not in the kerb code. Collapse a small triangle into one junction and straighten its arms into it. Open a leftover block by dropping one side only when every route keeps a way round and each end stays a junction or a near-straight bend. Check bare paving, kerb waves and the layout probe before and after, and attribute new defects to the changed nodes. See `islets.py` in [lugar-real](../lugar-real/references/sao-paulo.md).
 
 ## Give each block a purpose
 
@@ -84,3 +84,12 @@ After physical changes, run `npm run build:street-world -- --local` from the fro
 Compare the same route, camera, lighting, traffic and warm-up before and after. Include dense and peripheral blocks, tile reloads and alternate cameras. Check stable vegetation, traffic spawning, shadows on moving vehicles, frame time and draw calls. Reuse batches and cached resources.
 
 Report location, change or reason for keeping the layout, measured minima, vehicles, directions and limitations. Distinguish static measurements, simulated trajectories, live traffic and manual driving. Keep reusable regression checks in the project and temporary captures out of the skill.
+
+## References
+
+Complementary skill: for a mapped real place, load [lugar-real](../lugar-real/SKILL.md) as well. It covers bringing the place in (survey data, packs, structures, worker parity); this skill covers making its streets playable.
+
+- [Kerbs](references/kerbs.md): kerb kinks, junction returns, island noses, inner-kerb rounding, fans on short bends, parting flares. Read before changing kerb, corner or junction code.
+- [Town streets](references/town-streets.md): layout review, bends and highway transitions, roadside earthworks, frontage and infill, street ends and barriers.
+- [Campos](references/campos.md): the Campos do Jordão cases.
+- [São Paulo](../lugar-real/references/sao-paulo.md): big-city lessons, defect probes and leftover islets.
