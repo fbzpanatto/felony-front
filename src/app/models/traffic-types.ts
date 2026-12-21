@@ -7,11 +7,11 @@ const common: Mix = [
 ];
 
 const special: Mix = [
-  ['superbike', 0.1], ['ttrscup', 0.1], ['powerrage', 0.1],
-  ['countach', 0.25], ['dmc', 0.25], ['apex', 0.25], ['ronin', 0.25], ['kaido', 0.25],
-  ['ttrs', 0.5], ['fuoco', 0.5], ['kansainx', 0.5], ['delta', 0.5], ['charger69', 0.5],
-  ['bavarian', 1], ['shogun', 1], ['esprit', 1], ['tofu86', 1],
-  ['kanjo', 2], ['escort', 2], ['gol', 2], ['chevette', 2],
+  ['superbike', 1], ['ttrscup', 1], ['powerrage', 1],
+  ['countach', 1.25], ['dmc', 1.25], ['apex', 1.25], ['ronin', 1.25], ['kaido', 1.25],
+  ['ttrs', 1.5], ['fuoco', 1.5], ['kansainx', 1.5], ['delta', 1.5], ['charger69', 1.5],
+  ['bavarian', 1.75], ['shogun', 1.75], ['esprit', 1.75], ['tofu86', 1.75],
+  ['kanjo', 2.5], ['escort', 2.5], ['gol', 2.5], ['chevette', 2.5],
 ];
 
 const nightCars = new Set<VehicleType>([
@@ -47,20 +47,28 @@ export function randomTrafficType(roll = Math.random(), hour?: number): VehicleT
 }
 
 // Stable street IDs keep one model on both client and server. Only admission varies by hour.
-const roster: Mix = day.map(([type, weight], i) => [type, Math.max(weight, night[i][1])]);
-const rosterTotal = total(roster);
-const availability = new Map(roster.map(([type, peak], i) =>
+const originalTotal = 121;
+const heavy = new Set<VehicleType>(['bus', 'truck', 'semi']);
+const heavyTotal = total(common.filter(([type]) => heavy.has(type)));
+const peaks: Mix = day.slice(common.length).map(([type, weight], i) =>
+  [type, Math.max(weight, night[common.length + i][1])]);
+const lightScale = (originalTotal - heavyTotal - total(peaks)) / (total(common) - heavyTotal);
+const retained: Mix = common.map(([type, weight]) => [type, heavy.has(type) ? weight : weight * lightScale]);
+const availability = new Map([...retained, ...peaks].map(([type, peak], i) =>
   [type, { day: day[i][1] / peak, night: night[i][1] / peak }] as const));
 
-// Keep the original 121-weight street fleet's common IDs, including trucks with collectible liveries.
-const commonTotal = total(common);
-const originalShare = commonTotal / 121;
-const commonShare = total(roster.slice(0, common.length)) / rosterTotal;
-
 export function rosterType(roll: number): VehicleType {
-  if (roll >= commonShare) return pick(roster, roll * rosterTotal);
-  const fraction = roll < originalShare ? roll / originalShare : (roll - originalShare) / (commonShare - originalShare);
-  return pick(common, fraction * commonTotal);
+  let target = roll * originalTotal;
+  let released = 0;
+  // Keep heavy vehicle IDs and their stickers. Pool the freed part of each light vehicle range.
+  for (const [i, [type, weight]] of common.entries()) {
+    const gap = weight - retained[i][1];
+    if (target < gap) return pick(peaks, released + target);
+    if (target < weight) return type;
+    released += gap;
+    target -= weight;
+  }
+  return pick(peaks, released + target);
 }
 
 export function trafficAvailable(type: VehicleType, roll: number, hour: number): boolean {

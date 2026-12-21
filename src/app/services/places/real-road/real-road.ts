@@ -35,6 +35,7 @@ export interface RealRoadInput {
   heightAt: (x: number, z: number) => number;
   kilometerMarks: readonly (readonly number[])[];
   altitude: (y: number) => number;
+  laneWidth?: number;
   gutters?: boolean;
   firstPavedSpan?: number;
   taperMetersPerLane?: number;
@@ -123,17 +124,18 @@ function* build(input: RealRoadInput) {
   const { points, heights, heightAt, altitude, kilometerMarks } = input;
   let run = 0;
   const tapers = input.taperMetersPerLane ? laneTapers(input.sections, input.stations, input.taperMetersPerLane) : null;
+  const laneWidth = input.laneWidth ?? LANE_WIDTH;
   const layout = points.map((_, i) => {
     const runs = input.sections;
     if (run + 1 < runs.length && i >= runs[run + 1].fromIndex) run++;
     const { lanes, travelLanes, structure } = runs[run];
     if (!tapers) {
-      const radius = lanes * LANE_WIDTH / 2 + EDGE_INSET;
-      return { radius, divider: (travelLanes - lanes / 2) * LANE_WIDTH, lanes, travelLanes, structure };
+      const radius = lanes * laneWidth / 2 + EDGE_INSET;
+      return { radius, divider: (travelLanes - lanes / 2) * laneWidth, lanes, travelLanes, structure };
     }
     const { width, marked } = tapers[i], travelRatio = travelLanes / lanes;
-    const radius = width * LANE_WIDTH / 2 + EDGE_INSET;
-    return { radius, divider: (travelRatio * width - width / 2) * LANE_WIDTH, lanes: marked, travelLanes: travelRatio * marked, structure };
+    const radius = width * laneWidth / 2 + EDGE_INSET;
+    return { radius, divider: (travelRatio * width - width / 2) * laneWidth, lanes: marked, travelLanes: travelRatio * marked, structure };
   });
   yield;
   const open = (end: 'start' | 'end') => input.openEnd === end || input.openEnd === 'both';

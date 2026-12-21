@@ -4,6 +4,7 @@ import { catchError, of, startWith, switchMap } from 'rxjs';
 import { DriftApiService, type DriftEntry } from '../../services/api/drift-api.service';
 import { ChallengeService } from '../../services/challenges/challenge.service';
 import { driftCars } from '../../services/challenges/drift-build';
+import { tracks } from '../../services/challenges/mountain/mountain-tracks';
 import { raceTime } from '../../services/challenges/drift-ranking';
 
 @Component({
@@ -14,6 +15,7 @@ import { raceTime } from '../../services/challenges/drift-ranking';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DriftLeadersComponent {
+  readonly tracks = tracks;
   readonly game = inject(ChallengeService);
   private readonly api = inject(DriftApiService);
   readonly mode = signal<'course' | 'car' | 'general'>('course');
@@ -22,6 +24,7 @@ export class DriftLeadersComponent {
 
   activate(row: DriftEntry): void {
     this.selected.set(null);
+    this.game.chooseTrack(row.track);
     this.game.chooseDirection(row.direction);
     void this.ghost.select(row);
   }
@@ -32,7 +35,7 @@ export class DriftLeadersComponent {
   private readonly filter = computed(() => ({
     revision: this.game.ranking.revision(),
     board: this.mode() === 'general' ? undefined : {
-      track: 'sp123' as const, direction: this.game.direction(), ...(this.mode() === 'car' ? { carId: this.game.setup.car() } : {}),
+      track: this.game.track(), direction: this.game.direction(), ...(this.mode() === 'car' ? { carId: this.game.setup.car() } : {}),
     },
   }));
   readonly rows = toSignal(toObservable(this.filter).pipe(

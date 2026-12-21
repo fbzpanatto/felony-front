@@ -45,7 +45,7 @@ const trafficLiveryPools = {
 
 // The street worker and the garage use -1 for ordinary paint and 0..4 for race designs.
 export function superbikeRaceIndex(roll: number): number {
-  return roll < 0.10 ? Math.floor(roll * 50) : -1;
+  return roll < 0.20 ? Math.floor(roll * 25) : -1;
 }
 
 const specialModels = [
@@ -59,7 +59,7 @@ export function hasSpecialPaint(type: string): type is SpecialPaintType {
 }
 
 export function specialPaintIndex(roll: number): number {
-  return roll < 0.10 ? 4 : Math.floor((roll * 100 - 10) / 22.5);
+  return roll < 0.20 ? 4 : Math.floor(roll * 5) - 1;
 }
 
 export function trafficLiveryId(type: VehicleType, roll?: number): number | undefined {

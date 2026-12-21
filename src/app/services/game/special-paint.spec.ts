@@ -15,10 +15,10 @@ for (const type of Object.keys(SPECIAL_PAINTS) as SpecialPaintType[]) describe(`
   const palette = VEHICLE_PAINTS[type];
   const design = SPECIAL_PAINTS[type];
 
-  it('splits 90% equally across the four solids and reserves 10% for the existing design', () => {
+  it('splits 80% equally across the four solids and reserves 20% for the existing design', () => {
     const samples = Array.from({length: 1000}, (_, i) => specialTrafficPaint(type, specialPaintIndex(i / 1000)));
-    for (const color of palette) expect(samples.filter(hex => hex === color).length).toBe(225);
-    expect(samples.filter(hex => hex === design).length).toBe(100);
+    for (const color of palette) expect(samples.filter(hex => hex === color).length).toBe(200);
+    expect(samples.filter(hex => hex === design).length).toBe(200);
     expect(specialTrafficPaint(type, -1)).not.toBe(design);
   });
 

@@ -7,7 +7,7 @@ import { raceTime } from '../../services/challenges/drift-ranking';
 import { CarIconService } from '../../services/car-icon.service';
 import { driftCars, driftStats } from '../../services/challenges/drift-setup';
 import { computeTrueStats } from '../../services/garage/dyno';
-import { surveys } from '../../services/challenges/mountain/campos-data';
+import { tracks } from '../../services/challenges/mountain/mountain-tracks';
 import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
 import { DriftMeterComponent } from '../hud/drift-meter/drift-meter.component';
 import { PauseMenuComponent } from '../hud/pause-menu/pause-menu.component';
@@ -33,6 +33,7 @@ export class ChallengesComponent {
   readonly limit = RANK_LIMIT_MS;
   readonly medals = MEDALS;
   readonly setup = this.game.setup;
+  readonly tracks = Object.entries(tracks).map(([id, track]) => ({ id: id as keyof typeof tracks, ...track }));
   readonly cars = driftCars;
   readonly attributes = driftStats;
   private readonly icons = inject(CarIconService);
@@ -47,12 +48,15 @@ export class ChallengesComponent {
       ? stats.time100.toFixed(2).replace('.', ',') + ' s' : '—' };
   });
   readonly profile = computed(() => {
-    if (!this.game.mountainReady()) return null;
-    const points = surveys[this.game.direction()].geometry.coordinates;
+    const survey = this.game.survey();
+    if (!survey) return null;
+    const points = survey.geometry.coordinates;
+    const heights = points.map(p => p[2]);
+    const low = Math.min(...heights), range = Math.max(...heights) - low || 1;
     const start = points[0][2], end = points[points.length - 1][2];
     const path = points.map(([, , y], i) =>
-      (i ? 'L' : 'M') + (320 * i / (points.length - 1)).toFixed(1) + ' ' + (80 - (y - 600) / 14).toFixed(1)).join('');
-    return { start, end, path };
+      (i ? 'L' : 'M') + (320 * i / (points.length - 1)).toFixed(1) + ' ' + (80 - (y - low) * 76 / range).toFixed(1)).join('');
+    return { start: Math.round(start), end: Math.round(end), path };
   });
   readonly settings = inject(GameStateService);
   private readonly action = viewChild<ElementRef<HTMLButtonElement>>('primary');

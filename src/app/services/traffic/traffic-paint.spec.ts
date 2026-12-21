@@ -10,14 +10,14 @@ describe('trafficPaint', () => {
   const palette = [blue, red];
   const car = (hex: number) => new Vehicle('traffic', 'hatch', hex);
 
-  it('reserves one in ten Superbike rolls for all five racing designs combined', () => {
+  it('reserves one in five Superbike rolls for all five racing designs combined', () => {
     const rolls = Array.from({ length: 1000 }, (_, i) => superbikeRaceIndex(i / 1000));
-    expect(rolls.filter(index => index === -1).length).toBe(900);
+    expect(rolls.filter(index => index === -1).length).toBe(800);
     for (const [index, paint] of SUPERBIKE_RACE_PAINTS.entries()) {
-      expect(rolls.filter(slot => slot === index).length).toBe(20);
+      expect(rolls.filter(slot => slot === index).length).toBe(40);
       expect(superbikeTrafficPaint([], SUPERBIKE_SOLID_PAINTS[0], index)).toBe(paint);
     }
-    expect(superbikeRaceIndex(0.10)).toBe(-1);
+    expect(superbikeRaceIndex(0.20)).toBe(-1);
   });
 
   it('counts different shades of blue together across models', () => {

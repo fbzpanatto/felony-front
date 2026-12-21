@@ -41,6 +41,7 @@ summary { cursor: pointer; color: ui.$text; }
 .selector p { font-size: 14px; line-height: 1.45; margin: 12px 0; }
 .selector small, .metrics, figcaption { text-transform: uppercase; font-weight: 700; letter-spacing: .06em; font-size: 12px; }
 .pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.tracks { margin-bottom: 14px; }
 .pair button { padding: 8px 4px; }
 .pair button[aria-pressed=true] { box-shadow: inset 0 -2px ui.$lime; }
 .between, figcaption, footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -69,6 +70,16 @@ footer button { min-width: 200px; }
   .layout { grid-template-columns: 27fr 38fr 32fr; }
   .route { padding-right: 18px; min-width: 0; }
   .setup { padding: 0 18px; }
+}
+@media (min-width: 1001px) and (max-height: 820px) {
+  .selector { padding-block: 16px; }
+  header { padding-bottom: 10px; }
+  .layout { margin: 12px 0; }
+  .tracks { margin-bottom: 8px; }
+  figure { margin: 6px 0; padding: 6px 0; }
+  figure svg { height: 58px; margin: 4px 0; }
+  .selector p { margin: 8px 0; }
+  footer { padding-top: 10px; }
 }
 @media (max-width: 740px) {
   .overlay { padding: 10px; }

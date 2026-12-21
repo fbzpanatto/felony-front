@@ -17,6 +17,11 @@ export function encodeKeys(keys: Record<string, boolean>): string {
     (keys['Space'] ? 16 : 0) | (keys['ShiftLeft'] || keys['ShiftRight'] ? 32 : 0)];
 }
 
+// Keep sub-micrometre differences between browser and worker from accumulating over long replays.
+function replayPrecision(value: number): number {
+  return Math.round(value * 1e7) / 1e7;
+}
+
 export class DriftRun {
   readonly car: Vehicle;
   readonly attempt: Attempt;
@@ -63,6 +68,11 @@ export class DriftRun {
     const oldX = car.pos.x, oldZ = car.pos.y, oldAngle = car.angle;
     const distance = car.step(dt, controls.input, true, car.roadGrade, this.adapter);
     this.impact = route.collide(car, oldX, oldZ, oldAngle);
+    car.pos.set(replayPrecision(car.pos.x), replayPrecision(car.pos.y));
+    car.angle = replayPrecision(car.angle);
+    car.vel.set(replayPrecision(car.vel.x), replayPrecision(car.vel.y));
+    car.speed = replayPrecision(car.speed);
+    car.lateral = replayPrecision(car.lateral);
     controls.advanceBoost(dt, car);
     route.support(car);
     this.attempt.tick(dt, car);

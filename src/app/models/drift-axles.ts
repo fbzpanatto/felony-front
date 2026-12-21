@@ -1,6 +1,11 @@
 import { CONFIG } from './constants';
 import { clamp } from './utils';
 
+export function driftExitWeight(slip: number, gripRecovery: number): number {
+  const slide = clamp(Math.abs(slip) / CONFIG.DRIFT_EXIT_SLIP, 0, 1);
+  return (1 - gripRecovery) * slide * slide * (3 - 2 * slide);
+}
+
 export function driftLateralSpeed(
   forward: number, lateral: number, steer: number, axleSpeed: number,
   frontGrip: number, rearGrip: number, lateralLimit: number, dt: number, frontShift = 0,
@@ -8,8 +13,10 @@ export function driftLateralSpeed(
   const cos = Math.cos(steer);
   const frontSlip = (lateral + axleSpeed) * cos - forward * Math.sin(steer);
   const rearSlip = lateral - axleSpeed;
-  const slipRatio = Math.abs(frontSlip) / Math.max(1, Math.abs(forward));
-  const front = clamp(frontSlip * frontGrip, -lateralLimit, lateralLimit) * cos / (1 + 3 * slipRatio * slipRatio);
+  const slipSquared = frontSlip * frontSlip;
+  const sinSquared = slipSquared / (Math.max(1, forward * forward) + slipSquared);
+  const frontRetention = Math.max(CONFIG.DRIFT_FRONT_GRIP_FLOOR, 1 / (1 + 3 * sinSquared));
+  const front = clamp(frontSlip * frontGrip, -lateralLimit, lateralLimit) * cos * frontRetention;
   const rear = clamp(rearSlip * rearGrip, -lateralLimit, lateralLimit);
   const blend = clamp((Math.abs(forward) - CONFIG.DRIFT_SUSTAIN_SPEED) / (CONFIG.DRIFT_FULL_SPEED - CONFIG.DRIFT_SUSTAIN_SPEED), 0, 1);
   const coupled = lateral * Math.exp(-rearGrip * (1 - frontShift) * dt);

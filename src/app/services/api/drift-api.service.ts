@@ -3,9 +3,10 @@ import { inject, Injectable } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import type { Allocation } from '../challenges/drift-build';
 import type { Throttle } from '../challenges/drift-run';
+import type { DriftTrack } from '../challenges/mountain/mountain-tracks';
 import type { SerraDirection } from '../challenges/mountain/campos-data';
 
-export interface DriftBoard { track: 'sp123'; direction: SerraDirection; carId: string }
+export interface DriftBoard { track: DriftTrack; direction: SerraDirection; carId: string }
 export interface DriftResult { score: number; timeMs: number }
 export interface DriftEntry extends DriftBoard, DriftResult { username: string; ghostId: number | null }
 export interface DriftBody extends DriftBoard { levels: Allocation; throttle: Throttle; inputs: string }

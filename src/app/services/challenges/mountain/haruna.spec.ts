@@ -1,0 +1,37 @@
+import { EDGE_INSET, RAIL_OFFSET } from '../../places/real-road/real-road';
+import { mountainRoute } from './campos-route';
+import { loadTrack } from './mountain-tracks';
+
+describe('Mount Haruna', () => {
+  beforeAll(() => loadTrack('haruna'));
+
+  it('reverses the same road and keeps both lanes and guardrails clear through every hairpin', () => {
+    const laneWidth = 3.6;
+    const down = mountainRoute('haruna', 'down'), up = mountainRoute('haruna', 'up');
+    expect(down.course.length).toBeCloseTo(7240, 0);
+    expect(up.course.length).toBeCloseTo(down.course.length, 3);
+    for (const axis of [0, 1]) expect(down.course.start[axis]).toBeCloseTo(up.course.gates.at(-1)![axis], 6);
+    const summit = down.telemetry(...down.course.start)!, base = up.telemetry(...up.course.start)!;
+    expect(summit.altitude - base.altitude).toBeCloseTo(411, 0);
+    expect(summit.km).toBeCloseTo(0, 2);
+    expect(base.km).toBeCloseTo(7.29, 2);
+    for (const route of [down, up]) {
+      expect(route.layout.every(l => l.lanes === 2 && l.travelLanes === 1 && l.divider === 0 && l.radius === laneWidth + EDGE_INSET)).toBeTrue();
+      let paint = Infinity, wall = Infinity, folds = 0;
+      for (let i = 1; i < route.rails.length - 1; i++) {
+        const a = route.sections[i], b = route.sections[i + 1];
+        const x = (a.p.x + b.p.x) / 2, z = (a.p.z + b.p.z) / 2;
+        const scale = Math.hypot(a.tx + b.tx, a.tz + b.tz) / 2;
+        paint = Math.min(paint, (a.radius - EDGE_INSET) * scale);
+        for (const edge of route.rails[i]) {
+          if (edge.dx * (b.p.x - a.p.x) + edge.dz * (b.p.z - a.p.z) <= 0) folds++;
+          const distance = Math.abs((x - edge.x) * edge.dz - (z - edge.z) * edge.dx) / Math.sqrt(edge.lengthSq);
+          wall = Math.min(wall, distance);
+        }
+      }
+      expect(folds).toBe(0);
+      expect(paint).toBeGreaterThan(laneWidth - .02);
+      expect(wall).toBeGreaterThan(laneWidth + EDGE_INSET + RAIL_OFFSET - .03);
+    }
+  });
+});

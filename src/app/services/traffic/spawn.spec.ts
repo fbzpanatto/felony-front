@@ -48,7 +48,7 @@ describe('TrafficSpawner', () => {
   }
 
   it('rolls the paint group again for traffic without a street identity', () => {
-    const random = spyOn(Math, 'random').and.returnValue(0.099);
+    const random = spyOn(Math, 'random').and.returnValue(0.199);
     const spawn = () => spawner.makeCar(0, 0, DIRS[0], () => false, 0, 'superbike')!;
     const bike = spawn();
     expect(SUPERBIKE_RACE_PAINTS.some(hex => hex === bike.color)).toBeTrue();
@@ -58,7 +58,7 @@ describe('TrafficSpawner', () => {
 
     cars.pop();
     pool.push(bike);
-    random.and.returnValue(0.10);
+    random.and.returnValue(0.20);
     expect(spawn()).toBe(bike);
     expect(SUPERBIKE_SOLID_PAINTS.some(hex => hex === bike.color)).toBeTrue();
     expect(repaint).toHaveBeenCalledOnceWith(bike.color);

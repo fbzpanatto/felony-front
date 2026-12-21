@@ -135,8 +135,8 @@ export class VehicleLongitudinal {
       // é idêntico ao anterior, então a dirigibilidade em velocidade não muda.
       let driftLoss = 0;
       if (vehicle.drifting) {
-        const deep = clamp((Math.abs(vehicle.slipAngle) - CONFIG.DRIFT_DEEP_ANGLE) / (5 * Math.PI / 180), 0, 1);
-        a -= speedSign * CONFIG.DRIFT_DEEP_DRAG * deep;
+        const deep = clamp((Math.abs(vehicle.slipAngle) - CONFIG.DRIFT_DEEP_ANGLE) / CONFIG.DRIFT_DEEP_RANGE, 0, 1);
+        a -= speedSign * CONFIG.DRIFT_DEEP_DRAG * deep * deep * (3 - 2 * deep);
       }
       if (vehicle.drifting && !ctl.handbrake) {
         const scrubLoss = CONFIG.DRIFT_SCRUB * Math.sin(Math.atan2(Math.abs(vehicle.lateral), vAbs));

@@ -1,4 +1,4 @@
-@let course = game.course;
+@let rules = game.rules;
 @let result = game.result();
 @if (game.screen() === 'list') {
   <main class="overlay">
@@ -9,8 +9,13 @@
       </header>
       <div class="layout">
         <section class="route">
-          <small>SP-123 · Serra completa</small>
-          <h2>Campos do Jordão</h2>
+          <div class="pair tracks" role="group" aria-label="Pista">
+            @for (track of tracks; track track.id) {
+              <button [attr.aria-pressed]="game.track() === track.id" (click)="game.chooseTrack(track.id)">{{ track.button }}</button>
+            }
+          </div>
+          <small>{{ game.mountain().label }} · {{ game.mountain().detail }}</small>
+          <h2>{{ game.mountain().name }}</h2>
           <div class="pair" role="group" aria-label="Sentido">
             <button [attr.aria-pressed]="game.direction() === 'down'" (click)="game.chooseDirection('down')">↘ Descida</button>
             <button [attr.aria-pressed]="game.direction() === 'up'" (click)="game.chooseDirection('up')">↗ Subida</button>
@@ -19,7 +24,7 @@
             @let road = game.routeInfo();
             <figure>
               <figcaption>Perfil de altitude <strong>{{ (road.length / 1000).toFixed(2).replace('.', ',') }} km</strong></figcaption>
-              <svg viewBox="0 0 320 84" aria-hidden="true">
+              <svg viewBox="0 0 320 84" preserveAspectRatio="none" aria-hidden="true">
                 <path [attr.d]="elevation.path + 'L320 84H0Z'" fill="#ed153425"/>
                 <path [attr.d]="elevation.path" stroke="#ff3954" stroke-width="2" fill="none"/>
               </svg>
@@ -29,7 +34,7 @@
               </div>
             </figure>
           } @else { <p role="status">{{ game.notice() || 'Carregando a serra…' }}</p> }
-          <p>{{ course.goal }}</p>
+          <p>{{ rules.goal }}</p>
           <p class="note">Avance com pelo menos 7° por 0,35 s. Alterne os lados em até 3 s para fazer combo. Batidas e giros cortam o combo. Termine em menos de 10 min para entrar no ranking.</p>
           <details class="note">
             <summary>Como ler o desempenho e a pontuação</summary>
@@ -37,7 +42,7 @@
             <p>A partir de 1% do percurso, a previsão de chegada mostra o tempo total se você mantiver o ritmo médio. O bônus de tempo entra na chegada.</p>
             <p>Pesos da fórmula por metro de drift válido: drift {{ weights.drift }}%, velocidade {{ weights.speed }}% e tempo {{ weights.time }}%. A participação nos pontos varia conforme a pilotagem.</p>
           </details>
-          <p class="note">Bronze {{ course.targets[0] }} · Prata {{ course.targets[1] }} · Ouro {{ course.targets[2] }}</p>
+          <p class="note">Bronze {{ rules.targets[0] }} · Prata {{ rules.targets[1] }} · Ouro {{ rules.targets[2] }}</p>
         </section>
         <section class="setup">
           @let car = game.vehicleEntry();
@@ -71,7 +76,7 @@
         <app-drift-leaders />
       </div>
       <footer>
-        <small>Marcos DER-SP · Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><br>Ortofotos IGC-SP 2023/2024 · Relevo Mapzen Terrain Tiles</small>
+        <small>@if (game.track() === 'sp123') { Marcos DER-SP · } @else { Km locais desde Yaseone · } Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><br>@if (game.track() === 'sp123') { Ortofotos IGC-SP 2023/2024 · } Relevo Mapzen Terrain Tiles</small>
         <button class="primary" #primary [disabled]="!game.mountainReady() || game.ghost.loading()" (click)="game.start()">Iniciar {{ game.direction() === 'down' ? 'descida' : 'subida' }}</button>
       </footer>
     </section>
@@ -80,10 +85,10 @@
   <div class="instruments">
     @if (game.cameraExperiment()) { <app-camera-hint style="--camera-hint-top: calc(var(--top) + 84px)" /> }
     @let road = game.roadHud();
-    <div class="road-hud" aria-label="Perfil da SP-123">
+    <div class="road-hud" [attr.aria-label]="'Perfil de ' + game.mountain().name">
       <svg viewBox="0 0 54 28" aria-hidden="true"><path d="M0 28 18 0 26 12 35 0 54 28H43L35 16 27 28 18 15 10 28Z"/></svg>
-      <div><strong>SP-123</strong> / {{ game.direction() === 'down' ? 'Descida' : 'Subida' }}
-        <div class="name">{{ course.name }}</div>
+      <div><strong>{{ game.mountain().label }}</strong> / {{ game.direction() === 'down' ? 'Descida' : 'Subida' }}
+        <div class="name">{{ game.mountain().name }}</div>
       </div>
       <div class="altitude">
         <span>{{ road && road.km !== null ? 'km ' + road.km.toFixed(2).replace('.', ',') : 'Fora da pista' }}</span>
@@ -106,7 +111,7 @@
       @for (points of [game.driftPoints()]; track points) {
         <strong>{{ formatPoints(points) }}</strong>
       } PTS
-      <div class="target">◆ Ouro <span>{{ formatPoints(course.targets[2]) }}</span></div>
+      <div class="target">◆ Ouro <span>{{ formatPoints(rules.targets[2]) }}</span></div>
     </div>
     <div class="details">
       @if (game.screen() === 'drive') {
@@ -148,7 +153,7 @@
   }
 } @else if (result) {
   <main class="overlay"><section class="panel result" aria-live="polite">
-    <small>{{ course.name }} · {{ game.vehicleEntry().name }}</small>
+    <small>{{ game.mountain().name }} · {{ game.vehicleEntry().name }}</small>
     <h1>{{ result.reason ? 'Prova interrompida' : result.stars ? medals[result.stars - 1] : 'Prova concluída' }}</h1>
     <b class="rating" [attr.aria-label]="result.stars + ' estrelas'">{{ '★'.repeat(result.stars) }}{{ '☆'.repeat(3 - result.stars) }}</b>
     <h2>{{ formatPoints(result.value) }} pts · {{ time(game.timeMs()) }}</h2>

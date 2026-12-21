@@ -19,7 +19,7 @@ describe('glb pop-up lids', () => {
   }
 
   it('keeps painted lids in sync when the hood is repainted and restored', () => {
-    const original = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const original = new THREE.MeshStandardMaterial({ color: 0xffffff, map: new THREE.Texture() });
     const variant = new THREE.MeshStandardMaterial({ color: 0x1f5fbf });
     variant.customProgramCacheKey = () => 'variant';
     const body = new THREE.Mesh(hood.geometry, original);
@@ -31,9 +31,17 @@ describe('glb pop-up lids', () => {
     sync();
     expect(lid.material.color.getHex()).toBe(0x1f5fbf);
     expect(lid.material.customProgramCacheKey()).toBe('variant');
+    const panda = original.clone();
+    panda.userData['popupLidColor'] = '#17181c';
+    body.material = panda;
+    sync();
+    expect(lid.material.color.getHex()).toBe(0x17181c);
+    expect(lid.material.map).toBeNull();
+    expect(body.material.map).toBe(original.map);
     body.material = original;
     sync();
     expect(lid.material.color.getHex()).toBe(0xffffff);
+    expect(lid.material.map).toBe(original.map);
   });
 
   it('reinforces the distant lens in place and follows the headlight switch', () => {

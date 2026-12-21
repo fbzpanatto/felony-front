@@ -2,10 +2,11 @@ const assert = require('node:assert/strict');
 const { driftAttempt } = require('../../../felony-backend/src/interfaces/drift.schemas.ts');
 const { VEHICLE_SPECS } = require('../../../felony-backend/src/seed/catalog.data.ts');
 const { replay } = require('../../../felony-backend/src/services/drift-replay.ts');
-const recordings = require('./sp123-recordings.json');
+const recordings = [...require('./sp123-recordings.json'), ...require('./haruna-recordings.json')];
 
 async function check() {
-  assert.deepEqual([...new Set(recordings.map(r => r.body.direction))].sort(), ['down','up']);
+  const courses = new Set(recordings.map(({ body }) => body.track + '/' + body.direction));
+  assert.deepEqual([...courses].sort(), ['haruna/down', 'haruna/up', 'sp123/down', 'sp123/up']);
   for (const recording of recordings) {
     const body = driftAttempt.parse(recording.body);
     const v = VEHICLE_SPECS.find(spec => spec.type === body.carId);
@@ -30,7 +31,7 @@ async function check() {
     assert.deepEqual(result, recording.expected);
     const incomplete = driftAttempt.parse({ ...body, inputs: body.inputs.slice(0, -1) });
     await assert.rejects(replay(incomplete, vehicle), { statusCode: 422, codigo: 'DRIFT_INVALID' });
-    console.log(body.direction, body.inputs.length, result);
+    console.log(body.track, body.direction, body.inputs.length, result);
   }
 }
 

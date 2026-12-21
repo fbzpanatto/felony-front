@@ -18,14 +18,16 @@ describe('Civil traffic rarity', () => {
       expect(Math.abs((base.get(type) ?? 0) - rate * 80)).toBeLessThan(1);
       expect(Math.abs((day.get(type) ?? 0) + (night.get(type) ?? 0) - rate * 160)).toBeLessThan(2);
     }
-    expect(day.get('ttrscup')).toBe(4);
-    expect(night.get('ttrscup')).toBe(12);
-    expect(day.get('superbike')).toBe(4);
-    expect(night.get('superbike')).toBe(12);
-    expect(day.get('ttrs')).toBe(40);
-    expect(night.get('ttrs')).toBe(40);
-    expect(day.get('dmc')).toBe(30);
-    expect(night.get('dmc')).toBe(10);
+    expect(day.get('ttrscup')).toBe(40);
+    expect(night.get('ttrscup')).toBe(120);
+    expect(day.get('superbike')).toBe(40);
+    expect(night.get('superbike')).toBe(120);
+    expect(day.get('ttrs')).toBe(120);
+    expect(night.get('ttrs')).toBe(120);
+    expect(day.get('dmc')).toBe(150);
+    expect(night.get('dmc')).toBe(50);
+    expect(base.get('bavarian')).toBe(140);
+    expect(base.get('kanjo')).toBe(200);
   });
 
   it('keeps stable street IDs eligible across midnight and switches at headlamp hours', () => {
@@ -39,16 +41,27 @@ describe('Civil traffic rarity', () => {
     }
   });
 
+  it('preserves the original heavy vehicle ranges for street stickers and road geometry', () => {
+    for (const [start, end, type] of [[74, 79, 'bus'], [79, 84, 'truck'], [84, 86, 'semi']] as const) {
+      expect(rosterType((start + 0.01) / 121)).toBe(type);
+      expect(rosterType((end - 0.01) / 121)).toBe(type);
+    }
+  });
+
   it('matches scheduled odds after filtering the fixed street roster', () => {
+    const roster = new Map<VehicleType, number>();
+    for (let i = 0; i < 100000; i++) {
+      const type = rosterType((i + 0.5) / 100000);
+      roster.set(type, (roster.get(type) ?? 0) + 1);
+    }
     for (const hour of [6, 18]) {
       const counts = new Map<VehicleType, number>();
       let eligible = 0;
-      for (let i = 0; i < 100000; i++) {
-        const type = rosterType((i + 0.5) / 100000);
-        for (let j = 0; j < 30; j++) {
-          if (!trafficAvailable(type, (j + 0.5) / 30, hour)) continue;
-          counts.set(type, (counts.get(type) ?? 0) + 1);
-          eligible++;
+      for (const [type, size] of roster) {
+        for (let j = 0; j < 3000; j++) {
+          if (!trafficAvailable(type, (j + 0.5) / 3000, hour)) continue;
+          counts.set(type, (counts.get(type) ?? 0) + size);
+          eligible += size;
         }
       }
       for (const [type, count] of distribution(hour)) {

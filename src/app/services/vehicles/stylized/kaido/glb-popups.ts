@@ -41,6 +41,12 @@ function lidMaterial(src: THREE.Material): THREE.Material {
   let m = lidMaterials.get(src);
   if (!m) {
     m = src.clone();
+    // Raised lids can span separate UV islands on the body atlas.
+    const color = src.userData['popupLidColor'];
+    if (m instanceof THREE.MeshStandardMaterial && typeof color === 'string') {
+      m.map = null;
+      m.color.set(color);
+    }
     m.onBeforeCompile = src.onBeforeCompile;
     m.customProgramCacheKey = src.customProgramCacheKey;
     Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });

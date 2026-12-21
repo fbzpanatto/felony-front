@@ -2,17 +2,17 @@ import type { ForestAssets } from '../../places/campos-town/forest-assets';
 import { onChunkView, refreshTileViews } from '../../graphics/chunk-view-cull';
 import { reliefMaterial, RELIEF_RANGE } from '../../places/campos-town/valley-haze';
 import * as THREE from 'three';
-import { groundHeight, mountainOrigin, type SerraDirection } from './campos-data';
-import { camposRoute } from './campos-route';
+import { mountainOrigin, type SerraDirection } from './campos-data';
+import { mountainRoute } from './campos-route';
 import { STATIC_SHADOW, markStaticShadowDirty } from '../../graphics/shadow-cache';
 import { roadChunks } from '../../places/real-road/real-road';
 import { disposeRoadTile, roadTile } from '../../places/real-road/road-mesh';
+import { tracks, type DriftTrack } from './mountain-tracks';
 
 const TILE = 160;
-const LABEL = 'SP-123';
 
-function build(direction: SerraDirection, short: boolean, materials: Record<string, THREE.Material>, assets?: ForestAssets) {
-  const route = camposRoute(direction, short), mesh = new THREE.Group();
+function build(track: DriftTrack, direction: SerraDirection, short: boolean, materials: Record<string, THREE.Material>, assets?: ForestAssets) {
+  const route = mountainRoute(track, direction, short), mesh = new THREE.Group();
   mesh.userData[STATIC_SHADOW] = true;
   const tiles = new Map<string, THREE.Group>();
   const chunks = roadChunks(route, (x, z) => Math.floor(x / TILE) + ',' + Math.floor(z / TILE));
@@ -78,7 +78,7 @@ function build(direction: SerraDirection, short: boolean, materials: Record<stri
       const localX = heights.getX(k), localZ = heights.getZ(k);
       const x = localX + ridges.position.x, z = localZ + ridges.position.z;
       const seam = Math.max(Math.abs(localX), Math.abs(localZ)) === TILE * 1.5;
-      heights.setY(k, seam ? route.terrainHeight(x, z) : groundHeight(x, z));
+      heights.setY(k, seam ? route.terrainHeight(x, z) : route.heightAt(x, z));
     }
     heights.needsUpdate = true;
     hills.computeVertexNormals();
@@ -88,7 +88,7 @@ function build(direction: SerraDirection, short: boolean, materials: Record<stri
     for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
       const key = i + ',' + j;
       let tile = tiles.get(key);
-      if (!tile) tile = roadTile(route, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials, LABEL,
+      if (!tile) tile = roadTile(route, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials, tracks[track].label,
         assets ? { assets, origin: mountainOrigin } : undefined, mountainOrigin);
       tiles.delete(key);
       tiles.set(key, tile);
@@ -106,15 +106,19 @@ function build(direction: SerraDirection, short: boolean, materials: Record<stri
 
 const stageCaches = new WeakMap<Record<string, THREE.Material>, Map<string, ReturnType<typeof build>>>();
 export function camposStage(direction: SerraDirection, short: boolean, materials: Record<string, THREE.Material>, assets?: ForestAssets) {
+  return mountainStage('sp123', direction, materials, assets, short);
+}
+
+export function mountainStage(track: DriftTrack, direction: SerraDirection, materials: Record<string, THREE.Material>, assets?: ForestAssets, short = false) {
   let cache = stageCaches.get(materials);
   if (!cache) {
     cache = new Map();
     stageCaches.set(materials, cache);
   }
-  const key = direction + short + Boolean(assets);
+  const key = track + direction + short + Boolean(assets);
   const existing = cache.get(key);
   if (existing) return existing;
-  const stage = build(direction, short, materials, assets);
+  const stage = build(track, direction, short, materials, assets);
   cache.set(key, stage);
   return stage;
 }

@@ -9,6 +9,22 @@ const stockThrottle = { keyboardThrottle: signal({ linearity: 0, saturation: 100
 const driver = () => new Vehicle('player', 'sedan', 0, { variant: 0 });
 
 describe('Shared driving and guarded motion', () => {
+  it('responds to short throttle taps in a drift without changing brake timing or dipping on exit', () => {
+    const controls = new DriveControls();
+    const player = driver();
+    const keys = { KeyW: true, KeyS: true };
+    player.drifting = true;
+    controls.read(0.05, keys, false, stockThrottle, player);
+    expect(controls.input.throttle).toBeGreaterThan(0.7);
+    expect(controls.input.brake).toBeCloseTo(1 / 3);
+    player.drifting = false;
+    controls.read(0.03, keys, false, stockThrottle, player);
+    expect(controls.input.throttle).toBe(1);
+    controls.read(dt, {}, false, stockThrottle, player);
+    controls.read(0.05, keys, false, stockThrottle, player);
+    expect(controls.input.throttle).toBeCloseTo(controls.input.brake);
+  });
+
   it('shares brake, steer, drift and nitro input with the stock vehicle', () => {
     const controls = new DriveControls();
     const player = driver();

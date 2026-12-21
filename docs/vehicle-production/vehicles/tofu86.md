@@ -2,6 +2,14 @@
 
 ## Current handoff
 
+The Panda GLB now has black pop-up headlamp lids matching the hood. The four solid finishes retain their body-colored lids. The local bench captured both lamp states and the full repaint cycle in `2026-12-21-lids`. The app type check and pop-up tests passed. Stage 4 awaits human review.
+
+## Earlier hood handoff
+
+The 2026-12-21 [Panda hood revision](../evidence/tofu86/2026-12-21-hood/capture.json) extends black paint to both panel seams when the GLB livery loads. The headlamp lids remain white. The TypeScript app check and the four-color repaint and restore check passed. Stage 4 awaits human review of the [hood](../evidence/tofu86/2026-12-21-hood/hood.png).
+
+## Earlier Panda handoff
+
 On 2026-12-21 the user requested the Panda livery and more detailed rear lamps. The special has a black hood, graphite rims and Japanese lettering on the right door. The four solid paints retain their original wheels. Existing vehicles without a saved paint still load in white. The revised rear lenses share the original body UVs and support braking, indicators and reverse. Wheel fit is unchanged.
 
 Stage 4 awaits human review. The [local captures](../evidence/tofu86/2026-12-21-panda/capture.json) cover the previous model, paint changes, lamp states, Organic City and the workshop.
@@ -28,6 +36,8 @@ On 2026-12-20 the user requested a wheel fit and proportion adjustment on the in
 | --- | --- | --- | --- |
 | External asset integration | Authorized | 2026-11-15, explicit user request quoted above | Corrected v2 GLB |
 | Panda livery and rear lamps | Awaiting review | 2026-12-21, user requested this revision | [Comparison and lamp states](../evidence/tofu86/2026-12-21-panda/capture.json) |
+| Full black hood | Awaiting review | 2026-12-21, user requested the special GLB finish only | [Paint comparison](../evidence/tofu86/2026-12-21-hood/paints.png) |
+| Black headlamp lids | Awaiting review | 2026-12-21, user requested matching lids on the special finish only | Local captures `2026-12-21-lids` |
 | In-game appearance | Awaiting review | No final visual approval yet | [Bench captures](../evidence/tofu86/2026-11-15-glb/capture.json) |
 
 ## Implementation and validation

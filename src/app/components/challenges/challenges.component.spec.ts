@@ -22,7 +22,7 @@ describe('Drift menu', () => {
     new DataView(data).setUint32(0, 4, true);
     const ghost = jasmine.createSpy('ghost').and.returnValue(of(data));
     const leaders = jasmine.createSpy('leaders').and.returnValue(of([
-      { username: 'Pilot', ghostId: 42, direction: 'down', track: 'sp123', score: 42, carId: 'bavarian', timeMs: 67 },
+      { username: 'Pilot', ghostId: 42, direction: 'down', track: 'haruna', score: 42, carId: 'bavarian', timeMs: 67 },
       { username: 'Legacy', ghostId: null, direction: 'down', track: 'sp123', score: 21, carId: 'kanjo', timeMs: 80 },
     ]));
     TestBed.configureTestingModule({ imports: [ChallengesComponent], providers: [
@@ -45,7 +45,7 @@ describe('Drift menu', () => {
       panel.querySelector<HTMLButtonElement>(selector)!.click();
       fixture.detectChanges();
     };
-    click('.route .pair button:last-child');
+    click('[aria-label="Sentido"] button:last-child');
     expect(game.direction()).toBe('up');
     expect(game.routeInfo().length).toBeGreaterThan(20000);
     const car = panel.querySelector('select')!;
@@ -67,6 +67,11 @@ describe('Drift menu', () => {
     expect(leaders).toHaveBeenCalledWith({ track: 'sp123', direction: 'up' });
     click('app-drift-leaders div button:nth-child(2)');
     expect(leaders).toHaveBeenCalledWith({ track: 'sp123', direction: 'up', carId: 'kanjo' });
+    click('.tracks button:last-child');
+    expect(game.track()).toBe('haruna');
+    expect(leaders).toHaveBeenCalledWith({ track: 'haruna', direction: 'up', carId: 'kanjo' });
+    click('.tracks button:first-child');
+    expect(game.track()).toBe('sp123');
     click('app-drift-leaders button:last-child');
     expect(leaders).toHaveBeenCalledWith(undefined);
     click('app-drift-leaders li:last-child .time');
@@ -77,6 +82,7 @@ describe('Drift menu', () => {
     click('app-drift-leaders .option');
     expect(ghost).toHaveBeenCalledOnceWith(42);
     expect(game.direction()).toBe('down');
+    expect(game.track()).toBe('haruna');
     expect(game.setup.car()).toBe('kanjo');
     await select.calls.mostRecent().returnValue;
     fixture.detectChanges();

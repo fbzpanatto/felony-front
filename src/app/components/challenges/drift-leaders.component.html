@@ -5,7 +5,7 @@
   <button [attr.aria-pressed]="mode() === 'general'" (click)="mode.set('general')">Geral</button>
 </div>
 <p>{{ mode() === 'general' ? 'Todos os carros e percursos' :
-  (mode() === 'car' ? game.vehicleEntry().name : 'Top 100 · SP-123') + ' · ' + (game.direction() === 'up' ? 'Subida' : 'Descida') }}</p>
+  (mode() === 'car' ? game.vehicleEntry().name : 'Top 100') + ' · ' + game.mountain().label + ' · ' + (game.direction() === 'up' ? 'Subida' : 'Descida') }}</p>
 @if (ghost.active(); as rival) {
   <button class="active" (click)="ghost.clear()">Ghost · {{ rival.username }} × Desativar</button>
 } @else if (ghost.loading()) {
@@ -28,7 +28,7 @@
       <li>
         <strong>{{ $index + 1 }}</strong>
         <span>{{ row.username }}
-          @if (mode() !== 'car') { <small>{{ names.get(row.carId) || row.carId }} · SP-123 {{ row.direction === 'up' ? '↗ Subida' : '↘ Descida' }}</small> }
+          @if (mode() !== 'car') { <small>{{ names.get(row.carId) || row.carId }} · {{ tracks[row.track].label }} {{ row.direction === 'up' ? '↗ Subida' : '↘ Descida' }}</small> }
         </span>
         <b>{{ row.score }} pts
           <button class="time" [attr.aria-expanded]="selected() === row"

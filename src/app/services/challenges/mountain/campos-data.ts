@@ -59,15 +59,15 @@ export function camposSurvey(direction: SerraDirection, short: boolean) {
   return short ? pilotSurveys[direction] : surveys[direction];
 }
 
-export function localAxis(axis: readonly (readonly number[])[]): number[][] {
-  return axis.map(([east, north]) => [east - roadMeters[0][0], roadMeters[0][1] - north]);
+export function localAxis(axis: readonly (readonly number[])[], anchor = roadMeters[0]): number[][] {
+  return axis.map(([east, north]) => [east - anchor[0], anchor[1] - north]);
 }
 
-export function groundHeight(x: number, z: number): number {
-  const [east, north, altitude] = roadMeters[0];
-  const { cols, rows, step, heights } = terrainGrid;
-  const u = Math.max(0, Math.min(cols - 1, (east + (x - mountainOrigin.x) - terrainGrid.x) / step));
-  const v = Math.max(0, Math.min(rows - 1, (north - (z - mountainOrigin.z) - terrainGrid.y) / step));
+export function groundHeight(x: number, z: number, anchor = roadMeters[0], grid = terrainGrid): number {
+  const [east, north, altitude] = anchor;
+  const { cols, rows, step, heights } = grid;
+  const u = Math.max(0, Math.min(cols - 1, (east + (x - mountainOrigin.x) - grid.x) / step));
+  const v = Math.max(0, Math.min(rows - 1, (north - (z - mountainOrigin.z) - grid.y) / step));
   const i = Math.min(cols - 2, Math.floor(u)), j = Math.min(rows - 2, Math.floor(v));
   const k = j * cols + i, fx = u - i, fz = v - j;
   const a = heights[k] + fx * (heights[k + 1] - heights[k]);

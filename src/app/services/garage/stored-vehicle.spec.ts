@@ -6,9 +6,10 @@ import { aplicarPontosPf, emptyUpgradeLevels, ganhoPf, mesclarBuilds, newStoredV
 describe('ganhoPf', () => {
   it('combines exponential and linear gains through the last PF', () => {
     expect(ganhoPf(0)).toBe(0);
-    expect(ganhoPf(10)).toBeCloseTo(0.03561, 4);
-    expect(ganhoPf(20, 0.18)).toBeCloseTo(0.08712832, 8);
-    expect(ganhoPf(30)).toBeCloseTo(0.07303, 4);
+    expect(ganhoPf(1, 0.22)).toBeCloseTo(0.00998691, 8);
+    expect(ganhoPf(10)).toBeCloseTo(0.04158, 4);
+    expect(ganhoPf(20, 0.22)).toBeCloseTo(0.11804546, 8);
+    expect(ganhoPf(30)).toBeCloseTo(0.07800, 4);
     for (let n = 1; n <= 100; n++) expect(ganhoPf(n)).toBeGreaterThan(ganhoPf(n - 1));
     expect(ganhoPf(100)).toBe(0.12);
     expect(ganhoPf(101)).toBe(0.12);
@@ -39,7 +40,7 @@ describe('aplicarPontosPf', () => {
         for (const key of ['grip', 'maxLateralG', 'accel', 'brake'] as const) {
           const control = key === 'grip' || key === 'maxLateralG';
           const factory = police ? 1 : control ? 1.2 : 1.15;
-          expect(spec[key] / base[key]).toBeCloseTo(factory * (1 + (control ? 0.12 : 0.18) * progress), 10);
+          expect(spec[key] / base[key]).toBeCloseTo(factory * (1 + (control ? 0.12 : 0.22) * progress), 10);
         }
         expect(spec.maxSpeed).toBe(base.maxSpeed);
         expect(spec.hp).toBe(base.hp);

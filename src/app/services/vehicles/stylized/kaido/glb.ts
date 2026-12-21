@@ -595,6 +595,8 @@ export const APEX_GLB: GlbConfig = {
 const TOFU_HEADS: readonly Zone[] = [0.114, 0.12, 0.126, 0.132, 0.138, 0.144, 0.15].flatMap((x): Zone[] => [[x, 0.076, 0.468, 0.008], [-x, 0.076, 0.468, 0.008]]);
 const graphiteRim = WHEEL_MATERIALS[1].clone();
 graphiteRim.color.setHex(0x46494e);
+const PANDA_LIVERY = 'assets/cars/tofu86/panda.jpg';
+const PANDA_BLACK = '#17181c';
 export const TOFU_GLB: GlbConfig = {
   url: 'assets/cars/tofu86/model.glb',
   lenses: false,
@@ -617,7 +619,7 @@ export const TOFU_GLB: GlbConfig = {
   paintMap: 'assets/cars/tofu86/paint-mask.png',
   factoryPaint: FIXED_COLORS.tofu86![0],
   variants: FIXED_COLORS.tofu86,
-  liveries: { [SPECIAL_PAINTS.tofu86]: 'assets/cars/tofu86/panda.jpg' },
+  liveries: { [SPECIAL_PAINTS.tofu86]: PANDA_LIVERY },
   liveryRims: { color: SPECIAL_PAINTS.tofu86, materials: [WHEEL_MATERIALS[0], graphiteRim, WHEEL_MATERIALS[2]] },
   keepZones: [...TOFU_HEADS, [0.132, 0.074, 0.46, 0.03], [-0.132, 0.074, 0.46, 0.03]],
   rim: 'eight',
@@ -1190,7 +1192,17 @@ const liveryTextures = new Map<string, THREE.Texture>();
 async function loadLivery(url: string): Promise<void> {
   if (liveryTextures.has(url)) return;
   try {
-    const source = await new THREE.TextureLoader().loadAsync(url);
+    const source: THREE.Texture<HTMLImageElement | HTMLCanvasElement> = await new THREE.TextureLoader().loadAsync(url);
+    if (url === PANDA_LIVERY) {
+      const ctx = uvCanvas(1024);
+      ctx.drawImage(source.image, 0, 0);
+      ctx.fillStyle = PANDA_BLACK;
+      ctx.fill(new Path2D('M766 514 L815 530 L980 530 L1024 514 L1016 651 L1014 691 L979 695 L817 695 L782 691 L779 651 Z'));
+      ctx.fill(new Path2D('M290 714 L313 709 L344 707 L343 759 L310 764 L286 764 Z M348 714 L372 714 L404 719 L405 771 L374 769 L351 763 Z'));
+      ctx.fillRect(807, 690, 32, 10);
+      ctx.fillRect(957, 690, 32, 10);
+      source.image = ctx.canvas;
+    }
     liveryTextures.set(url, url === BAVARIAN_LIVERY ? decodeLivery(source) : source);
   } catch (error) {
     console.warn('GLB livery could not load', url, error);
@@ -1208,6 +1220,7 @@ function liveryMaterial(src: THREE.MeshStandardMaterial, url: string): THREE.Mes
   tex.anisotropy = src.map!.anisotropy;
   mat = src.clone();
   mat.map = tex;
+  if (url === PANDA_LIVERY) mat.userData['popupLidColor'] = PANDA_BLACK;
   liveryMaterials.set(key, mat);
   return mat;
 }

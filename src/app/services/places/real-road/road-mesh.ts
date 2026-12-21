@@ -449,7 +449,7 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip, forest?: MountainForest, post?: GuardPost,
   origin: SerraOrigin | undefined = forest?.origin): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
-  const mountain = label === 'SP-123';
+  const mountain = label === 'SP-123' || label === 'Rota 33';
   const illustrated = mountain || label === 'SP-070';
   const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials, mountain));
   yield;
@@ -471,7 +471,7 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   if (plants && forest) forestSector(root, landscape, plants, forest.assets, 1, forest.highway, illustrated);
   tile.add(ground.mesh, landscape);
   if (illustrated) {
-    if (mountain && inSerraPilot(rect, origin)) yield* mountSerraPilot(root, tile, rect, road, local, ground, STEP, origin);
+    if (label === 'SP-123' && inSerraPilot(rect, origin)) yield* mountSerraPilot(root, tile, rect, road, local, ground, STEP, origin);
     else mountSerraMeadow(root, ground.mesh, origin);
     yield* mountSlopeGrass(root, { road, rect, floor: ground.floor, origin });
   }

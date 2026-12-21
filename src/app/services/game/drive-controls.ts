@@ -3,12 +3,17 @@ import type { VehicleControls } from '../../models/vehicle-physics';
 import type { Vehicle } from '../../models/vehicle';
 import type { Throttle } from '../challenges/drift-run';
 
+function pedalTime(base: number, linearity: number): number {
+  return (base + linearity * (100 - base) / 100) / 100;
+}
+
 export class DriveControls {
   boost = 100;
   boostExhausted = false;
   boosting = false;
   readonly input: VehicleControls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   private throttleHeldFor = 0;
+  private throttleTime = 0;
   private brakeHeldFor = 0;
 
   reset(): void {
@@ -19,22 +24,25 @@ export class DriveControls {
   }
 
   read(dt: number, keys: Readonly<Record<string, boolean>>, onFoot: boolean,
-    settings: { keyboardThrottle(): Throttle }, player: Pick<Vehicle, 'usesDriftBrake'>): void {
+    settings: { keyboardThrottle(): Throttle }, player: Pick<Vehicle, 'usesDriftBrake' | 'drifting'>): void {
     const { linearity, saturation, steer = 0 } = settings.keyboardThrottle();
     const wheel = (keys['ArrowLeft'] || keys['KeyA'] ? 1 : 0) - (keys['ArrowRight'] || keys['KeyD'] ? 1 : 0);
     const turn = dt / ((CONFIG.STEER_BASE_LINEARITY + steer * (100 - CONFIG.STEER_BASE_LINEARITY) / 100) / 100);
     this.input.steer += Math.max(-turn, Math.min(turn, wheel - this.input.steer));
-    const ramp = CONFIG.THROTTLE_BASE_LINEARITY + linearity * (100 - CONFIG.THROTTLE_BASE_LINEARITY) / 100;
     if (!onFoot && (keys['ArrowUp'] || keys['KeyW'])) {
+      if (this.throttleHeldFor === 0) {
+        const base = player?.drifting ? CONFIG.DRIFT_THROTTLE_LINEARITY : CONFIG.THROTTLE_BASE_LINEARITY;
+        this.throttleTime = pedalTime(base, linearity);
+      }
       this.throttleHeldFor = Math.min(1, this.throttleHeldFor + dt);
-      const progress = ramp === 0 ? 1 : Math.min(1, this.throttleHeldFor / (ramp / 100));
+      const progress = this.throttleTime === 0 ? 1 : Math.min(1, this.throttleHeldFor / this.throttleTime);
       this.input.throttle = progress * saturation / 100;
     } else {
       this.throttleHeldFor = 0;
       this.input.throttle = 0;
     }
     this.brakeHeldFor = keys['ArrowDown'] || keys['KeyS'] ? Math.min(1, this.brakeHeldFor + dt) : 0;
-    this.input.brake = this.brakeHeldFor > 0 ? Math.min(1, this.brakeHeldFor / (ramp / 100)) : 0;
+    this.input.brake = this.brakeHeldFor > 0 ? Math.min(1, this.brakeHeldFor / pedalTime(CONFIG.THROTTLE_BASE_LINEARITY, linearity)) : 0;
     this.input.handbrake = !!keys['Space'];
     this.boosting = !!(keys['ShiftLeft'] || keys['ShiftRight']) && this.boost > 0 && !this.boostExhausted && !onFoot
       && this.input.throttle > 0 && (!this.input.handbrake || player.usesDriftBrake);

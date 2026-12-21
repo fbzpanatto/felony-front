@@ -2,7 +2,7 @@ import type { Vector2 } from 'three';
 import { driftAssist, terrainGrip, VehicleLongitudinal } from './vehicle-longitudinal';
 import { WeightTransfer } from './weight-transfer';
 import { rearWheelspin } from './drift-wheelspin';
-import { driftLateralSpeed } from './drift-axles';
+import { driftExitWeight, driftLateralSpeed } from './drift-axles';
 import { differentialCarry, differentialFwdUndersteer, differentialPowerSlip, differentialSpin, differentialTurn } from './differential';
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
@@ -245,9 +245,8 @@ export class VehiclePhysics {
         if (S.drivetrain === 'fwd') yaw *= 1 - CONFIG.FWD_POWER_UNDERSTEER * combinedLoad * differentialFwdUndersteer(lock);
       }
     }
-    if ((vehicle.drifting || (this.driftRecoverT > 0 && !this.driftContact.blocked)) && yaw * vehicle.lateral > 0) {
-      const response = vehicle.drifting ? CONFIG.DRIFT_COUNTER_RESPONSE : 0;
-      yaw *= 1 - (1 - response) * Math.min(1, Math.abs(vehicle.lateral) / 2);
+    if (vehicle.drifting && yaw * vehicle.lateral > 0) {
+      yaw *= 1 - (1 - CONFIG.DRIFT_COUNTER_RESPONSE) * Math.min(1, Math.abs(vehicle.lateral) / 2);
     }
     if (vehicle.role === 'player' && S.cls === 'car' && vehicle.driftSpinT <= 0 && vAbs > 2) {
       const reversingYaw = yaw * this.steeringYawRate < 0;
@@ -278,11 +277,10 @@ export class VehiclePhysics {
       vehicle.driftKickT -= dt;
       vehicle.angle += vehicle.driftSide * CONFIG.DRIFT_KICK * this.driftChar(vehicle).kick * (1 - vehicle.driftKickT / CONFIG.DRIFT_KICK_TIME) * yawScale * dt;
     }
-    const fx = Math.sin(vehicle.angle), fz = Math.cos(vehicle.angle);
-    const rx = fz, rz = -fx;
+    let fx = Math.sin(vehicle.angle), fz = Math.cos(vehicle.angle);
 
     let vf = vehicle.vel.x * fx + vehicle.vel.y * fz;
-    const initialLateral = vehicle.vel.x * rx + vehicle.vel.y * rz;
+    const initialLateral = vehicle.vel.x * fz - vehicle.vel.y * fx;
     let vl = initialLateral;
     if (vehicle.drifting && before > 0 && vehicle.speed < before) {
       // Keeping all lateral momentum while slowing can turn a controlled slide into a spin.
@@ -321,7 +319,7 @@ export class VehiclePhysics {
     if (!vehicle.drifting) {
       if (wasDrifting && vehicle.traumaTimer <= 0) {
         this.driftRecoverT = CONFIG.DRIFT_GRIP_RECOVER;
-        this.exitYaw = (this.driftYawRate * vehicle.driftCarry - vehicle.driftSide * CONFIG.DRIFT_EXIT_SNAP * Math.max(0, -into)) * yawScale;
+        this.exitYaw = this.driftYawRate * vehicle.driftCarry * yawScale;
         this.exitEase = vehicle.role === 'player' && S.cls === 'car';
         this.exitRate = clamp(dt > 0 ? (Math.abs(previousSlip) - Math.abs(slipSigned)) / dt : 0, CONFIG.DRIFT_EXIT_SLIP_RATE / 4, CONFIG.DRIFT_EXIT_SLIP_RATE);
       }
@@ -362,14 +360,30 @@ export class VehiclePhysics {
       this.driftRecoverT = Math.max(0, this.driftRecoverT - dt * rate);
     }
     const lateralTarget = powerSlipAngle > 0 ? -Math.sign(yaw) * vehicle.speed * Math.sin(powerSlipAngle) : 0;
-    if (dt > 0 && vehicle.drifting && vehicle.role === 'player' && S.cls === 'car') {
-      const bodyRate = (vehicle.angle - startAngle) / dt + this.driftYawRate * vehicle.driftCarry * yawScale;
-      const limit = (S.maxLateralG || 0.8) * surfaceGrip * 9.81;
-      vl = driftLateralSpeed(vf, vl, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip * frontBalance, grip * rearBalance, limit * this.load.cornerGrip, dt, frontShift);
-    } else {
+    let axleWeight = 0;
+    if (dt > 0 && vehicle.role === 'player' && S.cls === 'car') {
+      if (vehicle.drifting) axleWeight = 1;
+      else if (this.driftRecoverT > 0 && !this.driftContact.blocked) axleWeight = driftExitWeight(slipSigned, ease);
+    }
+    const lateral = vl;
+    if (axleWeight < 1) {
       const rearGrip = grip * rearBalance * (1 - frontShift) * this.load.cornerGrip;
       const lateralRetention = Math.exp(-rearGrip * dt);
-      vl = vl * lateralRetention + lateralTarget * (1 - lateralRetention);
+      vl = lateral * lateralRetention + lateralTarget * (1 - lateralRetention);
+    }
+    if (axleWeight > 0) {
+      const bodyRate = (vehicle.angle - startAngle) / dt + this.driftYawRate * vehicle.driftCarry * yawScale;
+      const limit = (S.maxLateralG || 0.8) * surfaceGrip * 9.81 * this.load.cornerGrip;
+      const axleSpeed = driftLateralSpeed(vf, lateral, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip * frontBalance, grip * rearBalance, limit, dt, frontShift);
+      vl = axleWeight === 1 ? axleSpeed : vl + (axleSpeed - vl) * axleWeight;
+      if (vehicle.drifting && poweredRear && vehicle.driveForce > 0) {
+        // Rotate the velocity basis with the body so drive cannot add speed twice.
+        const drive = Math.min(vehicle.driveForce / vehicle.mass, limit);
+        const turnShare = driftThrottle * clamp(-CONFIG.DRIFT_POWER_TURN * vl / Math.max(1, Math.abs(vf)), -1, 1);
+        vehicle.angle += drive * turnShare * dt / vAbs;
+        fx = Math.sin(vehicle.angle);
+        fz = Math.cos(vehicle.angle);
+      }
     }
     if (transfer) {
       const longitudinal = (vehicle.speed - before) / dt + 9.81 * grade;
@@ -385,7 +399,8 @@ export class VehiclePhysics {
       const shape = into >= 0 ? CONFIG.DRIFT_NEUTRAL + 0.45 * into : CONFIG.DRIFT_NEUTRAL + (CONFIG.DRIFT_NEUTRAL - CONFIG.DRIFT_COUNTER) * into;
       const target = vehicle.driftSide * CONFIG.DRIFT_ANGLE * character.angle * (0.6 + 0.6 * driftThrottle) * shape;
       // Mola + amortecedor no giro da carroceria: o embalo do contra-esterço passa a traseira para o outro lado.
-      const pull = CONFIG.DRIFT_STIFFNESS * clamp(target - slipSigned, -CONFIG.DRIFT_ANGLE, CONFIG.DRIFT_ANGLE);
+      const counter = Math.max(0, -into - 0.5);
+      const pull = CONFIG.DRIFT_STIFFNESS * (1 + counter) * clamp(target - slipSigned, -CONFIG.DRIFT_ANGLE, CONFIG.DRIFT_ANGLE);
       this.driftYawRate += (pull - CONFIG.DRIFT_DAMPING * this.driftYawRate) * dt + (pitching ? vehicle.driftSide * CONFIG.DRIFT_LIFT_KICK * Math.max(0, frontShift - this.lastFrontShift) : 0);
       vehicle.angle += this.driftYawRate * vehicle.driftCarry * yawScale * dt;
     }
@@ -406,8 +421,8 @@ export class VehiclePhysics {
 
     // Fast throttle taps must not pump the slide: the lift kick recharges only after the nose settles back.
     this.lastFrontShift = frontShift > this.lastFrontShift ? frontShift : this.lastFrontShift + (frontShift - this.lastFrontShift) * (1 - Math.exp(-dt / CONFIG.DRIFT_LIFT_RECHARGE));
-    vehicle.vel.x = fx * vf + rx * vl;
-    vehicle.vel.y = fz * vf + rz * vl;
+    vehicle.vel.x = fx * vf + fz * vl;
+    vehicle.vel.y = fz * vf - fx * vl;
 
     if (adapter?.canMove) {
       const angle = vehicle.angle;

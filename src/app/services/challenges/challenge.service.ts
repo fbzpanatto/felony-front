@@ -22,23 +22,28 @@ import { DriftSetup, driftCars } from './drift-setup';
 import { Attempt } from './attempt';
 import { challengeVehicleSpec } from './challenge-vehicle';
 import { courseMarkers } from './course-markers';
-import { loadCampos, camposSurvey, localAxis, mountainOrigin, type SerraDirection } from './mountain/campos-data';
-import { camposChallenge, type MountainRoute } from './mountain/campos-route';
+import { mountainOrigin, type SerraDirection } from './mountain/campos-data';
+import { driftRules, type MountainRoute } from './mountain/campos-route';
 import { roadBends } from '../places/real-road/real-road';
-import { camposStage } from './mountain/campos-scene';
+import { loadTrack, mountainSurvey, tracks, type DriftTrack } from './mountain/mountain-tracks';
+import { mountainStage } from './mountain/campos-scene';
 
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
 
 @Injectable({ providedIn: 'root' })
 export class ChallengeService {
   readonly screen = signal<Screen>('closed');
+  readonly track = signal<DriftTrack>('sp123');
+  readonly mountain = computed(() => tracks[this.track()]);
   readonly direction = signal<SerraDirection>('down');
   readonly roadHud = signal<ReturnType<MountainRoute['telemetry']>>(null);
   readonly mountainReady = signal(false);
+  readonly survey = computed(() => this.mountainReady() ? mountainSurvey(this.track(), this.direction()) : null);
   readonly routeInfo = computed(() => {
-    if (!this.mountainReady()) return { startKm: 0, endKm: 0, length: 0 };
-    const { startKm, endKm, axisXY } = camposSurvey(this.direction(), false).properties;
-    return { startKm, endKm, length: roadBends(localAxis(axisXY), mountainOrigin).length };
+    const survey = this.survey();
+    if (!survey) return { startKm: 0, endKm: 0, length: 0 };
+    const { startKm, endKm } = survey.properties;
+    return { startKm, endKm, length: roadBends(survey.bendAxis, mountainOrigin, survey.bendNodes).length };
   });
   private mountainSky?: Pick<THREE.Scene, 'background' | 'fog'>;
   private forest?: ForestAssets;
@@ -48,8 +53,8 @@ export class ChallengeService {
     const y = road.offset > road.radius ? gutterHeight(road.height, x, z, route.gutterProbe) : road.height;
     return { y, grass: road.offset > road.radius && y === road.height };
   };
-  private stage?: ReturnType<typeof camposStage>;
-  readonly course = camposChallenge;
+  private stage?: ReturnType<typeof mountainStage>;
+  readonly rules = driftRules;
   private readonly catalog = inject(CatalogService);
   readonly ghost = inject(DriftGhost);
   readonly ranking = inject(DriftRanking);
@@ -102,19 +107,35 @@ export class ChallengeService {
   private countdown = 3;
   private accum = 0;
 
-  open(): void {
+  chooseTrack(track: DriftTrack): void {
+    if (this.track() === track) return;
+    this.ghost.clear();
+    this.mountainReady.set(false);
+    this.track.set(track);
+    this.notice.set('');
+    this.prepareTrack();
+  }
+
+  private prepareTrack(): void {
+    const track = this.track();
     if (!this.mountainReady()) {
-      void Promise.all([loadCampos(), mountainAssets()]).then(([, assets]) => {
+      void Promise.all([loadTrack(track), mountainAssets()]).then(([, assets]) => {
+        if (track !== this.track()) return;
         this.forest = assets ?? undefined;
         this.mountainReady.set(true);
       }).catch(() => {
+        if (track !== this.track()) return;
         this.notice.set('Falha ao carregar a serra. Reabra o desafio para tentar de novo.');
       });
     } else if (!this.forest) {
       void mountainAssets().then(assets => { if (assets) this.forest = assets; });
     }
+  }
+
+  open(): void {
     this.clearCar();
     this.notice.set('');
+    this.prepareTrack();
     this.audio.aplicarPausa(true);
     this.screen.set('list');
   }
@@ -136,7 +157,7 @@ export class ChallengeService {
   start(): void {
     if (!this.mountainReady() || this.ghost.loading()) return;
     this.clearCar();
-    this.stage = camposStage(this.direction(), false, this.graphics.mat, this.forest);
+    this.stage = mountainStage(this.track(), this.direction(), this.graphics.mat, this.forest);
     const route = this.stage.route.course;
     this.notice.set('');
     const scene = this.graphics.scene;
@@ -145,7 +166,7 @@ export class ChallengeService {
     scene.background = scene.fog.color;
     scene.add(this.stage.mesh);
 
-    this.markers = courseMarkers(route, 10);
+    this.markers = courseMarkers(route, this.mountain().markerInterval);
     const heights = this.stage.route.heights;
     this.markers.children.forEach(gate => gate.position.y = heights[gate.userData['gate'] + 1]);
     this.graphics.scene.add(this.markers);
@@ -153,7 +174,7 @@ export class ChallengeService {
     const { id, livery } = this.vehicleEntry();
     this.run = new DriftRun(this.stage.route, id, this.vehicleSpec(), this.settings.keyboardThrottle(), livery);
     const { car } = this.run;
-    this.ranking.start({ track: 'sp123', direction: this.direction(), carId: id }, this.setup.levels(), this.run);
+    this.ranking.start({ track: this.track(), direction: this.direction(), carId: id }, this.setup.levels(), this.run);
     this.timeMs.set(0);
     this.roadHud.set(this.stage.route.telemetry(...route.start));
     this.factory.createMesh(car, this.graphics.scene);
@@ -191,7 +212,7 @@ export class ChallengeService {
   private showGates(next: number): void {
     const gates = this.markers?.children;
     if (!gates) return;
-    const ahead = 20;
+    const ahead = this.mountain().markerInterval * 2;
     gates.forEach(gate => {
       const index = gate.userData['gate'] as number;
       gate.visible = index >= next && index <= next + ahead;
