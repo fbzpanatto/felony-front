@@ -114,6 +114,7 @@ export interface TownRoad {
   walkWidth: (s: RoadSection, side: -1 | 1) => number;
   laneCount: (s: RoadSection) => number;
   stripe: (s: RoadSection, offset: number) => boolean;
+  paved: (x: number, z: number) => boolean;
   laneWidth: (s: RoadSection) => number;
   skipEdge: (s: RoadSection, side: -1 | 1) => boolean;
 }
@@ -127,10 +128,6 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   const paint = new TownEdgePaint();
   const corners = new TownCorners(pack, blocked, paint);
   const caps = new Map<number, RoadSection>();
-  const cap = (node: number, s: RoadSection) => {
-    const radius = Math.min(s.radius, pack.capRadius(node));
-    if (radius > (caps.get(node)?.radius ?? 0)) caps.set(node, { ...s, radius });
-  };
   const skipEdge = (s: RoadSection, side: -1 | 1) => !!((blocked.get(s) ?? 0) & (side < 0 ? 1 : 2));
   const halo = 64;
   const runs: RoadSection[][] = [];
@@ -163,7 +160,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       continue;
     }
     if (local) sections.push(prev);
-    if (local && a.junction) cap(span.a, prev);
+    if (local && a.junction && prev.radius > (caps.get(span.a)?.radius ?? 0)) caps.set(span.a, prev);
     for (let i = 1; i <= count; i++) {
       const next = section(a, b, span, length, i, count, grade);
       if (local) {
@@ -177,7 +174,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       pending.push([prev, next, local, !!fork && prev.p.z > -73, span.road.lanes === 4]);
       prev = next;
     }
-    if (local && b.junction) cap(span.b, prev);
+    if (local && b.junction && prev.radius > (caps.get(span.b)?.radius ?? 0)) caps.set(span.b, prev);
   }
   roundInnerKerbs(runs);
   for (const [a, b, local, median, boulevard] of pending) {
@@ -232,6 +229,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   } : grade.at;
   return { level, sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
     laneCount: s => widths.get(s)!.road.lanes, laneWidth: s => widths.get(s)?.laneWidth ?? 0,
+    paved: (x, z) => pack.clearance(x, z) <= 0,
     // Streets laid over each other (an avenue merged onto its midline beside its own carriageways) paint once.
     stripe: (s, offset) => {
       const span = widths.get(s);

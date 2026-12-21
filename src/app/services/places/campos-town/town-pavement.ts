@@ -22,6 +22,17 @@ export function* townPavement(group: THREE.Group, road: TownRoad, support: TownD
   return meshes;
 }
 
+// The junction disc spans the widest arm but stops at the kerb, where a wide arm ends square.
+function clipped(road: TownRoad, p: { x: number; z: number }, cx: number, cz: number, reach: number): number {
+  if (road.paved(p.x + cx*reach, p.z + cz*reach)) return reach;
+  let inside = 0, outside = reach;
+  for (let k = 0; k < 8; k++) {
+    const mid = (inside + outside) / 2;
+    if (road.paved(p.x + cx*mid, p.z + cz*mid)) inside = mid; else outside = mid;
+  }
+  return inside;
+}
+
 export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: TownAccess) {
   const meshes = [yield* pavementSteps(road, road.spans, road.skipEdge, { ...road, access })];
   yield;
@@ -37,8 +48,9 @@ export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: 
       const start = vertices.length / 3;
       for (let i = 0; i < 32; i++) {
         const angle = Math.PI * i / 16;
-        const x = p.x + radius * ring/rings * Math.cos(angle);
-        const z = p.z + radius * ring/rings * Math.sin(angle);
+        const reach = clipped(road, p, Math.cos(angle), Math.sin(angle), radius * ring/rings);
+        const x = p.x + reach * Math.cos(angle);
+        const z = p.z + reach * Math.sin(angle);
         vertices.push(x,road.level(x,z),z);
         asphalt.toArray(colors, colors.length);
         const a = start+i, b = start+(i+1)%32;
