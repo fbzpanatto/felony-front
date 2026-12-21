@@ -40,7 +40,38 @@ export function factoryTint(pixels: Uint8ClampedArray, weights: Uint8ClampedArra
 export const factoryTints = new WeakMap<THREE.Texture, THREE.Color>();
 const atlases = new WeakMap<THREE.Texture, THREE.DataTexture>();
 
-export function paintAtlas(map: THREE.Texture, mask: THREE.Texture): THREE.DataTexture {
+export function decodeLivery(source: THREE.Texture): THREE.Texture {
+  const image = source.image as HTMLImageElement;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return source;
+  try {
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+    const map = new THREE.DataTexture(new Uint8Array(pixels.buffer), image.width, image.height);
+    map.magFilter = source.magFilter;
+    map.minFilter = source.minFilter;
+    map.generateMipmaps = source.generateMipmaps;
+    map.needsUpdate = true;
+    return map;
+  } catch {
+    return source;
+  }
+}
+
+// Graphic liveries need independent shading. Zero preserves trim, other values carry linear paint brightness.
+function packShadedAtlas(base: Uint8ClampedArray, mask: Uint8ClampedArray): Uint8Array {
+  const pixels = new Uint8Array(base.buffer);
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (mask[i]) pixels[i] = pixels[i + 1] = pixels[i + 2] = 0;
+    pixels[i + 3] = mask[i];
+  }
+  return pixels;
+}
+
+export function paintAtlas(map: THREE.Texture, mask: THREE.Texture, shaded = false, baked?: ImageData): THREE.DataTexture {
   const cached = atlases.get(map);
   if (cached) return cached;
   const base = map.image as CanvasImageSource & { width: number; height: number };
@@ -51,8 +82,9 @@ export function paintAtlas(map: THREE.Texture, mask: THREE.Texture): THREE.DataT
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(base, 0, 0, width, height);
-  const pixels = ctx.getImageData(0, 0, width, height).data;
+  const reuse = baked?.width === width && baked.height === height;
+  if (!reuse) ctx.drawImage(base, 0, 0, width, height);
+  const pixels = reuse ? baked.data : ctx.getImageData(0, 0, width, height).data;
   if (mask instanceof THREE.DataTexture) {
     const { data, width: w, height: h } = mask.image;
     if (!data) throw new Error('GLB paint mask has no pixels');
@@ -71,8 +103,8 @@ export function paintAtlas(map: THREE.Texture, mask: THREE.Texture): THREE.DataT
   }
   // Pack the retained colour and paint luminance before filtering so a lens cannot pick up the old paint.
   const weights = ctx.getImageData(0, 0, width, height).data;
-  const tex = new THREE.DataTexture(packPaintAtlas(pixels, weights), width, height);
-  const tint = factoryTint(pixels, weights);
+  const tex = new THREE.DataTexture(shaded ? packShadedAtlas(pixels, weights) : packPaintAtlas(pixels, weights), width, height);
+  const tint = shaded ? null : factoryTint(pixels, weights);
   if (tint) factoryTints.set(tex, tint);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = map.wrapS;

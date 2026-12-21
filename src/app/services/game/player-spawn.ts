@@ -1,12 +1,13 @@
 import { PILOT_SITE } from '../../models/viaduct';
 import { CONFIG } from '../../models/constants';
 import { VehicleType } from '../../models/types';
-import { SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
+import { hasSpecialPaint, SPECIAL_PAINTS, SUPERBIKE_SOLID_PAINTS, VEHICLE_PAINTS } from '../../models/vehicle-paints';
 import { Vehicle } from '../../models/vehicle';
 import { GameStateService } from '../game-state.service';
 import { GarageService } from '../garage.service';
 import { homeMarkerSpot } from '../city/service-markers';
 import { FIXED_COLORS, fixedCarPaint } from '../vehicles/factory/vehicle-mix';
+import { repaintBodyKit } from '../vehicles/stylized/body-kits/live';
 import { repaintRig } from '../vehicles/stylized/kaido/glb';
 
 export function createPlayerVehicle(
@@ -19,7 +20,10 @@ export function createPlayerVehicle(
 ): Vehicle {
   const fallback = vehicleType === 'superbike' && !SUPERBIKE_SOLID_PAINTS.some(c => c === color)
     ? SUPERBIKE_SOLID_PAINTS[0] : color;
-  const paint = fixedCarPaint(vehicleType) ?? garage.getStoredCar(instanceId)?.paint ?? fallback;
+  const stored = garage.getStoredCar(instanceId);
+  const paint = hasSpecialPaint(vehicleType)
+    ? stored?.paint ?? (stored && vehicleType !== 'tofu86' ? SPECIAL_PAINTS[vehicleType] : VEHICLE_PAINTS[vehicleType][0])
+    : fixedCarPaint(vehicleType) ?? stored?.paint ?? fallback;
   return new Vehicle('player', vehicleType, paint, {
     player: true,
     customSpec: garage.getModifiedVehicleSpec(instanceId) || garage.getBaseVehicleSpec(vehicleType),
@@ -36,7 +40,10 @@ export function workshopRepaint(garage: GarageService, player: Vehicle, rand: ()
   const hex = palette[Math.floor(rand() * palette.length)];
   if (!player.body || !repaintRig(player.body, hex)) return;
   player.color = hex;
-  if (player.instanceId) garage.salvarPintura(player.instanceId, hex);
+  if (player.instanceId) {
+    garage.salvarPintura(player.instanceId, hex);
+    repaintBodyKit(player);
+  }
 }
 
 export function resolveStartVehicleType(garage: GarageService, instanceId: string): VehicleType {

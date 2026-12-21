@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
+import { BAVARIAN_SPECIAL, VEHICLE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
 import { Vehicle } from '../../models/vehicle';
 import { GarageService } from '../garage.service';
 import { FIXED_COLORS } from '../vehicles/factory/vehicle-mix';
@@ -48,9 +48,20 @@ describe('workshopRepaint', () => {
     }
   });
 
+  it('only selects solid Bavarian paints during an escape', () => {
+    const garage = jasmine.createSpyObj<GarageService>('GarageService', ['salvarPintura']);
+    const choices = VEHICLE_PAINTS.bavarian;
+    for (const [i, color] of choices.entries()) {
+      const { v, painted } = car(BAVARIAN_SPECIAL, true);
+      v.type = 'bavarian';
+      workshopRepaint(garage, v, () => (i + 0.5) / choices.length);
+      expect(painted).toEqual([color]);
+    }
+  });
+
   it('preserves stored colours on cars with a fixed livery', () => {
     const garage = jasmine.createSpyObj<GarageService>('GarageService', ['salvarPintura']);
-    for (const type of ['muscle', 'apex', 'powerrage', 'ttrscup', 'kaido', 'bavarian', 'chevette', 'delta', 'dmc', 'shogun', 'kanjo', 'kansainx', 'escort', 'esprit', 'ronin'] as const) {
+    for (const type of ['muscle', 'apex', 'powerrage', 'ttrscup', 'chevette', 'dmc', 'ronin'] as const) {
       const { v, painted } = car(0x112233, true);
       v.type = type;
       expect(FIXED_COLORS[type]?.length).toBe(1);

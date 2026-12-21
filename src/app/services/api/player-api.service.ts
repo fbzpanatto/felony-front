@@ -1,3 +1,4 @@
+import type { BodyKit } from '../../models/body-kit';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { map, Observable, throwError } from 'rxjs';
@@ -5,7 +6,7 @@ import { environment } from '../../../environments/environment';
 import type { StreetEventReceipt, StreetGarageReceipt, StreetRequest, StreetResponse } from '../game/street-world-authority';
 import type { CollectibleItem } from '../../models/collectibles';
 import {
-  ApiCatalog, ApiPlayerState, ApiStoredVehicle, ApiPurchaseResult,
+  ApiBodyKitResult, ApiCatalog, ApiPlayerState, ApiStoredVehicle, ApiPurchaseResult,
   ApiRunEvent, ApiRunStartResponse, ApiRunTickResponse, ApiRunEndRequest, ApiRunEndResponse,
   ApiPartPurchaseResult, ApiPartsEquipResult, ApiCarSetup, ApiBuild, ApiBuildResponse, ApiStoreVehicleResult,
   ApiStreetRespawn,
@@ -96,6 +97,10 @@ export class PlayerApiService {
     return this.http.put<{ vehicle: ApiStoredVehicle }>(
       `${this.base}/garage/vehicles/${id}/setup`, setup,
     );
+  }
+
+  updateVehicleBodyKit(id: string, bodyKit: BodyKit, expectedPrice: number): Observable<ApiBodyKitResult> {
+    return this.http.put<ApiBodyKitResult>(`${this.base}/garage/vehicles/${id}/body-kit`, { bodyKit, expectedPrice });
   }
 
   updateVehiclePaint(id: string, paint: number): Observable<{ paint: number }> {

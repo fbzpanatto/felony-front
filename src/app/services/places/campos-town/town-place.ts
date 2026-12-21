@@ -53,6 +53,11 @@ export class TownPlace {
 
   get passengers() { return this.stream?.passengers; }
 
+  sidewalksAt(x: number, z: number) {
+    if (this.stream?.world.covers(x, z)) return this.stream.sidewalks;
+    return this.saoPaulo?.world.covers(x, z) ? this.saoPaulo.sidewalks : undefined;
+  }
+
   at(x: number, z: number) {
     const world = this.stream?.world;
     if (world?.covers(x,z)) return world;

@@ -111,6 +111,8 @@ export interface StoredVehicle {
   activeBuildSlot?: number | null;
   /** Cor da oficina (repintura de fuga); ausente = cor de fábrica do menu. Só local até o servidor ter o campo. */
   paint?: number;
+  bodyKit?: import('./body-kit').BodyKit;
+  ownedBodyKits?: readonly import('./body-kit').BodyKit[];
 }
 
 export type QualityLevel = 'low' | 'medium' | 'high';

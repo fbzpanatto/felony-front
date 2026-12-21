@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { BatchCuller } from '../../city/batch-cull';
+import { Buckets } from '../../city/buckets';
+import { ChunkMesh } from '../../city/chunk-mesh';
+import type { GraphicsService } from '../../graphics.service';
+import { Sp070Stream } from './sp070-stream';
 import type { Vehicle } from '../../../models/vehicle';
 import { DEFAULT_STREET_SEED } from '../../city/street-world';
 import { LANE_WIDTH, RAIL_OFFSET, type RealRoad } from '../real-road/real-road';
@@ -31,6 +36,69 @@ describe('SP-070 toll plazas and service station', () => {
     const offset = (plaza.lanes / 2 - lane - 0.5) * LANE_WIDTH;
     return { x: plaza.x + plaza.tz * offset + plaza.tx * along, y: plaza.z - plaza.tx * offset + plaza.tz * along };
   };
+
+  it('keeps partial sites off scene and releases only their batches on cancellation', () => {
+    const scene = new THREE.Scene(), box = new THREE.BoxGeometry(), solid = new THREE.MeshStandardMaterial();
+    const graphics = {
+      geo: { box, plane: new THREE.PlaneGeometry(), roadPlane: new THREE.PlaneGeometry() },
+      mat: { solid }, cityBatch: () => ({ key: 'solid', color: 0xffffff, shadow: false }),
+      batchCull: new BatchCuller(), pilotAsphalt: () => 'solid',
+    } as unknown as GraphicsService;
+    const mesh = new ChunkMesh(graphics, []);
+    mesh.setScene(scene);
+    const stream = new Sp070Stream(scene, { solid }, exitX, {
+      add() {}, drop() {}, ports: () => null,
+      site: draw => {
+        const bk = new Buckets(graphics, true);
+        draw(bk);
+        return mesh.montarPassos({ key: 'sp070-site', cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [] });
+      },
+    });
+    stream['road'] = road;
+    const { x, z, id } = road.sites.plazas[0];
+    const dispose = spyOn(THREE.BatchedMesh.prototype, 'dispose').and.callThrough();
+    const geo = spyOn(box, 'dispose'), material = spyOn(solid, 'dispose');
+    const attach = spyOn(graphics.batchCull, 'attach').and.callThrough();
+    const advance = () => stream['mountSites'](x + 550, z);
+    expect(advance()).toBeTrue();
+    expect(advance()).toBeTrue();
+    expect(scene.children.length).toBe(1);
+    expect(scene.children[0].children.length).toBe(0);
+    expect(attach).not.toHaveBeenCalled();
+    expect(stream.tollArms(id)).toBeUndefined();
+    expect(stream['mountSites'](x + 50000, z)).toBeFalse();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(advance()).toBeTrue();
+    expect(stream['mountSites'](x, z)).toBeFalse();
+    expect(stream.tollArms(id)).toBeDefined();
+    expect(attach).toHaveBeenCalled();
+    stream.dispose();
+    expect(geo).not.toHaveBeenCalled();
+    expect(material).not.toHaveBeenCalled();
+  });
+
+  it('does not restart a suspended site after disposal during a direct start', async () => {
+    let starts = 0;
+    const scene = new THREE.Scene();
+    const stream = new Sp070Stream(scene, {}, exitX, {
+      add() {}, drop() {}, ports: () => null,
+      site: () => {
+        starts++;
+        return (function* () { throw new Error('Cancelled site resumed'); })();
+      },
+    });
+    stream['road'] = road;
+    stream['pack'] = pack;
+    stream['phase'] = 'ready';
+    stream['streamLanes'] = () => false;
+    stream.covered = () => true;
+    const loading = stream.prepare('toll');
+    expect(starts).toBe(1);
+    stream.dispose();
+    expect(await loading).toBeNull();
+    expect(starts).toBe(1);
+    expect(scene.children.length).toBe(0);
+  });
 
   it('places the advance sign on the approach of each carriageway', () => {
     for (const plaza of road.sites.plazas) {

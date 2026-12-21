@@ -217,4 +217,4 @@
 <app-cardex *ngIf="garage.isCardexOpen()"></app-cardex>
 
 <!-- Oficina (aberta via tecla E na zona da oficina) -->
-<app-workshop *ngIf="gameState.isShopOpen()"></app-workshop>
+<app-workshop *ngIf="gameState.isShopOpen()" [streetCarId]="gameLoop.currentVehicle.instanceId ?? null"></app-workshop>

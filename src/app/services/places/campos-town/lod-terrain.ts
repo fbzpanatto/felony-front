@@ -1,15 +1,21 @@
+import { drain, pacer } from '../../city/street-pacer';
 import * as T from 'three';
 
 export function terrainBlocks(mesh: T.Mesh) {
+  return drain(terrainBlockSteps(mesh));
+}
+
+export function* terrainBlockSteps(mesh: T.Mesh) {
+  const pause = pacer();
   const geo = mesh.geometry;
   const position = geo.getAttribute('position');
   // Keep the terrain sampler's triangle offsets independent of the visible draw list.
   const original = geo.index!.array;
   const index = geo.index!.clone();
-  geo.setIndex(index);
   const groups: { start: number; end: number; box: T.Box3 }[] = [];
   const p = new T.Vector3();
   for (let start = 0; start < original.length; start += 48) {
+    if (!(start % (48 * 64)) && pause()) yield;
     const end = Math.min(start + 48, original.length);
     const box = new T.Box3();
     for (let i = start; i < end; i++) box.expandByPoint(p.fromBufferAttribute(position, original[i]));
@@ -19,10 +25,12 @@ export function terrainBlocks(mesh: T.Mesh) {
   const rows: T.Box3[] = [];
   const stride = 16;
   for (let i = 0; i < groups.length; i += stride) {
+    if (!(i % 256) && pause()) yield;
     const row = new T.Box3();
     for (let j = i; j < Math.min(i + stride, groups.length); j++) row.union(groups[j].box);
     rows.push(row);
   }
+  geo.setIndex(index);
   index.setUsage(T.DynamicDrawUsage);
   const box = new T.Box3();
   const delta = new T.Vector3();

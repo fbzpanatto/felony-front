@@ -7,12 +7,14 @@ import type { PoliceContext } from '../model';
 import { CAMPOS_TOP } from '../../../models/world-descriptor';
 import { loadTown } from '../../places/campos-town/town-loader';
 import { StreetHeli } from './street-heli';
+import { Searchlight } from '../../graphics/searchlight';
 import { StreetSense, type SenseCity } from './street-sense';
 
 const DT = 1 / 30;
 const box = new THREE.BoxGeometry();
 const material = new THREE.MeshBasicMaterial();
 const graphics = {
+  searchlight: new Searchlight(),
   geo: { box, plane: new THREE.PlaneGeometry() },
   mat: { dark: material, metal: material, neonRed: material },
   tex: { glow: new THREE.Texture() },
@@ -39,12 +41,35 @@ function run(s: ReturnType<typeof setup>, seconds: number, wave = 1): void {
 }
 
 describe('street helicopter', () => {
+  it('tracks the moving lamp until the player takes cover or the helicopter leaves', () => {
+    const s = setup();
+    run(s, 6);
+    const lamp = graphics.searchlight.searchLamp.value;
+    const spot = s.scene.children.find(child => child instanceof THREE.Mesh) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    expect(lamp.x).toBe(s.heli.pos!.x);
+    expect(lamp.y).toBe(s.heli.altitude!);
+    expect(lamp.z).toBe(s.heli.pos!.y);
+    expect(lamp.w).toBe(spot.material.opacity);
+    expect(graphics.searchlight.searchTint.value).toEqual(spot.material.color);
+    s.ctx.hidden = true;
+    run(s, DT);
+    expect(lamp.w).toBe(0);
+    s.ctx.hidden = false;
+    run(s, DT);
+    expect(lamp.w).toBeGreaterThan(0);
+    s.heli.reset();
+    expect(lamp.w).toBe(0);
+  });
+
   it('projects the light across both slopes without changing the shared plane', () => {
     const s = setup();
     const level = (x: number, z: number) => 980 + x * .12 - z * .05;
     spyOn(openCity, 'wheelSurface').and.callFake((x,z) => ({ ...flat, absoluteY: true, y: level(x,z) }));
     run(s, 1);
-    const spot = s.scene.children.find(child => child instanceof THREE.Mesh) as THREE.Mesh;
+    const spot = s.scene.children.find(child => child instanceof THREE.Mesh) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    expect(spot.material.stencilWrite).toBeTrue();
+    expect(spot.material.stencilFunc).toBe(THREE.EqualStencilFunc);
+    expect(spot.material.stencilRef).toBe(0);
     const vertices = spot.geometry.getAttribute('position');
     const uv = spot.geometry.getAttribute('uv');
     expect(vertices.count).toBeGreaterThan(4);

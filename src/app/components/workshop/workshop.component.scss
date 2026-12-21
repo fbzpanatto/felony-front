@@ -15,6 +15,7 @@ header {
   h1 { @include ui.title; @include ui.signature; text-transform: uppercase; margin-right: auto; }
   strong { color: ui.$lime; margin-left: 5px; font-size: 16px; }
 }
+.sections { display: flex; gap: 5px; margin-bottom: 12px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(304px, 28vw, 358px); gap: 14px; }
 .stage { display: flex; flex-direction: column; min-width: 0; }
 app-workshop-bay { flex: 1; min-height: clamp(304px, 51vh, 505px); }

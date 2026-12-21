@@ -1,3 +1,4 @@
+import { drain, pacer } from '../../city/street-pacer';
 import * as T from 'three';
 import { hash3, mulberry32 } from '../../../models/utils';
 import { RAIL_OFFSET, type RealRoad } from './real-road';
@@ -91,10 +92,16 @@ export class Understory {
   }
 }
 
-export function bankCover(road: RealRoad, spans: readonly number[], floor: Floor,
+export function bankCover(...args: Parameters<typeof bankCoverSteps>) {
+  return drain(bankCoverSteps(...args));
+}
+
+export function* bankCoverSteps(road: RealRoad, spans: readonly number[], floor: Floor,
   allowed?: (x: number,z: number) => boolean) {
+  const pause = pacer();
   const cover = new Understory(floor,'bank');
   for (const i of spans) {
+    if (pause()) yield;
     const a = road.sections[i], b = road.sections[i+1];
     if (a.layout.structure !== 'road' || b.layout.structure !== 'road') continue;
     for (let m = Math.ceil(a.meters/spacing)*spacing; m < b.meters; m+=spacing) {

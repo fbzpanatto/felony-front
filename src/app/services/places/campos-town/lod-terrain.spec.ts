@@ -1,7 +1,20 @@
 import { Frustum, Matrix4, Mesh, OrthographicCamera, PlaneGeometry } from 'three';
-import { terrainBlocks } from './lod-terrain';
+import { terrainBlockSteps, terrainBlocks } from './lod-terrain';
 
 describe('Campos terrain visibility', () => {
+  it('leaves the original index active if block preparation is cancelled', () => {
+    const mesh = new Mesh(new PlaneGeometry(480, 360, 120, 90));
+    const index = mesh.geometry.index;
+    let clock = 0;
+    spyOn(performance, 'now').and.callFake(() => clock += 3);
+    const job = terrainBlockSteps(mesh);
+    expect(job.next().done).toBeFalse();
+    expect(job.next().done).toBeFalse();
+    job.return({ restore: () => {}, update: () => 0 });
+    expect(mesh.geometry.index).toBe(index);
+    mesh.geometry.dispose();
+  });
+
   it('keeps off-camera pavement in the shadow pass without changing wheel support', () => {
     const mesh = new Mesh(new PlaneGeometry(480,360,120,90));
     mesh.castShadow = true;

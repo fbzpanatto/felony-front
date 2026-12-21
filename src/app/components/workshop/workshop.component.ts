@@ -1,3 +1,4 @@
+import { supportsBodyKits } from '../../models/body-kit';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { GameStateService } from '../../services/game-state.service';
@@ -7,6 +8,7 @@ import { EQUIP_SLOTS, TIER_COLOR, TIER_LABEL, type PartDef, type PartSlot } from
 import { TIER_GATE_KM } from '../../services/garage/parts-pricing';
 import { modLines, partArt } from '../../services/garage/parts-presentation';
 import { WeightPreviewComponent } from '../weight-preview/weight-preview.component';
+import { BodyKitPanelComponent } from './body-kit-panel.component';
 import { BayComponent } from './bay/bay.component';
 
 interface Choice {
@@ -18,12 +20,14 @@ interface Choice {
 @Component({
   selector: 'app-workshop',
   standalone: true,
-  imports: [WeightPreviewComponent, BayComponent, NgTemplateOutlet],
+  imports: [BodyKitPanelComponent, WeightPreviewComponent, BayComponent, NgTemplateOutlet],
   templateUrl: './workshop.component.html',
   styleUrl: './workshop.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WorkshopComponent {
+  readonly streetCarId = input<string | null | undefined>(undefined);
+  readonly bodyTab = signal(false);
   readonly vehicleId = input<string | null>(null);
   readonly gameState = inject(GameStateService);
   readonly parts = inject(PartsService);
@@ -40,7 +44,11 @@ export class WorkshopComponent {
   private readonly inventoryMode = signal<boolean | null>(null);
   private readonly selection = signal<{ carId: string | null; id: string } | null>(null);
   readonly inventory = computed(() => this.inventoryMode() ?? !!this.vehicleId());
-  readonly carId = computed(() => this.vehicleId() ?? this.garage.activeVehicleId());
+  readonly carId = computed(() => this.vehicleId() ?? (this.streetCarId() === undefined ? this.garage.activeVehicleId() : this.streetCarId() ?? null));
+  readonly kitCarId = computed(() => {
+    const id = this.carId();
+    return id && supportsBodyKits(this.garage.getStoredCar(id)?.type) ? id : null;
+  });
   readonly balance = computed(() => '$ ' + this.priceFmt.format(this.gameState.cash() + this.gameState.banked()));
   readonly installed = computed(() => this.parts.partInSlot(this.carId(), this.slot()));
   readonly backpack = computed(() => this.parts.backpackFor(this.carId()));

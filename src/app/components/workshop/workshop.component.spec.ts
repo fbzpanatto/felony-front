@@ -1,4 +1,6 @@
 import { Injector, signal } from '@angular/core';
+import { environment } from '../../../environments/environment';
+import { newStoredVehicle } from '../../services/garage/stored-vehicle';
 import { PlayerApiService } from '../../services/api/player-api.service';
 import { AuthService } from '../../services/auth.service';
 import { CatalogService } from '../../services/catalog.service';
@@ -19,6 +21,21 @@ describe('Workshop bay', () => {
     ] });
     return injector.get(WorkshopComponent);
   }
+
+  it('offers the body tab only in development, even for a car with an installed kit', () => {
+    const production = environment.production;
+    try {
+      for (const prod of [true, false]) {
+        environment.production = prod;
+        const bench = setup();
+        bench.garage.storedCars.set([{...newStoredVehicle('a','kanjo'),bodyKit:'Sport'}]);
+        bench.garage.activeVehicleId.set('a');
+        expect(bench.kitCarId()).toBe(prod ? null : 'a');
+      }
+    } finally {
+      environment.production = production;
+    }
+  });
 
   it('keeps a safe margin around the lift on narrow and wide screens', () => {
     for (const [width, height] of [[280, 235], [650, 400], [900, 300]]) {

@@ -23,6 +23,17 @@ describe('Traffic headlights', () => {
 
   afterEach(() => setPlaceRoad(null));
 
+  it('keeps the precompiled batch hidden until a vehicle lights the road', () => {
+    const prepared = lights.prepare(scene, texture);
+    expect(prepared).toBe(batch());
+    expect(prepared.visible).toBeFalse();
+    expect(prepared.count).toBe(0);
+    lights.update(scene, texture, 0, 0, 0, [], [car(8, 'interceptor')]);
+    expect(batch()).toBe(prepared);
+    expect(prepared.visible).toBeTrue();
+    expect(prepared.count).toBe(1);
+  });
+
   it('shares one batch across traffic and police, keeping the nearest eligible vehicles', () => {
     const cars = Array.from({ length: 12 }, (_, i) => car(16 - i));
     const hidden = car(0);

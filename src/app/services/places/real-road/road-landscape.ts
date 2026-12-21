@@ -1,4 +1,5 @@
 import { serraPost, type GuardPost } from './guard-post';
+import { drain, pacer } from '../../city/street-pacer';
 import * as THREE from 'three';
 import { hash3 } from '../../../models/utils';
 import { FICUS, PINE } from '../../city/flora';
@@ -43,7 +44,11 @@ export interface RoadPlantBatch {
   low(x: number, y: number, z: number, size: number, yaw: number): void;
 }
 
-export function roadLandscape(road: RealRoad, rect: RoadRect,
+export function roadLandscape(...args: Parameters<typeof roadLandscapeSteps>) {
+  return drain(roadLandscapeSteps(...args));
+}
+
+export function* roadLandscapeSteps(road: RealRoad, rect: RoadRect,
   floor: (x: number, z: number) => number, spans: readonly number[], materials: Record<string, THREE.Material>,
   skipEdge?: (section: RoadSection, side: -1 | 1) => boolean, canPlant?: (x: number, z: number) => boolean, tree?: RoadTree, verge?: RoadVerge, plants?: RoadPlantBatch, post?: GuardPost,
   serraRoot?: THREE.Group) {
@@ -88,14 +93,17 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
   const [ox, , oz] = CONFIG.CAM_ISO_OFFSET;
   const viewRun = Math.hypot(ox, oz) / CONFIG.CAM_DRIFT_HEIGHT;
   // The physics lookup ends near the shoulder; higher trees farther away can still cross the view.
-  const nearby = road.points.flatMap(([x, z], i) => {
-    if (!i) return [];
+  const pause = pacer();
+  const nearby: { ax: number; az: number; dx: number; dz: number; y: number; dy: number; radius: number }[] = [];
+  for (let i = 1; i < road.points.length; i++) {
+    if (!(i % 256) && pause()) yield;
+    const [x, z] = road.points[i];
     const [ax, az] = road.points[i - 1];
     if (Math.max(x, ax) < ix * sizeX - 85 || Math.min(x, ax) > (ix + 1) * sizeX + 85 ||
-        Math.max(z, az) < iz * sizeZ - 85 || Math.min(z, az) > (iz + 1) * sizeZ + 85) return [];
-    return [{ ax, az, dx: x - ax, dz: z - az, y: road.heights[i - 1], dy: road.heights[i] - road.heights[i - 1],
-      radius: road.layout[i].radius }];
-  });
+        Math.max(z, az) < iz * sizeZ - 85 || Math.min(z, az) > (iz + 1) * sizeZ + 85) continue;
+    nearby.push({ ax, az, dx: x - ax, dz: z - az, y: road.heights[i - 1], dy: road.heights[i] - road.heights[i - 1],
+      radius: road.layout[i].radius });
+  }
   // Protect the projected crown as well as the trunk for any isometric camera yaw.
   const obscuresRoad = (x: number, y: number, z: number, reach: number, top: number) => nearby.some(({ ax, az, dx, dz, y: base, dy, radius }) => {
     const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
@@ -105,6 +113,7 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
   });
   const cellsX = Math.round(sizeX * 18 / 160), cellsZ = Math.round(sizeZ * 18 / 160);
   for (let i = 0; i < cellsX; i++) for (let j = 0; j < cellsZ; j++) {
+    if (!j && pause()) yield;
     const seedX = ix * cellsX + i, seedZ = iz * cellsZ + j;
     const roll = (salt: number) => hash3(seedX, seedZ, salt);
     const x = (ix + (i + 0.05 + roll(1) * 0.9) / cellsX) * sizeX;
@@ -165,6 +174,7 @@ export function roadLandscape(road: RealRoad, rect: RoadRect,
     canopy.finishTree();
   }
   for (const i of spans) {
+    if (pause()) yield;
     const a = road.sections[i], b = road.sections[i + 1];
     if ((a.layout.structure === 'tunnel') !== (b.layout.structure === 'tunnel')) {
       const radius = b.radius + 0.7, yaw = Math.atan2(b.tx, b.tz);

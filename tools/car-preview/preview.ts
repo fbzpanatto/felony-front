@@ -8,13 +8,15 @@ import { createSceneLights } from '../../src/app/services/graphics/scene-rig';
 import { wheelSlotsFor } from '../../src/app/services/vehicles/factory/wheels';
 import { getStylizedRigModule } from '../../src/app/services/vehicles/stylized/registry';
 import { semiLiveryMaterial } from '../../src/app/services/vehicles/liveries/semi';
-import { SEMI_LIVERY_COLORS } from '../../src/app/models/vehicle-liveries';
+import { SEMI_LIVERY_COLORS, VAN_BRAND_PAINTS } from '../../src/app/models/vehicle-liveries';
 import { semiCabStripeGeometry, semiTrailerLiveryGeometry } from '../../src/app/services/vehicles/stylized/semi/rig';
 import { cabStripeMaterial, truckBrandIndex, truckLiveryMaterial } from '../../src/app/services/vehicles/liveries/semi';
 import { TRUCK_LIVERY_COLORS } from '../../src/app/models/vehicle-liveries';
 import { buildTruckLiveryGeometry } from '../../src/app/services/vehicles/factory/decals';
 import { cabStripeGeometry } from '../../src/app/services/vehicles/stylized/truck/cab-stripe';
 import { addCityContext } from './city-context';
+import { kitSheet } from './body-kits';
+import { supportsBodyKits } from '../../src/app/models/body-kit';
 
 const query = new URLSearchParams(location.search);
 const texturesReady = new Promise<void>(resolve => { THREE.DefaultLoadingManager.onLoad = resolve; });
@@ -32,7 +34,8 @@ const view = query.get('view') ?? 'front34';
 const lampsOn = query.get('lamps') === 'on';
 const livery = query.get('livery');
 const truckLivery = type === 'truck' && livery ? Number(livery) : undefined;
-const color = truckLivery !== undefined ? TRUCK_LIVERY_COLORS[truckLivery % TRUCK_LIVERY_COLORS.length] : semi ? SEMI_LIVERY_COLORS[Number(livery || 0) % SEMI_LIVERY_COLORS.length] : Number(query.get('color') ?? 0xc4cbd6);
+const vanPaint = type === 'van' && livery ? VAN_BRAND_PAINTS[Number(livery)] : undefined;
+const color = vanPaint ?? (truckLivery !== undefined ? TRUCK_LIVERY_COLORS[truckLivery % TRUCK_LIVERY_COLORS.length] : semi ? SEMI_LIVERY_COLORS[Number(livery || 0) % SEMI_LIVERY_COLORS.length] : Number(query.get('color') ?? 0xc4cbd6));
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 const context = query.get('context') === 'on';
@@ -195,6 +198,8 @@ if (cam) {
   const e = (el * Math.PI) / 180;
   VIEWS['cam'] = [tx + Math.sin(a) * Math.cos(e) * dist, ty + Math.sin(e) * dist, tz + Math.cos(a) * Math.cos(e) * dist, tx, ty, tz, fov];
 }
+const kits = supportsBodyKits(type) && (view === 'kits' || view === 'kits-side' || view === 'kits-track');
+if (kits) VIEWS[view] = VIEWS.front34;
 const at = cam ? VIEWS['cam'] : VIEWS[view];
 if (!at) throw new Error(`unknown view ${view}`);
 const camera = new THREE.PerspectiveCamera(at[6] ?? 35, WIDTH / HEIGHT, 0.1, 200);
@@ -207,8 +212,9 @@ void Promise.all([rigReady, cityReady, texturesReady]).then(async () => {
   renderer.render(scene, camera);
   const capture = query.get('capture');
   if (!capture) return;
+  const output = kits ? kitSheet(type, renderer, scene, rig, color, view) : renderer.domElement;
   const png = await new Promise<Blob>((resolve, reject) =>
-    renderer.domElement.toBlob(blob => blob ? resolve(blob) : reject(new Error('Empty canvas capture'))));
+    output.toBlob(blob => blob ? resolve(blob) : reject(new Error('Empty canvas capture'))));
   await fetch(`/capture/${capture}`, { method: 'POST', body: png });
 });
 

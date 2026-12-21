@@ -1,3 +1,5 @@
+import { sportPaint } from '../sport-paint';
+import { BAVARIAN_SPECIAL, SPECIAL_PAINTS, VEHICLE_PAINTS } from '../../../../models/vehicle-paints';
 import { cachePlayerGlass } from '../../../../models/player-glass';
 import { prepareApexRecess } from '../apex/recess';
 import { attachApexTails } from '../apex/tails';
@@ -15,7 +17,7 @@ import { FIXED_COLORS, fixedCarPaint, MUSCLE_COBRA_PAINT, SEDAN_PALETTE } from '
 import { proceduralWheel, RimStyle, WHEEL_MATERIALS } from './glb-wheel';
 import { attachPopups, buildPopups, PopupLid, PopupOutline } from './glb-popups';
 import { CAR_DETAIL_SIZE, prepareCarFinish } from './glb-car-finish';
-import { factoryTints, paintAtlas } from './glb-paint-atlas';
+import { decodeLivery, factoryTints, paintAtlas } from './glb-paint-atlas';
 import { attachTextureLamps, buildTextureLamps, LampMaps, LampZones, loadLampMask, TextureLamps, Zone, zoneMask } from './glb-texture-lamps';
 
 interface WheelFrame {
@@ -84,6 +86,7 @@ export interface GlbConfig {
   baseColor?: number;
   factoryPaint?: number;
   variants?: readonly number[];
+  paintOverlay?: (material: THREE.MeshStandardMaterial, hex: number) => void;
   // Texture colour of an unsaturated paint (silver): variants tint it instead of shifting its hue.
   neutralPaint?: number;
   // Only the N largest mesh islands take the variant colour (the body shell, not the gadgets bolted on it).
@@ -100,6 +103,7 @@ export interface GlbConfig {
   // Procedural round wheels (tire + rim of this style) in place of the GLB's own; width from the GLB tire when it has one.
   rim?: RimStyle;
   rimMaterials?: THREE.Material | THREE.Material[];
+  liveryRims?: { color: number; materials: THREE.Material[] };
   // Rim radius over tire radius for `rim` (default RIM_RATIO); bigger reads as a larger rim on a lower-profile tire.
   rimLipColor?: number;
   rimRatio?: number;
@@ -119,6 +123,8 @@ export interface GlbConfig {
   shaderPaint?: boolean;
   // Grayscale paint weight baked with a livery (white = body paint); replaces the runtime mask, which steps at lamp edges and skips islands.
   paintMap?: string;
+  shadedMask?: boolean;
+  embeddedLivery?: number;
 }
 
 interface Tire {
@@ -193,15 +199,13 @@ export const KAIDO_GLB: GlbConfig = {
   baseColor: 0xb6070c,
   liveries: { 0xc4cbd6: 'assets/cars/kaido/skyline-livery.jpg' },
   liveryMorph: { color: 0xc4cbd6, target: 'closed_hood' },
-  variants: [0x1f5fe0, 0x0b8a9e, 0x7a1fa8],
   keepZones: KAIDO_TAILS,
   variantSpan: 22,
-  shaderPaint: true,
   rim: 'mesh',
   rimRatio: 0.74,
+  ...sportPaint('kaido'),
 };
 
-const CHARGER_HEADS: readonly Zone[] = [0.164, 0.216, -0.164, -0.216].map(x => [x, 0.158, 0.477, 0.024] as const);
 const CHARGER_TAILS: readonly Zone[] = [
   ...[0.115, 0.145, 0.175, 0.205].flatMap(x => [[x, 0.181, -0.485, 0.022], [-x, 0.181, -0.485, 0.022]] as const),
 ];
@@ -216,7 +220,13 @@ export const CHARGER_GLB: GlbConfig = {
   url: 'assets/cars/charger/model.glb',
   lenses: false,
   textureLamps: true,
-  lampZones: { head: CHARGER_HEADS, tail: CHARGER_TAILS, blinkL: chargerBlinkers(1), blinkR: chargerBlinkers(-1) },
+  lampMapZones: LAMP_MAP_ZONES.charger,
+  lampMaps: {
+    head: 'assets/cars/charger/head-lamp-mask.png',
+    tail: 'assets/cars/charger/tail-lamp-mask.png',
+    blinkL: 'assets/cars/charger/left-lamp-mask.png',
+    blinkR: 'assets/cars/charger/right-lamp-mask.png',
+  },
   paint: true,
   glass: true,
   glassLuma: 90,
@@ -263,6 +273,7 @@ export const INTERCEPTOR_GLB: GlbConfig = {
   url: 'assets/cars/interceptor/model.glb',
   lenses: false,
   textureLamps: true,
+  lampMapZones: LAMP_MAP_ZONES.interceptor,
   lampMaps: {
     head: 'assets/cars/interceptor/head-lamp-mask.png', tail: 'assets/cars/interceptor/tail-lamp-mask.png',
     blinkL: 'assets/cars/interceptor/left-lamp-mask.png', blinkR: 'assets/cars/interceptor/right-lamp-mask.png',
@@ -334,7 +345,9 @@ export const SHOGUN_GLB: GlbConfig = { url: 'assets/cars/shogun/model.glb', rim:
   textureLamps: true,
   lampMaps: { head: 'assets/cars/shogun/head-lamp-mask.png', tail: 'assets/cars/shogun/tail-lamp-mask.png' },
   lampZones: { blinkL: [], blinkR: [] },
-  baseColor: 0x0634b4, liveries: { 0x0634b4: EARL_LIVERY }, variants: [0x0b8a9e, 0x4a2bb8, 0x7a1fa8] };
+  baseColor: 0x0634b4, liveries: { 0x0634b4: EARL_LIVERY },
+  ...sportPaint('shogun'),
+};
 // Light grey lenses read as white paint to the lamp test: a lens-sized sphere grid keeps the glow off the white nose
 // and off the light recess wall just outside the lens (x > 0.197), which lit as a separate sliver.
 const MUSCLE_HEAD_COLS: readonly (readonly [number, number])[] = [[0.137, 0.461], [0.146, 0.46], [0.155, 0.457], [0.164, 0.455], [0.173, 0.452], [0.182, 0.449], [0.188, 0.447]];
@@ -384,7 +397,8 @@ export const ESCORT_GLB: GlbConfig = { url: 'assets/cars/escort/model.glb', lens
   lampMaps: { head: 'assets/cars/escort/head-lamp-mask.png', tail: 'assets/cars/escort/tail-lamp-mask.png' },
   paint: true, glass: true, glassTexture: true, glassLuma: 90, glassZ: [-0.36, 0.2],
   glassRegion: (x, y, z) => Math.abs(x) < .16 && y > .30 && y < .36 && Math.abs(z - y + .745) < .008,
-  baseColor: 0xd8dadd, neutralPaint: 0xe5e8eb, paintIslands: 1, keepZones: ESCORT_HEADS, liveries: { 0xd8dadd: 'assets/cars/escort/livery.jpg' }, shaderPaint: true,
+  baseColor: 0xd8dadd, neutralPaint: 0xe5e8eb, paintIslands: 1, keepZones: ESCORT_HEADS, liveries: { 0xd8dadd: 'assets/cars/escort/livery.jpg' },
+  ...sportPaint('escort'),
 };
 export const TAXI_GLB: GlbConfig = {
   url: 'assets/cars/taxi/model.glb',
@@ -412,7 +426,7 @@ export const DMC_GLB: GlbConfig = { url: 'assets/cars/dmc/model.glb', lenses: fa
 };
 const BAVARIAN_LIVERY = 'assets/cars/bavarian/livery.jpg';
 
-export const BAVARIAN_GLB: GlbConfig = { url: 'assets/cars/bavarian/model.glb', lenses: false, textureLamps: true, rim: 'five', paint: true, glass: true, glassLuma: 200, glassSat: 0.55, glassZ: [-0.372, 0.4],
+export const BAVARIAN_GLB: GlbConfig = { url: 'assets/cars/bavarian/model.glb', lenses: false, textureLamps: true, rim: 'five', rimRatio: 0.75, paint: true, glass: true, glassLuma: 200, glassSat: 0.55, glassZ: [-0.372, 0.4],
   distantLamp: 'head',
   lampMapZones: {
     head: [[0.14, 0.164, 0.431, 0.065], [-0.14, 0.164, 0.431, 0.065]],
@@ -424,7 +438,13 @@ export const BAVARIAN_GLB: GlbConfig = { url: 'assets/cars/bavarian/model.glb', 
     head: 'assets/cars/bavarian/head-lamp-mask.png', tail: 'assets/cars/bavarian/tail-lamp-mask.png',
     blinkL: 'assets/cars/bavarian/left-lamp-mask.png', blinkR: 'assets/cars/bavarian/right-lamp-mask.png',
   },
-  baseColor: 0x246caa, liveries: { 0xcccccc: BAVARIAN_LIVERY, 0xb8bcc4: BAVARIAN_LIVERY }, variants: [0xc02a2a, 0x1a1d22, 0xf2c200], shaderPaint: true };
+  baseColor: 0x246caa,
+  paintMap: 'assets/cars/bavarian/paint-mask.png',
+  factoryPaint: VEHICLE_PAINTS.bavarian[0],
+  liveries: { 0xcccccc: BAVARIAN_LIVERY, [BAVARIAN_SPECIAL]: BAVARIAN_LIVERY },
+  variants: VEHICLE_PAINTS.bavarian,
+  shaderPaint: true,
+};
 export const SEDAN_GLB: GlbConfig = {
   url: 'assets/cars/sedan/model.glb',
   lenses: false,
@@ -448,20 +468,17 @@ export const SEDAN_GLB: GlbConfig = {
   variants: SEDAN_PALETTE,
 };
 
-const roninBlinkers = (side: number): readonly Zone[] => [
-  [side * 0.13, 0.188, -0.451, 0.019, 'red'],
-  [side * 0.177, 0.139, 0.411, 0.022, 'white'],
-];
-
 export const RONIN_GLB: GlbConfig = {
   url: 'assets/cars/ronin/model.glb',
   lenses: false,
   textureLamps: true,
-  lampZones: {
-    head: [[0.15, 0.139, 0.438, 0.056], [-0.15, 0.139, 0.438, 0.056]],
-    tail: [[0.105, 0.19, -0.46, 0.052], [-0.105, 0.19, -0.46, 0.052]],
-    reverse: [[0.08, 0.19, -0.469, 0.014], [-0.08, 0.19, -0.469, 0.014]],
-    blinkL: roninBlinkers(1), blinkR: roninBlinkers(-1),
+  lampMapZones: LAMP_MAP_ZONES.ronin,
+  lampMaps: {
+    head: 'assets/cars/ronin/head-lamp-mask.png',
+    tail: 'assets/cars/ronin/tail-lamp-mask.png',
+    reverse: 'assets/cars/ronin/reverse-lamp-mask.png',
+    blinkL: 'assets/cars/ronin/left-lamp-mask.png',
+    blinkR: 'assets/cars/ronin/right-lamp-mask.png',
   },
   paint: true,
   glass: true,
@@ -493,10 +510,9 @@ export const KANSAINX_GLB: GlbConfig = {
   paint: true,
   baseColor: 0xe6e6e8,
   neutralPaint: 0xe6e6e8,
-  shaderPaint: true,
-  variants: [0x1b3f8f, 0xe07a1f, 0x2f7a45],
   rim: 'five',
   rimRatio: 0.71,
+  ...sportPaint('kansainx', true),
 };
 
 // Light grey paint passes the white lamp test: the head glow and the tint guard follow a grid of lens spheres.
@@ -528,6 +544,7 @@ export const PICKUP_GLB: GlbConfig = {
   url: 'assets/cars/pickup/model.glb',
   lenses: false,
   textureLamps: true,
+  lampMapZones: LAMP_MAP_ZONES.pickup,
   lampMaps: {
     head: 'assets/cars/pickup/head-lamp-mask.png', tail: 'assets/cars/pickup/tail-lamp-mask.png',
     blinkL: 'assets/cars/pickup/left-lamp-mask.png', blinkR: 'assets/cars/pickup/right-lamp-mask.png',
@@ -545,10 +562,6 @@ export const PICKUP_GLB: GlbConfig = {
   rimRatio: 0.76,
 };
 
-const apexBlinkers = (side: number): readonly Zone[] => [
-  [0.188 * side, 0.116, 0.467, 0.05],
-];
-
 export const APEX_GLB: GlbConfig = {
   url: 'assets/cars/apex/model.glb',
   apexTails: true,
@@ -558,10 +571,11 @@ export const APEX_GLB: GlbConfig = {
   rimRatio: 0.74,
   lenses: false,
   textureLamps: true,
-  lampZones: {
-    head: [],
-    tail: [],
-    blinkL: apexBlinkers(1), blinkR: apexBlinkers(-1),
+  lampZones: { head: [], tail: [] },
+  lampMapZones: LAMP_MAP_ZONES.apex,
+  lampMaps: {
+    blinkL: 'assets/cars/apex/left-lamp-mask.png',
+    blinkR: 'assets/cars/apex/right-lamp-mask.png',
   },
   popups: [[0.142, 0.35], [0.219, 0.348], [0.226, 0.406], [0.142, 0.432]],
   paint: true,
@@ -579,13 +593,17 @@ export const APEX_GLB: GlbConfig = {
 
 // Bumper lamps: a row of lens-height spheres, so the white paint around the grey lens never lights.
 const TOFU_HEADS: readonly Zone[] = [0.114, 0.12, 0.126, 0.132, 0.138, 0.144, 0.15].flatMap((x): Zone[] => [[x, 0.076, 0.468, 0.008], [-x, 0.076, 0.468, 0.008]]);
+const graphiteRim = WHEEL_MATERIALS[1].clone();
+graphiteRim.color.setHex(0x46494e);
 export const TOFU_GLB: GlbConfig = {
   url: 'assets/cars/tofu86/model.glb',
   lenses: false,
   textureLamps: true,
   distantLamp: 'head',
   lampZones: { head: TOFU_HEADS },
+  lampMapZones: LAMP_MAP_ZONES.tofu86,
   lampMaps: {
+    reverse: 'assets/cars/tofu86/reverse-lamp-mask.png',
     head: 'assets/cars/tofu86/head-lamp-mask.png', tail: 'assets/cars/tofu86/tail-lamp-mask.png',
     blinkL: 'assets/cars/tofu86/left-lamp-mask.png', blinkR: 'assets/cars/tofu86/right-lamp-mask.png',
   },
@@ -599,6 +617,8 @@ export const TOFU_GLB: GlbConfig = {
   paintMap: 'assets/cars/tofu86/paint-mask.png',
   factoryPaint: FIXED_COLORS.tofu86![0],
   variants: FIXED_COLORS.tofu86,
+  liveries: { [SPECIAL_PAINTS.tofu86]: 'assets/cars/tofu86/panda.jpg' },
+  liveryRims: { color: SPECIAL_PAINTS.tofu86, materials: [WHEEL_MATERIALS[0], graphiteRim, WHEEL_MATERIALS[2]] },
   keepZones: [...TOFU_HEADS, [0.132, 0.074, 0.46, 0.03], [-0.132, 0.074, 0.46, 0.03]],
   rim: 'eight',
   shaderPaint: true,
@@ -622,8 +642,7 @@ export const ESPRIT_GLB: GlbConfig = {
   },
   paint: true,
   baseColor: 0x1537ab,
-  variants: FIXED_COLORS.esprit,
-  shaderPaint: true,
+  ...sportPaint('esprit', true),
 };
 
 const HIDDEN_LAMP = new THREE.BufferGeometry();
@@ -909,11 +928,17 @@ function splitGlass(mesh: THREE.Mesh, pixels: ImageData, cfg: GlbConfig): void {
   // the roof rail: on bavarian such a fold at the rear side window's top corner read as a loose spike at the roof.
   const nrm = geo.getAttribute('normal');
   const n = new THREE.Vector3(), v = new THREE.Vector3();
+  // The Kansai NX shares vertex normals with the roof seal on both windscreens.
+  const face = cfg.url === KANSAINX_GLB.url ? new THREE.Triangle() : undefined;
   for (let t = 0; t < triCount; t++) {
     if (!isGlass[t]) continue;
-    n.set(0, 0, 0);
-    for (let k = 0; k < 3; k++) n.add(v.fromBufferAttribute(nrm, index.getX(t * 3 + k)));
-    n.normalize();
+    if (face && y3(pos, index, t) > 0.3) {
+      face.setFromAttributeAndIndices(pos, index.getX(t * 3), index.getX(t * 3 + 1), index.getX(t * 3 + 2)).getNormal(n);
+    } else {
+      n.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) n.add(v.fromBufferAttribute(nrm, index.getX(t * 3 + k)));
+      n.normalize();
+    }
     const rearWindow = cfg.url === PICKUP_GLB.url && n.z < -.75;
     if (n.y < GLASS_MIN_UP || (!rearWindow && Math.abs(n.x) < GLASS_PILLAR_SIDE && n.y < GLASS_PILLAR_UP)) isGlass[t] = 0;
   }
@@ -1165,7 +1190,8 @@ const liveryTextures = new Map<string, THREE.Texture>();
 async function loadLivery(url: string): Promise<void> {
   if (liveryTextures.has(url)) return;
   try {
-    liveryTextures.set(url, await new THREE.TextureLoader().loadAsync(url));
+    const source = await new THREE.TextureLoader().loadAsync(url);
+    liveryTextures.set(url, url === BAVARIAN_LIVERY ? decodeLivery(source) : source);
   } catch (error) {
     console.warn('GLB livery could not load', url, error);
   }
@@ -1299,7 +1325,7 @@ export function atlasMaterial(src: THREE.MeshStandardMaterial, atlas: THREE.Text
   const key = `${src.uuid}:${hex}`;
   let mat = paintMaterials.get(key);
   if (mat) return mat;
-  const ref = new THREE.Color(cfg.neutralPaint ?? cfg.baseColor!);
+  const ref = new THREE.Color(cfg.shadedMask ? 0xffffff : cfg.neutralPaint ?? cfg.baseColor!);
   const factory = hex === undefined ? factoryTints.get(atlas) : undefined;
   const color = factory ?? (hex === undefined ? ref : new THREE.Color(hex));
   const uniforms = { paintColor: { value: color }, paintRef: { value: factory ? 1 / 3 : (ref.r + ref.g + ref.b) / 3 } };
@@ -1313,6 +1339,7 @@ export function atlasMaterial(src: THREE.MeshStandardMaterial, atlas: THREE.Text
   diffuseColor.rgb *= min(paintSample.rgb + paintColor * paintSample.a / paintRef, vec3(1.0));`);
   };
   mat.customProgramCacheKey = () => 'glbPaint';
+  if (hex !== undefined) cfg.paintOverlay?.(mat, hex);
   paintMaterials.set(key, mat);
   return mat;
 }
@@ -1332,6 +1359,9 @@ export function repaintRig(root: THREE.Object3D, hex: number): boolean {
 }
 
 const carAtlases = new WeakSet<THREE.Texture>();
+const bakedPaint = new WeakMap<THREE.Texture, ImageData>();
+
+const embeddedMaterials = new WeakMap<THREE.Material, THREE.Material>();
 
 function prepareCarPaint(shell: THREE.Mesh[], scene: THREE.Object3D, cfg: GlbConfig, tires: Tire[]): void {
   const maps = new Map<THREE.Texture, THREE.Texture>();
@@ -1339,7 +1369,8 @@ function prepareCarPaint(shell: THREE.Mesh[], scene: THREE.Object3D, cfg: GlbCon
     const src = mesh.material;
     if (!(src instanceof THREE.MeshStandardMaterial) || !src.map || maps.has(src.map)) continue;
     const mask = paintMask(src, cfg, mesh.geometry);
-    const atlas = paintAtlas(src.map, mask);
+    const atlas = paintAtlas(src.map, mask, cfg.shadedMask, bakedPaint.get(src.map));
+    bakedPaint.delete(src.map);
     carAtlases.add(atlas);
     maps.set(src.map, atlas);
     paintMasks.delete(src.map.uuid);
@@ -1352,6 +1383,7 @@ function prepareCarPaint(shell: THREE.Mesh[], scene: THREE.Object3D, cfg: GlbCon
     const atlas = maps.get(src.map);
     if (!atlas) return;
     mesh.material = atlasMaterial(src, atlas, cfg, cfg.factoryPaint);
+    if (cfg.embeddedLivery !== undefined) embeddedMaterials.set(mesh.material, src);
     original.set(src, mesh.material);
   });
   for (const tire of tires) tire.material = original.get(tire.material) ?? tire.material;
@@ -1368,6 +1400,16 @@ function applySkinPaint(skin: THREE.Object3D, cfg: GlbConfig, hex: number): void
       const index = body.morphTargetDictionary?.[cfg.liveryMorph.target];
       if (index !== undefined) body.morphTargetInfluences[index] = Number(hex === cfg.liveryMorph.color);
     }
+  }
+  if (cfg.embeddedLivery === hex) {
+    skin.traverse(mesh => {
+      if (!(mesh instanceof THREE.Mesh)) return;
+      const original = embeddedMaterials.get(mesh.material);
+      if (!original) return;
+      srcMaterials.set(mesh, mesh.material);
+      mesh.material = original;
+    });
+    return;
   }
   const paint = cfg.liveries?.[hex] || cfg.variants?.includes(hex) ? hex : cfg.factoryPaint;
   if (cfg.carFinish && cfg.shaderPaint && !cfg.liveries?.[hex] && paint === cfg.factoryPaint) return;
@@ -1576,6 +1618,7 @@ export function loadTemplate(cfg: GlbConfig): Promise<GlbTemplate> {
       if (!(m.material instanceof THREE.MeshStandardMaterial) || (cfg.saturation === undefined && !cfg.glass && !cfg.textureLamps)) continue;
       if (cfg.apexTails && m.name === 'body') prepareApexRecess(m.geometry);
       const pixels = bakeTexture(m.material, cfg.saturation ?? 1);
+      if (cfg.url === BAVARIAN_GLB.url && pixels && m.material.map) bakedPaint.set(m.material.map, pixels);
       m.geometry.userData['paintIndex'] = m.geometry.getIndex()?.clone();
       if (cfg.textureLamps && pixels && !texLamps) texLamps = buildTextureLamps(m.geometry, pixels, cfg.lampZones, masks, cfg.rearPanelZ, cfg.lampMapZones);
       if (pixels && (cfg.url === HATCH_GLB.url || cfg.url === KANSAINX_GLB.url) && m.name === 'body') {
@@ -1712,13 +1755,18 @@ function tireGeometry(t: GlbTemplate, tire: Tire, skin: THREE.Object3D, wheel: T
   return geo;
 }
 
+function wheelMaterials(rig: LiveRig): THREE.Material | THREE.Material[] {
+  const rims = rig.cfg.liveryRims;
+  return rims && rims.color === rig.bodyColor ? rims.materials : rig.cfg.rimMaterials ?? WHEEL_MATERIALS;
+}
+
 function dressProceduralWheels(rig: LiveRig, t: GlbTemplate, style: RimStyle): void {
   for (const { mesh, front, side } of rig.kitWheels) {
     const tire = t.tires.find(tr => Math.sign(tr.center.x) === side && tr.center.z > 0 === front);
     const glbWidth = tire && (tire.geometry.boundingBox ?? (tire.geometry.computeBoundingBox(), tire.geometry.boundingBox!));
     const width = glbWidth ? ((glbWidth.max.x - glbWidth.min.x) * rig.skin!.scale.x) / mesh.scale.x : 1;
     mesh.geometry = proceduralWheel(style, side, width, rig.cfg.rimRatio, rig.cfg.rimLipColor);
-    mesh.material = rig.cfg.rimMaterials ?? WHEEL_MATERIALS;
+    mesh.material = wheelMaterials(rig);
   }
 }
 
@@ -1845,6 +1893,7 @@ export function glbRigModule(base: StylizedRigModule, config: GlbConfig): Styliz
         if (!entry.skin) return;
         restoreSkin(entry.skin);
         applySkinPaint(entry.skin, cfg, hex);
+        if (cfg.liveryRims) for (const wheel of entry.kitWheels) wheel.mesh.material = wheelMaterials(entry);
         entry.syncPopupPaint?.();
       });
       return rig;

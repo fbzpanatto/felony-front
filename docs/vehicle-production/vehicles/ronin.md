@@ -2,6 +2,12 @@
 
 ## Current handoff
 
+2026-12-21 — Awaiting review. The headlights, tail lamps, indicators and reversing lights now follow the painted lens boundaries through dedicated UV masks. Local evidence `2026-12-21-surfaces` includes paired bench views and source hashes.
+
+On 2026-12-20 the user requested a wheel fit and proportion pass on the installed GLB. The revised model aligns the body and wheels with the catalog, closes gaps in the arch edges and adds inner wheel well panels. The existing finish and lamp layout remain in place.
+
+Awaiting human review of the installed model. Local evidence `2026-12-20-wheel-arches` includes both profiles, steering, the source fingerprint and the Organic City drive. The vehicle tests and verification build passed.
+
 The game and `npm run car:preview -- ronin` use the [installed GLB](../../../public/assets/cars/ronin/model.glb) through the [vehicle registry](../../../src/app/services/vehicles/stylized/registry.ts). The procedural A80 prototype was retired at the user's request on 2026-12-16. No prototype review is pending.
 
 ## Archived prototype handoff (2026-11-17)

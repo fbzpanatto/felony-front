@@ -22,6 +22,7 @@ export class ShadowCache {
   private readonly roots: THREE.Object3D[] = [];
   private readonly lightMatrix = new THREE.Matrix4();
   private revision = -1;
+  private rebased = false;
   private illustrated = false;
   private cache: THREE.WebGLRenderTarget | null = null;
   private player: THREE.Group | null = null;
@@ -70,6 +71,12 @@ export class ShadowCache {
     return changed;
   }
 
+  rebase(scene: THREE.Scene, view: ChunkViewCull): void {
+    if (this.revision === staticRevision) view.rebase(scene);
+    else view.forget();
+    this.rebased = true;
+  }
+
   invalidate(): void {
     this.cache?.dispose();
     this.cache = null;
@@ -94,7 +101,7 @@ export class ShadowCache {
       if (this.revision !== staticRevision) viewCull.forget();
       viewCull.reveal();
       try {
-        const dirty = this.collectStatics(scene, viewCull) || this.revision !== staticRevision || !sun.shadow.map
+        const dirty = this.collectStatics(scene, viewCull) || this.rebased || this.revision !== staticRevision || !sun.shadow.map
           || this.illustrated !== viewCull.anime || !this.lightMatrix.equals(sun.shadow.matrix) || (dynamic !== !!this.cache);
         if (dirty) {
           const start = perfBegin();
@@ -112,6 +119,7 @@ export class ShadowCache {
           this.lightMatrix.copy(sun.shadow.matrix);
           this.illustrated = viewCull.anime;
           this.revision = staticRevision;
+          this.rebased = false;
           perfEnd('shadow.static', start);
         }
       } finally {

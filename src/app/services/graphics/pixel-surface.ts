@@ -1,4 +1,5 @@
 import type { WebGLProgramParametersWithUniforms } from 'three';
+import { bindAsphaltSiren } from './asphalt-siren';
 
 export const asphaltReduction = { value: 0 };
 export const foliageReduction = { value: 0 };
@@ -18,6 +19,7 @@ function markSurface(shader: WebGLProgramParametersWithUniforms, reduction: type
 }
 
 export function pixelAsphaltSurface(shader: WebGLProgramParametersWithUniforms, mask = '1.'): void {
+  bindAsphaltSiren(shader, mask);
   markSurface(shader, asphaltReduction, mask);
 }
 

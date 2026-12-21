@@ -1,3 +1,4 @@
+import { hasSpecialPaint, SPECIAL_PAINTS } from '../../models/vehicle-paints';
 import { FIXED_COLORS } from '../vehicles/factory/vehicle-mix';
 import type { VehicleType } from '../../models/types';
 
@@ -50,5 +51,5 @@ const entries: CardexEntry[] = [
 ];
 
 export const CARDEX_CATALOG: CardexEntry[] = entries.map(entry => ({
-  ...entry, livery: FIXED_COLORS[entry.id]?.[0],
+  ...entry, livery: hasSpecialPaint(entry.id) ? SPECIAL_PAINTS[entry.id] : FIXED_COLORS[entry.id]?.[0],
 }));

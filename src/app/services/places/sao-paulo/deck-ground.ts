@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MathUtils } from 'three';
+import { pacer } from '../../city/street-pacer';
 import type { TownSpan } from '../campos-town/town-pack';
 
 const MARGIN = 3, DEPTH = .5, CELL = 20, BANK = 8, SLOPE = .8;
@@ -33,10 +34,12 @@ export function deckCeiling(decks: Iterable<TownSpan>): Ceiling {
 }
 
 /** Lowers terrain vertices that would show through a raised deck: the ground blends up to streets beside a low ramp. */
-export function sinkUnderDecks(geometry: THREE.BufferGeometry, ceiling: Ceiling): void {
+export function* sinkUnderDecks(geometry: THREE.BufferGeometry, ceiling: Ceiling): Generator<void, void, void> {
+  const pause = pacer();
   const position = geometry.attributes['position'] as THREE.BufferAttribute;
   let changed = false;
   for (let k = 0; k < position.count; k++) {
+    if ((k & 255) === 255 && pause()) yield;
     const top = ceiling(position.getX(k), position.getZ(k));
     if (position.getY(k) <= top) continue;
     position.setY(k, top);

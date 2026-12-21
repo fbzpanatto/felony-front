@@ -1,4 +1,5 @@
-import { markingGaps, TownEdgePaint } from './town-markings';
+import { pacer } from '../../city/street-pacer';
+import { markingGapSteps, TownEdgePaint } from './town-markings';
 import { TownGrade } from './town-grade';
 import { tip, TownCorners } from './town-corners';
 import { roundInnerKerbs } from './town-cross-sections';
@@ -37,7 +38,7 @@ function continuation(links: TownSpan[], span: TownSpan, node: number) {
   return other && straightest(other) === span ? other : undefined;
 }
 
-function endpoint(pack: TownPack, span: TownSpan, end: boolean, summit?: RoadSection) {
+function endpoint(pack: TownPack, span: TownSpan, end: boolean, gaps: ReadonlyMap<number, number>, summit?: RoadSection) {
   const node = end ? span.b : span.a;
   const links = pack.connections.get(node)!;
   const scale = Math.sqrt(span.invLengthSq);
@@ -65,7 +66,7 @@ function endpoint(pack: TownPack, span: TownSpan, end: boolean, summit?: RoadSec
   const p = new Vector3(span.x, span.y, span.z);
   if (end) p.add(new Vector3(span.dx, span.dy, span.dz));
   const cap = junction && (span.road.junction === 'roundabout' || !links.some(s => s.road.junction === 'roundabout'));
-  return { p, tangent, radius, widthSlope, junction: cap, gap: markingGaps(pack).get(node) ?? 0 };
+  return { p, tangent, radius, widthSlope, junction: cap, gap: gaps.get(node) ?? 0 };
 }
 
 function pavementBands(p: Vector3, tx: number, tz: number, radius: number, grade: TownGrade) {
@@ -133,6 +134,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   const runs: RoadSection[][] = [];
   const pending: [RoadSection, RoadSection, boolean, boolean, boolean][] = [];
   let work = 0;
+  const gaps = yield* markingGapSteps(pack);
   const near = pack.spans(tile);
   for (const span of pack.spans(tile, CONTEXT)) {
     const x = span.x + span.dx / 2, z = span.z + span.dz / 2;
@@ -142,7 +144,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     const context = !near.has(span) || outside(halo);
     if (outside(halo + CONTEXT)) continue;
     if (++work % 8 === 0) yield;
-    const a = endpoint(pack, span, false, summit), b = endpoint(pack, span, true, summit);
+    const a = endpoint(pack, span, false, gaps, summit), b = endpoint(pack, span, true, gaps, summit);
     const fork = span.road === pack.manifest.roads[229002366] ? forks[0]
       : span.road === pack.manifest.roads[258848034] ? forks[1] : undefined;
     const length = 1 / Math.sqrt(span.invLengthSq);
@@ -176,14 +178,16 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     }
     if (local && b.junction && prev.radius > (caps.get(span.b)?.radius ?? 0)) caps.set(span.b, prev);
   }
-  roundInnerKerbs(runs);
+  yield* roundInnerKerbs(runs);
+  const pause = pacer();
   for (const [a, b, local, median, boulevard] of pending) {
+    if (pause()) yield;
     for (const side of sides) corners.add(a, b, side, local, median && side === 1, boulevard);
   }
   const approaches = spans.length;
   const normal = new Vector2();
   yield* corners.finish(sections, spans, barriers);
-  paint.finish(pack, rings);
+  yield* paint.finish(pack, rings);
   // A removed median still needs asphalt and wheel support between the two axes.
   for (let j = 0; j < approaches; j++) {
     if (j && j % 128 === 0) yield;

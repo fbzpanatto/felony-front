@@ -1,20 +1,54 @@
 import * as THREE from 'three';
+import { SPECIAL_PAINTS } from '../../../../models/vehicle-paints';
 import { CONFIG } from '../../../../models/constants';
+import { attachPlayerGlass } from '../../../../models/player-glass';
 import { wheelSlotsFor } from '../../factory/wheels';
 import { DELTA_GLB } from '../delta-glb';
 import { getStylizedRigModule } from '../registry';
 import { loadTemplate, paintMask, RONIN_GLB, roundTire, variantMaterial } from './glb';
 
 describe('GLB car surfaces', () => {
-  async function build(type: 'ronin' | 'delta') {
+  async function build(type: 'ronin' | 'delta' | 'kansainx' | 'gol' | 'chevette') {
     const spec = CONFIG.VEHICLES[type];
     const slots = wheelSlotsFor(type, spec);
     const module = getStylizedRigModule(type)!;
     const lamps = { head: new THREE.MeshBasicMaterial(), tail: new THREE.MeshBasicMaterial(), blinker: new THREE.MeshBasicMaterial() };
-    const rig = module.build({ spec, slots, lamps, bodyColor: 0xcccccc });
+    const rig = module.build({ spec, slots, lamps, bodyColor: type === 'delta' ? SPECIAL_PAINTS.delta : 0xcccccc });
     await module.ready!();
     return { rig, slots };
   }
+
+  for (const [type, samples] of [
+    ['kansainx', [[0.012, 0.071], [-0.025, 0.07], [-0.011, -0.184], [0.023, -0.183]]],
+    ['gol', [[-0.128, 0.083], [0.128, 0.083]]],
+    ['chevette', [[-0.068, -0.341], [0.068, -0.341]]],
+    ['delta', [[-0.178, 0.195]]],
+  ] as const) {
+    it(`keeps the ${type} glass continuous along the window seals`, async () => {
+      const { rig } = await build(type);
+      const body = rig.root.getObjectByName('body') as THREE.Mesh;
+      const detach = attachPlayerGlass(body);
+      const pane = rig.root.getObjectByName('glb_glass') as THREE.Mesh;
+      const local = new THREE.Mesh(pane.geometry, pane.material);
+      for (const [x, z] of samples) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, 0.5, z), new THREE.Vector3(0, -1, 0));
+        expect(ray.intersectObject(local, false).length).withContext(`${x}, ${z}`).toBeGreaterThan(0);
+      }
+      detach?.();
+    });
+  }
+
+  it('covers the Gol fog lens once across the previously open and overlapping triangles', async () => {
+    const { rig } = await build('gol');
+    for (const name of ['body', 'glb_lamp_head']) {
+      const mesh = rig.root.getObjectByName(name) as THREE.Mesh;
+      const lens = new THREE.Mesh(mesh.geometry);
+      for (const [x, y] of [[0.164, 0.113], [0.1766, 0.1254]]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, y, 0.51), new THREE.Vector3(0, 0, -1), 0, 0.03);
+        expect(ray.intersectObject(lens, false).length).withContext(name).toBe(1);
+      }
+    }
+  });
 
   it('mounts the registered Ronin GLB on the live rig', async () => {
     const { rig } = await build('ronin');
@@ -42,10 +76,10 @@ describe('GLB car surfaces', () => {
   });
 
   it('keeps the Delta rear pane continuous under the wing and clear of the pillars', async () => {
-    await getStylizedRigModule('delta')!.ready!();
+    const { rig } = await build('delta');
     const { scene } = await loadTemplate(DELTA_GLB);
     const glass = scene.getObjectByName('glb_glass') as THREE.Mesh;
-    const body = scene.getObjectByName('body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    const body = rig.root.getObjectByName('body') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     expect(body.material.map!.anisotropy).toBeGreaterThan(1);
     const livery = body.material.map!.image as HTMLImageElement;
     expect(livery.src).toMatch(/assets\/cars\/delta\/livery\.jpg$/);

@@ -1,0 +1,24 @@
+@use '../../styles/menu-ui' as ui;
+
+:host { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 360px); gap: 14px; }
+app-workshop-bay { min-height: 320px; }
+section { display: grid; gap: 6px; background: linear-gradient(145deg, #1b2534, #0c111b); padding: 14px; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px; }
+header span { color: ui.$lime; font-weight: bold; font-size: 14px; }
+h2 { @include ui.title; @include ui.signature; font-size: 18px; text-transform: uppercase; }
+.kit {
+  @include ui.button;
+  display: grid; grid-template-columns: 1fr auto; gap: 4px; text-align: left; padding: 9px 12px;
+  span { font: italic 15px ui.$display; }
+  b { color: ui.$ice; font-size: 12px; align-self: center; }
+  small { grid-column: 1 / -1; color: ui.$muted; font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 500; }
+  &[aria-pressed='true'] { @include ui.selected; box-shadow: inset 3px 0 ui.$lime; }
+}
+p { color: ui.$muted; margin: 3px 0; font-size: 13px; }
+.primary { @include ui.button(true); min-height: 46px; }
+@media (max-width: 760px) {
+  :host { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  app-workshop-bay { min-height: clamp(224px,55vw,320px); }
+  section { padding: 8px; }
+  .kit { padding: 6px 8px; }
+}

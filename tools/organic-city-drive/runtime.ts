@@ -5,6 +5,8 @@ import { boundsFrom, districtCellAt, districtCellsFor, type DistrictBounds, type
 import { DENSE_ORGANIC_DISTRICT_PARCEL_RECIPE, planOrganicDistrictParcels } from '../../src/app/models/organic-district-parcels';
 import { sampleOrganicDistrictSurface } from '../../src/app/models/organic-district-surfaces';
 import { buildStreetCity } from '../../src/app/models/organic-street-city';
+import { Sidewalks, WalkTile } from '../../src/app/services/pedestrians/sidewalks';
+import { streetSidewalks } from '../../src/app/services/pedestrians/organic-sidewalks';
 import type { Vehicle } from '../../src/app/models/vehicle';
 import { CityService } from '../../src/app/services/city.service';
 import { OrganicDistrictChunkSource } from '../../src/app/services/city/organic-district-chunks';
@@ -71,7 +73,13 @@ function selectOrganicWorld(graphics: GraphicsService, { seed, signed }: Options
   }
   const { point, tangent } = parcels.recovery;
   const spawn: Pose = { ...point, angle: Math.atan2(tangent.x, tangent.z) };
-  return { kind: 'organic' as const, seed: chosenSeed, district, parcels, source, colliders, spawn };
+  const sidewalks = new Sidewalks(), tile = new WalkTile();
+  for (const link of district.walkLinks) tile.add(link.points);
+  for (const { placement } of parcels.parcels) {
+    if (placement.use === 'retail' || placement.use === 'shop') tile.shops.push(placement.pose);
+  }
+  sidewalks.add(tile);
+  return { kind: 'organic' as const, seed: chosenSeed, district, parcels, source, colliders, spawn, sidewalks };
 }
 
 function selectStreetWorld(graphics: GraphicsService, { seed }: Options) {
@@ -103,7 +111,8 @@ function selectStreetWorld(graphics: GraphicsService, { seed }: Options) {
       }
     }
   }
-  return { kind: 'street' as const, seed: chosenSeed, city, source, colliders, spawn: streetSpawn(city.network) };
+  return { kind: 'street' as const, seed: chosenSeed, city, source, colliders, spawn: streetSpawn(city.network),
+    sidewalks: streetSidewalks(city, source.physical) };
 }
 
 export class OrganicDriveRuntime {
@@ -135,6 +144,7 @@ export class OrganicDriveRuntime {
   get state(): GameStateService { return this.deps.state; }
   get seed(): string { return this.world.seed; }
   get spawnPose(): Pose { return this.world.spawn; }
+  get sidewalks(): Sidewalks { return this.world.sidewalks; }
   get district() {
     if (this.world.kind === 'street') throw new Error('The street world has no organic district');
     return this.world.district;

@@ -1,43 +1,59 @@
-import { Figure } from './mesh';
+import { portrait } from './portrait';
+import { curls } from './curls';
+import type { Figure, Row } from './mesh';
 
-export const skin = 0xda9365;
+export const skin = 0xec9958;
 const h = 'Head';
 
 export function head(f: Figure): void {
-  f.lathe([[918,1,-9,30,31,h],[850,1,-19,32,34,'Neck'],[800,1,-24,45,40,'Spine2']],6,'plain',skin);
   f.lathe([
-    [1000,1,-9,13,15,h,0],[995,1,-8,31,34,h,.042],
-    [983,1,-8,45,49,h,.091],[965,1,-6,53,56,h,.186],
-    [944,1,-2,55,56,h,.299],[925,1,1,54,54,h,.407],
-    [907,1,3,53,53,h,.507],[893,1,6,51,52,h,.588],
-    [881,1,10,47,46,h,.657],[870,1,17,39,41,h,.76],
-    [862,1,25,28,31,h,.89],[857,1,36,15,16,h,1],
-  ],16,'face');
-  for(const s of [-1,1]) {
-    f.lathe([[932,s*51,-3,6,7,h],[917,s*54,-2,9,10,h],[895,s*51,1,5,6,h]],4,'ear');
+    [899,0,-11,30,38,h,0],
+    [879,0,-11,29,35,[h,'Neck',.65],.22],
+    [858,0,-13,29,37,'Neck',.43],
+    [838,0,-17,34,42,['Neck','Spine2',.55],.62],
+    [819,0,-15,49,51,'Spine2',.82],
+    [806,0,-18,67,57,'Spine2',1],
+  ],16,'neck');
+  portrait(f);
+  curls(f);
+  for (const s of [-1,1]) {
+    f.lathe([[928,s*50,-1,3,6,h],[924,s*54,-1,8,10,h],[914,s*55,0,8,11,h],
+      [899,s*53,2,7,9,h],[894,s*52,3,4,5,h]],8,'ear',0xffffff,s<0);
   }
 }
 
-export function fingers(f: Figure,s: number): void {
+export function fingers(f: Figure,s: number,wrist: Row): void {
   const palm = s>0 ? 'LeftHand' : 'RightHand';
   f.lathe([
-    [535,218*s,-5,15,20,palm],[509,225*s,1,16,23,palm],
-    [486,235*s,8,15,31,palm],[472,240*s,9,12,30,palm],
-  ],6,'palm',0xffffff,s<0);
-  for(const [name,x,z,length,r] of [
-    ['Index',236,27,50,8],['Middle',241,14,54,8.2],
-    ['Ring',243,1,50,7.7],['Pinky',242,-11,40,6.9],
+    wrist,
+    [510,226*s,0,17,24,palm],
+    [492,233*s,6,17,31,palm],
+    [479,239*s,7,13,31,palm],
+    [470,240*s,7,8,28,palm],
+  ],8,'palm',0xffffff,s<0);
+  for(const [name,x,z,base,mid,distal,end,r] of [
+    ['Index',236,28,478,453,437,425,8.2],
+    ['Middle',242,13,476,450,435,422,8.5],
+    ['Ring',245,-2,475,450,437,428,7.9],
+    ['Pinky',244,-15,473,455,443,433,6.9],
   ] as const) {
-    const digit = palm+name;
+    const root = palm+name+'1', bend = palm+name+'2', tip = palm+name+'3';
     f.lathe([
-      [483,(x-4)*s,z-2,r*.91,r,digit+'1'],
-      [455,(x-1)*s,z+3,r*.94,r*.96,digit+'2'],
-      [481-length,(x-11)*s,z+5,r*.73,r*.76,digit+'3'],
-    ],4,'finger',0xffffff,s<0,s*.67);
+      [base+8,(x-5)*s,z-2,r,r,[palm,root,.18],0],
+      [base,x*s,z,r*1.08,r*1.09,[palm,root,.73],.14],
+      [mid,(x-2)*s,z+3,r*.97,r*.94,[root,bend,.48],.52],
+      [distal,(x-8)*s,z+4,r*.83,r*.84,[bend,tip,.46],.76],
+      [end+3,(x-12)*s,z+4,r*.78,r*.79,tip,.9],
+      [end,(x-14)*s,z+4,r*.53,r*.59,tip,.97],
+    ],6,'finger',0xffffff,s<0,-s*.18);
   }
+  const root = palm+'Thumb1', bend = palm+'Thumb2', tip = palm+'Thumb3';
   f.lathe([
-    [513,216*s,9,11,12,palm+'Thumb1'],
-    [489,213*s,22,10,10,palm+'Thumb2'],
-    [462,209*s,32,8,8,palm+'Thumb3'],
-  ],5,'finger',0xffffff,s<0,s*.44);
+    [515,221*s,6,10,11,[palm,root,.22],0],
+    [502,217*s,13,13,14,[palm,root,.74],.18],
+    [487,212*s,22,11,11,[root,bend,.46],.51],
+    [470,209*s,29,9,10,[bend,tip,.54],.76],
+    [462,207*s,32,8,9,tip,.9],
+    [458,206*s,33,5,6,tip,.97],
+  ],8,'finger',0xffffff,s<0,-s*1.34);
 }

@@ -16,4 +16,10 @@ export const TTRS_CUP_GLB: GlbConfig = {
   lenses: false,
   textureLamps: true,
   lampZones: TTRS_GLB.lampZones,
+  lampMapZones: TTRS_GLB.lampMapZones,
+  lampMaps: {
+    reverse: 'assets/cars/ttrscup/reverse-lamp-mask.png',
+    blinkL: 'assets/cars/ttrscup/left-lamp-mask.png',
+    blinkR: 'assets/cars/ttrscup/right-lamp-mask.png',
+  },
 };

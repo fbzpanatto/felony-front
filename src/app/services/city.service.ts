@@ -103,7 +103,7 @@ export class CityService {
         bk.remap = PILOT_REMAP;
         draw(bk);
         placeBuckets(bk, at);
-        return this.mesh.montarChunk({ key: 'sp070-site', cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [] });
+        return this.mesh.montarPassos({ key: 'sp070-site', cx: 0, cy: 0, arms: 0, bk, kinds: [], lots: [], chunkServices: [] });
       },
     });
     this.town = new TownPlace(sc, this.graphics.mat);

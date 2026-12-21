@@ -1,4 +1,5 @@
-import { VAN_PALETTE } from '../../../models/vehicle-liveries';
+import { applyVanLogo } from './van-logo';
+import { VAN_BRAND_PAINTS, VAN_PALETTE } from '../../../models/vehicle-liveries';
 import { LAMP_MAP_ZONES } from './kaido/glb-lamp-map-zones';
 import type { GlbConfig } from './kaido/glb';
 import { WHEEL_MATERIALS } from './kaido/glb-wheel';
@@ -20,7 +21,8 @@ export const VAN_GLB: GlbConfig = {
   paintMap: 'assets/cars/van/paint-mask.png',
   baseColor: 0xe74401,
   factoryPaint: VAN_PALETTE[0],
-  variants: VAN_PALETTE,
+  variants: [...VAN_PALETTE, ...VAN_BRAND_PAINTS],
+  paintOverlay: applyVanLogo,
   variantSpan: 13,
   glass: true,
   textureLamps: true,

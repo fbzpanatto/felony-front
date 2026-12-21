@@ -7,7 +7,9 @@ import { test } from 'node:test';
 import { once } from 'node:events';
 import { Worker } from 'node:worker_threads';
 import { solidPaints, racePaints, stolenSuperbikePaint } from '../../../felony-backend/src/services/superbike-paint';
-import { SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../src/app/models/vehicle-paints';
+import { solidPaintsFor, specialPaints, stolenPaint } from '../../../felony-backend/src/services/special-paint';
+import { specialTrafficPaint } from '../../src/app/services/traffic/traffic-paint';
+import { hasSpecialPaint, SPECIAL_PAINTS, VEHICLE_PAINTS, SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../src/app/models/vehicle-paints';
 import { DEFAULT_STREET_SEED } from '../../src/app/services/city/world-seed';
 import { trafficAppearance } from '../../src/app/services/traffic/street/traffic-identity';
 import { of } from 'rxjs';
@@ -84,4 +86,26 @@ test('the garage reproduces each Superbike paint from its confirmed street sourc
     slots.add(livery);
   }
   assert.equal(slots.size, 6);
+});
+
+test('the garage and traffic agree on every solid and special paint', async t => {
+  assert.deepEqual(specialPaints, SPECIAL_PAINTS);
+  const worker = new Worker(process.env['STREET_WORLD']!);
+  t.after(() => worker.terminate());
+  const slots = new Set<string>();
+  const expected = Object.keys(specialPaints).length * 5;
+  for (let i = 0; i < 20000 && slots.size < expected; i++) {
+    const source = '13:-133:' + Math.floor(i / 8) + ':' + i % 8;
+    const { type, livery } = trafficAppearance(DEFAULT_STREET_SEED, source);
+    const key = type + '/' + livery;
+    if (!hasSpecialPaint(type) || livery === undefined || slots.has(key)) continue;
+    assert.deepEqual(solidPaintsFor(type), VEHICLE_PAINTS[type]);
+    worker.postMessage({ id: i, method: 'specialLivery', args: [type, source] });
+    const [reply] = await once(worker, 'message');
+    assert.ifError(reply.error);
+    assert.equal(reply.result, livery);
+    assert.equal(stolenPaint(type, reply.result), specialTrafficPaint(type, livery));
+    slots.add(key);
+  }
+  assert.equal(slots.size, expected);
 });

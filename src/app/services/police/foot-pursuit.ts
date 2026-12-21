@@ -72,7 +72,7 @@ export class FootPursuit {
     const cached = this.pool.pop();
     if (cached) return cached;
     const person = makePlayerPerson();
-    void installPlayerGlb(person, 'police-officer').catch(error => console.warn('Police GLB unavailable', error));
+    void installPlayerGlb(person, 'police-officer', this.officers.length).catch(error => console.warn('Police GLB unavailable', error));
     return person;
   }
 

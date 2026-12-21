@@ -1,4 +1,6 @@
+import type { SpecialPaintType } from './traffic-brands';
 import type { VehicleType } from './types';
+export { hasSpecialPaint, type SpecialPaintType } from './traffic-brands';
 
 export const PAINT = {
   white: 0xf2f4f7, black: 0x1a1d22, silver: 0xcbcbce, graphite: 0x505963,
@@ -10,6 +12,14 @@ export const PAINT = {
 type Paint = typeof PAINT[keyof typeof PAINT];
 type Palette = readonly [Paint, Paint, Paint, Paint];
 
+export const BAVARIAN_SPECIAL = 0xb8bcc4;
+export const SPECIAL_PAINTS = {
+  bavarian: BAVARIAN_SPECIAL, kaido: 0xc4cbd6, delta: 0x21508f, escort: 0xd8dadd,
+  kanjo: 0x62b123, esprit: 0x1537ab, kansainx: 0xe6e6e8, shogun: 0x0634b4, moto: PAINT.yellow, tofu86: 0xf7f6ee,
+} as const satisfies Record<SpecialPaintType, number>;
+
+const sportSolids = [PAINT.blue, PAINT.red, PAINT.white, PAINT.black] as const;
+
 export const SUPERBIKE_SOLID_PAINTS = [PAINT.red, PAINT.blue, PAINT.white, PAINT.black] as const;
 export const SUPERBIKE_RACE_PAINTS = [PAINT.orange, PAINT.sky, PAINT.lime, PAINT.purple, PAINT.yellow] as const;
 
@@ -18,6 +28,8 @@ type FactoryPaints = Partial<Record<Exclude<VehicleType, 'superbike'>, Palette>>
 };
 
 export const VEHICLE_PAINTS = {
+  bavarian: sportSolids, kaido: sportSolids, delta: sportSolids, escort: sportSolids,
+  kanjo: sportSolids, esprit: sportSolids, kansainx: sportSolids, shogun: sportSolids,
   charger69: [PAINT.orange, PAINT.black, PAINT.yellow, PAINT.white],
   pickup: [PAINT.blue, PAINT.red, PAINT.black, PAINT.graphite],
   tofu86: [PAINT.white, PAINT.black, PAINT.blue, PAINT.graphite],
@@ -27,7 +39,7 @@ export const VEHICLE_PAINTS = {
   hatch: [PAINT.silver, PAINT.red, PAINT.blue, PAINT.pink],
   gol: [PAINT.blue, PAINT.wine, PAINT.brown, PAINT.sky],
   ttrs: [PAINT.blue, PAINT.red, PAINT.yellow, PAINT.graphite],
-  moto: [PAINT.yellow, PAINT.lime, PAINT.red, PAINT.black],
+  moto: [PAINT.blue, PAINT.lime, PAINT.red, PAINT.black],
   superbike: [...SUPERBIKE_SOLID_PAINTS, ...SUPERBIKE_RACE_PAINTS],
   bus: [PAINT.blue, PAINT.gold, PAINT.graphite, PAINT.red],
   van: [PAINT.orange, PAINT.white, PAINT.blue, PAINT.graphite],

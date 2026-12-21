@@ -9,6 +9,8 @@ import { computeTrueStats, linhasDyno } from '../../../services/garage/dyno';
 import { partArt } from '../../../services/garage/parts-presentation';
 import type { PartDef, PartSlot } from '../../../models/part';
 import { WorkshopStage, type BayAction } from './stage';
+import { hasSpecialPaint, SPECIAL_PAINTS } from '../../../models/vehicle-paints';
+import { supportsBodyKits, type BodyKit } from '../../../models/body-kit';
 
 @Component({
   selector: 'app-workshop-bay',
@@ -21,9 +23,17 @@ import { WorkshopStage, type BayAction } from './stage';
     } @else if (loading()) {
       <div class="fallback">Preparando o elevador…</div>
     }
-    <div class="name"><small>BOX &nbsp; 01</small>{{ name() }}</div>
-    @if (car()) {
-      <button type="button" (click)="test()" [attr.aria-pressed]="testing()">{{ testing() ? 'Fechar teste' : 'Dinamômetro' }}</button>
+    <div class="name"><small>{{ kit() ? 'PRÉVIA · BODY KIT' : 'BOX 01' }}</small>{{ name() }}</div>
+    @if (kit()) {
+      <div class="kits" role="group" aria-label="Girar carro">
+        <button type="button" aria-label="Girar para a esquerda" (click)="rotate(-1)">‹</button>
+        <span>360°</span>
+        <button type="button" aria-label="Girar para a direita" (click)="rotate(1)">›</button>
+      </div>
+    } @else if (car()) {
+      <div class="tools">
+        <button type="button" (click)="test()" [attr.aria-pressed]="testing()">{{ testing() ? 'Fechar teste' : 'Dinamômetro' }}</button>
+      </div>
     }
     @if (testing()) {
       <div class="results">
@@ -50,6 +60,7 @@ export class BayComponent implements OnDestroy {
   private timer?: number;
   readonly status = signal('');
   readonly testing = signal(false);
+  readonly kit = input<BodyKit | null>(null);
   readonly failed = signal(false);
   readonly loading = signal(false);
   readonly art = partArt;
@@ -74,7 +85,10 @@ export class BayComponent implements OnDestroy {
       const canvas = this.canvas()?.nativeElement;
       if (!canvas) return;
       const car = this.car();
-      const paint = car && (fixedCarPaint(car.type) ?? car.paint ?? this.entry()?.livery ?? FIXED_COLORS[car.type]?.at(-1));
+      const factory = car && supportsBodyKits(car.type)
+        ? hasSpecialPaint(car.type) && car.type !== 'tofu86' ? SPECIAL_PAINTS[car.type] : FIXED_COLORS[car.type]?.[0]
+        : undefined;
+      const paint = car && (fixedCarPaint(car.type) ?? car.paint ?? factory ?? this.entry()?.livery ?? FIXED_COLORS[car.type]?.at(-1));
       let active = true;
       onCleanup(() => { active = false; });
       this.failed.set(false);
@@ -99,6 +113,16 @@ export class BayComponent implements OnDestroy {
       this.zone.runOutsideAngular(() => this.stage?.select(slot, part));
       this.testing.set(false);
     }, { allowSignalWrites: true });
+    effect(() => {
+      const kit = this.kit();
+      const installed = this.car()?.bodyKit ?? 'Original';
+      if (this.loading() || this.failed()) return;
+      this.zone.runOutsideAngular(() => this.stage?.preview(kit, installed));
+    });
+  }
+
+  rotate(direction: number): void {
+    this.zone.runOutsideAngular(() => this.stage?.rotate(direction * Math.PI / 4));
   }
 
   prepareAudio(): void {

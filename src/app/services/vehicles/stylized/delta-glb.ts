@@ -1,4 +1,6 @@
+import { sportPaint } from './sport-paint';
 import type { GlbConfig } from './kaido/glb';
+import { LAMP_MAP_ZONES } from './kaido/glb-lamp-map-zones';
 import { WHEEL_MATERIALS } from './kaido/glb-wheel';
 
 const rallyRim = WHEEL_MATERIALS[1].clone();
@@ -13,17 +15,21 @@ export const DELTA_GLB: GlbConfig = {
   textureLamps: true,
   lampZones: {
     head: [[0.159, 0.172, 0.458, 0.062], [-0.159, 0.172, 0.458, 0.062]],
-    blinkL: [[0.202, 0.114, 0.456, 0.038], [0.21, 0.213, -0.46, 0.024, 'red']],
-    blinkR: [[-0.202, 0.114, 0.456, 0.038], [-0.21, 0.213, -0.46, 0.024, 'red']],
-    reverse: [[0.117, 0.183, -0.482, 0.017], [-0.117, 0.183, -0.482, 0.017]],
+  },
+  lampMapZones: LAMP_MAP_ZONES.delta,
+  lampMaps: {
+    tail: 'assets/cars/delta/tail-lamp-mask.png',
+    reverse: 'assets/cars/delta/reverse-lamp-mask.png',
+    blinkL: 'assets/cars/delta/left-lamp-mask.png',
+    blinkR: 'assets/cars/delta/right-lamp-mask.png',
   },
   paint: true,
   baseColor: 0x21508f,
   liveries: { 0x21508f: 'assets/cars/delta/livery.jpg' },
-  shaderPaint: true,
   glass: true,
   glassLuma: 90,
   glassZ: [-0.38, 0.23],
   glassRegion: (x, y, z) => y > 0.25 && y < 0.38 && Math.abs(x) < 0.24 - 0.27 * y
     && Math.abs(z - (1.38 * y - 0.818)) < 0.018,
+  ...sportPaint('delta'),
 };

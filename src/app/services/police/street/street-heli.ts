@@ -6,6 +6,8 @@ import { CONFIG } from '../../../models/constants';
 import type { WaveEscalation } from '../../../models/escalation';
 import { TAU } from '../../../models/utils';
 import { ROAD_DEPTH } from '../../graphics/road-depth';
+import { groundLightMask } from '../../graphics/ground-light';
+import { SEARCHLIGHT_COLOR, SEARCHLIGHT_RADIUS } from '../../graphics/searchlight';
 import { underStreetFlyover } from '../../game/street-overpass-support';
 import type { TownPlace } from '../../places/campos-town/town-place';
 import type { GraphicsService } from '../../graphics.service';
@@ -33,7 +35,7 @@ export class StreetHeli {
   private spotGeometry?: THREE.PlaneGeometry;
 
   constructor(
-    private readonly graphics: Pick<GraphicsService, 'geo' | 'mat' | 'tex'>,
+    private readonly graphics: Pick<GraphicsService, 'geo' | 'mat' | 'tex' | 'searchlight'>,
     private readonly city: SenseCity & { town?: TownPlace | null },
     private readonly scene: THREE.Scene,
     private readonly roll: () => number = Math.random,
@@ -58,7 +60,7 @@ export class StreetHeli {
     const moved = !spot.visible || x !== spot.position.x || z !== spot.position.z;
     for (let i = 0; i < vertices.count; i++) {
       const wx = x + vertices.getX(i), wz = z + vertices.getZ(i);
-      uv.setXY(i, .5 + (wx - pos.x) / 26, .5 - (wz - pos.y) / 26);
+      uv.setXY(i, .5 + (wx - pos.x) / (2 * SEARCHLIGHT_RADIUS), .5 - (wz - pos.y) / (2 * SEARCHLIGHT_RADIUS));
       if (moved) {
         const world = this.city.town?.at(wx, wz);
         const y = (world && lightSurfaceY(world, wx, wz)) ?? this.baseY(wx, wz);
@@ -121,6 +123,7 @@ export class StreetHeli {
     if (h.tailRotor) h.tailRotor.rotation.x += dt * 120;
     this.projectSpot(h, base);
     h.spot.material.opacity = 0.35 + Math.sin(ctx.time * 3) * 0.08;
+    this.graphics.searchlight.update(h.group.position, h.lock ? h.spot.material.opacity : 0);
   }
 
   private sees(h: Heli, x: number, z: number): boolean {
@@ -158,7 +161,8 @@ export class StreetHeli {
     this.spotGeometry ??= new THREE.PlaneGeometry(28, 28, 14, 14).rotateX(-Math.PI / 2);
     const spot = new THREE.Mesh(this.spotGeometry, new THREE.MeshBasicMaterial({
       ...ROAD_DEPTH,
-      map: tex['glow'], color: 0xfff2b0, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
+      ...groundLightMask,
+      map: tex['glow'], color: SEARCHLIGHT_COLOR, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
     }));
     spot.visible = false;
     this.scene.add(spot, group);
@@ -185,6 +189,7 @@ export class StreetHeli {
     const h = this.heli;
     if (!h) return;
     this.scene.remove(h.group, h.spot);
+    this.graphics.searchlight.clear();
     h.spot.material.dispose();
     this.heli = null;
   }

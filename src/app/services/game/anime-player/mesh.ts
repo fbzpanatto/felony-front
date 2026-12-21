@@ -2,9 +2,18 @@ import * as T from 'three';
 
 export type Skin = string | [string, string, number];
 export type Row = [y: number, x: number, z: number, width: number, depth: number, bone: Skin, v?: number];
-export const tiles = ['face', 'coat', 'sleeve', 'sneaker', 'collar', 'plain', 'ear', 'palm', 'finger', 'shirt', 'denim', 'cotton'] as const;
+export const tiles = ['face', 'coat', 'sleeve', 'sneaker', 'collar', 'plain', 'ear', 'palm', 'finger', 'shirt', 'denim', 'cotton', 'hair', 'nape', 'lapel', 'neck'] as const;
 type Tile = typeof tiles[number];
 export const grid = 4;
+
+interface SurfacePoint {
+  point: T.Vector3;
+  normal: T.Vector3;
+  u: number;
+  v: number;
+  bone?: Skin;
+  color?: number;
+}
 
 export class Figure {
   private points: number[] = [];
@@ -28,6 +37,12 @@ export class Figure {
     const [a, b, t] = typeof skin === 'string' ? [skin, skin, 0] : skin;
     this.indices.push(this.joint(a), this.joint(b), 0, 0);
     this.weights.push(1-t, t, 0, 0);
+    if (skin==='Head' && tile!=='neck') {
+      const scale = .93;
+      p.x *= scale;
+      p.y = 858+(p.y-857)*scale;
+      p.z = (p.z+6)*scale-6;
+    }
     this.points.push(p.x/1000, p.y/1000, p.z/1000);
     this.normals.push(n.x, n.y, n.z);
     new T.Color(tint).toArray(this.colors, this.colors.length);
@@ -48,17 +63,10 @@ export class Figure {
         const a = (j%sides)/sides * Math.PI*2 - Math.PI/2;
         const s = Math.sin(a)*(mirror ? -1 : 1), c = Math.cos(a);
         const p = new T.Vector3(x+w*s*ca+d*c*sa, y, z+d*c*ca-w*s*sa);
-        if (tile === 'face') {
-          if (j===sides/4) p.z += [0,0,0,0,1,2,9,2,2,2,1,0][i];
-          if (i>7) p.y += [0,3,5,6,4][i-7]*(1-c);
-          if (i>8) p.y += 3*Math.abs(s);
-        }
-        if (tile==='collar') {
-          p.y -= Math.max(0,c)*(i===0 ? 36 : 19);
-          p.z -= 15*Math.max(0,c);
-        }
-        if (tile==='coat' && c>.9) {
-          p.z -= i<2 ? 2 : 9;
+        if (tile==='sleeve' && i>=4 && i<=7) p.y += 8*Math.sin(a+i*2);
+        if (tile==='coat' && i<2) p.y -= Math.max(0,c)**3*(i===0 ? 27 : 10);
+        if (tile==='coat' && c>.95) {
+          p.z -= i<2 ? 1 : 5;
           if (i===rows.length-1) p.y += 5;
         }
         if (tile==='coat' && i===rows.length-1) p.y += 7*s+3*c;
@@ -80,12 +88,12 @@ export class Figure {
         if (tile === 'denim' && i===rows.length-1) {
           p.y += 11*Math.max(0,c)+4*Math.sin(3*a);
         }
-        if (tile==='denim' && i>=2 && i<=5) {
+        if (tile==='denim' && i>=2 && i<=8) {
           p.y += (i===5 ? 8 : 6)*Math.sin(2*a+i);
           p.z += 3*Math.sin(3*a+i);
         }
         if (tile === 'finger' && i===rows.length-1) {
-          p.y -= s*w*.35;
+          p.y += ((p.x-x)*(x-before[1])+(p.z-z)*(z-before[2]))/rise;
         }
         if (tile === 'palm' && i===rows.length-1) {
           p.y += 4*Math.abs(c)-2*c;
@@ -97,7 +105,10 @@ export class Figure {
         const n = new T.Vector3(nx,ny,nz).normalize();
         const row = v ?? (rows[0][0]-y)/(rows[0][0]-rows.at(-1)![0]);
         const uv = tile==='cotton' ? (row+(mirror ? 1 : 0))*.5 : row;
-        const u = tile==='plain' ? (j/sides+(sides===6?0:1))*.5 : j/sides;
+        let u = j/sides;
+        if ((tile==='coat' || tile==='denim') && j<=sides/2) {
+          u = .25+.25*Math.sin(a);
+        }
         this.vertex(p,n,skin,color,tile,u,uv);
         if (!i || !j) continue;
         const k = start+i*stride+j;
@@ -105,12 +116,14 @@ export class Figure {
       }
     });
     for (const end of [false,true]) {
-      if (!end && (tile==='finger' || tile==='sneaker')) continue;
+      if (!end && !['coat','shirt','sleeve','cotton','ear'].includes(tile)) continue;
+      if (end && ['neck','plain','denim'].includes(tile)) continue;
       const base = start+(end ? rows.length-1 : 0)*stride;
       if (tile==='finger' && end) {
         const [y,x,z,w,,joint] = rows.at(-1)!;
-        const tip = new T.Vector3(x-Math.sign(x)*w*.35,y-w*.69,z+1);
-        const n = new T.Vector3(-Math.sign(x)*.4,-1,.15).normalize();
+        const prev = rows.at(-2)!;
+        const n = new T.Vector3(x-prev[1],y-prev[0],z-prev[2]).normalize();
+        const tip = new T.Vector3(x,y,z).addScaledVector(n,w*.68);
         const index = this.vertex(tip,n,joint,color,tile,.5,.98);
         for(let i=0;i<sides;i++) this.triangles.push(base+i,index,base+i+1);
         continue;
@@ -123,6 +136,18 @@ export class Figure {
     if (!mirror) return;
     for (let i=first; i<this.triangles.length; i+=3) {
       [this.triangles[i],this.triangles[i+1]] = [this.triangles[i+1],this.triangles[i]];
+    }
+  }
+
+  surface(tile: Tile, columns: number, rows: number, sample: (i: number, j: number) => SurfacePoint): void {
+    for (let j=0;j<=rows;j++) {
+      for (let i=0;i<=columns;i++) {
+        const {point, normal, u, v, bone='Head', color=0xffffff} = sample(i,j);
+        const k = this.vertex(point,normal,bone,color,tile,u,v);
+        if (i===0 || j===0) continue;
+        const a = k-columns-2;
+        this.triangles.push(a,k-1,k, a,k,a+1);
+      }
     }
   }
 

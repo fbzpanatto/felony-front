@@ -1,3 +1,4 @@
+import { groundLightMask } from './ground-light';
 import { pixelCoat } from './pixel-coat';
 import { pixelSky } from './pixel-sky';
 import { canopyMap, mountainHorizon, ridgeMap } from './campos-atmosphere';
@@ -413,7 +414,7 @@ export function buildMats(ctx: BaseResourcesContext): void {
   m['solid'] = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.83, metalness: 0 });
   wallSurfaceShader(m['solid']);
   m['neon'] = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false });
-  m['zone'] = new THREE.MeshBasicMaterial({
+  m['zone'] = new THREE.MeshBasicMaterial({ ...groundLightMask,
     color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.28,
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
   });
@@ -487,7 +488,7 @@ export function buildMats(ctx: BaseResourcesContext): void {
     map: ctx.tex['glow'], color: 0xffffff, transparent: true,
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
   });
-  m['beam'] = new THREE.MeshBasicMaterial({
+  m['beam'] = new THREE.MeshBasicMaterial({ ...groundLightMask,
     map: ctx.tex['beam'], color: 0xffecd1, transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, opacity: 0.27, toneMapped: false, fog: false,
   });

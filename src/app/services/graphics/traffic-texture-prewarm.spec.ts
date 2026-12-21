@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TrafficTexturePrewarm } from './traffic-texture-prewarm';
+import { trafficOverlayMaps, TrafficTexturePrewarm } from './traffic-texture-prewarm';
 
 function texture(size = 2048): THREE.Texture {
   const value = new THREE.Texture({ width: size, height: size });
@@ -35,6 +35,20 @@ describe('TrafficTexturePrewarm', () => {
     expect(initTexture.calls.allArgs()).toEqual([[a], [b], [c], [d]]);
   });
 
+  it('uploads the shared logo atlas once across distinct paint materials and resets', async () => {
+    const base = texture(1024), overlay = texture(1024);
+    const {renderer, initTexture} = harness([base]);
+    const prewarm = new TrafficTexturePrewarm();
+    const fleet = Array.from({ length: 7 }, () => {
+      const material = new THREE.MeshStandardMaterial({ map: base });
+      trafficOverlayMaps.set(material, overlay);
+      return { mesh: new THREE.Group().add(new THREE.Mesh(new THREE.BufferGeometry(), material)) };
+    });
+    await prewarm.upload(renderer, fleet, () => true);
+    await prewarm.upload(renderer, fleet, () => true);
+    expect(initTexture.calls.allArgs()).toEqual([[overlay]]);
+  });
+
   it('skips resident, small and oversized textures', async () => {
     const resident = texture(), small = texture(512), chosen = texture();
     const {renderer, initTexture} = harness([resident]);
@@ -45,6 +59,19 @@ describe('TrafficTexturePrewarm', () => {
     ], () => true);
 
     expect(initTexture.calls.allArgs()).toEqual([[chosen]]);
+  });
+
+  it('uploads an approaching paint once, even if the first traffic frame needs it too', async () => {
+    const paint = texture(1024);
+    const { renderer, initTexture } = harness();
+    const prewarm = new TrafficTexturePrewarm();
+    await prewarm.upload(renderer, paint, () => false);
+    expect(initTexture).not.toHaveBeenCalled();
+    await Promise.all([
+      prewarm.upload(renderer, paint, () => true),
+      prewarm.upload(renderer, [{ mesh: vehicle(paint) }], () => true),
+    ]);
+    expect(initTexture.calls.allArgs()).toEqual([[paint]]);
   });
 
   it('stops if the next loading frame belongs to another world', async () => {

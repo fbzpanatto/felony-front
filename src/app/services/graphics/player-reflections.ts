@@ -1,3 +1,6 @@
+import { ServiceLight, serviceReflection } from './service-light';
+import { SirenLight, sirenReflection } from './siren-light';
+import { Searchlight, searchlightReflection } from './searchlight';
 import { panelTag, pixelCoat, pixelFinish } from './pixel-coat';
 import { animeCoat, animeFinish } from './anime-coat';
 import { bindSkyReflection } from './anime-reflection';
@@ -18,7 +21,13 @@ import { worldOriginUniform } from './render-origin';
 const uniforms = `
 uniform bool pixelCoat;
 uniform bool animeCoat;
-uniform vec4 coatOrigin;
+uniform vec4 coatOrigin, serviceLamp;
+uniform vec3 serviceTint;
+uniform vec4 searchLamp;
+uniform vec3 searchTint;
+uniform int sirenCount;
+uniform vec4 sirenLamps[2];
+uniform vec3 sirenTints[2];
 uniform vec3 coatFocus;
 uniform vec3 coatZenith;
 uniform vec3 coatHorizon;
@@ -159,6 +168,9 @@ const reflection = `
   #endif
   ${animeFinish}
   if (animeCoat) outgoingLight = mix(uncoated,outgoingLight,coatWeight);
+  ${serviceReflection}
+  ${sirenReflection}
+  ${searchlightReflection}
   ${pixelFinish}
   #if defined(OPAQUE) && !defined(PREMULTIPLIED_ALPHA)
     if (animeCoat && gloss > .45) gl_FragColor.a -= (1. - coatWeight) * ${panelTag / 2}.;
@@ -166,7 +178,7 @@ const reflection = `
 `;
 
 type Panel = { mesh: Mesh; glass: boolean; children: number; original: Mesh['material'] };
-type PanelList = { children: number; panels: Panel[] };
+type PanelList = { children: number; bodyKitId?: number; panels: Panel[] };
 type GlassLight = 'incoming' | 'driver';
 
 function changedChildren(panel: Panel): boolean {
@@ -174,6 +186,8 @@ function changedChildren(panel: Panel): boolean {
 }
 
 export class PlayerReflections {
+  readonly service = new ServiceLight();
+  readonly searchlight = new Searchlight();
   readonly focus = new Vector3();
   private readonly traffic = new TrafficReflections();
   private readonly playerLights = new IncomingHeadlights();
@@ -182,10 +196,11 @@ export class PlayerReflections {
   private readonly paint = new Map<MeshStandardMaterial, MeshStandardMaterial>();
   private readonly glass = new Map<MeshStandardMaterial, MeshStandardMaterial>();
   private readonly playerGlass = new Map<MeshStandardMaterial, MeshStandardMaterial>();
-  private readonly trafficGlass = new Map<MeshStandardMaterial, MeshStandardMaterial>();
   private readonly panels: Panel[] = [];
   private readonly roots = new WeakMap<Object3D, PanelList>();
   private readonly animeRoots = new WeakMap<Object3D, PanelList>();
+
+  constructor(readonly siren = new SirenLight()) {}
 
   applyPlayer(car: Vehicle | null, sky: ShaderMaterial, anime: boolean, incoming?: IncomingHeadlights): void {
     if (anime && car && !incoming) {
@@ -202,7 +217,8 @@ export class PlayerReflections {
     const anime = glassLight !== undefined;
     const roots = anime ? this.animeRoots : this.roots;
     let entry = roots.get(root);
-    if (!entry || root.children.length !== entry.children || (anime && entry.panels.some(changedChildren))) {
+    const bodyKitId: number | undefined = root.userData['bodyKitId'];
+    if (!entry || bodyKitId !== entry.bodyKitId || root.children.length !== entry.children || (anime && entry.panels.some(changedChildren))) {
       const panels: Panel[] = [];
       root.traverse(mesh => {
         if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshStandardMaterial)) return;
@@ -213,11 +229,11 @@ export class PlayerReflections {
           panels.push({ mesh, glass, children: mesh.children.length, original: mesh.material });
         }
       });
-      entry = { children: root.children.length, panels };
+      entry = { children: root.children.length, bodyKitId, panels };
       roots.set(root, entry);
     }
-    const glassCache = glassLight === 'incoming' ? this.playerGlass : glassLight === 'driver' ? this.trafficGlass : this.glass;
-    const nearby = glassLight === 'driver' && receiver ? this.traffic.select(receiver) : undefined;
+    const glassCache = glassLight === 'incoming' ? this.playerGlass : this.glass;
+    const nearby = glassLight === 'driver' ? this.traffic.select(receiver) : undefined;
     const paintCache = incoming || glassLight === 'incoming' ? this.playerPaint : this.paint;
     for (const panel of entry.panels) {
       const source = panel.mesh.material;
@@ -234,6 +250,15 @@ export class PlayerReflections {
     }
   }
 
+  prepareTraffic(root: Object3D, sky: ShaderMaterial, anime: boolean, group: Object3D): void {
+    try {
+      this.apply(root, sky, undefined, anime ? 'driver' : undefined);
+      for (const { mesh } of this.panels) group.add(new Mesh(mesh.geometry, mesh.material));
+    } finally {
+      this.restore();
+    }
+  }
+
   restore(): void {
     this.traffic.reset();
     for (const panel of this.panels) panel.mesh.material = panel.original;
@@ -242,7 +267,7 @@ export class PlayerReflections {
 
   dispose(): void {
     this.traffic.dispose();
-    for (const cache of [this.playerPaint, this.paint, this.glass, this.playerGlass, this.trafficGlass]) {
+    for (const cache of [this.playerPaint, this.paint, this.glass, this.playerGlass]) {
       for (const material of cache.values()) material.dispose();
       cache.clear();
     }
@@ -280,6 +305,7 @@ export class PlayerReflections {
       nearby?.apply(shader, glass ? glassBeam : undefined);
       const u = sky.uniforms;
       Object.assign(shader.uniforms, {
+        ...this.service, ...this.siren.uniforms, ...this.searchlight,
         pixelCoat, animeCoat, coatOrigin: worldOriginUniform, coatFocus: { value: this.focus },
         coatZenith: u['topColor'], coatHorizon: u['bottomColor'], coatSun: u['sunDir'],
         coatTint: u['sunColor'], coatNight: u['night'],

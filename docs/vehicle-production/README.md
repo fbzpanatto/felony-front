@@ -7,7 +7,7 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | ID | Current stage | Approval status | Record |
 | --- | --- | --- | --- |
 | `sedan` | Installed GLB | Black Civic EG coupe with smoked glass and large, thin five-point star rims, awaiting review | [Installed model](../../public/assets/cars/sedan/model.glb) |
-| `hatch` | Finished vehicle | In progress | [Status](vehicles/hatch.md) |
+| `hatch` | Finished vehicle | Installed GLB wheel arches, door reflections, rear indicators and optional workshop kits awaiting review | [Status](vehicles/hatch.md) |
 | `delta` | Installed GLB | Lancia Delta Integrale with fixed REPSOLTO rally livery and white procedural rally wheels, awaiting review | [Installed model](../../public/assets/cars/delta/model.glb) |
 | `chevette` | Installed GLB | Blue rear-wheel-drive compact with steel wheels, awaiting review | [Installed model](../../public/assets/cars/chevette/model.glb) |
 | `gol` | Installed GLB | Blue two-door street hatch, awaiting review | [Installed model](../../public/assets/cars/gol/model.glb) |
@@ -20,18 +20,18 @@ The roster follows [VehicleType](../../src/app/models/types.ts) and [VEHICLE_SPE
 | `pickup` | — | Unassessed | — |
 | `kaido` | — | Unassessed | — |
 | `fuoco` | — | Unassessed | — |
-| `ronin` | Installed GLB | Procedural prototype retired | [Status](vehicles/ronin.md) |
+| `ronin` | Installed GLB | Wheel arches and lamp masks awaiting review, procedural prototype retired | [Status](vehicles/ronin.md) |
 | `shogun` | — | Unassessed | — |
 | `charger69` | — | Unassessed | — |
-| `tofu86` | 4 — AWAITING REVIEW | IN PRODUCTION | [Status](vehicles/tofu86.md) |
+| `tofu86` | 4 — AWAITING REVIEW | Wheel fit, Panda livery and rear lamps awaiting review | [Status](vehicles/tofu86.md) |
 | `countach` | — | Unassessed | — |
 | `dmc` | — | Unassessed | — |
 | `esprit` | Installed GLB | S15 coupe with the blue and orange Mona Lisa livery, procedural five-spoke wheels and smoked glass, awaiting review | [Installed model](../../public/assets/cars/esprit/model.glb) |
 | `kanjo` | — | Green Z33 GT-wing coupe with purple and silver dragon graphics, bronze wheels and smoked glass | [Installed model](../../public/assets/cars/kanjo/model.glb) |
-| `apex` | Installed GLB, recessed tail panel | Finish approved, integrated | [Status](vehicles/apex.md) |
+| `apex` | Installed GLB, recessed tail panel | Finish approved, wheel fit and front indicators awaiting review | [Status](vehicles/apex.md) |
 | `bavarian` | — | Unassessed | — |
 | `kansainx` | — | White and red tuner coupe, procedural five-spoke wheels | [Installed model](../../public/assets/cars/kansainx/model.glb) |
-| `van` | 3 — APPROVED | IN PRODUCTION | [Status](vehicles/van.md) |
+| `van` | 3 — APPROVED | Installed GLB arches, headlights, indicators and traffic logos awaiting review | [Status](vehicles/van.md) |
 | `truck` | 4 — AWAITING REVIEW | Shared GLB cab fitted to the existing cargo box | [Status](vehicles/truck.md) |
 | `semi` | Installed GLB | Tractor and fifth wheel fitted to the detachable trailer, awaiting review | [Cab and chassis](vehicles/truck.md#shared-tractor-and-box-truck-cab) |
 | `bus` | — | Unassessed | — (former benchmark, retired for the [pilot reference car](visual-standard.md#pilot-reference-car-benchmark)) |

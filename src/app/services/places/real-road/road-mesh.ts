@@ -1,4 +1,5 @@
-import { bankCover } from './understory';
+import { surfaceNormals } from './surface-normals';
+import { bankCoverSteps } from './understory';
 import { mountSerraMeadow } from './serra-clearing';
 import { mountSlopeGrass } from './serra-slope';
 import type { SerraOrigin } from './serra-spot';
@@ -22,7 +23,7 @@ import { forestSector } from '../campos-town/forest-sector';
 import { FlatPavement } from './flat-pavement';
 import * as THREE from 'three';
 import { bankSoilWeight, EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad, type RoadSection, type roadChunks } from './real-road';
-import { roadLandscape, type RoadRect } from './road-landscape';
+import { roadLandscapeSteps, type RoadRect } from './road-landscape';
 
 const STEP = 4;
 export { STEP as TERRAIN_STEP };
@@ -43,13 +44,11 @@ function* surfaceSteps(vertices: number[], indices: number[], colors: number[], 
   yield;
   geometry.setIndex(indices);
   yield;
-  geometry.computeVertexNormals();
+  yield* surfaceNormals(geometry);
   const mesh = new THREE.Mesh(geometry, materials);
   mesh.receiveShadow = true;
   return mesh;
 }
-
-const TERRAIN_ROWS_PER_STEP = 6;
 
 export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terrainHeight'>, rect: RoadRect, grassMaterial: THREE.MeshStandardMaterial,
   tint?: (color: THREE.Color, x: number, z: number, distance: number, slope: number) => void,
@@ -59,15 +58,30 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
   const countX = sizeX / STEP, countZ = sizeZ / STEP, color = new THREE.Color();
   let castsShadow = false;
   const exposure: number[] = [], earth: number[] = [];
+  const pause = pacer();
+  const width = countX + 3;
+  const heights = new Float64Array(width * 3);
+  const row = (j: number) => {
+    const offset = ((j + 1) % 3) * width;
+    const z = iz * sizeZ + j * STEP;
+    for (let i = -1; i <= countX + 1; i++) heights[offset+i+1] = road.heightAt(ix * sizeX + i * STEP, z);
+    return offset;
+  };
+  let above = row(-1), current = row(0), below = row(1);
   const grass = new THREE.Color(0x808956), moss = new THREE.Color(0x3c5942), stone = new THREE.Color(0xaa9783);
   for (let j = 0; j <= countZ; j++) for (let i = 0; i <= countX; i++) {
-    if (!i && j && j % TERRAIN_ROWS_PER_STEP === 0) yield;
+    if (!i && j) {
+      above = current;
+      current = below;
+      below = row(j + 1);
+    }
+    if (!(i % 16) && pause()) yield;
     const x = ix * sizeX + i * STEP, z = iz * sizeZ + j * STEP;
     const near = road.sample(x, z);
     const y = road.terrainHeight(x, z, near);
     vertices.push(x, y, z);
-    const slope = Math.hypot(road.heightAt(x + STEP, z) - road.heightAt(x - STEP, z),
-      road.heightAt(x, z + STEP) - road.heightAt(x, z - STEP)) / (2 * STEP);
+    const slope = Math.hypot(heights[current+i+2] - heights[current+i],
+      heights[below+i+1] - heights[above+i+1]) / (2 * STEP);
     color.copy(grass).lerp(moss, 0.45 + 0.24 * Math.cos(x / 46) + 0.22 * Math.sin(z / 57));
     color.lerp(stone, THREE.MathUtils.smoothstep(slope, 0.22, 0.68));
     const clearance = near.offset - near.radius;
@@ -76,7 +90,7 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
     if (near.radius > 0 && rockFace > .2) castsShadow = true;
     exposure.push(rockFace);
     color.lerp(stone, rockFace);
-    const fill = Math.max(0, y - road.heightAt(x, z));
+    const fill = Math.max(0, y - heights[current+i+1]);
     earth.push(near.structure === 'road' ? bankSoilWeight(x, z, clearance, fill, near.radius === 0 && Number.isFinite(clearance)) : 0);
     tint?.(color, x, z, clearance, slope);
     color.multiplyScalar(0.94 + 0.06 * Math.cos(x / 23 + z / 48)).toArray(colors, colors.length);
@@ -154,8 +168,12 @@ export function pavement(...args: Parameters<typeof pavementSteps>) {
   return drain(pavementSteps(...args));
 }
 
-export function serraPavement(root: THREE.Group, road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip) {
-  const deck = pavement(road, spans, skipEdge);
+export function serraPavement(...args: Parameters<typeof serraPavementSteps>) {
+  return drain(serraPavementSteps(...args));
+}
+
+export function* serraPavementSteps(root: THREE.Group, road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip) {
+  const deck = yield* pavementSteps(road, spans, skipEdge);
   illustratePavement(root, deck);
   return deck;
 }
@@ -229,9 +247,9 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     }
     uv!.push(s.meters, 0, s.meters, 0);
   }
-  const pause = streets?.level && pacer();
+  const pause = pacer();
   for (const i of spans) {
-    if (pause?.()) yield;
+    if (pause()) yield;
     const a: RoadSection = road.sections[i], b: RoadSection = road.sections[i + 1];
     const laneWidth = streets?.laneWidth(a) ?? LANE_WIDTH;
     const laneScale = laneWidth > 0 ? 1 / laneWidth : 0;
@@ -350,10 +368,10 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
       }
     }
   }
-  if (pause) yield;
+  yield;
   if (flat) yield* flat.finishSteps();
   const deck = yield* surfaceSteps(vertices, indices, colors, streets ? material : highway);
-  if (pause) yield;
+  yield;
   if (uv) deck.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   if (finish) deck.geometry.setAttribute('pavement', new THREE.Float32BufferAttribute(finish, 4));
   beam.attach(deck);
@@ -439,15 +457,16 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   const plants = forest && new ForestPlanting(forest.assets.groundCover, forest.highway);
   const trees = plants && (forest?.highway ? highwayTrees(plants) : mountainTrees(plants, forest?.origin));
   const root = forest?.root ?? tile;
-  const landscape = roadLandscape(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, plants,
+  const landscape = yield* roadLandscapeSteps(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, plants,
     post ?? forest?.assets.guardPost, illustrated ? root : undefined);
   roadView(root, ground.mesh);
   landscapeView(root, landscape);
   if (illustrated && local?.length && forest) {
-    if (!mountain) yield;
-    bankCover(road, local, ground.floor).attach(root, forest.assets, mountain ? true : 'anime-only');
+    yield;
+    (yield* bankCoverSteps(road, local, ground.floor)).attach(root, forest.assets, mountain ? true : 'anime-only');
+    yield;
   }
-  if (forest) forestTerrain(forest.root ?? tile, ground.mesh, forest.assets);
+  if (forest) yield* forestTerrain(forest.root ?? tile, ground.mesh, forest.assets);
   if (plants && illustrated) ground.shadeRoots(plants, !mountain);
   if (plants && forest) forestSector(root, landscape, plants, forest.assets, 1, forest.highway, illustrated);
   tile.add(ground.mesh, landscape);
@@ -458,7 +477,8 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   }
   yield;
   if (local) {
-    const pavedRoad = illustrated ? serraPavement(root, road, local, skipEdge) : pavement(road, local, skipEdge);
+    const pavedRoad = yield* pavementSteps(road, local, skipEdge);
+    if (illustrated) illustratePavement(root, pavedRoad);
     pavedRoad.castShadow = true;
     roadView(root, pavedRoad);
     tile.add(pavedRoad);

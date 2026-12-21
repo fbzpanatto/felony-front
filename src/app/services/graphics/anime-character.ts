@@ -18,6 +18,10 @@ const characterLight = `
     vec3 sunTint = mix(vec3(1.), inkKey, .34);
     outgoingLight *= mix(shadowTint, sunTint, lightBand);
     outgoingLight += diffuseColor.rgb * inkFill * (.027 + .016 * inkNight) * (1. - lightBand);
+    vec3 bounce = mix(vec3(.36,.32,.27),vec3(.025,.028,.04),inkNight);
+    outgoingLight += diffuseColor.rgb * bounce * (1. - lightBand);
+    vec3 painted = diffuseColor.rgb * mix(shadowTint * .72, sunTint * 1.12, lightBand);
+    outgoingLight = mix(outgoingLight, painted, .29 * (1. - inkNight));
     outgoingLight += inkKey * rim * inkSource.w * lightBand * .105;
   }
   #include <opaque_fragment>
@@ -27,8 +31,9 @@ function characterMaterial(original: MeshStandardMaterial, atlas: boolean): Mesh
   const cached = materials.get(original);
   if (cached) return cached;
   const material = original.clone();
-  material.customProgramCacheKey = () => atlas ? 'animePassenger' : 'animeCharacter';
-  material.onBeforeCompile = shader => {
+  material.customProgramCacheKey = () => (atlas ? 'animePassenger' : 'animeCharacter') + original.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    original.onBeforeCompile(shader, renderer);
     bindSceneInk(shader);
     if (atlas) {
       shader.vertexShader = 'attribute float cloth; varying float vCloth;\n' + shader.vertexShader

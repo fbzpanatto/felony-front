@@ -11,6 +11,12 @@ export function cachePlayerGlass(body: Mesh, split: (copy: Mesh) => void): void 
   if (glass instanceof Mesh) windows.set(body.geometry, { shell: copy.geometry, glass });
 }
 
+export function adaptPlayerGlass(source: BufferGeometry, target: BufferGeometry,
+  adapt: (shell: BufferGeometry) => BufferGeometry): void {
+  const parts = windows.get(source);
+  if (parts) windows.set(target,{shell:adapt(parts.shell),glass:parts.glass});
+}
+
 export function attachPlayerGlass(panel: Mesh): (() => void) | undefined {
   const source = panel.geometry;
   const parts = windows.get(source);

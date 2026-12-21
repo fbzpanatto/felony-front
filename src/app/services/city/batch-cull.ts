@@ -216,7 +216,10 @@ export class BatchCuller {
   private readonly shadow = new Float32Array(PLANE_FLOATS);
   private frame = 0;
   private readonly lastView = new Float32Array(PLANE_FLOATS);
-  private settle = SLOTS;
+  private settle = 0;
+  private originX?: number;
+  private originZ?: number;
+  private afterCut = false;
   private lastScale = 0;
   private lastPerspective = false;
   private lastShadows = false;
@@ -228,7 +231,7 @@ export class BatchCuller {
   /** Traffic runs before the camera, so after a cut the planes are stale until the next tick. */
   releaseView(): void {
     this.view.fill(0);
-    this.settle = SLOTS;
+    this.originX = this.originZ = undefined;
   }
 
   tick(renderer: THREE.WebGLRenderer, camera: THREE.Camera, shadowCamera: THREE.Camera, origin: { readonly x: number; readonly z: number },
@@ -248,15 +251,21 @@ export class BatchCuller {
     let moved = pixelScale !== this.lastScale;
     this.lastScale = pixelScale;
     for (let i = 0; i < PLANE_FLOATS && !moved; i++) moved = this.view[i] !== this.lastView[i];
-    if (moved || drift > 0) {
+    // A diagonal step at the limit can round up and trigger a cut every frame.
+    const cut = Math.fround(drift) > MAX_DRIFT || origin.x !== this.originX || origin.z !== this.originZ;
+    this.originX = origin.x;
+    this.originZ = origin.z;
+    const resume = this.afterCut && drift > 0;
+    if (cut || resume) this.afterCut = cut;
+    if (cut || moved || drift > 0) {
       this.lastView.set(this.view);
-      this.settle = SLOTS + 1;
+      this.settle = cut ? 0 : SLOTS + 1;
     } else if (this.settle) this.settle--;
-    const force = drift > MAX_DRIFT || perspective !== this.lastPerspective || shadows !== this.lastShadows;
+    const force = cut || resume || perspective !== this.lastPerspective || shadows !== this.lastShadows;
     this.lastPerspective = perspective;
     this.lastShadows = shadows;
 
-    const margin = BASE_MARGIN + Math.min(drift, MAX_DRIFT) * SLOTS * 1.5;
+    const margin = BASE_MARGIN + (cut ? 0 : Math.min(drift, MAX_DRIFT)) * SLOTS * 1.5;
     const view = perspective ? null : this.view;
     const shadow = shadows ? this.shadow : null;
     const slot = this.frame % SLOTS;

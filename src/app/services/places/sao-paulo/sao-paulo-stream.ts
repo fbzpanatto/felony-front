@@ -1,6 +1,10 @@
+import { mountStaticTile } from '../../graphics/chunk-view-cull';
+import { pauseBuild } from '../../city/street-pacer';
+import { Sidewalks } from '../../pedestrians/sidewalks';
+import { townSidewalks } from '../../pedestrians/town-sidewalks';
 import * as THREE from 'three';
 import { SAO_PAULO_ORIGIN as ORIGIN, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
-import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
+import { markStaticShadowDirty } from '../../graphics/shadow-cache';
 import { disposeRoadTile } from '../real-road/road-mesh';
 import { roadView } from '../real-road/road-view';
 import type { AsphaltAnchor } from '../campos-town/town-asphalt';
@@ -32,6 +36,7 @@ function portalAnchor(world: TownWorld): AsphaltAnchor {
 }
 
 export class SaoPauloStream {
+  readonly sidewalks = new Sidewalks();
   private readonly mounted = new Map<string, Entry>();
   private readonly portal: AsphaltAnchor;
   private job?: Generator<void, Entry, void>;
@@ -84,12 +89,13 @@ export class SaoPauloStream {
     }
     yield;
     const nearby = openCuttings(pack, this.world.levels, i, j);
-    carveTerrain(ground.mesh.geometry, nearby, pack, ground.floor);
+    yield* carveTerrain(ground.mesh.geometry, nearby, pack, ground.floor);
     const ceiling = deckCeiling(this.world.levels.filter(l => l.level > 0).flatMap(l => [...l.spans(l.tile(i,j)!, DECK_REACH)]));
-    sinkUnderDecks(ground.mesh.geometry, ceiling);
+    yield* sinkUnderDecks(ground.mesh.geometry, ceiling);
     const walls = cuttingWalls(openCuttings(pack, this.world.levels, i, j, 0), nearby, pack, this.world.levels, ground.floor, edges, ceiling);
     if (walls) group.add(walls);
-    yield* townPavement(group, streets, deck, this.portal, undefined, this.materials['apron'] as THREE.MeshStandardMaterial);
+    const surfaces = yield* townPavement(group, streets, deck, this.portal, undefined, this.materials['apron'] as THREE.MeshStandardMaterial);
+    yield* townSidewalks(this.sidewalks, group, surfaces[0]?.geometry, this.world, deck, edges);
     this.world.decks.set(tile, deck);
     this.world.barriers.set(tile, edges);
     for (const layer of this.world.levels) {
@@ -101,7 +107,7 @@ export class SaoPauloStream {
       const support = new TownDeck();
       for (const index of road.spans) support.add(road.sections[index], road.sections[index+1]);
       yield* townPavement(group, road, support, this.portal, undefined, this.materials['apron'] as THREE.MeshStandardMaterial);
-      const structure = layer.level > 0 ? deckStructure(road, ground.floor, [pack, ...this.world.levels.filter(l => l.level < layer.level)]) : tunnelLiner(layer.spans(own), new Set(nearby), pack, ceiling);
+      const structure = layer.level > 0 ? yield* deckStructure(road, ground.floor, [pack, ...this.world.levels.filter(l => l.level < layer.level)]) : tunnelLiner(layer.spans(own), new Set(nearby), pack, ceiling);
       if (structure) group.add(structure);
       this.world.decks.set(own, support);
       this.world.barriers.set(own, rails);
@@ -120,8 +126,7 @@ export class SaoPauloStream {
       this.mounted.set(halfKey(entry.i,entry.j), entry);
       // Visibility bounds are cached per scene root, so each streamed tile needs its own.
       entry.group.position.set(ORIGIN.x, ORIGIN.y, ORIGIN.z);
-      entry.group.userData[STATIC_SHADOW] = true;
-      this.scene.add(entry.group);
+      mountStaticTile(this.scene, entry.group);
       this.job = undefined;
       this.dirty = true;
       return;
@@ -139,7 +144,7 @@ export class SaoPauloStream {
           if (!this.world.has(i,j)) continue;
           while (!this.mounted.has(halfKey(i,j))) {
             this.pump(i,j);
-            if (this.job) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            if (this.job) await pauseBuild();
           }
         }
       }

@@ -56,8 +56,9 @@ export function workshopRoom(scene: T.Scene, props: BayProps) {
   shadow.position.y = 0.02;
   scene.add(shadow);
   function position(yaw: number, height: number): void {
-    walls[0].visible = yaw < Math.PI / 2;
-    walls[2].visible = yaw > Math.PI / 2;
+    walls[0].visible = Math.cos(yaw) > 0;
+    walls[1].rotation.y = Math.sin(yaw) < 0 ? -Math.PI / 2 : Math.PI / 2;
+    walls[2].visible = Math.cos(yaw) < 0;
     lift.position.y = height;
     for (const piston of pistons) {
       piston.scale.y = height - 0.12;

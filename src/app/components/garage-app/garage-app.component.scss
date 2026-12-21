@@ -23,7 +23,7 @@ button { @include ui.button; min-height: 44px; }
 button[aria-pressed='true'] { @include ui.selected; }
 .close { width: 44px; padding: 0; font-size: 25px; }
 .garage-nav {
-  display: flex;
+  display: flex; overflow-x: auto;
   gap: 5px;
   padding-inline: clamp(16px, 3vw, 32px);
   border-bottom: 1px solid ui.$line;

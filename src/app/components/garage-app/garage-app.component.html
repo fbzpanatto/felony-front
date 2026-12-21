@@ -8,17 +8,22 @@
       <button #closeButton type="button" class="close" (click)="close()" aria-label="Fechar garagem">×</button>
     </header>
 
-    @let tab = aba();
     @if (selectedStoredCar(); as car) {
+      @let tab = aba() === 'body' && !supportsBodyKits(car.type) ? 'overview' : aba();
       <nav class="garage-nav" aria-label="Seções da garagem">
         <button type="button" [attr.aria-pressed]="tab === 'overview'" (click)="setTab('overview')">Veículo</button>
         <button type="button" [attr.aria-pressed]="tab === 'parts'" (click)="setTab('parts')">Peças</button>
+        @if (supportsBodyKits(car.type)) {
+          <button type="button" [attr.aria-pressed]="tab === 'body'" (click)="setTab('body')">Carroceria</button>
+        }
         <button type="button" [attr.aria-pressed]="tab === 'setup'" (click)="setTab('setup')">Acerto</button>
         <button type="button" [attr.aria-pressed]="tab === 'dyno'" (click)="setTab('dyno')">Dyno</button>
         <button type="button" [attr.aria-pressed]="tab === 'upgrades'" (click)="setTab('upgrades')">Melhorias</button>
       </nav>
       <div #scroll class="garage-scroll">
-        @if (tab === 'overview') {
+        @if (tab === 'body') {
+          <app-body-kit-panel [carId]="car.id" />
+        } @else if (tab === 'overview') {
           <div class="car-stage">
             @if (carIcon.iconRendered() >= 0) {
               <img class="car-icon" [src]="carIcon.getIcon(car.type, selectedCatalogEntry()?.livery)" alt="">

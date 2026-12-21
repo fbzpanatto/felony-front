@@ -7,6 +7,7 @@ import type { DeckSample } from '../../models/world-bridges';
 import type { OverpassSample, StreetFlyover } from '../../models/world-overpasses';
 import type { StreetLaneGraph } from '../traffic/street/lane-graph';
 import type { OrganicChunkFeed } from './chunk-feed';
+import type { Sidewalks } from '../pedestrians/sidewalks';
 import type { GroundSampler } from './street-ground';
 import type { StreetServiceSpot } from './street-services';
 import type { StreetSignalsApi } from './street-signals';
@@ -37,6 +38,7 @@ interface MapLandmark {
 }
 
 export interface DriveWorld {
+  readonly sidewalks?: Sidewalks;
   readonly centralOffice?: MapLandmark | null;
   readonly commercialReworks?: readonly (MapLandmark & { readonly name: string })[];
   readonly seed: string;

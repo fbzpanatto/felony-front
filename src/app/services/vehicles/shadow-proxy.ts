@@ -1,3 +1,4 @@
+import { supportsBodyKits } from '../../models/body-kit';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -18,7 +19,7 @@ const matDouble = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, shadowSi
 interface ProxyState {
   body: THREE.Mesh | null;
   wheels: THREE.Mesh[];
-  sources: Set<THREE.Mesh>;
+  sources: WeakSet<THREE.Mesh>;
   build: number;
 }
 
@@ -189,7 +190,7 @@ function rebuild(v: Vehicle, st: ProxyState): void {
  */
 export function attachShadowProxy(v: Vehicle): void {
   if (!MeshoptSimplifier.supported || vehicleProxies.has(v.mesh)) return;
-  const st: ProxyState = { body: null, wheels: [], sources: new Set(), build: 0 };
+  const st: ProxyState = { body: null, wheels: [], sources: new WeakSet(), build: 0 };
   vehicleProxies.set(v.mesh, st);
   let queued = false;
   const schedule = (): void => {
@@ -204,6 +205,9 @@ export function attachShadowProxy(v: Vehicle): void {
     if (o instanceof THREE.Group || o === v.body) o.addEventListener('childadded', e => {
       if ((e.child as THREE.Object3D).name !== SHADOW_PROXY) schedule();
     });
+  });
+  if (supportsBodyKits(v.type)) v.body.addEventListener('childremoved', event => {
+    if (event.child.name.startsWith(v.type + '-kit-')) schedule();
   });
   schedule();
 }

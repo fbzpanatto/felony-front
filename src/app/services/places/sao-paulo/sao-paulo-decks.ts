@@ -1,3 +1,4 @@
+import { pacer } from '../../city/street-pacer';
 import * as THREE from 'three';
 import { RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import type { TownPack } from '../campos-town/town-pack';
@@ -22,10 +23,12 @@ function edge(s: RoadSection, road: TownRoad, side: -1 | 1, drop: number) {
 
 /** Fascia under both deck edges and piers down to the terrain, so a viaduct reads as a structure from the street.
  *  A pier never stands in the lanes of a road passing below. */
-export function deckStructure(road: TownRoad, floor: (x: number, z: number) => number, below: readonly TownPack[] = []): THREE.Mesh | null {
+export function* deckStructure(road: TownRoad, floor: (x: number, z: number) => number, below: readonly TownPack[] = []): Generator<void, THREE.Mesh | null, void> {
+  const pause = pacer();
   const out: number[] = [];
   let run = 0;
   for (const k of road.spans) {
+    if (pause()) yield;
     const a = road.sections[k], b = road.sections[k+1];
     for (const side of [-1, 1] as const) {
       // An edge inside another deck's pavement would hang its fascia through that deck's lanes.

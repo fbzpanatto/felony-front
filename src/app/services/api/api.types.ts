@@ -1,3 +1,4 @@
+import type { BodyKit } from '../../models/body-kit';
 import type { Drivetrain } from '../../models/types';
 
 /**
@@ -55,7 +56,7 @@ export interface ApiGameRules {
     extraBuildPriceCents?: number;
     maxBuildsPerType?: number;
   };
-  prices: { garageSlots: number[] };
+  prices: { garageSlots: number[]; bodyKits?: Record<Exclude<BodyKit, 'Original'>, number> };
   cardex?: { conquestReward: number; completionReward: number };
   economy: {
     bankBonus: number;
@@ -155,6 +156,8 @@ export interface ApiStoredVehicle {
   /** Acerto do carro (TUNNING P0.6). Ausente em servidor antigo = de fábrica. */
   setup?: ApiCarSetup | null;
   paint?: number | null;
+  bodyKit?: BodyKit;
+  ownedBodyKits?: BodyKit[];
   effectiveSpec: ApiEffectiveSpec | null;
   /** Builds do tipo (alocações completas dos stats). Ausente em respostas sem builds. */
   builds?: ApiBuild[];
@@ -218,6 +221,12 @@ export interface ApiPlayerState {
 export interface ApiStreetRespawn { cx: number; cy: number }
 
 /** Respostas de compra trazem o saldo resultante (servidor = fonte da verdade). */
+export interface ApiBodyKitResult extends ApiPurchaseResult {
+  vehicleId: string;
+  bodyKit: BodyKit;
+  ownedBodyKits: BodyKit[];
+}
+
 export interface ApiPurchaseResult {
   paid: number;
   cash: number;

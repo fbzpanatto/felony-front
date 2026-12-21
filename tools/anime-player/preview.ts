@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { relaxedStance } from '../../src/app/services/game/anime-player/stance';
 import { runner } from '../../src/app/services/game/anime-player/runner';
+import { acting } from '../../src/app/services/game/anime-player/acting';
 import { inkMaterial, Studio, night } from './studio';
 
 declare const RIG: string;
@@ -9,13 +10,13 @@ async function main() {
   const asset = await new GLTFLoader().parseAsync(RIG,'');
   const scene = new T.Scene();
   const rig = asset.scene;
-  const material = inkMaterial();
+  const material = await inkMaterial();
   const casual = runner(rig,material,false);
   const jacket = runner(rig,material,true);
   jacket.visible = false;
   const costs = [casual,jacket].map(mesh => mesh.geometry.index!.count/3);
   document.body.dataset['triangles'] = costs.join(',');
-  if (Math.max(...costs) > 1500) throw Error('Triangle budget exceeded: '+costs);
+  if (Math.max(...costs) > 6400) throw Error('Triangle budget exceeded: '+costs);
   const actor = new T.Group();
   actor.add(rig);
   scene.add(actor);
@@ -32,6 +33,7 @@ async function main() {
   });
   document.body.dataset['height'] = heights.join(',');
   const mixer = new T.AnimationMixer(rig);
+  const motion = acting(rig,[casual,jacket]);
   const actions = asset.animations.map(clip => mixer.clipAction(clip).play().setEffectiveWeight(0));
   const studio = new Studio();
   const host = document.querySelector('main')!;
@@ -60,7 +62,7 @@ async function main() {
     if (focus==='hand') hand.getWorldPosition(center);
     if (focus==='face') {
       face.getWorldPosition(center);
-      center.y += .065;
+      center.y += .025;
     }
     studio.draw(scene,angle,elevation,height*heightM,center);
   }
@@ -75,6 +77,7 @@ async function main() {
     }
   }
   function play(name: string) {
+    motion.reset();
     pose = name;
     for (const action of actions) {
       action.reset().play().setEffectiveWeight(action.getClip().name===name?1:0);
@@ -94,7 +97,7 @@ async function main() {
       focus = id==='reset'||focus===id ? 'body' : id;
       angle = focus==='hand' ? -1.28 : .37;
       elevation=.08;
-      zoom = focus==='hand' ? 6.7 : focus==='face' ? 4.4 : 1;
+      zoom = focus==='hand' ? 7.8 : focus==='face' ? 4.4 : 1;
       spinning=false;
     }
     else play(id);
@@ -122,7 +125,9 @@ async function main() {
       night.value=dark;
       focus=target;
       outfit(coat);
-      angle=a; zoom=z; play(name); mixer.setTime(t); draw();
+      angle=a; zoom=z; play(name); mixer.setTime(t);
+      motion.advance(t,pose==='idle'?0:1,pose==='run'?1:0);
+      draw();
       return host.querySelector('canvas')!.toDataURL();
     }});
     return;
@@ -132,7 +137,11 @@ async function main() {
     const dt = Math.min(.05,(now-previous)/1000);
     previous=now;
     if(spinning) angle+=dt*.72;
-    if(!paused) mixer.update(dt);
+    if(!paused) {
+      motion.reset();
+      mixer.update(dt);
+      motion.advance(dt,pose==='idle'?0:1,pose==='run'?1:0);
+    }
     draw();
     requestAnimationFrame(step);
   }

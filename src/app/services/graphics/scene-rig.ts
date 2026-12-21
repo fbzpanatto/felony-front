@@ -12,7 +12,7 @@ export interface SceneLights {
 export const RENDER_EXPOSURE = PILOT_EXPOSURE;
 
 export function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, stencil: true, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -93,6 +93,7 @@ export class SunShadowFollow {
   private readonly projected = new THREE.Vector3();
   private readonly shadowRotation = new THREE.Matrix3();
   private readonly offset = new THREE.Vector3();
+  private readonly phase = new THREE.Vector3();
 
   update(
     sun: THREE.DirectionalLight,
@@ -130,6 +131,17 @@ export class SunShadowFollow {
           && coversInterval(min.z, max.z, -shadow.far, -shadow.near, shift.z)) return false;
       }
     }
+    if (!visible || this.lastSun !== sun || this.mapTexel !== texelSize) this.phase.set(0, 0, 0);
+    else if (dx || dz || snappedY !== this.baseY) {
+      // Snap travel in light space. Snapping absolute world coordinates jumps as the sun turns.
+      const shift = this.projected.set(dx, snappedY - this.baseY, dz).sub(this.phase)
+        .applyMatrix3(this.shadowRotation.setFromMatrix4(shadow.matrixWorldInverse));
+      this.phase.set(
+        Math.round(shift.x / texelSize) * texelSize - shift.x,
+        Math.round(shift.y / texelSize) * texelSize - shift.y,
+        0,
+      ).applyMatrix3(this.shadowRotation.setFromMatrix4(shadow.matrixWorld));
+    }
     if (turned) {
       this.heldX = dir.x;
       this.heldY = dir.y;
@@ -143,8 +155,8 @@ export class SunShadowFollow {
     this.baseZ = snappedPz;
     this.offset.set(0, 0, 0);
 
-    sun.position.set(snappedPx + this.heldX * SD, snappedY + this.heldY * SD, snappedPz + this.heldZ * SD);
-    sun.target.position.set(snappedPx, snappedY, snappedPz);
+    sun.position.set(snappedPx + this.heldX * SD, snappedY + this.heldY * SD, snappedPz + this.heldZ * SD).add(this.phase);
+    sun.target.position.set(snappedPx, snappedY, snappedPz).add(this.phase);
     // Batch culling runs before Three.js updates the light's shadow camera.
     this.updateShadowCamera(sun);
     if (visible && this.projectView(visible, shadow)) {
@@ -180,6 +192,7 @@ export class SunShadowFollow {
       this.projected.copy(this.corner).addScaledVector(this.ray, (this.baseY + RECEIVER_MAX_Y - this.corner.y) / this.ray.y);
       bounds.expandByPoint(this.projected.applyMatrix4(shadow.matrixWorldInverse));
     }
+    bounds.translate(this.projected.copy(this.phase).applyMatrix3(this.shadowRotation.setFromMatrix4(shadow.matrixWorldInverse)));
     bounds.expandByScalar(1);
     return true;
   }

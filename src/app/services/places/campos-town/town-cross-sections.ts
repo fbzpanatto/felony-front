@@ -1,3 +1,4 @@
+import { pacer } from '../../city/street-pacer';
 import { RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 
 const KERB_RADIUS = 4;
@@ -55,7 +56,8 @@ function chains(runs: readonly RoadSection[][]): Link[][] {
 
 // A tight bend pinches the inner kerb into a crease. Roll a disc of KERB_RADIUS along the land side
 // and drop the kerb to where it can reach: the corner rounds off into the verge, never into the lanes.
-export function roundInnerKerbs(runs: readonly RoadSection[][]) {
+export function* roundInnerKerbs(runs: readonly RoadSection[][]) {
+  const pause = pacer();
   const widen = new Map<RoadSection, [number, number]>();
   const apply = ({ s, dir }: Link, side: number, push: number) => {
     const pair = widen.get(s) ?? [0, 0];
@@ -66,6 +68,7 @@ export function roundInnerKerbs(runs: readonly RoadSection[][]) {
   const ends = new Map<number, number>();
   for (const run of runs) for (const s of [run[0], run[run.length - 1]]) ends.set(key(s), (ends.get(key(s)) ?? 0) + 1);
   for (const chain of chains(runs)) {
+    if (pause()) yield;
     const n = chain.length;
     if (n < 3) continue;
     const along = new Float64Array(n);
@@ -109,6 +112,7 @@ export function roundInnerKerbs(runs: readonly RoadSection[][]) {
       const discs: number[] = [];
       let lo = 0;
       for (let j = 0; j < n; j++) {
+        if (!(j % 64) && pause()) yield;
         while (along[lo] < along[j] - REACH) lo++;
         for (let step = 0; step < (j < n - 1 ? STEPS : 1); step++) {
           const t = step / STEPS, k = Math.min(n - 1, j + 1);
@@ -149,6 +153,7 @@ export function roundInnerKerbs(runs: readonly RoadSection[][]) {
       const pushes = new Float64Array(n);
       let first = 0;
       for (let i = 0; i < n; i++) {
+        if (!(i % 64) && pause()) yield;
         while (first < discs.length && discs[first] < along[i] - REACH) first += 3;
         // The two copies of a section on a shared node must keep one kerb tip.
         if (i && along[i] - along[i - 1] < 1e-6) {

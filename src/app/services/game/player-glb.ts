@@ -7,25 +7,44 @@ import { vaultRig } from './vault-pose';
 import type { PlayerPerson } from './player-model';
 import { paintedAtlas } from './anime-player/paint';
 import { runner } from './anime-player/runner';
-import { relaxedStance } from './anime-player/stance';
+import { patrolStance, relaxedStance } from './anime-player/stance';
+import { castMaterial } from './anime-player/cast-paint';
+import { acting, expressionShapes } from './anime-player/acting';
+import { animatedEyes } from './anime-player/eyelids';
+import { patrol } from './anime-player/cast';
 
 type Character = 'urban-man' | 'police-officer';
 const templates = new Map<Character, Promise<GLTF>>();
 
 async function loadTemplate(character: Character): Promise<GLTF> {
   const loader = new GLTFLoader();
-  if (character === 'police-officer') return loader.loadAsync('assets/characters/police-officer.glb');
-  const asset = await loader.loadAsync('assets/characters/urban-man-rig.gltf');
-  const map = paintedAtlas(512);
+  if (character === 'police-officer') {
+    const asset=await loader.loadAsync('assets/characters/anime-officer.glb');
+    asset.scene.traverse(mesh=>{
+      if (!(mesh instanceof THREE.SkinnedMesh)) return;
+      for(const [name,i] of Object.entries(mesh.morphTargetDictionary!)) {
+        mesh.geometry.morphAttributes.position![i].name=name;
+      }
+      expressionShapes(mesh.geometry,true);
+      mesh.updateMorphTargets();
+    });
+    relaxedStance(asset.scene);
+    return asset;
+  }
+  const [asset,map] = await Promise.all([
+    loader.loadAsync('assets/characters/urban-man-rig.gltf'),
+    paintedAtlas(),
+  ]);
   map.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: .88 });
+  material.onBeforeCompile=animatedEyes;
   runner(asset.scene, material, true);
   relaxedStance(asset.scene);
   asset.scene.updateMatrixWorld(true);
   return asset;
 }
 
-export async function installPlayerGlb(person: PlayerPerson, character: Character = 'urban-man'): Promise<void> {
+export async function installPlayerGlb(person: PlayerPerson, character: Character = 'urban-man', variant=0): Promise<void> {
   let template = templates.get(character);
   if (!template) {
     template = loadTemplate(character)
@@ -34,13 +53,21 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
   }
   const asset = await template;
   const model = clone(asset.scene);
+  const index=variant%patrol.length;
+  const meshes=model.getObjectsByProperty('isSkinnedMesh',true) as THREE.SkinnedMesh[];
+  if(character==='police-officer') {
+    patrolStance(model,index);
+    for(const mesh of meshes) {
+      mesh.material=castMaterial(index);
+      if(index) mesh.morphTargetInfluences![mesh.morphTargetDictionary![patrol[index].name]]=1;
+    }
+  }
   model.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(model, true);
-  const scale = (character === 'urban-man' ? 1.80 : 1.82) / (bounds.max.y - bounds.min.y);
+  const scale = (character === 'urban-man' ? 1.80 : patrol[index].height) / (bounds.max.y - bounds.min.y);
   model.scale.setScalar(scale);
   const baseY = -bounds.min.y * scale;
   const rig = person.userData;
-  if (character === 'police-officer') lowerOfficerArms(model);
   const mixer = new THREE.AnimationMixer(model);
   const action = (name: string) => {
     const clip = THREE.AnimationClip.findByName(asset.animations, name);
@@ -49,6 +76,11 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
   };
   const walk = action('walk');
   const run = action('run');
+  if(character==='police-officer') {
+    const phase=[.05,.57,.28,.84][index];
+    walk.time=walk.getClip().duration*phase;
+    run.time=run.getClip().duration*phase;
+  }
   // Forward travel in the source clips, before the in-place export.
   const walkSpeed = 1.491 * scale / walk.getClip().duration;
   const runSpeed = 2.89 * scale / run.getClip().duration;
@@ -67,8 +99,10 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
     strikeAction.paused = true;
   }
   const poseVault = vaultRig(model,baseY);
+  const motion=acting(model,meshes,variant*.6);
   rig.updateModel = (dt, speed, breath, strikeTime, vault) => {
     poseVault();
+    motion.reset();
     if (strikeAction) {
       strikeAction.time = strikeTime ?? 0;
       const remaining = strikeAction.getClip().duration - strikeAction.time;
@@ -78,22 +112,12 @@ export async function installPlayerGlb(person: PlayerPerson, character: Characte
     const sprint = THREE.MathUtils.smoothstep(speed, CONFIG.FOOT_SPEED, CONFIG.FOOT_SPEED + 0.8);
     walk.setEffectiveWeight(moving * (1 - sprint));
     run.setEffectiveWeight(moving * sprint);
-    model.position.y = baseY + breath;
+    model.position.y = baseY;
     walk.setEffectiveTimeScale(speed / walkSpeed);
     run.setEffectiveTimeScale(speed / runSpeed);
     mixer.update(dt);
+    motion.advance(dt,moving,moving*sprint,breath,!!vault || strikeTime!==undefined);
     if (vault) poseVault(vault);
   };
   rig.updateModel(0, 0, 0);
-}
-
-function lowerOfficerArms(model: THREE.Object3D): void {
-  for (const [side, angle] of [['Left', -0.27], ['Right', 0.27]] as const) {
-    const arm = model.getObjectByName('mixamorig' + side + 'Arm');
-    if (!arm?.parent) throw new Error('Missing player arm: ' + side);
-    const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(
-      arm.parent.getWorldQuaternion(new THREE.Quaternion()).invert()
-    );
-    arm.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
-  }
 }

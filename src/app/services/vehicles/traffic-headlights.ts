@@ -3,6 +3,7 @@ import { addRailLight, clearRailLights, collectVehicleLights, trafficBeamLimit a
 import * as THREE from 'three';
 import type { Vehicle } from '../../models/vehicle';
 import { placeGroundY } from '../game/place-support';
+import { groundLightMask } from '../graphics/ground-light';
 import { ROAD_DEPTH } from '../graphics/road-depth';
 import { lightSurfaceY } from '../places/campos-town/town-light-surface';
 import type { TownWorld } from '../places/campos-town/town-world';
@@ -23,7 +24,7 @@ function createBatch(texture: THREE.Texture, rows: THREE.InstancedBufferAttribut
   rows.forEach((row, i) => geometry.setAttribute('floor' + i, row));
   const material = new THREE.ShaderMaterial({
     uniforms: { beam: { value: texture } },
-    ...ROAD_DEPTH,
+    ...ROAD_DEPTH, ...groundLightMask,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     vertexShader: `
       attribute vec4 floor0, floor1;
@@ -71,6 +72,16 @@ export class TrafficHeadlights {
   private readonly matrix = new THREE.Matrix4();
   private batch?: THREE.InstancedMesh;
 
+  prepare(scene: THREE.Scene, texture: THREE.Texture): THREE.InstancedMesh {
+    if (!this.batch) {
+      this.batch = createBatch(texture, this.rows);
+      this.batch.visible = false;
+      this.batch.count = 0;
+    }
+    if (this.batch.parent !== scene) scene.add(this.batch);
+    return this.batch;
+  }
+
   hide(): void {
     clearRailLights();
     this.incoming.count = 0;
@@ -85,8 +96,7 @@ export class TrafficHeadlights {
     this.select(traffic, x, y, z);
     this.select(police, x, y, z);
     if (!this.nearest.length) return;
-    const batch = this.batch ??= createBatch(texture, this.rows);
-    if (batch.parent !== scene) scene.add(batch);
+    const batch = this.prepare(scene, texture);
     batch.position.set(x, y, z);
     batch.count = 0;
     for (let i = 0; i < this.nearest.length; i++) {

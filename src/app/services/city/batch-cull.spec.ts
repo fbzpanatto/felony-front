@@ -85,9 +85,77 @@ describe('BatchCuller', () => {
       culler.attach(mesh);
     }
     culler.tick(renderer, camera, shadow, HOME);
+    expect(batches.map(mesh => drawCount(mesh, 'main'))).toEqual(Array(8).fill(1));
+    camera.position.x = 1;
+    culler.tick(renderer, camera, shadow, HOME);
     expect(batches.map(mesh => drawCount(mesh, 'main'))).toEqual(Array(8).fill(2));
     for (let i = 0; i < 8; i++) culler.tick(renderer, camera, shadow, HOME);
     expect(batches.map(mesh => drawCount(mesh, 'main'))).toEqual(Array(8).fill(1));
+  });
+
+  it('skips the old drift halo on a jump but keeps the shadow snap allowance', () => {
+    const culler = new BatchCuller();
+    const { renderer, uploads } = fakeRenderer(true);
+    const camera = ortho(VIEW_HALF), shadow = ortho(SHADOW_HALF);
+    const far = makeBatch([1080], false);
+    const casters = makeBatch([1000, 1157, 1160], true);
+    for (const mesh of [far, casters]) {
+      inScene(mesh);
+      culler.attach(mesh);
+    }
+    culler.tick(renderer, camera, shadow, HOME);
+    camera.position.x = shadow.position.x = 1000;
+    shadow.updateMatrixWorld();
+    culler.tick(renderer, camera, shadow, HOME, true);
+    expect(uploads()).toBe(1);
+    expect(drawCount(far, 'main')).toBe(0);
+    expect(drawnInstances(casters, drawCount(casters, 'main'))).toEqual([0]);
+    expect(drawnInstances(casters, drawCount(casters, 'shadow'))).toEqual([0, 1]);
+  });
+
+  it('refreshes every slot after a rebase with identical local camera coordinates', () => {
+    const culler = new BatchCuller();
+    const { renderer, uploads } = fakeRenderer(false);
+    const camera = ortho(VIEW_HALF), shadow = ortho(SHADOW_HALF);
+    const origin = { x: 0, z: 0 };
+    const mesh = makeBatch([4800, 4870], false);
+    inScene(mesh);
+    culler.attach(mesh);
+    culler.tick(renderer, camera, shadow, origin);
+    origin.x = 4800;
+    culler.tick(renderer, camera, shadow, origin);
+    expect(drawnInstances(mesh, drawCount(mesh, 'main'))).toEqual([0]);
+    expect(uploads()).toBe(1);
+  });
+
+  it('restores travel coverage at speed after a cut, even after waiting at the destination', () => {
+    const culler = new BatchCuller();
+    const { renderer, uploads } = fakeRenderer(false);
+    const camera = ortho(VIEW_HALF), shadow = ortho(SHADOW_HALF);
+    const mesh = makeBatch([1056, 1157, 1160], false);
+    inScene(mesh);
+    culler.attach(mesh);
+    culler.tick(renderer, camera, shadow, HOME);
+    camera.position.x = 1000;
+    settle(culler, renderer, camera, shadow);
+    expect(uploads()).toBe(0);
+    camera.position.x += 8;
+    culler.tick(renderer, camera, shadow, HOME);
+    expect(drawnInstances(mesh, drawCount(mesh, 'main'))).toEqual([0, 1]);
+    expect(uploads()).toBe(1);
+  });
+
+  it('keeps the driving margin when diagonal motion rounds just above the drift limit', () => {
+    const culler = new BatchCuller();
+    const { renderer } = fakeRenderer(false);
+    const camera = ortho(VIEW_HALF), shadow = ortho(SHADOW_HALF);
+    const mesh = makeBatch([100], false);
+    inScene(mesh);
+    culler.attach(mesh);
+    culler.tick(renderer, camera, shadow, HOME);
+    camera.position.x = camera.position.z = 8 * Math.SQRT1_2 + 1e-12;
+    culler.tick(renderer, camera, shadow, HOME);
+    expect(drawCount(mesh, 'main')).toBe(1);
   });
 
   it('keeps world-placed batches visible after the render origin moves away from home', () => {

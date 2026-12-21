@@ -69,6 +69,54 @@ describe('SunShadowFollow', () => {
     });
   }
 
+  for (const size of [768, 1024, 2048]) {
+    it(`keeps the same shadow texel phase on slopes, turns and origin changes at ${size}px`, () => {
+      const scene = new THREE.Scene();
+      const { sun } = createSceneLights(scene);
+      const follow = new SunShadowFollow();
+      const renderer = { shadowMap: { enabled: true } } as THREE.WebGLRenderer;
+      const view = new THREE.OrthographicCamera(-48, 48, 27, -27, -100, 2000);
+      const dir = new THREE.Vector3(.17, .29, .94).normalize();
+      const landmark = new THREE.Vector3(4844, 985, -46122);
+      sun.shadow.mapSize.set(size, size);
+      let first: THREE.Vector3 | undefined;
+      for (const [dx, dy, dz, origin] of [[0,0,0,0], [16,4,12,0], [-18,-8,18,4800], [0,0,0,0]]) {
+        scene.position.set(-origin, 0, 48000);
+        scene.updateMatrixWorld(true);
+        const target = landmark.clone().add(new THREE.Vector3(dx, dy, dz));
+        const local = target.clone().add(scene.position);
+        view.position.copy(local).add(new THREE.Vector3(42, 50, 42));
+        view.lookAt(local);
+        follow.update(sun, renderer, dir, target.x, target.z, view, target.y, true);
+        expect(follow.update(sun, renderer, dir, target.x, target.z, view, target.y, true)).toBeFalse();
+        const sample = landmark.clone().add(scene.position).applyMatrix4(sun.shadow.matrix).multiplyScalar(size);
+        first ??= sample.clone();
+        for (const d of [sample.x - first.x, sample.y - first.y]) expect(d).toBeCloseTo(Math.round(d), 6);
+        expect(sun.position.clone().sub(sun.target.position).normalize().dot(dir)).toBeCloseTo(1, 10);
+      }
+    });
+  }
+
+  it('keeps the cached map until the next coverage boundary on the descent', () => {
+    const scene = new THREE.Scene();
+    const { sun } = createSceneLights(scene);
+    sun.shadow.mapSize.set(1024, 1024);
+    scene.position.set(-4800, 0, 46080);
+    scene.updateMatrixWorld(true);
+    const follow = new SunShadowFollow();
+    const renderer = { shadowMap: { enabled: true } } as THREE.WebGLRenderer;
+    const view = new THREE.OrthographicCamera(-48, 48, 27, -27, -100, 2000);
+    const dir = new THREE.Vector3(.17566, .29176, .94022).normalize();
+    const updates = [0, 14, 9, 8].map(d => {
+      const target = new THREE.Vector3(4844 + d*.82, 985 + d*.12, -46122 + d*.65);
+      const local = target.clone().add(scene.position);
+      view.position.copy(local).add(new THREE.Vector3(42, 50, 42));
+      view.lookAt(local);
+      return follow.update(sun, renderer, dir, target.x, target.z, view, target.y, true);
+    });
+    expect(updates).toEqual([true, true, false, true]);
+  });
+
   it('recentres before rendering when a wider view would lose coverage', () => {
     const { sun, update } = create(2048);
     update(0);

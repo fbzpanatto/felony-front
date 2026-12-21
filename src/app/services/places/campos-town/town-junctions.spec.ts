@@ -1,4 +1,5 @@
-import type { TownSpan } from './town-pack';
+import { markingGaps, markingGapSteps } from './town-markings';
+import type { TownPack, TownSpan } from './town-pack';
 import { openCorners } from './town-junctions';
 
 type Mutable = TownSpan & { radius: number; endRadius: number };
@@ -16,6 +17,24 @@ function connect(spans: Mutable[]): Map<number, Mutable[]> {
 }
 
 describe('town junctions', () => {
+  it('publishes marking gaps only after the last junction, even after cancellation', () => {
+    const spans = [0, 10].flatMap(node => [
+      span(1, node, node + 1, [0, 0], [30, 0], 5, false),
+      span(2, node, node + 2, [0, 0], [-30, 0], 5, false),
+      span(3, node, node + 3, [0, 0], [0, 30], 5, false),
+    ]);
+    const pack = { connections: connect(spans) } as unknown as TownPack;
+    let clock = 0;
+    spyOn(performance, 'now').and.callFake(() => clock += 3);
+    const job = markingGapSteps(pack);
+    expect(job.next().done).toBeFalse();
+    expect(job.next().done).toBeFalse();
+    job.return(new Map());
+    const gaps = markingGaps(pack);
+    expect([...gaps.keys()]).toEqual([0, 10]);
+    expect(markingGapSteps(pack).next().value).toBe(gaps);
+  });
+
   it('keeps the kerbs straight where a two-way street parts into its one-way pair', () => {
     const street = span(1, 10, 0, [-30, 0], [0, 0], 6.24, false, 2);
     const out = span(2, 0, 11, [0, 0], [20, 2], 4.75, true);

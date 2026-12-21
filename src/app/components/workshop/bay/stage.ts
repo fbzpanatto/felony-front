@@ -1,3 +1,4 @@
+import { supportsBodyKits } from '../../../models/body-kit';
 import * as T from 'three';
 import { Vehicle } from '../../../models/vehicle';
 import type { VehicleType } from '../../../models/types';
@@ -6,6 +7,7 @@ import type { VehicleFactoryService } from '../../../services/vehicle-factory.se
 import { wheelSlotsFor } from '../../../services/vehicles/factory/wheels';
 import { BayProps } from './props';
 import { workshopRoom } from './room';
+import { BodyKitPreview, type BodyKit } from '../../../services/vehicles/stylized/body-kits/preview';
 
 const views: Record<PartSlot, number> = {
   engine: 0.73, turbo: 0.92, gearbox: 1.2, chassis: 1.07,
@@ -36,6 +38,8 @@ export class WorkshopStage {
   private readonly point = new T.Vector3();
   private readonly benchPivot = new T.Group();
   private model?: Vehicle;
+  private kits?: BodyKitPreview;
+  private orbit?: number;
   private serial = 0;
   private slot: PartSlot = 'tire';
   private yaw = views.tire;
@@ -67,6 +71,8 @@ export class WorkshopStage {
     const serial = ++this.serial;
     this.model?.dispose(this.scene);
     this.model = undefined;
+    this.kits = undefined;
+    this.orbit = undefined;
     this.action = undefined;
     this.request();
     if (!type) return;
@@ -75,6 +81,7 @@ export class WorkshopStage {
     const car = new Vehicle('traffic', type, paint, { variant: 0 });
     this.factory.createMesh(car, this.scene);
     this.model = car;
+    if (supportsBodyKits(type)) this.kits = new BodyKitPreview(type, car.body, car.wheels, car.frontWheelPivots);
     const bounds = new T.Box3();
     car.mesh.updateMatrixWorld();
     car.mesh.traverseVisible(obj => {
@@ -92,9 +99,28 @@ export class WorkshopStage {
     this.request();
   }
 
+  preview(kit: BodyKit | null, installed: BodyKit = 'Original'): void {
+    if (!this.kits || !this.model) return;
+    this.kits.show(kit ?? installed, this.model.color);
+    this.orbit = kit ? this.orbit ?? 0.85 : undefined;
+    this.action = undefined;
+    this.aim();
+    this.request();
+  }
+
+  rotate(radians: number): void {
+    if (this.orbit === undefined) return;
+    this.orbit += radians;
+    this.request();
+  }
+
   private aim(): void {
     const car = this.model;
     if (!car) return;
+    if (this.orbit !== undefined) {
+      this.target.set(0, 2.6, 0);
+      return;
+    }
     const { len, wid, hgt } = car.spec;
     const rear = this.slot === 'nitro';
     this.target.set(wid * 0.37, hgt * 0.85, len * (rear ? -0.4 : 0.36));
@@ -137,7 +163,9 @@ export class WorkshopStage {
       this.renderer.setDrawingBufferSize(w, h, ratio);
     }
     const ease = this.reduced.matches ? 1 : 1 - Math.exp(-dt * 7);
-    this.yaw += (views[this.slot] - this.yaw) * ease;
+    const targetYaw = this.orbit ?? views[this.slot];
+    const delta = targetYaw - this.yaw;
+    this.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * ease;
     this.focus.lerp(this.target, ease);
     this.turn = Math.max(0, this.turn - dt * 1.45);
     const phase = this.action ? Math.min(1, (now - this.action.start) / 1350) : 1;
@@ -156,21 +184,26 @@ export class WorkshopStage {
     this.room.spot.position.y += lift;
     this.room.spot.intensity = 1.35 + 4 * stroke;
     this.room.spot.color.set(this.action?.kind === 'remove' ? 0xffc870 : 0x85efff);
-    const { horizontal, vertical } = bayFrame(w, h, this.span, this.roof);
+    const preview = this.orbit !== undefined;
+    const { horizontal, vertical } = preview
+      ? bayFrame(w, h, this.span * .87, this.roof + .15)
+      : bayFrame(w, h, this.span, this.roof);
     const camera = this.camera;
-    const offset = horizontal * 0.085;
+    const offset = preview ? 0 : horizontal * 0.085;
     camera.left = -horizontal/2 + offset;
     camera.right = horizontal/2 + offset;
     camera.top = vertical/2;
     camera.bottom = -vertical/2;
     camera.updateProjectionMatrix();
     const y = this.roof * 0.5 + 0.38;
-    camera.position.set(11*Math.sin(this.yaw), y + 4, 11*Math.cos(this.yaw));
+    camera.position.set(11*Math.sin(this.yaw), y + (preview ? 2.3 : 4), 11*Math.cos(this.yaw));
     camera.lookAt(0, y, 0);
     const r = this.renderer;
     r.setViewport(0, 0, w, h);
     r.clear();
     r.render(this.scene, camera);
+    if (this.action || this.turn || Math.abs(Math.sin(delta / 2)) > 0.0005 || this.focus.distanceToSquared(this.target) > 0.00001) this.request();
+    if (preview) return;
     const size = Math.min(w*0.26, h*0.46);
     const remove = this.action?.kind === 'remove';
     const transfer = !dyno && phase < 1;
@@ -197,7 +230,6 @@ export class WorkshopStage {
       }
     }
     if (phase >= 1) this.action = undefined;
-    if (this.action || this.turn || Math.abs(views[this.slot]-this.yaw) > 0.001 || this.focus.distanceToSquared(this.target) > 0.00001) this.request();
   };
 
   dispose(): void {

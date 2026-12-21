@@ -39,6 +39,13 @@ export interface WalkAccess {
   floor(x: number, z: number): number;
 }
 
+function bankBase(s: RoadSection, edge: number, side: -1 | 1, access?: WalkAccess): number {
+  if (!access || s.layout.structure !== 'road') return -1.1;
+  // Project the mid-slope drop to the foot of the bank to block grazing light.
+  const d = edge + side * 12;
+  return Math.min(-1.1, 2 * (access.floor(s.p.x + d*s.tz, s.p.z - d*s.tx) - s.p.y));
+}
+
 export function sidewalk(a: RoadSection, b: RoadSection, side: -1 | 1, strip: Strip,
                          width: (s: RoadSection, side: -1 | 1) => number,
                          parapet?: (x: number, z: number) => number, access?: WalkAccess) {
@@ -78,7 +85,7 @@ export function sidewalk(a: RoadSection, b: RoadSection, side: -1 | 1, strip: St
     }
     strip(u,endA,v,endB,startWalk,ya,lowA,side < 0,yb,lowB,endWalk,ramp);
   } else {
-    strip(u,u,v,v,base,ya,-1.1,side < 0,yb,-1.1);
+    strip(u,u,v,v,base,ya,bankBase(a,u,side,access),side < 0,yb,bankBase(b,v,side,access));
   }
   if (!h && !k) return;
   const rail = side * .24;

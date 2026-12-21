@@ -360,6 +360,27 @@ describe('StreetTraffic population admission', () => {
     return { traffic, ctx, cars, cops };
   }
 
+  it('prepares only the nearby special Bavarian before promotion', () => {
+    const { traffic, ctx } = setup('bavarian');
+    const approach = jasmine.createSpy('approach');
+    Object.assign(traffic['deps'].vehicleFactory, { bavarianPrewarm: { approach } });
+    const population = traffic['population'];
+    population.seed(() => 'bavarian');
+    const car = population.cars[0];
+    car.identity = { source: 'bavarian', availabilityRoll: 0, type: 'bavarian', livery: 4 };
+    const check = () => traffic['promoteNearby'](ctx.player, () => false, 0, 0, traffic['bubble'](ctx.player), ctx);
+    car.x = ctx.player.pos.x + 300;
+    check();
+    car.x = ctx.player.pos.x + 208;
+    car.identity.livery = 0;
+    check();
+    expect(approach).not.toHaveBeenCalled();
+    car.identity.livery = 4;
+    check();
+    expect(approach).toHaveBeenCalledTimes(1);
+    expect(car.car).toBeNull();
+  });
+
   it('uses the last slot for the incoming ghost at its own lane position', () => {
     const { traffic, ctx, cars } = setup('sedan');
     traffic.update(0.01, ctx, 1, 20);

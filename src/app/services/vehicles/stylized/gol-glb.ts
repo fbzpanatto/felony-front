@@ -1,5 +1,6 @@
 import { VENTED_FIVE_MATERIAL } from './vented-five-wheel';
 import type { GlbConfig } from './kaido/glb';
+import { LAMP_MAP_ZONES } from './kaido/glb-lamp-map-zones';
 import { FIXED_COLORS } from '../factory/vehicle-mix';
 
 export const GOL_GLB: GlbConfig = {
@@ -9,15 +10,13 @@ export const GOL_GLB: GlbConfig = {
   rimMaterials: VENTED_FIVE_MATERIAL,
   lenses: false,
   textureLamps: true,
-  lampZones: {
-    head: [
-      [0.138, 0.18, 0.472, 0.064], [-0.138, 0.18, 0.472, 0.064],
-      [0.172, 0.119, 0.493, 0.025], [-0.172, 0.119, 0.493, 0.025],
-    ],
-    tail: [[0.165, 0.178, -0.475, 0.051], [-0.165, 0.178, -0.475, 0.051]],
-    reverse: [[0.101, 0.178, -0.480, 0.022], [-0.101, 0.178, -0.480, 0.022]],
-    blinkL: [[0.205, 0.182, 0.457, 0.040], [0.228, 0.178, -0.434, 0.034, 'red']],
-    blinkR: [[-0.205, 0.182, 0.457, 0.040], [-0.228, 0.178, -0.434, 0.034, 'red']],
+  lampMapZones: LAMP_MAP_ZONES.gol,
+  lampMaps: {
+    head: 'assets/cars/gol/head-lamp-mask.png',
+    tail: 'assets/cars/gol/tail-lamp-mask.png',
+    reverse: 'assets/cars/gol/reverse-lamp-mask.png',
+    blinkL: 'assets/cars/gol/left-lamp-mask.png',
+    blinkR: 'assets/cars/gol/right-lamp-mask.png',
   },
   paint: true,
   baseColor: 0x255ac2,

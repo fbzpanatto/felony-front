@@ -1,4 +1,5 @@
 import type { StoredVehicle, VehicleProgression, VehicleSpec, VehicleType } from '../../models/types';
+import { supportsBodyKits, isBodyKit } from '../../models/body-kit';
 import { normalizarSetup } from '../../models/car-setup';
 import type { ApiStoredVehicle } from '../api/api.types';
 
@@ -38,6 +39,8 @@ export function storedVehicleFromApi(v: ApiStoredVehicle): StoredVehicle {
     // O servidor já validou a faixa; o normalize aqui é só cinto e suspensório.
     setup: v.setup ? normalizarSetup(v.setup) : undefined,
     paint: v.paint ?? undefined,
+    bodyKit: supportsBodyKits(v.type) && isBodyKit(v.bodyKit) ? v.bodyKit : undefined,
+    ownedBodyKits: supportsBodyKits(v.type) ? v.ownedBodyKits?.filter(isBodyKit) : undefined,
     builds: v.builds?.map((b) => ({ slot: b.slot, stats: { ...b.stats } })),
     activeBuildSlot: v.activeBuildSlot,
   };

@@ -1,3 +1,4 @@
+import { drain, pacer } from '../../city/street-pacer';
 import { MathUtils } from 'three';
 import type { EdgePaint } from '../real-road/road-border';
 import { EDGE_INSET, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
@@ -39,9 +40,11 @@ export class TownEdgePaint {
     b.previous = a;
   }
 
-  finish(pack: TownPack, rings: ReadonlySet<RoadSection>) {
+  *finish(pack: TownPack, rings: ReadonlySet<RoadSection>) {
+    const pause = pacer();
     // Spread lane clearance along the same kerb, including returns owned by adjacent tiles.
     for (const joint of this.joints.values()) {
+      if (pause()) yield;
       const room = pack.clearance(joint.x, joint.z, RAIL_OFFSET, !rings.has(joint.section));
       const bend = this.normal(joint);
       const shift = Math.max(bend, Math.min(.68, RAIL_OFFSET - room - .02));
@@ -102,15 +105,23 @@ const cache = new WeakMap<TownPack, ReadonlyMap<number, number>>();
 export function markingGaps(pack: TownPack): ReadonlyMap<number, number> {
   const previous = cache.get(pack);
   if (previous) return previous;
-  const gaps = computeGaps(pack.connections, ENTRANCE_SPLIT);
+  return drain(markingGapSteps(pack));
+}
+
+export function* markingGapSteps(pack: TownPack) {
+  const previous = cache.get(pack);
+  if (previous) return previous;
+  const gaps = yield* computeGaps(pack.connections, ENTRANCE_SPLIT);
   cache.set(pack, gaps);
   return gaps;
 }
 
-function computeGaps(connections: ReadonlyMap<number, TownSpan[]>, split: number) {
+function* computeGaps(connections: ReadonlyMap<number, TownSpan[]>, split: number) {
+  const pause = pacer();
   const gaps = new Map<number, number>();
   for (const [node, links] of connections) {
     if (links.length < 3 || node === split) continue;
+    if (pause()) yield;
     const radius = Math.max(...links.map(s => s.a === node ? s.radius : s.endRadius));
     const setback = radius + Math.min(4, radius*.36);
     gaps.set(node, setback);

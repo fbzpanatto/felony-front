@@ -2,7 +2,69 @@ import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { guardBloomInput, PostProcessingService } from '../post-processing.service';
 
+describe('PostProcessingService shader warmup', () => {
+  it('compiles in the drive scene and restores the output before waiting on the GPU', async () => {
+    const post = new PostProcessingService();
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+    const fleet = new THREE.Group();
+    const previous = new THREE.WebGLRenderTarget(1, 1);
+    let output: THREE.WebGLRenderTarget | null = previous;
+    let finish!: (root: THREE.Object3D) => void;
+    const pending = new Promise<THREE.Object3D>(resolve => { finish = resolve; });
+    const shader = { program: {}, getUniforms: jasmine.createSpy(), getAttributes: jasmine.createSpy() };
+    const programs: typeof shader[] = [];
+    const compileAsync = jasmine.createSpy('compileAsync').and.callFake(() => {
+      expect(output).toBe(post['composer'].readBuffer);
+      programs.push(shader);
+      return pending;
+    });
+    const renderer = {
+      info: { programs },
+      getSize: (size: THREE.Vector2) => size.set(320, 180),
+      getPixelRatio: () => 1,
+      getRenderTarget: () => output,
+      setRenderTarget: (target: THREE.WebGLRenderTarget | null) => { output = target; },
+      compileAsync,
+    } as unknown as THREE.WebGLRenderer;
+    post.init(renderer, scene, camera);
+    const ready = post.precompile(fleet, camera);
+    expect(compileAsync).toHaveBeenCalledOnceWith(fleet, camera, scene);
+    expect(output).toBe(previous);
+    expect(shader.getUniforms).not.toHaveBeenCalled();
+    finish(fleet);
+    await ready;
+    expect(shader.getUniforms).toHaveBeenCalledTimes(1);
+    expect(shader.getAttributes).toHaveBeenCalledTimes(1);
+    post.dispose();
+    previous.dispose();
+  });
+});
+
 describe('PostProcessingService sizing', () => {
+  it('keeps scene depth for anime and omits it from bloom intermediates after resizing', () => {
+    const renderer = {
+      getSize: (size: THREE.Vector2) => size.set(1920, 1080),
+      getPixelRatio: () => 1,
+    } as THREE.WebGLRenderer;
+    const post = new PostProcessingService();
+    post.init(renderer, new THREE.Scene(), new THREE.OrthographicCamera());
+    const bloom = post['bloomPass'], composer = post['composer'];
+    const check = () => {
+      for (const target of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) {
+        expect(target.depthBuffer).toBeFalse();
+        expect(target.texture.type).toBe(THREE.HalfFloatType);
+      }
+      for (const target of [composer.readBuffer, composer.writeBuffer]) {
+        expect(target.depthBuffer).toBeTrue();
+        expect(target.depthTexture).toBeTruthy();
+      }
+    };
+    check();
+    post.setSize(1920, 1080, .75);
+    check();
+    post.dispose();
+  });
+
   it('keeps SMAA at buffer resolution and bloom at half the buffer size', () => {
     const renderer = {
       getSize: (size: THREE.Vector2) => size.set(1920, 1080),

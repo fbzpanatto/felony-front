@@ -19,13 +19,13 @@ function random(): number {
 const range = (a: number, b: number): number => a + (b - a) * random();
 const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
 
-function canvas(w: number, h: number, paint: Painter): HTMLCanvasElement {
+function canvas(w: number, h: number, paint?: Painter): HTMLCanvasElement {
   const cv = makeCanvas(w, h);
-  paint(cv.getContext('2d')!, w, h);
+  paint?.(cv.getContext('2d')!, w, h);
   return cv;
 }
 
-function texture(w: number, h: number, paint: Painter, repeat = true, srgb = true): THREE.CanvasTexture {
+function texture(w: number, h: number, paint?: Painter, repeat = true, srgb = true): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas(w, h, paint));
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   if (repeat) tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -263,13 +263,25 @@ export function registerPilotMaterials(mat: Record<string, THREE.Material>): voi
 /** Pilot asphalt ground for every chunk: one repeating texture, 20 m per repeat over the 80 m chunk plane. */
 export function pilotAsphaltKey(mat: Record<string, THREE.Material>): string {
   if (mat['pilotAsphalt']) return 'pilotAsphalt';
-  const saved = seed;
-  seed = 4211;
-  const tex = texture(512, 512, asphaltPaint);
+  const tex = texture(512, 512);
   tex.repeat.set(4, 4);
   tex.anisotropy = 8;
   mat['pilotAsphalt'] = std(0xffffff, { map: tex, roughness: 0.99 });
-  mat['pilotAsphalt'].onBeforeCompile = shader => pixelAsphaltSurface(shader);
-  seed = saved;
+  // SP-070 sites carry a ground plane at world zero, far outside the road view.
+  let painted = false;
+  mat['pilotAsphalt'].onBeforeCompile = shader => {
+    if (!painted) {
+      const saved = seed;
+      seed = 4211;
+      try {
+        asphaltPaint(tex.image.getContext('2d')!, 512, 512);
+        tex.needsUpdate = true;
+        painted = true;
+      } finally {
+        seed = saved;
+      }
+    }
+    pixelAsphaltSurface(shader);
+  };
   return 'pilotAsphalt';
 }

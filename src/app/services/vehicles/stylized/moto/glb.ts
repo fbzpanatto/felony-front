@@ -1,4 +1,4 @@
-import { VEHICLE_PAINTS } from '../../../../models/vehicle-paints';
+import { SPECIAL_PAINTS, VEHICLE_PAINTS } from '../../../../models/vehicle-paints';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PAINT_FINISH } from '../finish';
@@ -142,7 +142,8 @@ function paint(t: MotoTemplate, part: Part, hex: number): THREE.Material | THREE
   const config = configs[t.type];
   const race = t.races && raceMaterial(src, t.races, config.baseColor, hex);
   if (race) return race;
-  return atlasMaterial(src, src.map, config, config.variants.some(color => color === hex) ? hex : config.factoryPaint);
+  const allowed = config.variants.some(color => color === hex) || (t.type === 'moto' && hex === SPECIAL_PAINTS.moto);
+  return atlasMaterial(src, src.map, config, allowed ? hex : config.factoryPaint);
 }
 
 function skinPart(t: MotoTemplate, part: Part, local: THREE.Matrix4, hex: number): THREE.Mesh {

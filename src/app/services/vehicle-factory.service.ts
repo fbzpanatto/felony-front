@@ -1,4 +1,5 @@
 import { DamagePrewarm } from './vehicles/damage-prewarm';
+import { BavarianPrewarm } from './vehicles/bavarian-prewarm';
 import { prepareDamage, supportsPanelDamage } from '../models/paint-scuffs';
 import { receiveHeadlights } from './places/campos-town/town-headlights';
 import { preloadTruckCab } from './vehicles/stylized/truck/glb';
@@ -25,6 +26,7 @@ import { applyNight, createBaseMaterials } from './vehicles/factory/vehicle-mate
 })
 export class VehicleFactoryService implements OnDestroy {
   readonly damagePrewarm = new DamagePrewarm();
+  readonly bavarianPrewarm = new BavarianPrewarm();
   private geoCache = new Map<string, THREE.BufferGeometry>();
   public lampMatHead!: THREE.MeshStandardMaterial;
   public lampMatTail!: THREE.MeshStandardMaterial;
@@ -81,25 +83,30 @@ export class VehicleFactoryService implements OnDestroy {
     await Promise.all([...Array.from(rigs, type => this.glbReady(type)), preloadTruckCab()]);
     const anime = graphics.post.enabled && graphics.post.visualStyle() === 'anime';
     const warmGroup = new THREE.Group();
+    // Patrol sprites dispose their private materials with the temporary rigs.
+    warmGroup.add(new THREE.Sprite(graphics.matSprite['glow']));
     const warmVehicles: Vehicle[] = [];
+    this.bavarianPrewarm.reset();
+    let deferred: Vehicle | undefined;
 
     let i = 0;
     while (i < alvos.length) {
       const inicioDoQuadro = performance.now();
       do {
         const alvo = alvos[i];
-        const warm = new Vehicle('traffic', alvo.type, alvo.color, {
+        const warm = new Vehicle(alvo.police ? 'police' : 'traffic', alvo.type, alvo.color, {
           variant: alvo.variant,
           liveryId: alvo.liveryId,
-          police: false,
+          police: alvo.police,
         });
         try {
           this.createMesh(warm, warmGroup as unknown as THREE.Scene);
           warmVehicles.push(warm);
-          if (rigs.delete(alvo.type)) {
-            await this.glbReady(alvo.type);
-            this.damagePrewarm.prepare(warm, graphics.skyMat, anime);
-          }
+          // Each instance attaches its paint asynchronously, even with a cached GLB.
+          await this.glbReady(alvo.type);
+          const sampleMap = this.bavarianPrewarm.capture(warm);
+          if (sampleMap) deferred = warm;
+          this.damagePrewarm.prepare(warm, graphics.skyMat, anime, warmGroup, sampleMap);
         } catch (e) {
           console.warn(`[VehicleFactoryService] prewarm falhou para ${alvo.type}/${alvo.color.toString(16)}:`, e);
         }
@@ -110,13 +117,10 @@ export class VehicleFactoryService implements OnDestroy {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
 
-    try {
-      graphics.precompile(warmGroup, camera);
-    } catch (e) {
-      console.warn('[VehicleFactoryService] precompile consolidado falhou:', e);
-    }
-
-    await graphics.prewarmTrafficTextures(warmVehicles, () => true);
+    await Promise.all([
+      graphics.precompile(warmGroup, camera),
+      graphics.prewarmTrafficTextures(warmVehicles.filter(car => car !== deferred), () => true),
+    ]);
 
     for (const v of warmVehicles) {
       try { v.dispose(warmGroup as unknown as THREE.Scene); } catch { }
@@ -127,6 +131,7 @@ export class VehicleFactoryService implements OnDestroy {
   }
 
   dispose(): void {
+    this.bavarianPrewarm.reset();
     this.damagePrewarm.dispose();
     disposeAllStylizedRigAssets();
     disposeSemiLiveryMaterials();
@@ -149,7 +154,7 @@ export class VehicleFactoryService implements OnDestroy {
     attachSiren(v, this.graphics, this.sirenBMat, roof ? v.body.worldToLocal(roof.point).y : undefined);
   }
 
-  private attachRigSirens(v: Vehicle, refs: StylizedRigRefs, module: StylizedRigModule): void {
+  private attachRigSirens(v: Vehicle, refs: StylizedRigRefs): void {
     if (v.role !== 'police') return;
     const { sirenR, sirenB } = refs;
     if (!sirenR || !sirenB) {
@@ -159,14 +164,6 @@ export class VehicleFactoryService implements OnDestroy {
     v.sirenR = sirenR;
     v.sirenB = sirenB;
     attachRigSirenGlow(v, this.graphics, new THREE.Vector3(0, v.spec.hgt, -0.15));
-    const align = (): void => {
-      if (v.sirenR !== sirenR || !v.sirenGlow || !sirenR.geometry.hasAttribute('position')) return;
-      if (!sirenR.geometry.boundingBox) sirenR.geometry.computeBoundingBox();
-      sirenR.geometry.boundingBox?.getCenter(v.sirenGlow.position);
-      v.sirenGlow.position.x = 0;
-    };
-    if (sirenR.geometry.hasAttribute('position')) align();
-    else void module.ready?.().then(align).catch(error => console.warn('Siren alignment failed', error));
   }
 
   private createRigMesh(v: Vehicle, scene: THREE.Scene, module: StylizedRigModule): void {
@@ -189,7 +186,7 @@ export class VehicleFactoryService implements OnDestroy {
 
     this.sharedFunction(v);
 
-    this.attachRigSirens(v, refs, module);
+    this.attachRigSirens(v, refs);
 
     if (module.hideOriginalBlinkers && refs.blinkerL && refs.blinkerR) {
       v.blinkerL = refs.blinkerL;

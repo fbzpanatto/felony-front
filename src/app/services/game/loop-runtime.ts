@@ -1,3 +1,4 @@
+import { syncBodyKit } from '../vehicles/stylized/body-kits/live';
 import { prepareDestination, type Destination } from './test-drive';
 import { HomeVisit } from '../interiors/home-visit';
 import { BusDriver } from './bus-driver';
@@ -319,6 +320,7 @@ export abstract class LoopRuntime {
       const instancia = typeof player.instanceId === 'string' ? player.instanceId : '';
       const carro = instancia ? this.garage.getStoredCar(instancia) : null;
       if (carro && carro.type === player.type) {
+        syncBodyKit(player, carro);
         const newSpec = this.garage.getModifiedVehicleSpec(instancia);
         if (newSpec) {
           player.spec = newSpec;

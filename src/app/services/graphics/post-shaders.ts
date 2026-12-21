@@ -1,7 +1,17 @@
 import * as THREE from 'three';
 
 export const SPEED_BLUR_SAMPLES = 10;
-export const SPEED_BLUR_REACH = 0.06;
+const SPEED_BLUR_REACH = 0.06;
+
+export const speedBlurKernel = `
+  vec2 speedBlurStep(vec2 dir, float aspectRatio, float intensity) {
+    float radius = length(dir * vec2(aspectRatio, 1.0));
+    float outer = mix(0.12, 1.0, smoothstep(0.08, 0.55, radius));
+    float nearCar = .38 + .09 * inversesqrt(radius * radius + .0009);
+    float gain = max(nearCar, outer);
+    return dir * gain * intensity * ${SPEED_BLUR_REACH} / float(${SPEED_BLUR_SAMPLES});
+  }
+`;
 
 export const SpeedBlurShader = {
   uniforms: {
@@ -23,14 +33,12 @@ export const SpeedBlurShader = {
     uniform float aspect;
     uniform float amount;
     varying vec2 vUv;
+    ${speedBlurKernel}
     void main() {
       vec4 texel = texture2D(tDiffuse, vUv);
-      vec2 dir = vUv - center;
-      float edge = smoothstep(0.08, 0.55, length(dir * vec2(aspect, 1.0))) * amount;
-      if (edge < 0.002) { gl_FragColor = texel; return; }
+      vec2 stepUv = speedBlurStep(vUv - center, aspect, amount);
       // jitter per pixel turns tap ghosting into fine noise
       float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      vec2 stepUv = dir * edge * ${SPEED_BLUR_REACH} / float(${SPEED_BLUR_SAMPLES});
       vec3 acc = vec3(0.0);
       for (int i = 0; i < ${SPEED_BLUR_SAMPLES}; i++) acc += texture2D(tDiffuse, vUv - stepUv * (float(i) + jitter)).rgb;
       gl_FragColor = vec4(acc / float(${SPEED_BLUR_SAMPLES}), texel.a);

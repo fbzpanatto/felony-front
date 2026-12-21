@@ -8,10 +8,10 @@ import { pickTrafficVehicle } from './game/pick-traffic-vehicle';
 import { type StreetEventReceipt } from './game/street-world-authority';
 import { truckStickerBrand, type CollectibleItem } from '../models/collectibles';
 import { renderOrigin } from './graphics/render-origin';
-import { TrafficHeadlights } from './vehicles/traffic-headlights';
 import { updateTrafficLod } from './vehicles/traffic-lod';
 import { GPS_ARRIVE_M, GPS_ICONS, GPS_LABELS } from './game-state.service';
 import { Vehicle } from '../models/vehicle';
+import { CAMPOS_SERVICES } from './places/campos-town/town-services';
 import { CONFIG } from '../models/constants';
 import { POLICE_CONFIG } from '../models/police-constants';
 import { perfBegin, perfEnd, perfFrameEnd, perfFrameStart } from '../models/perf-probe';
@@ -27,7 +27,6 @@ const NEAREST_COP_RANGE = 70;
 })
 export class GameLoopService extends GameSession {
   private readonly damageFrame = new TrafficDamageFrame();
-  private readonly trafficHeadlights = new TrafficHeadlights();
   private readonly interp = new RenderInterpolator();
   private hiddenChallengeVehicles: THREE.Object3D[] | null = null;
   private readonly copMarks: Vehicle[] = [];
@@ -122,6 +121,7 @@ export class GameLoopService extends GameSession {
       }
       this.trafficHeadlights.hide();
       this.city.town?.passengers?.hide();
+      this.pedestrians.hide();
       this.challenges.frame(dt, this.sky.challengeLight());
       perfFrameEnd(this.graphics.renderInfo);
       return;
@@ -152,10 +152,14 @@ export class GameLoopService extends GameSession {
         || this.rideOffer.update(streetRun, car, streetInput, dt);
       const passengers = this.city.town?.passengers;
       if (this.state === 'PLAYING' && !this.clock.paused) {
+        this.updatePedestrians(dt);
         const riding = !bus && this.rideOffer.active;
         passengers?.update(dt, this.foot.actorX(), this.foot.actorZ(), bus ?? (riding ? car : null),
           riding ? this.rideOffer : this.busDriver);
-      } else if (this.state !== 'PLAYING') passengers?.hide();
+      } else if (this.state !== 'PLAYING') {
+        passengers?.hide();
+        this.pedestrians.hide();
+      }
       if (this.state === 'PLAYING' && this.runs.idAtual) this.streetAuthority.update(streetInput && pickingCollectibles, boarding);
       this.graphics.setMouseLook(streetInput && !pickingCollectibles);
       if (streetInput && pickingCollectibles) {
@@ -171,7 +175,8 @@ export class GameLoopService extends GameSession {
       const _pg = perfBegin();
       this.foot.updateJackingBar();
       this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(),
-        this.trafficHeadlights.incoming, this.onFoot ? this.player : undefined);
+        this.trafficHeadlights.incoming, this.onFoot ? this.player : undefined,
+        this.city.town ? CAMPOS_SERVICES : this.city.services);
       perfEnd('gfx.render', _pg);
     } catch (e) {
       console.error('[GameLoop] exceção no frame — frame pulado, jogo continua:', e);

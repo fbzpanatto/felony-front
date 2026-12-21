@@ -2,6 +2,16 @@
 
 ## Current handoff
 
+2026-12-21 — Awaiting review. Traffic vans use the existing fictional fleet emblems on the doors and brand names on the rear quarter panels. No slogans. The four workshop paints remain solid. See local evidence `2026-12-21-fleet/capture.json` for the dirty revision, bench comparison and Organic City pool cycle. Preview with `npm run car:preview -- van --livery 0 --views rear34,side,rear`, using indices 0 through 6. Review the fleet visuals alongside the pending GLB changes below. No stage change.
+
+2026-12-21 — Awaiting review. The front indicators follow their lens edges below the grille. The rear indicators retain their original footprints. Local evidence `2026-12-21-indicators` covers left and right signals separately.
+
+2026-12-21 — Awaiting review. The front emission mask now follows the round headlights. The grille, lens geometry and rear lighting are unchanged. Local evidence `2026-12-21-surfaces` includes paired bench views and source hashes.
+
+On 2026-12-20 the user requested an arch adjustment on the installed GLB. The revised openings keep the flat upper edges and give the front tire clearance near the bumper. The wheel slots, glass and paint options remain unchanged. This edit awaits human review. The earlier procedural approvals remain scoped to their original revisions. Local evidence `2026-12-20-wheel-arches` includes the bench comparison, steering views, Organic City drive and source hashes.
+
+## Earlier procedural handoff
+
 - Updated 2026-11-15. Base `533ac24` with dirty van paths (`stylized-van-car.ts`, `stylized/van/{surface,shell,sides,ends,bumper,front-lamps,glazing,draw,constants,materials}.ts`, `factory/decals.ts`); scoped fingerprint `2d752670cac54b4a`.
 - Exact reference model/version: from round 2, the proportions follow a current large panel van, 2018+ generation, L2H2 body, without brand marks (user request). This is the existing fictional panel van. The `ambulance` uses the same rig (`variant: 'ambulance'`). The refinement keeps its identity, dimensions, wheel slots, lights and livery placement.
 - Current stage and approval status: Stages 1 and 2 are approved on round 2 (user, 2026-11-15, "Aprovar 1–2"). The Stage 2 hood revision and Stage 3, round 2, are approved (user, 2026-11-15, "Aprovar"). Stage 4 is not started.

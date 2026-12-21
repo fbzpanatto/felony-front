@@ -1,4 +1,5 @@
 import type { GlbConfig } from './kaido/glb';
+import { LAMP_MAP_ZONES } from './kaido/glb-lamp-map-zones';
 import { WHEEL_MATERIALS } from './kaido/glb-wheel';
 
 const rim = WHEEL_MATERIALS[1].clone();
@@ -12,12 +13,13 @@ export const POWERRAGE_GLB: GlbConfig = {
   rimRatio: 0.76,
   lenses: false,
   textureLamps: true,
-  lampZones: {
-    head: [[0.15, 0.156, 0.45, 0.075], [-0.15, 0.156, 0.45, 0.075]],
-    tail: [[0.115, 0.179, -0.465, 0.032], [-0.115, 0.179, -0.465, 0.032]],
-    reverse: [[0.108, 0.175, -0.475, 0.012], [-0.108, 0.175, -0.475, 0.012]],
-    blinkL: [[0.186, 0.16, 0.435, 0.022, 'white'], [0.129, 0.179, -0.473, 0.015, 'red']],
-    blinkR: [[-0.186, 0.16, 0.435, 0.022, 'white'], [-0.129, 0.179, -0.473, 0.015, 'red']],
+  lampMapZones: LAMP_MAP_ZONES.powerrage,
+  lampMaps: {
+    head: 'assets/cars/powerrage/head-lamp-mask.png',
+    tail: 'assets/cars/powerrage/tail-lamp-mask.png',
+    reverse: 'assets/cars/powerrage/reverse-lamp-mask.png',
+    blinkL: 'assets/cars/powerrage/left-lamp-mask.png',
+    blinkR: 'assets/cars/powerrage/right-lamp-mask.png',
   },
   paint: true,
   baseColor: 0x2265c8,

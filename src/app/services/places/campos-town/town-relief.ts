@@ -3,7 +3,7 @@ import { registerCampos } from '../../graphics/campos-anime';
 import * as T from 'three';
 import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 import { afterChunkViews } from '../../graphics/chunk-view-cull';
-import { RELIEF_RANGE as RANGE, reliefMaterial, reliefProjection } from './valley-haze';
+import { RELIEF_RANGE as RANGE, reliefMaterial, reliefProjection, reliefView } from './valley-haze';
 import type { ForestAssets } from './forest-assets';
 import { forestHandoff } from './forest-sector';
 import type { FarTree } from './far-trees';
@@ -68,6 +68,7 @@ export function townRelief(pack: TownPack, scene: T.Scene) {
     mesh.material.uniforms['streetFar'].value = camera.far;
     if (scene.fog) mesh.material.uniforms['horizon'].value.copy(scene.fog.color);
     offset.addVectors(scene.position, mesh.position);
+    reliefView.origin.value.copy(offset);
     eye.subVectors(camera.position, offset);
     if (!pack.tile(Math.round(eye.x/W), Math.round(eye.z/D))) return;
     camera.getWorldDirection(forward);

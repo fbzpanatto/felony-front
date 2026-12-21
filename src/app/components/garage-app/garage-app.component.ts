@@ -1,3 +1,5 @@
+import { supportsBodyKits } from '../../models/body-kit';
+import { BodyKitPanelComponent } from '../workshop/body-kit-panel.component';
 import { WeightPreviewComponent } from '../weight-preview/weight-preview.component';
 import { ChangeDetectionStrategy, Component, inject, signal, computed, HostListener, effect, untracked, ElementRef, afterNextRender, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -22,12 +24,13 @@ const ATTRIBUTES = [
 @Component({
   selector: 'app-garage-app',
   standalone: true,
-  imports: [WeightPreviewComponent, CommonModule, PartsBenchComponent],
+  imports: [BodyKitPanelComponent, WeightPreviewComponent, CommonModule, PartsBenchComponent],
   templateUrl: './garage-app.component.html',
   styleUrl: './garage-app.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class GarageAppComponent {
+  readonly supportsBodyKits = supportsBodyKits;
   public readonly garage = inject(GarageService);
   public readonly carIcon = inject(CarIconService);
   public readonly gameState = inject(GameStateService);
@@ -36,7 +39,7 @@ export class GarageAppComponent {
   // O veículo armazenado que está atualmente selecionado no modal
   selectedStoredCarId = signal<string | null>(null);
 
-  readonly aba = signal<'overview' | 'parts' | 'setup' | 'dyno' | 'upgrades'>('overview');
+  readonly aba = signal<'overview' | 'body' | 'parts' | 'setup' | 'dyno' | 'upgrades'>('overview');
   readonly attributes = ATTRIBUTES;
   readonly closeButton = viewChild.required<ElementRef<HTMLButtonElement>>('closeButton');
   readonly scroll = viewChild<ElementRef<HTMLDivElement>>('scroll');
@@ -300,6 +303,7 @@ export class GarageAppComponent {
 
   selectCar(id: string): void {
     if (this.selectedStoredCar()?.id === id) return;
+    if (this.aba() === 'body' && !supportsBodyKits(this.garage.getStoredCar(id)?.type)) this.setTab('overview');
     this.selectedStoredCarId.set(id);
     this.remap.set(null);
     this.deltaMsg.set(null);

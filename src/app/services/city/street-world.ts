@@ -13,6 +13,7 @@ import { streetServices } from './street-services';
 import { selectStreetCentralOffice, type StreetCentralOffice } from './street-central-office';
 import { selectStreetCommercialReworks, type StreetCommercialRework } from './street-commercial-reworks';
 import type { PreviewWorld, StreetSpawn } from './drive-world';
+import { streetSidewalks } from '../pedestrians/organic-sidewalks';
 
 export interface StreetWorld extends PreviewWorld {
   readonly source: StreetCityChunkSource;
@@ -63,5 +64,5 @@ export function streetWorldFrom(graphics: GraphicsService, seed: string, city: S
   const source = new StreetCityChunkSource(graphics, city, services, centralOffice, commercialReworks);
   const { extent, surfaces } = source.physical;
   return { seed, river: city.network.edges.some(edge => edge.role === 'marginal'), source, spawn, extent, ground: new StreetGround(extent, surfaces), lanes, signals: new StreetSignals(lanes, city.network),
-    services, buildings: city.parcels.placements, centralOffice, commercialReworks };
+    services, buildings: city.parcels.placements, centralOffice, commercialReworks, sidewalks: streetSidewalks(city, source.physical) };
 }

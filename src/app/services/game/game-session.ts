@@ -1,3 +1,4 @@
+import { mountBodyKit } from '../vehicles/stylized/body-kits/live';
 import * as THREE from 'three';
 import * as sync from './server-sync';
 import { ridePlaceRoad, setPlaceRoad } from './place-support';
@@ -13,10 +14,20 @@ import { loadingFrame } from './loading-frame';
 import { uncoupleTrailer } from '../traffic/trailer';
 import type { PoliceMode } from '../police/street/police-recorder';
 import { LoopRuntime } from './loop-runtime';
+import { Pedestrians } from '../pedestrians/pedestrians';
+import { TrafficHeadlights } from '../vehicles/traffic-headlights';
 
 const STREET_SPAWN_WAIT_MS = 60000;
 
 export abstract class GameSession extends LoopRuntime {
+  protected readonly pedestrians = new Pedestrians();
+  protected readonly trafficHeadlights = new TrafficHeadlights();
+
+  protected updatePedestrians(dt: number, initial = false): void {
+    const x = this.foot.actorX(), z = this.foot.actorZ();
+    const paths = this.city.town?.sidewalksAt(x, z) ?? this.city.streetWorld?.sidewalks;
+    this.pedestrians.update(paths, this.graphics.activeCamera, x, z, dt, initial);
+  }
   private beforeTest?: { traffic: boolean, police: boolean };
   private lastType = 'sedan';
   private lastColor = 0xff2e88;
@@ -39,7 +50,8 @@ export abstract class GameSession extends LoopRuntime {
       this.resetGame(scene);
     }
 
-    this.graphics.precompile(scene, camera);
+    this.trafficHeadlights.prepare(scene, this.graphics.tex['beam']);
+    const sceneReady = this.pedestrians.prepare(scene).then(() => this.graphics.precompile(scene, camera));
 
     this.gameState.loadingStage.set('PREPARANDO OS VEÍCULOS');
     this.gameState.loadingProgress.set(0);
@@ -54,6 +66,7 @@ export abstract class GameSession extends LoopRuntime {
     this.gameState.loadingStage.set('POSICIONANDO O TRÂNSITO');
     await loadingFrame();
     if (this.city.streetWorld) await this.awaitStreetSpawn(this.worldEpoch);
+    await sceneReady;
     await this.revealReadyWorld();
   }
 
@@ -68,6 +81,8 @@ export abstract class GameSession extends LoopRuntime {
       this.traffic.initialSpawn(this.player, this.sky.gameTime);
     }
     this.playFrame(0);
+    if (this.state === 'PLAYING') this.updatePedestrians(0, true);
+    else this.pedestrians.reset();
     if (street && this.state === 'PLAYING') {
       const stillLoading = () => epoch === this.worldEpoch;
       await this.graphics.prewarmTrafficTextures([...this.traffic.list(), ...this.police.list()], stillLoading);
@@ -318,6 +333,7 @@ export abstract class GameSession extends LoopRuntime {
     this.player = createPlayerVehicle(this.garage, this.gameState, vehicleType, color, instanceId, ownedInstanceId);
     this.refreshPlayerBaseTop();
     this.vehicleFactory.createMesh(this.player, this.scene);
+    mountBodyKit(this.player, () => this.garage.getStoredCar(instanceId));
     this.placePlayer();
   }
 
@@ -381,6 +397,7 @@ export abstract class GameSession extends LoopRuntime {
     const newCar = createPlayerVehicle(this.garage, this.gameState, vehicleType, color, instanceId, instanceId);
 
     this.vehicleFactory.createMesh(newCar, this.scene);
+    mountBodyKit(newCar, () => this.garage.getStoredCar(instanceId));
 
     newCar.pos.set(this.foot.person.position.x, this.foot.person.position.z);
     newCar.angle = this.foot.person.rotation.y;
@@ -443,6 +460,7 @@ export abstract class GameSession extends LoopRuntime {
       : createPlayerVehicle(this.garage, this.gameState, vehicleType, color, instanceOrEmpty, ownedInstanceId);
     this.refreshPlayerBaseTop();
     this.vehicleFactory.createMesh(this.player, scene);
+    mountBodyKit(this.player, () => this.garage.getStoredCar(instanceOrEmpty));
     this.placePlayer();
 
     this.traffic.reset();

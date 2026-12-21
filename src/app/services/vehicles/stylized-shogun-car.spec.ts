@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
+import { SPECIAL_PAINTS } from '../../models/vehicle-paints';
 import { wheelSlotsFor } from './factory/wheels';
 import { SHOGUN_GLB } from './stylized/kaido/glb';
 import { FIXED_COLORS } from './factory/vehicle-mix';
@@ -58,9 +59,9 @@ describe('stylized shogun rig', () => {
     expect(module!.hideOriginalBlinkers).toBeTrue();
   });
 
-  it('uses the Earl texture for the factory paint', () => {
-    const color = FIXED_COLORS.shogun![0];
-    expect(SHOGUN_GLB.liveries?.[color]).toBe('assets/cars/shogun/earl-livery.jpg');
+  it('reserves the Earl texture for the special Shogun', () => {
+    expect(SHOGUN_GLB.liveries?.[SPECIAL_PAINTS.shogun]).toBe('assets/cars/shogun/earl-livery.jpg');
+    for (const color of FIXED_COLORS.shogun!) expect(SHOGUN_GLB.liveries?.[color]).toBeUndefined();
   });
 
   it('builds four wheels, two pivots and hidden blinkers', () => {

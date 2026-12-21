@@ -40,6 +40,24 @@ describe('roadside profiles', () => {
     expect(offsets.filter(x => x === Math.min(...offsets)).length).toBe(2);
   });
 
+  it('blocks grazing light below hillside streets but keeps bridge clearance', () => {
+    const sectionPair = (type: string) => [section(0, 10, 0, 0, type), section(0, 10, 10, 0, type)];
+    const streets = {
+      laneWidth: () => 4, walkWidth: () => 1.2, parapet: () => 0,
+      access: { weight: () => 0, floor: (x: number) => x > 10 ? 7 : 10 },
+    };
+    for (const structure of ['road', 'bridge']) {
+      const mesh = pavement({ sections: sectionPair(structure) }, [0], undefined, streets);
+      const depth = new T.Mesh(mesh.geometry, new T.MeshBasicMaterial({ side: T.BackSide }));
+      const ray = new T.Raycaster(new T.Vector3(0, 6, 5), new T.Vector3(1, 0, 0));
+      expect(ray.intersectObject(depth, false).length).toBe(structure === 'road' ? 1 : 0);
+      ray.ray.direction.x = -1;
+      expect(ray.intersectObject(depth, false).length).toBe(0);
+      depth.material.dispose();
+      mesh.geometry.dispose();
+    }
+  });
+
   it('respects road openings and keeps folded steel off bridges, tunnels and sidewalks', () => {
     expect(pavement(road,[0],() => true).children.length).toBe(0);
     expect(pavement(road,[0],undefined,{ laneWidth: () => 3.5, walkWidth: () => 1.4 }).children.length).toBe(0);

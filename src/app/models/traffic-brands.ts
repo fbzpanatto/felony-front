@@ -48,6 +48,20 @@ export function superbikeRaceIndex(roll: number): number {
   return roll < 0.10 ? Math.floor(roll * 50) : -1;
 }
 
+const specialModels = [
+  'bavarian', 'kaido', 'delta', 'escort', 'kanjo', 'esprit', 'kansainx', 'shogun', 'moto', 'tofu86',
+] as const satisfies readonly VehicleType[];
+export type SpecialPaintType = typeof specialModels[number];
+const specialTypes = new Set<string>(specialModels);
+
+export function hasSpecialPaint(type: string): type is SpecialPaintType {
+  return specialTypes.has(type);
+}
+
+export function specialPaintIndex(roll: number): number {
+  return roll < 0.10 ? 4 : Math.floor((roll * 100 - 10) / 22.5);
+}
+
 export function trafficLiveryId(type: VehicleType, roll?: number): number | undefined {
   if (type !== 'truck' && type !== 'semi') return undefined;
   return pickAppearance(trafficLiveryPools[type], roll ?? Math.random());

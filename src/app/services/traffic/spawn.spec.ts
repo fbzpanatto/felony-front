@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DIRS } from '../../models/drive-math';
 import { Vehicle } from '../../models/vehicle';
-import { PAINT, SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
+import { PAINT, SPECIAL_PAINTS, SpecialPaintType, SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS, VEHICLE_PAINTS } from '../../models/vehicle-paints';
 import type { VehicleFactoryService } from '../vehicle-factory.service';
 import { TrafficSpawner } from './spawn';
 import { VehiclePool } from './vehicle-pool';
@@ -27,6 +27,25 @@ describe('TrafficSpawner', () => {
     spawner = new TrafficSpawner(factory, pool, cars);
     spawner.setScene(scene);
   });
+
+  for (const type of Object.keys(SPECIAL_PAINTS) as SpecialPaintType[]) {
+    it(`reuses a pooled ${type} across all street paints without a separate livery mesh`, () => {
+      const spawn = (slot: number) => spawner.makeCar(0, 0, DIRS[0], () => false, 0, type, slot)!;
+      const car = spawn(4);
+      expect(car.color).toBe(SPECIAL_PAINTS[type]);
+      expect(car.geoOpt.liveryId).toBeUndefined();
+      car.body = new THREE.Group();
+      const repaint = jasmine.createSpy('repaint');
+      registerRepaint(car.body, repaint);
+      for (const [index, hex] of [...VEHICLE_PAINTS[type], SPECIAL_PAINTS[type]].entries()) {
+        cars.pop();
+        pool.push(car);
+        expect(spawn(index)).toBe(car);
+        expect(car.color).toBe(hex);
+        expect(repaint.calls.mostRecent().args).toEqual([hex]);
+      }
+    });
+  }
 
   it('rolls the paint group again for traffic without a street identity', () => {
     const random = spyOn(Math, 'random').and.returnValue(0.099);
@@ -79,7 +98,8 @@ describe('TrafficSpawner', () => {
       registerRepaint(vehicle.body, repaint);
       pool.push(vehicle);
 
-      expect(spawner.makeCar(0, 0, DIRS[0], () => false, 0, type)).toBe(vehicle);
+      const livery = type === 'van' ? -1 : undefined;
+      expect(spawner.makeCar(0, 0, DIRS[0], () => false, 0, type, livery)).toBe(vehicle);
       expect(repaint).toHaveBeenCalledOnceWith(missing);
       expect(vehicle.color).toBe(missing);
     });

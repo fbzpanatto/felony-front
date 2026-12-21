@@ -6,6 +6,7 @@ import { computed, Injectable, signal } from '@angular/core';
 import { AnimeOutput } from './graphics/anime-output';
 import { animeCoat } from './graphics/anime-coat';
 import { setCharacterStyle } from './graphics/anime-character';
+import { sceneDepth } from './graphics/ground-light';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -18,6 +19,7 @@ import { QualityLevel } from '../models/types';
 import { perfBegin, perfEnd } from '../models/perf-probe';
 import type { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GradeShader, SpeedBlurShader } from './graphics/post-shaders';
+import { loadingFrame } from './game/loading-frame';
 
 const BLOOM = { threshold: 1.9, radius: 0.25, strength: { low: 0, medium: 0.08, high: 0.12 } } as const;
 /** Fração da força de bloom mantida de dia; o resto só aparece com a noite. */
@@ -76,6 +78,40 @@ export class PostProcessingService {
     return this.active;
   }
 
+  async precompile(root: THREE.Object3D, camera: THREE.Camera): Promise<void> {
+    if (!this.renderer) return;
+    const previous = this.renderer.getRenderTarget();
+    const anime = this.active && this.visualStyle() === 'anime';
+    setCharacterStyle(this.scene, anime);
+    const offscreen = anime || (this.active && (this.pixelArt() || this.hasActivePasses()));
+    try {
+      const programs = this.renderer.info.programs;
+      const first = programs?.length ?? 0;
+      let ready: Promise<THREE.Object3D>;
+      try {
+        // The output color space and tone mapping are part of the program key.
+        this.renderer.setRenderTarget(offscreen ? this.composer.readBuffer : null);
+        ready = this.renderer.compileAsync(root, camera, this.scene);
+      } finally {
+        this.renderer.setRenderTarget(previous);
+      }
+      const added = programs?.slice(first) ?? [];
+      await ready;
+      // Three defers uniform and attribute lookups until the first draw.
+      let start = performance.now();
+      for (const program of added) {
+        if (!program.program) continue;
+        program.getUniforms();
+        program.getAttributes();
+        if (performance.now() - start < 10) continue;
+        await loadingFrame();
+        start = performance.now();
+      }
+    } catch (error) {
+      console.warn('[PostProcessing] Shader precompile failed', error);
+    }
+  }
+
   init(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     this.renderer = renderer;
     this.scene = scene;
@@ -89,7 +125,8 @@ export class PostProcessingService {
     const target = new THREE.WebGLRenderTarget(bufW, bufH, {
       type: THREE.HalfFloatType,
       depthBuffer: true,
-      depthTexture: new THREE.DepthTexture(bufW, bufH, THREE.UnsignedInt248Type),
+      stencilBuffer: true,
+      depthTexture: sceneDepth(bufW, bufH),
     });
 
     this.composer = new EffectComposer(renderer, target);
@@ -101,6 +138,10 @@ export class PostProcessingService {
 
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW / 2, bufH / 2), 0.15, 0.4, BLOOM.threshold);
     guardBloomInput(this.bloomPass);
+    const { renderTargetBright, renderTargetsHorizontal, renderTargetsVertical } = this.bloomPass;
+    for (const target of [renderTargetBright, ...renderTargetsHorizontal, ...renderTargetsVertical]) {
+      target.depthBuffer = false;
+    }
     // Anime stores material and distance tags in HDR alpha. Only add bloom to RGB.
     const blend = this.bloomPass.blendMaterial;
     blend.blendSrc = blend.blendDst = THREE.OneFactor;

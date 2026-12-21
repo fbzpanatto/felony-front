@@ -1,0 +1,28 @@
+@if (supportsBodyKits(car()?.type)) {
+  <app-workshop-bay [carId]="carId()" slot="chassis" [kit]="selected()" />
+  <section [attr.aria-busy]="service.saving()" aria-label="Kits de carroceria">
+    <header><h2>Body kits</h2><span>{{ demo() ? 'Modo de teste' : money(state.totalMoney()) }}</span></header>
+    @for (kit of kits; track kit) {
+      <button type="button" class="kit" [attr.aria-pressed]="selected() === kit"
+              (click)="select(kit)" [disabled]="service.saving()">
+        <span>{{ kit }}</span><b>{{ label(kit) }}</b>
+        <small>{{ details()[$index] }}</small>
+      </button>
+    }
+    <p role="status">
+      @if (error()) { Não foi possível aplicar. Confira o saldo e tente de novo. }
+      @else if (demo()) { Teste sem cobrança. A escolha dura até recarregar. }
+      @else if (shortfall()) { Faltam {{ money(shortfall()) }} para comprar este kit. }
+      @else if (price() === undefined) { Preço indisponível. Recarregue a oficina. }
+      @else { Compra exclusiva deste carro. Reinstalação grátis. }
+    </p>
+    <button class="primary" type="button" (click)="install()"
+      [disabled]="service.saving() || selected() === installed() || shortfall() > 0 || (!demo() && price() === undefined)">
+      @if (service.saving()) { Aplicando… }
+      @else if (selected() === installed()) { {{ installed() }} instalado }
+      @else if (demo()) { Testar no carro }
+      @else if (price()) { Comprar e instalar · {{ money(price()!) }} }
+      @else { {{ selected() === 'Original' ? 'Restaurar original' : 'Instalar kit' }} }
+    </button>
+  </section>
+}

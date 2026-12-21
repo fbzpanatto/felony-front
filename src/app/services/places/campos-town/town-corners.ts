@@ -235,8 +235,10 @@ export class TownCorners {
   }
 
   *finish(sections: RoadSection[], spans: number[], barriers: TownBarriers) {
+    const pause = pacer();
     const fragments: Segment[][] = [];
     for (const s of this.starts.values()) {
+      if (pause()) yield;
       if (this.ends.has(s.start.key)) continue;
       const chain: Segment[] = [];
       let length = 0;
@@ -258,6 +260,7 @@ export class TownCorners {
     }
     const openings = new Map<number, Segment[]>();
     for (const s of this.starts.values()) {
+      if (pause()) yield;
       if (this.ends.has(s.start.key)) continue;
       const id = railCellKey(Math.floor(s.start.x / 4), Math.floor(s.start.z / 4));
       const cell = openings.get(id) ?? [];
@@ -266,7 +269,6 @@ export class TownCorners {
     }
     const removed = new Set<Segment>();
     const joined = new Set<Segment>();
-    const pause = pacer();
     // Both tiles must trim the same segments. Only the incoming tile emits the arc.
     const tips = [...this.ends.values()].filter(s => !this.starts.has(s.end.key));
     tips.sort((a,b) => a.end.key - b.end.key);
@@ -294,7 +296,7 @@ export class TownCorners {
         const incomingTrims = new Map<number, ReturnType<typeof retreat>>();
         const outgoingTrims = new Map<number, ReturnType<typeof retreat>>();
         for (let attempt = 0; attempt < trims.length * FIT.length; attempt++) {
-          if (attempt % 16 === 0 && pause()) yield;
+          if (attempt % 4 === 0 && pause()) yield;
           if (narrow && attempt >= trims.length) break;
           const [before,after] = trims[attempt % trims.length];
           if (!incomingTrims.has(before)) incomingTrims.set(before, retreat(incoming, this.ends, true, before));
@@ -346,6 +348,7 @@ export class TownCorners {
       }
     }
     for (const s of this.starts.values()) {
+      if (pause()) yield;
       if (removed.has(s)) continue;
       this.paint.add(s.start, s.end);
       if (!s.local) continue;

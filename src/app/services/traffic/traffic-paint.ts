@@ -1,7 +1,12 @@
 import { Color, SRGBColorSpace } from 'three';
-import { superbikeRaceIndex } from '../../models/traffic-brands';
+import { specialPaintIndex, superbikeRaceIndex } from '../../models/traffic-brands';
 import type { Vehicle } from '../../models/vehicle';
-import { SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
+import { SPECIAL_PAINTS, SpecialPaintType, VEHICLE_PAINTS, SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
+
+export function specialTrafficPaint(type: SpecialPaintType, index = specialPaintIndex(Math.random())): number {
+  const palette = VEHICLE_PAINTS[type];
+  return index === palette.length ? SPECIAL_PAINTS[type] : palette[index] ?? palette[0];
+}
 
 export function superbikeTrafficPaint(cars: readonly Vehicle[], current?: number, livery = superbikeRaceIndex(Math.random())): number {
   return SUPERBIKE_RACE_PAINTS[livery] ?? trafficPaint(SUPERBIKE_SOLID_PAINTS, cars, current);

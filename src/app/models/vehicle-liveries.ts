@@ -156,6 +156,17 @@ const artwork: Record<typeof SEMI_BRAND_IDS[number], Omit<SemiLivery, 'id'>> = {
   'sujinil': { name: 'SUJINIL', tag: 'TINTAS', slogan: 'A COR QUE VOCÊ NÃO PEDIU', bg: '#f7f7f7', fg: '#b5121b', accent: '#2a6ebb', font: 'round' },
 };
 
+export const VAN_BRANDS = ['mercadosolto', 'aliexpresso', 'loguei', 'amazoff', 'corroios', 'gopostal', 'jamaicanas'] as const;
+
+export function vanBrandIndex(roll: number): number {
+  return roll < 0.4 ? Math.floor(roll * VAN_BRANDS.length / 0.4) : -1;
+}
+
+export const VAN_BRAND_PAINTS = VAN_BRANDS.map(id => {
+  if (id === 'gopostal') return 0xfafafa;
+  return parseInt(artwork[id].bg.slice(1), 16);
+});
+
 export const SEMI_LIVERIES: readonly SemiLivery[] = SEMI_BRAND_IDS.map(id => ({ id, ...artwork[id] }));
 export const SEMI_LIVERY_COLORS: readonly number[] = SEMI_LIVERIES.map((l) => parseInt(l.bg.slice(1), 16));
 

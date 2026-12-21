@@ -27,9 +27,10 @@ function fixture() {
     copyTextureToTexture() { copies++; },
   };
   const cache = new ShadowCache();
-  cache.install(renderer as unknown as THREE.WebGLRenderer, sun, scene, new ChunkViewCull());
+  const view = new ChunkViewCull();
+  cache.install(renderer as unknown as THREE.WebGLRenderer, sun, scene, view);
   const draw = () => (renderer as unknown as THREE.WebGLRenderer).shadowMap.render([sun], scene, camera);
-  return { scene, sun, city, traffic, renderer, cache, draw, draws, copies: () => copies };
+  return { scene, sun, city, traffic, renderer, cache, view, draw, draws, copies: () => copies };
 }
 
 describe('Sun shadow passes', () => {
@@ -79,6 +80,30 @@ describe('Sun shadow passes', () => {
       draw();
       expect(sun.shadow.map).toBeTruthy();
     }
+  });
+
+  it('redraws shadows once per rebase and still honors concurrent content changes', () => {
+    const { scene, city, cache, view, draw, draws } = fixture();
+    draw();
+    const forget = spyOn(view, 'forget').and.callThrough();
+    cache.rebase(scene, view);
+    const box = view.boundsOf(city);
+    draw();
+    draw();
+    expect(draws.length).toBe(2);
+    expect(forget).not.toHaveBeenCalled();
+    expect(view.boundsOf(city)).toBe(box);
+    markStaticShadowDirty();
+    cache.rebase(scene, view);
+    expect(view.boundsOf(city)).not.toBe(box);
+    draw();
+    expect(draws.length).toBe(3);
+    cache.rebase(scene, view);
+    const before = view.boundsOf(city);
+    markStaticShadowDirty();
+    draw();
+    expect(view.boundsOf(city)).not.toBe(before);
+    expect(draws.length).toBe(4);
   });
 
   it('ignores distant streamed roots and refreshes local casters on arrival and removal', () => {

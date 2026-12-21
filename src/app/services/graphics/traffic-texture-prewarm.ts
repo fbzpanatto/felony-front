@@ -14,20 +14,28 @@ function uploadable(texture: THREE.Texture, maxSize: number): boolean {
   return Number.isInteger(width) && Number.isInteger(height) && width >= 1024 && height >= 1024 && width <= maxSize && height <= maxSize;
 }
 
-export class TrafficTexturePrewarm {
-  async upload(renderer: TextureRenderer, vehicles: readonly TrafficVehicle[], stillLoading: () => boolean): Promise<void> {
-    if (!vehicles.length) return;
+export const trafficOverlayMaps = new WeakMap<THREE.Material, THREE.Texture>();
 
-    await loadingFrame();
+export class TrafficTexturePrewarm {
+  async upload(renderer: TextureRenderer, vehicles: readonly TrafficVehicle[] | THREE.Texture, stillLoading: () => boolean): Promise<void> {
+    const single = vehicles instanceof THREE.Texture;
+    if (!single && !vehicles.length) return;
+
+    if (single && typeof requestIdleCallback === 'function') {
+      await new Promise<void>(resolve => requestIdleCallback(() => resolve(), { timeout: 150 }));
+    } else await loadingFrame();
     const context = renderer.getContext();
     if (!stillLoading() || context.isContextLost()) return;
 
     const candidates = new Set<THREE.Texture>();
-    for (const vehicle of vehicles) {
+    if (single) candidates.add(vehicles);
+    for (const vehicle of single ? [] : vehicles) {
       vehicle.mesh?.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
         for (const material of [object.material].flat()) {
           if (!material.visible) continue;
+          const overlay = trafficOverlayMaps.get(material);
+          if (overlay) candidates.add(overlay);
           if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshBasicMaterial) {
             if (material.map) candidates.add(material.map);
           }
@@ -46,6 +54,7 @@ export class TrafficTexturePrewarm {
         console.warn('[TrafficTexturePrewarm] Falha no pré-upload:', error);
         return;
       }
+      if (single) return;
       await loadingFrame();
       if (!stillLoading() || context.isContextLost()) return;
     }

@@ -1,6 +1,9 @@
+import { pauseBuild } from '../../city/street-pacer';
+import { Sidewalks } from '../../pedestrians/sidewalks';
+import { townSidewalks } from '../../pedestrians/town-sidewalks';
 import { farForest, townRelief } from './town-relief';
 import { decodeFarTrees, FAR_TREES_URL, type FarTree } from './far-trees';
-import { bankCover } from '../real-road/understory';
+import { bankCoverSteps } from '../real-road/understory';
 import { squareAt, squarePoint } from './neighborhood-squares';
 import { COURTYARD_REACH, type Lot } from './town-lots';
 import { creekTrees, girardiTrees, parkTrees } from './park-gardens';
@@ -12,20 +15,20 @@ import { roadView, landscapeView } from '../real-road/road-view';
 import { forestTerrain } from './forest-frame';
 import { shadeFoundations, TownAccess } from './town-access';
 import { frontages } from './town-frontages';
-import { houseAssets, townHouses } from './town-houses';
+import { houseAssets, townHouseSteps } from './town-houses';
 import { forestAssets, type ForestAssets } from './forest-assets';
 import { ForestPlanting, type Tree } from './forest-planting';
 import { forestSector } from './forest-sector';
 import { townVerge } from './town-verge';
 import { townForest } from './town-forest';
 import { TownDeck } from './town-deck';
-import { roadLandscape } from '../real-road/road-landscape';
+import { roadLandscapeSteps } from '../real-road/road-landscape';
 import { plantingArea } from './town-vegetation';
 import * as THREE from 'three';
 import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
-import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
-import { refreshTileViews } from '../../graphics/chunk-view-cull';
-import { disposeRoadTile, serraPavement, roadTileSteps } from '../real-road/road-mesh';
+import { markStaticShadowDirty } from '../../graphics/shadow-cache';
+import { mountStaticTile, refreshTileViews } from '../../graphics/chunk-view-cull';
+import { disposeRoadTile, serraPavementSteps, roadTileSteps } from '../real-road/road-mesh';
 import { townTexture } from './town-surface';
 import { townGround, townGroundMaterial } from './town-ground';
 import { summitMeadow } from './summit-meadow';
@@ -40,6 +43,7 @@ import { halfKey, TownWorld } from './town-world';
 type Entry = { i: number; j: number; group: THREE.Group; trees: Tree[] };
 
 export class TownStream {
+  readonly sidewalks = new Sidewalks();
   readonly passengers: TownPassengers;
   private readonly mounted = new Map<string, Entry>();
   private job?: Generator<void, Entry, void>;
@@ -116,13 +120,15 @@ export class TownStream {
       const access = this.houses ? new TownAccess(tile, floor) : undefined;
       let lots: Lot[] = [];
       if (this.houses) {
-        lots = townHouses(group, pack, tile, this.houses, edges, floor, overlay, access);
+        lots = yield* townHouseSteps(group, pack, tile, this.houses, edges, floor, overlay, access);
         const garden = frontages(group, lots, floor, edges, pack);
         if (this.assets) garden?.attach(group,this.assets);
       }
       yield;
       townParks(group, tile, floor, this.world.water, edges, pack, lots, overlay, this.passengers);
+      yield;
       canPlant = plantingArea(pack, tile, overlay);
+      yield;
       if (lots.length) shadeFoundations((overlay.image as HTMLCanvasElement).getContext('2d')!, tile, lots);
       verge = townVerge(pack, tile, canPlant, floor);
       yield;
@@ -138,11 +144,12 @@ export class TownStream {
         roadView(group, water);
       }
       yield;
-      forestTerrain(group, ground.mesh, this.assets);
+      yield* forestTerrain(group, ground.mesh, this.assets);
       yield;
       const surfaces = yield* townPavement(group, streets, deck, route.sections[1], access, this.materials['apron'] as THREE.MeshStandardMaterial);
+      yield* townSidewalks(this.sidewalks, group, surfaces[0]?.geometry, this.world, deck, edges, lots);
       for (const mesh of surfaces) {
-        if (mesh.geometry.index && mesh.geometry.index.count >= 3072) forestTerrain(group, mesh, this.assets, false);
+        if (mesh.geometry.index && mesh.geometry.index.count >= 3072) yield* forestTerrain(group, mesh, this.assets, false);
       }
       this.world.decks.set(tile, deck);
       this.world.barriers.set(tile, edges);
@@ -155,7 +162,7 @@ export class TownStream {
       if (tile) {
         const spans = chunks.spans.get(key);
         if (spans?.length) {
-          const deck = serraPavement(group, route, spans);
+          const deck = yield* serraPavementSteps(group, route, spans);
           roadView(group, deck);
           group.add(deck);
         }
@@ -171,9 +178,9 @@ export class TownStream {
           }
           const plants = this.assets === undefined ? undefined : new ForestPlanting(this.assets?.groundCover);
           const forest = townForest(tile, pack.manifest.transform.altitudeOffsetM, this.world.blend, plants);
-          const landscape = roadLandscape(route, rect, floor, spans ?? [], this.materials, undefined, canPlant, forest, verge?.(rect), plants, this.assets?.guardPost, group);
+          const landscape = yield* roadLandscapeSteps(route, rect, floor, spans ?? [], this.materials, undefined, canPlant, forest, verge?.(rect), plants, this.assets?.guardPost, group);
           landscapeView(group, landscape);
-          if (spans?.length && this.assets) bankCover(route,spans,floor,canPlant).attach(group,this.assets);
+          if (spans?.length && this.assets) (yield* bankCoverSteps(route,spans,floor,canPlant)).attach(group,this.assets);
           if (plants && this.assets) {
             plants.thicken(rect,canPlant,floor);
             for (const site of tile?.terraces ?? []) {
@@ -226,8 +233,7 @@ export class TownStream {
         this.mounted.set(halfKey(entry.i,entry.j), entry);
         // Visibility bounds are cached per scene root, so each streamed tile needs its own.
         entry.group.position.set(TOP.x, TOP.y, TOP.z);
-        entry.group.userData[STATIC_SHADOW] = true;
-        this.scene.add(entry.group);
+        mountStaticTile(this.scene, entry.group);
         this.job = undefined;
         this.dirty = true;
         return;
@@ -250,7 +256,7 @@ export class TownStream {
           if (!this.world.has(i,j)) continue;
           while (!this.mounted.has(halfKey(i,j))) {
             this.pump(i,j);
-            if (this.job) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            if (this.job) await pauseBuild();
           }
         }
       }

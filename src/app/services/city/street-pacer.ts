@@ -10,6 +10,11 @@ export function pacer(): () => boolean {
   };
 }
 
+export function pauseBuild(): Promise<void> {
+  const { scheduler } = globalThis as { scheduler?: { yield?(): Promise<void> } };
+  return scheduler?.yield?.() ?? new Promise<void>(resolve => setTimeout(resolve, 0));
+}
+
 export function drain<V>(steps: Generator<void, V, void>): V {
   for (;;) {
     const step = steps.next();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Vehicle } from '../../models/vehicle';
-import { trafficLiveryId } from '../../models/vehicle-liveries';
+import { trafficLiveryId, VAN_BRAND_PAINTS, vanBrandIndex } from '../../models/vehicle-liveries';
 import type { VehicleType } from '../../models/types';
 import { CONFIG } from '../../models/constants';
 import { lerp } from '../../models/utils';
@@ -9,7 +9,8 @@ import { VehiclePool } from './vehicle-pool';
 import { attachTrailer, trailerCenter } from './trailer';
 import { FIXED_COLORS } from '../vehicles/factory/vehicle-mix';
 import { repaintRig } from '../vehicles/stylized/kaido/glb';
-import { superbikeTrafficPaint, trafficPaint } from './traffic-paint';
+import { hasSpecialPaint } from '../../models/vehicle-paints';
+import { specialTrafficPaint, superbikeTrafficPaint, trafficPaint } from './traffic-paint';
 
 type SpawnVisible = (x: number, z: number) => boolean;
 
@@ -33,11 +34,13 @@ export class TrafficSpawner {
       if (visible(rear.x, rear.z) || this.cars.some(c => (c.pos.x - rear.x) ** 2 + (c.pos.y - rear.z) ** 2 < clear)) return null;
     }
     let t: Vehicle;
-    const meshLivery = type === 'superbike' ? undefined : livery;
+    const meshLivery = type === 'superbike' || type === 'van' || hasSpecialPaint(type) ? undefined : livery;
     const pooled = this.pool.pop(type, meshLivery);
     const palette = FIXED_COLORS[type];
+    const brandPaint = type === 'van' ? VAN_BRAND_PAINTS[livery ?? vanBrandIndex(Math.random())] : undefined;
     const paint = type === 'superbike' ? superbikeTrafficPaint(this.cars, pooled?.color, livery)
-      : palette && palette.length > 1 ? trafficPaint(palette, this.cars, pooled?.color) : undefined;
+      : hasSpecialPaint(type) ? specialTrafficPaint(type, livery)
+      : brandPaint ?? (palette && palette.length > 1 ? trafficPaint(palette, this.cars, pooled?.color) : undefined);
     if (pooled) {
       t = pooled;
       t.respawn();

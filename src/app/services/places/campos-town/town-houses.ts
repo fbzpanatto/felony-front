@@ -2,6 +2,7 @@ import { facadeNight } from './facade-night';
 import { detectMultiDraw, drawFacade, groupFacades } from './facade-batch';
 import { batchTown } from './town-batches';
 import { compactLevels } from './town-geometry';
+import { drain, pacer } from '../../city/street-pacer';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { hash2 } from '../../../models/utils';
@@ -92,15 +93,21 @@ const sphere = new T.Sphere();
 const eye = new T.Vector3();
 const tones = [0xfff5e7, 0xe4e5dd, 0xffe6d7, 0xf4f1ff, 0xffffff].map(color => new T.Color(color));
 
-export function townHouses(root: T.Group, pack: TownPack, tile: TownTile, models: Models, barriers: TownBarriers,
+export function townHouses(...args: Parameters<typeof townHouseSteps>) {
+  return drain(townHouseSteps(...args));
+}
+
+export function* townHouseSteps(root: T.Group, pack: TownPack, tile: TownTile, models: Models, barriers: TownBarriers,
                            floor: (x: number, z: number) => number, overlay?: T.CanvasTexture, access?: TownAccess) {
   const ctx = (overlay?.image as HTMLCanvasElement | undefined)?.getContext('2d');
+  const pause = pacer();
   const batches = new Map<Building, Lot[]>();
   for (let i = tile.i - 1; i <= tile.i + 1; i++) for (let j = tile.j - 1; j <= tile.j + 1; j++) {
     const owner = pack.tile(i,j);
     if (!owner || (!ctx && !access && owner !== tile)) continue;
     for (const site of owner.terraces ?? []) {
       if (Math.abs(site[0]/100 - tile.i*W) > W/2+28 || Math.abs(site[2]/100 - tile.j*D) > D/2+28) continue;
+      if (pause()) yield;
       const lot = planLot(pack, owner, site, floor);
       if (!models.has(lot.type)) continue;
       access?.add(lot);
@@ -117,6 +124,7 @@ export function townHouses(root: T.Group, pack: TownPack, tile: TownTile, models
   }
   const shadows = new BuildingShadows();
   for (const [type, lots] of batches) {
+    if (pause()) yield;
     const upper = type === hillside ? models.get(upperStorey) : undefined;
     renderLots(root, type, models.get(type)!, lots, shadows, upper);
   }

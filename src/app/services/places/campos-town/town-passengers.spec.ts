@@ -5,8 +5,53 @@ import { CAPIVARI_LINE } from './bus-line';
 import { loadPassengers, PassengerBatch } from './passenger-batch';
 import { loadTown } from './town-loader';
 import { TownPassengers } from './town-passengers';
+import { setCharacterStyle } from '../../graphics/anime-character';
+import { civilians } from '../../game/anime-player/cast';
 
 describe('Capivari passenger GLB', () => {
+  it('keeps each passenger shape through waiting, walking and stepping up', async () => {
+    const source=await loadPassengers(), batch=new PassengerBatch(source);
+    const actors=source.scene.children.filter((node):node is T.Mesh=>node instanceof T.Mesh);
+    expect(actors.map(actor=>actor.name)).toEqual(civilians.map(person=>person.name));
+    const probe=actors[0].clone();
+    for(const [id,actor] of actors.entries()) {
+      expect(actor.geometry).toBe(probe.geometry);
+      expect(actor.scale.y).toBeCloseTo(civilians[id].height,3);
+      for(const [distance,step] of [[0,-1],[.12,-1],[.85,-1],[1,.27]]) {
+        batch.begin(0,0,0);
+        batch.add(id,0,0,0,0,.1,distance,step);
+        batch.finish();
+        batch.mesh.getMorphAt(0,probe);
+        const weights=probe.morphTargetInfluences!;
+        expect(weights.every(Number.isFinite)).toBeTrue();
+        const pose=actor.morphTargetDictionary!['wait_'+actor.name];
+        expect(weights[pose]).withContext(actor.name).toBeCloseTo(distance===0?1:distance===.12?.5:0,4);
+        for(let i=1;i<civilians.length;i++) {
+          expect(weights[i-1]).withContext(actor.name).toBe(Number(i===id));
+        }
+      }
+    }
+    batch.mesh.dispose();
+  });
+
+  it('varies upper-body motion while keeping the same foot contacts', async () => {
+    const source=await loadPassengers();
+    const first=source.scene.children[0] as T.Mesh;
+    const shape=first.morphTargetDictionary!['armSwing'];
+    const swing=first.geometry.morphAttributes.position![shape];
+    const body=first.geometry.getAttribute('position');
+    let moved=0;
+    for(let i=0;i<swing.count;i++) {
+      const length=Math.hypot(swing.getX(i),swing.getY(i),swing.getZ(i));
+      if(body.getY(i)<.35) expect(length).toBe(0);
+      if(length>.015) moved++;
+    }
+    expect(moved).toBeGreaterThan(0);
+    const board=source.animations.find(clip=>clip.name==='board')!;
+    const amplitudes=board.tracks.map(track=>track.values[shape]);
+    expect(new Set(amplitudes).size).toBeGreaterThan(1);
+  });
+
   it('renders one batch through boarding and hides unloaded queues', async () => {
     const [world, asset] = await Promise.all([loadTown(), loadPassengers()]);
     const scene = new T.Scene(), root = new T.Group();
@@ -37,6 +82,8 @@ describe('Capivari passenger GLB', () => {
         expect(renderer.info.render.calls).toBe(1);
         expect(renderer.info.render.triangles).toBeLessThanOrEqual(mesh.count * 1500);
       };
+      draw();
+      setCharacterStyle(scene,true);
       draw();
       const before = mesh.instanceMatrix.array.slice();
       const bus = new Vehicle('player', 'bus', 0);

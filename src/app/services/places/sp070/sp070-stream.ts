@@ -1,3 +1,4 @@
+import { drain, pauseBuild } from '../../city/street-pacer';
 import { SAO_PAULO_PORTAL } from '../sao-paulo/sao-paulo-portal';
 import { loadGuardPost, type GuardPost } from '../real-road/guard-post';
 import { mountainAssets, type ForestAssets } from '../campos-town/forest-assets';
@@ -5,7 +6,7 @@ import * as THREE from 'three';
 import { CAMPOS_TOP, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
 import { registerHighwaySky } from '../../graphics/highway-sky';
-import { refreshTileViews } from '../../graphics/chunk-view-cull';
+import { mountStaticTile, refreshTileViews } from '../../graphics/chunk-view-cull';
 import { illustrateSite } from './sp070-site-art';
 import type { Buckets } from '../../city/buckets';
 import type { Chunk } from '../../city/chunk-mesh';
@@ -39,7 +40,7 @@ export interface Sp070LaneHost {
   pumpLanes?(): boolean;
   add(key: string, lanes: StreetTileLanes): void;
   drop(key: string): void;
-  site?(draw: (bk: Buckets) => void, at: SitePlacement): Chunk;
+  site?(draw: (bk: Buckets) => void, at: SitePlacement): Generator<void, Chunk, void>;
 }
 
 function runFor<T>(steps: Generator<void, T, void>): { readonly value: T } | null {
@@ -73,6 +74,7 @@ export class Sp070Stream {
   private lanesFailed = false;
   private readonly exitPoint: { readonly x: number; readonly z: number };
   private laneQueue: (readonly [number, number])[] = [];
+  private siteJob?: { id: string; steps: Generator<void, void, void> };
   private readonly mounted = new Set<string>();
   private readonly siteChunks: Chunk[] = [];
   private readonly siteObjects: THREE.Object3D[] = [];
@@ -131,7 +133,8 @@ export class Sp070Stream {
       this.request();
       while (!this.road && !this.failed) {
         this.advance(LOAD_Z);
-        await pause();
+        if (this.phase === 'building') await pauseBuild();
+        else await pause();
       }
       if (!this.road || this.failed) return null;
       const { x,z } = sp070DevSpot(this.road,kind);
@@ -147,7 +150,8 @@ export class Sp070Stream {
       this.last = { x,z };
       while (!this.failed && !ready()) {
         this.buildNearest(x,z,here);
-        await pause();
+        if (this.tileJob) await pauseBuild();
+        else await pause();
       }
       if (this.failed) return null;
       // A direct start skips the normal approach that loads the lane atlas.
@@ -157,7 +161,10 @@ export class Sp070Stream {
       }
       if (this.lanesFailed) return null;
       while (this.host?.pumpLanes?.()) await pause();
-      this.mountSites(x,z);
+      while (this.mountSites(x,z)) {
+        await pauseBuild();
+        if (!this.siteJob) return null;
+      }
       markStaticShadowDirty();
       return this.road;
     } finally {
@@ -219,8 +226,7 @@ export class Sp070Stream {
         if (!step.done) continue;
         this.tileJob = null;
         this.tiles.set(job.key, step.value);
-        step.value.userData[STATIC_SHADOW] = true;
-        this.scene.add(step.value);
+        mountStaticTile(this.scene, step.value);
         return true;
       } while (performance.now() < until);
     } catch (error: unknown) {
@@ -310,29 +316,41 @@ export class Sp070Stream {
     this.siteChunks.push(chunk);
   }
 
-  private mountSites(px: number, pz: number): void {
+  private mountSites(px: number, pz: number): boolean {
     const host = this.host, road = this.road;
-    if (!host?.site || !road) return;
+    if (!host?.site || !road) return false;
     const { plazas, station } = road.sites;
     const target = [...plazas.map(plaza => ({ id: plaza.id, x: plaza.x, z: plaza.z })), { id: 'sp070-station', x: station.x, z: station.z }]
       .find(site => !this.mounted.has(site.id) && Math.hypot(site.x - px, site.z - pz) < SITE_RANGE_M);
-    if (!target) return;
-    this.mounted.add(target.id);
+    if (this.siteJob && this.siteJob.id !== target?.id) {
+      this.siteJob.steps.return();
+      this.siteJob = undefined;
+    }
+    if (!target) return false;
     try {
-      const plaza = plazas.find(candidate => candidate.id === target.id);
-      if (plaza) this.mountPlaza(host.site, plaza, road);
-      else this.mountStation(host.site, road);
+      if (!this.siteJob) {
+        const plaza = plazas.find(candidate => candidate.id === target.id);
+        const steps = plaza ? this.mountPlaza(host.site, plaza, road) : this.mountStation(host.site, road);
+        this.siteJob = { id: target.id, steps };
+      }
+      if (!this.preparing && Math.hypot(target.x - px, target.z - pz) < LOOK_AHEAD_M) drain(this.siteJob.steps);
+      else if (!this.siteJob.steps.next().done) return true;
     } catch (error: unknown) {
       console.warn('SP-070 site failed', target.id, error);
     }
+    this.siteJob = undefined;
+    this.mounted.add(target.id);
     refreshTileViews(this.root);
     markStaticShadowDirty();
+    return false;
   }
 
-  private mountPlaza(site: NonNullable<Sp070LaneHost['site']>, plaza: Sp070Sites['plazas'][number], road: Sp070Road): void {
+  private *mountPlaza(site: NonNullable<Sp070LaneHost['site']>, plaza: Sp070Sites['plazas'][number], road: Sp070Road): Generator<void, void, void> {
     const approach = road.frames[plaza.c].road;
     const at = sitePlacement(plaza, approach);
-    this.attach(site(bk => drawTollPlaza(bk, plaza), at));
+    const steps = site(bk => drawTollPlaza(bk, plaza), at);
+    yield;
+    this.attach(yield* steps);
     const arms = new TollArms(plaza, at), sign = tollSign(plaza, approach);
     illustrateSite(arms.mesh, this.materials['solid']);
     illustrateSite(sign, this.materials['solid']);
@@ -341,10 +359,12 @@ export class Sp070Stream {
     this.root.add(arms.mesh, sign);
   }
 
-  private mountStation(site: NonNullable<Sp070LaneHost['site']>, road: Sp070Road): void {
+  private *mountStation(site: NonNullable<Sp070LaneHost['site']>, road: Sp070Road): Generator<void, void, void> {
     const { station } = road.sites;
     let boxes: Sp070Obb[] = [];
-    this.attach(site(bk => { boxes = drawStation(bk, station); }, sitePlacement(station, road.frames.e.road)));
+    const steps = site(bk => { boxes = drawStation(bk, station); }, sitePlacement(station, road.frames.e.road));
+    yield;
+    this.attach(yield* steps);
     road.sites.addBoxes(boxes);
     const pad = padMesh(road.frames.e.road, road.sites);
     this.siteObjects.push(pad);
@@ -352,6 +372,8 @@ export class Sp070Stream {
   }
 
   dispose(): void {
+    this.siteJob?.steps.return();
+    this.siteJob = undefined;
     this.releaseSky?.();
     for (const chunk of this.siteChunks) {
       for (const geometry of chunk.ownedGeos) geometry.dispose();

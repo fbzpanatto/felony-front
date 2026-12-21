@@ -1,4 +1,5 @@
-import { SUPERBIKE_SOLID_PAINTS, VEHICLE_PAINTS } from '../../../models/vehicle-paints';
+import { VAN_BRAND_PAINTS } from '../../../models/vehicle-liveries';
+import { hasSpecialPaint, SPECIAL_PAINTS, SUPERBIKE_SOLID_PAINTS, VEHICLE_PAINTS } from '../../../models/vehicle-paints';
 import { VehicleType } from '../../../models/types';
 import { CIVIL_MIX } from '../../../models/traffic-types';
 
@@ -12,6 +13,7 @@ export interface PrewarmTarget {
   color: number;
   variant: number;
   liveryId?: number;
+  police?: boolean;
 }
 
 export const CIVIL_COLOR_MIX: ReadonlyArray<readonly [number, number]> = [
@@ -27,22 +29,14 @@ export const CIVIL_COLOR_MIX: ReadonlyArray<readonly [number, number]> = [
 
 export const FIXED_COLORS: Readonly<Partial<Record<VehicleType, readonly number[]>>> = {
   ...VEHICLE_PAINTS,
-  shogun:    [0x0634b4],
   dmc:       [0xa8b0b8],
   ronin:     [0xfa6106],
-  kansainx:  [0xe6e6e8],
-  esprit:    [0x1537ab],
   taxi:      [0xffd23f],
   muscle:    [MUSCLE_COBRA_PAINT],
-  kanjo:     [0x62b123],
-  kaido:     [0xc4cbd6],
   apex:      [0xc2382f],
   powerrage: [0xe3e8f0],
   ttrscup:   [0xffdf12],
-  bavarian:  [0xb8bcc4],
   chevette:  [0x2e74b5],
-  delta:     [0x21508f],
-  escort:    [0xd8dadd],
 };
 
 export function fixedCarPaint(type: VehicleType): number | undefined {
@@ -98,6 +92,8 @@ export function buildPrewarmTargets(): PrewarmTarget[] {
     if (LIVERY_TYPES[type]) continue;
     const variacao = variantFor(type);
     for (const cor of coresDeUmTipo(type)) alvos.push({ type, color: cor, variant: variacao });
+    if (hasSpecialPaint(type)) alvos.push({ type, color: SPECIAL_PAINTS[type], variant: variacao });
+    if (type === 'van') alvos.push({ type, color: VAN_BRAND_PAINTS[0], variant: variacao });
   }
 
   for (const [type, quantas] of Object.entries(LIVERY_TYPES)) {
@@ -108,7 +104,7 @@ export function buildPrewarmTargets(): PrewarmTarget[] {
   }
 
   for (const [type, cor] of POLICE_PREWARM) {
-    alvos.push({ type, color: cor, variant: variantFor(type) });
+    alvos.push({ type, color: cor, variant: variantFor(type), police: true });
   }
 
   return alvos;

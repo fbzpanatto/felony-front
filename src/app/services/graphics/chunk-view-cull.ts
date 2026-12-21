@@ -21,6 +21,18 @@ export function onChunkView(root: THREE.Object3D, update: ViewUpdate) {
   updates.set(root, callbacks);
 }
 
+function updateTileWorld(this: THREE.Group, force?: boolean): void {
+  if (force || this.matrixWorldNeedsUpdate) THREE.Group.prototype.updateMatrixWorld.call(this, true);
+}
+
+// Only complete tiles with fixed object transforms. Instance buffers can still change.
+export function mountStaticTile(scene: THREE.Scene, tile: THREE.Group): void {
+  tile.userData[STATIC_SHADOW] = true;
+  scene.add(tile);
+  tile.updateWorldMatrix(true, true, true);
+  tile.updateMatrixWorld = updateTileWorld;
+}
+
 const moved = new WeakSet<THREE.Object3D>();
 
 export function refreshTileViews(root: THREE.Group) {
@@ -42,6 +54,7 @@ const _frustum = new THREE.Frustum();
 export class ChunkViewCull {
   private frame = 0;
   private bounds = new WeakMap<THREE.Object3D, THREE.Box3>();
+  private readonly anchors = new WeakMap<THREE.Box3, { box: THREE.Box3; position: THREE.Vector3 }>();
   private readonly hidden: THREE.Object3D[] = [];
 
   private readonly roots = new Set<THREE.Object3D>();
@@ -113,7 +126,24 @@ export class ChunkViewCull {
     for (const root of this.hidden) root.visible = false;
   }
 
-  /** World bounds move with the render origin. */
+  rebase(scene: THREE.Scene): void {
+    for (const root of this.staticRoots(scene)) {
+      const box = this.bounds.get(root);
+      if (!box) continue;
+      if (root.updateMatrixWorld !== updateTileWorld) {
+        this.bounds.delete(root);
+        continue;
+      }
+      // Before updateMatrixWorld, matrixWorld still holds the original box's offset.
+      let anchor = this.anchors.get(box);
+      if (!anchor) {
+        anchor = { box: box.clone(), position: new THREE.Vector3().setFromMatrixPosition(scene.matrixWorld) };
+        this.anchors.set(box, anchor);
+      }
+      box.copy(anchor.box).translate(offset.subVectors(scene.position, anchor.position));
+    }
+  }
+
   forget(): void {
     this.bounds = new WeakMap();
   }

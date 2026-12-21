@@ -13,6 +13,12 @@ export const GLASS_FINISH: Finish = { roughness: 0.3, metalness: 0, envMapIntens
 export const PAINT_CHANNEL_CAP = 0xcc;
 export const CLEARCOAT_ROUGHNESS_MIN = 0.38;
 
+// Painted texels in tools/glb-bench/finish_map.py, with the runtime clearcoat floor.
+export const GLB_PAINT_FINISH = {
+  roughness: 0.42, metalness: 0.1, envMapIntensity: PAINT_FINISH.envMapIntensity,
+  clearcoat: 1, clearcoatRoughness: CLEARCOAT_ROUGHNESS_MIN,
+} as const;
+
 export const PAINT_ROUGHNESS_RANGE = [0.55, 0.7] as const;
 export const PAINT_METALNESS_MAX = 0.1;
 

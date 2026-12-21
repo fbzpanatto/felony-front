@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MathUtils } from 'three';
+import { pacer } from '../../city/street-pacer';
 import { RAIL_OFFSET } from '../real-road/real-road';
 import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 import type { TownPack, TownSpan, TownTile } from '../campos-town/town-pack';
@@ -67,6 +68,10 @@ function reach(s: TownSpan, t: number) {
 function clearance(cuts: readonly TownSpan[], ground: TownPack, floor: Floor, x: number, z: number) {
   const street = ground.clearance(x, z, 1);
   if (street < 0) return -street;
+  return cutDistance(cuts, floor, x, z);
+}
+
+function cutDistance(cuts: readonly TownSpan[], floor: Floor, x: number, z: number) {
   let best = Infinity;
   for (const s of cuts) {
     const along = ((x - s.x) * s.dx + (z - s.z) * s.dz) * s.invLengthSq;
@@ -79,50 +84,108 @@ function clearance(cuts: readonly TownSpan[], ground: TownPack, floor: Floor, x:
   return best;
 }
 
+const PAGE = 16384;
+
+// Keep midpoint precision until upload, without growing and copying a tile-sized array.
+class CutBuffer {
+  private readonly pages: Float64Array[] = [];
+  length = 0;
+
+  push(value: number) {
+    const offset = this.length % PAGE;
+    if (!offset) this.pages.push(new Float64Array(PAGE));
+    this.pages[this.pages.length - 1][offset] = value;
+    this.length++;
+  }
+
+  get(k: number) {
+    return this.pages[Math.floor(k / PAGE)][k % PAGE];
+  }
+
+  *copyTo(array: Float32Array | Uint16Array | Uint32Array, pause: () => boolean) {
+    for (let i = 0; i < this.length; i += PAGE) {
+      array.set(this.pages[i / PAGE].subarray(0, this.length - i), i);
+      if (pause()) yield;
+    }
+  }
+}
+
 /** Removes the terrain over open cuttings, subdividing edge triangles so the hole follows the walls. */
-export function carveTerrain(geometry: THREE.BufferGeometry, cuts: readonly TownSpan[], ground: TownPack, floor: Floor): void {
+export function* carveTerrain(geometry: THREE.BufferGeometry, cuts: readonly TownSpan[], ground: TownPack, floor: Floor): Generator<void, void, void> {
   if (!cuts.length || !geometry.index) return;
-  const names = Object.keys(geometry.attributes);
-  const data = names.map(name => {
+  const pause = pacer();
+  const data: { name: string; size: number; values: CutBuffer; normalized: boolean }[] = [];
+  for (const name of Object.keys(geometry.attributes)) {
     const attribute = geometry.attributes[name] as THREE.BufferAttribute;
-    return { name, size: attribute.itemSize, values: Array.from(attribute.array as ArrayLike<number>), normalized: attribute.normalized };
-  });
-  const position = data[names.indexOf('position')];
+    const values = new CutBuffer();
+    for (let k = 0; k < attribute.array.length; k += PAGE) {
+      const end = Math.min(k + PAGE, attribute.array.length);
+      for (let i = k; i < end; i++) values.push(attribute.array[i]);
+      if (pause()) yield;
+    }
+    data.push({ name, size: attribute.itemSize, values, normalized: attribute.normalized });
+  }
+  const position = data.find(d => d.name === 'position')!.values;
   const source = geometry.index.array;
-  const index: number[] = [];
-  const clear = (k: number) => clearance(cuts, ground, floor, position.values[k*3], position.values[k*3+2]);
+  const index = new CutBuffer();
+  let wide = false;
+  const keep = (a: number, b: number, c: number) => {
+    if (Math.max(a, b, c) >= 65535) wide = true;
+    index.push(a);
+    index.push(b);
+    index.push(c);
+  };
+  const distances = new Float64Array(position.length / 3).fill(NaN);
+  const distance = (k: number) => clearance(cuts, ground, floor, position.get(k*3), position.get(k*3+2));
+  const clear = (k: number) => {
+    if (Number.isNaN(distances[k])) distances[k] = distance(k);
+    return distances[k];
+  };
   const midpoint = (a: number, b: number) => {
-    const k = position.values.length / 3;
-    for (const d of data) for (let c = 0; c < d.size; c++) d.values.push((d.values[a*d.size+c] + d.values[b*d.size+c]) / 2);
+    const k = position.length / 3;
+    for (const d of data) for (let c = 0; c < d.size; c++) d.values.push((d.values.get(a*d.size+c) + d.values.get(b*d.size+c)) / 2);
     return k;
   };
-  const size = (a: number, b: number) => Math.hypot(position.values[a*3] - position.values[b*3], position.values[a*3+2] - position.values[b*3+2]);
+  const size = (a: number, b: number) => Math.hypot(position.get(a*3) - position.get(b*3), position.get(a*3+2) - position.get(b*3+2));
   let changed = false;
-  const split = (a: number, b: number, c: number, depth: number): void => {
+  function* split(a: number, b: number, c: number, da: number, db: number, dc: number, depth: number): Generator<void, void, void> {
+    if (depth === 3 && pause()) yield;
     const span = Math.max(size(a,b), size(b,c), size(c,a));
-    const near = [clear(a), clear(b), clear(c)];
-    if (Math.min(...near) > span) {
-      index.push(a, b, c);
+    if (Math.min(da, db, dc) > span) {
+      keep(a, b, c);
       return;
     }
     changed = true;
-    if (Math.max(...near) < -span) return;
+    if (Math.max(da, db, dc) < -span) return;
     if (!depth) {
-      const x = (position.values[a*3] + position.values[b*3] + position.values[c*3]) / 3;
-      const z = (position.values[a*3+2] + position.values[b*3+2] + position.values[c*3+2]) / 3;
-      if (clearance(cuts, ground, floor, x, z) > 0) index.push(a, b, c);
+      const x = (position.get(a*3) + position.get(b*3) + position.get(c*3)) / 3;
+      const z = (position.get(a*3+2) + position.get(b*3+2) + position.get(c*3+2)) / 3;
+      if (cutDistance(cuts, floor, x, z) > 0 || ground.clearance(x, z, 1) < 0) keep(a, b, c);
       return;
     }
     const ab = midpoint(a,b), bc = midpoint(b,c), ca = midpoint(c,a);
-    split(a, ab, ca, depth - 1);
-    split(ab, b, bc, depth - 1);
-    split(ca, bc, c, depth - 1);
-    split(ab, bc, ca, depth - 1);
-  };
-  for (let k = 0; k < source.length; k += 3) split(source[k], source[k+1], source[k+2], LEAF_DEPTH);
+    const dab = distance(ab), dbc = distance(bc), dca = distance(ca);
+    yield* split(a, ab, ca, da, dab, dca, depth - 1);
+    yield* split(ab, b, bc, dab, db, dbc, depth - 1);
+    yield* split(ca, bc, c, dca, dbc, dc, depth - 1);
+    yield* split(ab, bc, ca, dab, dbc, dca, depth - 1);
+  }
+  for (let k = 0; k < source.length; k += 3) {
+    const a = source[k], b = source[k+1], c = source[k+2];
+    yield* split(a, b, c, clear(a), clear(b), clear(c), LEAF_DEPTH);
+    if (pause()) yield;
+  }
   if (!changed) return;
-  for (const d of data) geometry.setAttribute(d.name, new THREE.Float32BufferAttribute(d.values, d.size, d.normalized));
-  geometry.setIndex(index);
+  const attributes = new Map<string, THREE.BufferAttribute>();
+  for (const d of data) {
+    const array = new Float32Array(d.values.length);
+    yield* d.values.copyTo(array, pause);
+    attributes.set(d.name, new THREE.BufferAttribute(array, d.size, d.normalized));
+  }
+  const indices = wide ? new Uint32Array(index.length) : new Uint16Array(index.length);
+  yield* index.copyTo(indices, pause);
+  attributes.forEach((attribute, name) => geometry.setAttribute(name, attribute));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
 }
 
 /** Walls and roof along the covered tunnel spans of a tile, so the mouth and the inside read as a tunnel. */

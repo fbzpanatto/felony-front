@@ -1,3 +1,4 @@
+import { ForestInstances } from './forest-instances';
 import { placeGrass, serraGrass } from '../real-road/serra-grass';
 import { serraInk } from '../real-road/serra-ink';
 import { animeTreeCards } from './anime-tree-cards';
@@ -9,7 +10,7 @@ import type { ForestAssets } from './forest-assets';
 import type { Tree } from './forest-planting';
 import { treeBatch, type Plant } from './lod-batch';
 import { facingTriangles } from './lod-facing';
-import { terrainBlocks, type TerrainBlocks } from './lod-terrain';
+import { terrainBlockSteps, type TerrainBlocks } from './lod-terrain';
 import { transitionPlanner } from './lod-transition';
 
 const frames = new WeakMap<T.Scene, ForestFrame>();
@@ -28,9 +29,9 @@ export function forestStats(scene: T.Scene) {
   return frames.get(scene)?.stats;
 }
 
-export function forestTerrain(root: T.Group, mesh: T.Mesh, assets?: ForestAssets | null, creditTrees = true) {
+export function* forestTerrain(root: T.Group, mesh: T.Mesh, assets?: ForestAssets | null, creditTrees = true) {
   if (!assets?.levels) return;
-  const blocks = { ...terrainBlocks(mesh), creditTrees };
+  const blocks = { ...(yield* terrainBlockSteps(mesh)), creditTrees };
   onChunkView(root, (_, __, ___, ____, _____, scene) => forestFrame(scene, assets)?.terrain.add(blocks));
 }
 
@@ -53,10 +54,10 @@ class ForestFrame {
   private readonly projection = new T.Matrix4();
   private readonly matrix = new T.Matrix4();
   private ink?: AnimeTreeBatch;
-  private grass?: T.InstancedMesh;
+  private grass?: ForestInstances;
   private readonly blades: Plant[] = [];
-  private ground?: T.InstancedMesh;
-  private cards?: T.InstancedMesh;
+  private ground?: ForestInstances;
+  private cards?: ForestInstances;
   private readonly printed: Plant[] = [];
   allowance = 0;
   private budget = 0;
@@ -101,7 +102,7 @@ class ForestFrame {
     this.printed.length = 0;
   }
 
-  private billboards(plants: Plant[], mesh: T.InstancedMesh | undefined, kind: 'crown' | 'grass' | 'floor') {
+  private billboards(plants: Plant[], mesh: ForestInstances | undefined, kind: 'crown' | 'grass' | 'floor') {
     const count = plants.length;
     if (!count) {
       if (mesh) mesh.visible = false;
@@ -113,7 +114,7 @@ class ForestFrame {
         this.parent.remove(mesh);
         mesh.dispose();
       }
-      mesh = new T.InstancedMesh(kind === 'grass' ? serraGrass() : this.assets.quad, material, T.MathUtils.ceilPowerOfTwo(Math.max(count, 512)));
+      mesh = new ForestInstances(kind === 'grass' ? serraGrass() : this.assets.quad, material, T.MathUtils.ceilPowerOfTwo(Math.max(count, 512)));
       mesh.receiveShadow = kind !== 'floor';
       if (kind === 'grass') mesh.name = 'SP-123 · Capim';
       if (kind === 'crown') mesh.name = 'Campos · Mata intermediária';
@@ -136,11 +137,9 @@ class ForestFrame {
         m.elements[7] = t.girth ?? 1;
         m.elements[13] += t.size * .5;
       }
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, t.tone);
+      mesh.write(i, m, t.tone);
     }
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor!.needsUpdate = true;
+    mesh.flush();
     return mesh;
   }
 

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
-import { SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
+import { BAVARIAN_SPECIAL, SUPERBIKE_RACE_PAINTS, SUPERBIKE_SOLID_PAINTS, VEHICLE_PAINTS } from '../../models/vehicle-paints';
 import type { Vehicle } from '../../models/vehicle';
 import type { PlayerApiService } from '../api/player-api.service';
 import type { ApiRunEvent } from '../api/api.types';
@@ -57,21 +57,28 @@ describe('StreetWorldAuthority', () => {
     expect(api.playStreet.calls.mostRecent().args[1].action).toEqual({ kind: 'enter', source: '1:1:1:1' });
   });
 
-  it('leaves race designs to the server and sends only an ordinary repaint for storage', async () => {
-    const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
-    api.playStreet.and.returnValue(of({ ...ok, receipt: { runId: 'run', eventId: 'theft' } }));
-    const position = { x: 1, y: 0, z: 2 };
-    const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: true }), () => [], () => {}, idle);
-    authority.start('run', performance.now());
-    const bike = { type: 'superbike', streetId: '13:-133:1015:0', color: SUPERBIKE_RACE_PAINTS[3] } as Vehicle;
-    expect(await authority.enter(bike)).toBeTrue();
-    const receipt = authority.garageReceipt('run', bike);
-    expect(receipt?.eventId).toBe('theft');
-    expect(receipt?.solidPaint).toBeUndefined();
-    bike.color = SUPERBIKE_SOLID_PAINTS[1];
-    expect(authority.garageReceipt('run', bike)?.solidPaint).toBe(bike.color);
-    authority.stop();
-  });
+  for (const [type, streetId, color, solids] of [
+    ['superbike', '13:-133:1015:0', SUPERBIKE_RACE_PAINTS[3], SUPERBIKE_SOLID_PAINTS],
+    ['bavarian', '13:-133:287:1', BAVARIAN_SPECIAL, VEHICLE_PAINTS.bavarian],
+  ] as const) {
+    it(`leaves special designs to the server and sends only solid paints for ${type}`, async () => {
+      const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);
+      api.playStreet.and.returnValue(of({ ...ok, receipt: { runId: 'run', eventId: 'theft' } }));
+      const position = { x: 1, y: 0, z: 2 };
+      const authority = new StreetWorldAuthority(api, () => ({ position, onFoot: true }), () => [], () => {}, idle);
+      authority.start('run', performance.now());
+      const vehicle = { type, streetId, color } as Vehicle;
+      expect(await authority.enter(vehicle)).toBeTrue();
+      const receipt = authority.garageReceipt('run', vehicle);
+      expect(receipt?.eventId).toBe('theft');
+      expect(receipt?.solidPaint).toBeUndefined();
+      for (const paint of solids) {
+        vehicle.color = paint;
+        expect(authority.garageReceipt('run', vehicle)?.solidPaint).toBe(paint);
+      }
+      authority.stop();
+    });
+  }
 
   it('syncs a fresh position and excludes the player and coupled trailer from collection', async () => {
     const api = jasmine.createSpyObj<PlayerApiService>('api', ['playStreet']);

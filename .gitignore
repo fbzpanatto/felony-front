@@ -28,6 +28,8 @@
 
 # 3D assets and raw JS files
 *.glb
+!/public/assets/characters/anime-officer.glb
+!/public/assets/characters/anime-passengers.glb
 !/public/assets/interiors/*.glb
 !/public/assets/buildings/urban/*.glb
 !/public/assets/buildings/urban/lod*/*.glb

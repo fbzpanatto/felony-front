@@ -5,7 +5,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { streetClockCorrection, streetFailure, temporaryEntryFailure } from './street-entry';
 import { STREET_VERSION } from './street-version';
 import type { CollectibleItem } from '../../models/collectibles';
-import { SUPERBIKE_SOLID_PAINTS } from '../../models/vehicle-paints';
+import { hasSpecialPaint, SUPERBIKE_SOLID_PAINTS, VEHICLE_PAINTS } from '../../models/vehicle-paints';
 import type { Vehicle } from '../../models/vehicle';
 import type { PlayerApiService } from '../api/player-api.service';
 
@@ -272,7 +272,9 @@ export class StreetWorldAuthority {
     if (!proof || !session || proof.runId !== runId || session.runId !== runId) return null;
     this.record(session, this.pose(), performance.now(), true);
     const receipt = { ...proof, arrival: session.trail.slice() };
-    if (vehicle.type !== 'superbike' || !SUPERBIKE_SOLID_PAINTS.some(hex => hex === vehicle.color)) return receipt;
+    const solids = vehicle.type === 'superbike' ? SUPERBIKE_SOLID_PAINTS
+      : hasSpecialPaint(vehicle.type) ? VEHICLE_PAINTS[vehicle.type] : undefined;
+    if (!solids?.some(hex => hex === vehicle.color)) return receipt;
     return { ...receipt, solidPaint: vehicle.color };
   }
 

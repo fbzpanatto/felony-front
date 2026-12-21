@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Scene, ShaderMaterial } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Scene, ShaderMaterial, type Texture } from 'three';
 import { warmDamage } from '../../models/paint-scuffs';
 import type { Vehicle } from '../../models/vehicle';
 import { PlayerReflections } from '../graphics/player-reflections';
@@ -20,18 +20,25 @@ function sampleGeometry(source: BufferGeometry, body: boolean): BufferGeometry {
 export class DamagePrewarm {
   private readonly samples = new Group();
   private readonly reflections = new PlayerReflections();
-  private readonly types = new Set<Vehicle['type']>();
+  private readonly variants = new Set<string>();
 
-  prepare(car: Vehicle, sky: ShaderMaterial, anime: boolean): void {
-    if (this.types.has(car.type)) return;
+  prepare(car: Vehicle, sky: ShaderMaterial, anime: boolean, programs?: Group, sampleMap?: Texture): void {
+    const body = car.body.getObjectByName('body');
+    const key = body instanceof Mesh && body.material instanceof MeshStandardMaterial
+      ? body.material.customProgramCacheKey() : '';
+    const variant = `${car.type}:${key}`;
+    if (this.variants.has(variant)) return;
+    if (programs) this.reflections.prepareTraffic(car.body, sky, anime, programs);
     warmDamage(car, () => {
-      this.types.add(car.type);
+      if (programs) this.reflections.prepareTraffic(car.body, sky, anime, programs);
       try {
         this.reflections.apply(car.body, sky, undefined, anime ? 'driver' : undefined);
         for (const name of ['body', 'glb_glass']) {
           const part = car.body.getObjectByName(name);
           if (!(part instanceof Mesh) || !(part.material instanceof MeshStandardMaterial)) continue;
           const material = part.material.clone();
+          // Zero-area damage samples would otherwise upload the deferred livery.
+          if (sampleMap && material.map) material.map = sampleMap;
           material.customProgramCacheKey = part.material.customProgramCacheKey;
           material.onBeforeCompile = part.material.onBeforeCompile;
           const geometry = sampleGeometry(part.geometry, name === 'body');
@@ -43,6 +50,7 @@ export class DamagePrewarm {
         this.reflections.restore();
       }
     });
+    this.variants.add(variant);
   }
 
   // Zero-area triangles use the real scene lights and output pass without drawing visible pixels.
@@ -62,7 +70,7 @@ export class DamagePrewarm {
       sample.material.dispose();
     }
     this.samples.clear();
-    this.types.clear();
+    this.variants.clear();
     this.reflections.dispose();
   }
 }

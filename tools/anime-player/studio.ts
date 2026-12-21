@@ -1,16 +1,23 @@
 import * as T from 'three';
 import { mountainPass } from './pass';
 import { paintedAtlas } from '../../src/app/services/game/anime-player/paint';
+import { eyelidShader } from '../../src/app/services/game/anime-player/eyelids';
 
 export const night = {value:true};
 
-export function inkMaterial(): T.ShaderMaterial {
+declare const PORTRAIT: string;
+declare const OUTFIT: string;
+
+export async function inkMaterial(): Promise<T.ShaderMaterial> {
+  const art = await paintedAtlas(PORTRAIT,OUTFIT);
   return new T.ShaderMaterial({
-    uniforms: { night, art: { value: paintedAtlas() } },
+    uniforms: { night, art: { value: art } },
     vertexShader: `
       #include <common>
+      #include <morphtarget_pars_vertex>
       #include <skinning_pars_vertex>
       attribute vec3 color;
+      varying float closure;
       varying vec3 dye, facing;
       varying vec2 coord;
       void main() {
@@ -18,21 +25,25 @@ export function inkMaterial(): T.ShaderMaterial {
         #include <beginnormal_vertex>
         #include <skinnormal_vertex>
         #include <begin_vertex>
+        #include <morphtarget_vertex>
         #include <skinning_vertex>
         facing = normalMatrix * objectNormal;
         dye = color;
         coord = uv;
+        closure = morphTargetInfluences[0];
         gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed,1.);
       }
     `,
     fragmentShader: `
+      ${eyelidShader}
       varying vec3 dye, facing;
       varying vec2 coord;
       uniform sampler2D art;
       uniform bool night;
       void main(){
         vec3 n = normalize(facing);
-        vec3 color = texture2D(art,coord).rgb * sRGBTransferOETF(vec4(dye,1.)).rgb;
+        vec4 texel = eyelids(art,coord);
+        vec3 color = texel.rgb * sRGBTransferOETF(vec4(dye,1.)).rgb;
         float beam = dot(n,normalize(vec3(-.6,.8,.62)));
         vec3 tint = mix(vec3(.69,.7,.77),vec3(.95,.935,.94),smoothstep(-.10,-.08,beam));
         tint = mix(tint,vec3(1.04,1.02,1.),smoothstep(.28,.305,beam));

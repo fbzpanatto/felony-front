@@ -1,5 +1,6 @@
 import { bindCampos } from '../../graphics/campos-anime';
 import { hillsidePaint } from './anime-meadow';
+import { reliefHandoff } from './relief-handoff';
 import { pixelGround } from '../../graphics/pixel-ground';
 import { domingosPaving, domingosTile, chavesPaving, chavesTile, gazeboTile, capivariTile, gazeboPaving, lakePaving } from './park-surfaces';
 import { stoneFinish, stoneMaps } from './town-stone';
@@ -47,6 +48,7 @@ export function townGroundMaterial(materials: Record<string, THREE.Material>, ov
       }
       ${pavingCode}
     `);
+    reliefHandoff(shader);
   };
   return material;
 }

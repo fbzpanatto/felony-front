@@ -5,6 +5,7 @@ import { signalApproachBrake, STREET_STOP_MARGIN as STOP_MARGIN, type StreetSign
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import { trafficAvailable } from '../../../models/traffic-types';
+import { BAVARIAN_SPECIAL, VEHICLE_PAINTS } from '../../../models/vehicle-paints';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { clamp, lerp, wrapAngle } from '../../../models/utils';
@@ -1189,6 +1190,9 @@ export class StreetTraffic {
       if (path.kind !== 'lane' || path.terminal || path.portalBound && !placePath(path) || heavyBarred(path, c.type)) continue;
       const d2 = (c.x - player.pos.x) ** 2 + (c.z - player.pos.y) ** 2;
       if (d2 > BUBBLE_SEARCH_RANGE ** 2) continue;
+      if (c.type === 'bavarian' && c.identity?.livery === VEHICLE_PAINTS.bavarian.length) {
+        this.deps.vehicleFactory.bavarianPrewarm.approach(graphics);
+      }
       if (waitingForCamera) {
         if (!visible(c.x, c.z) && d2 > INITIAL_FILL_RANGE ** 2) continue;
       } else if (!this.inside(c.x, c.z, bubble, 0)) {
@@ -1246,6 +1250,9 @@ export class StreetTraffic {
     }
     const t = spawner.makeCar(c.x, c.z, nearestDir(fx, fz), visible, c.angle, c.type, c.identity?.livery);
     if (!t) return false;
+    if (!c.identity && t.type === 'bavarian' && t.color === BAVARIAN_SPECIAL) {
+      this.deps.vehicleFactory.bavarianPrewarm.approach(graphics);
+    }
     t.streetId = c.identity?.source;
     const pace = path.laneSlot ? 1 + (Math.random() * 2 - 1) * LANE_PACE_JITTER : 1;
     if (path.laneSlot) t.cruise = laneCruise(path, pace, spec.maxSpeed);

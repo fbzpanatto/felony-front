@@ -13,6 +13,7 @@ import { StreetCityChunkSource } from '../../src/app/services/city/organic-stree
 import { VehicleFactoryService } from '../../src/app/services/vehicle-factory.service';
 import { makeDriveChecks } from './checks';
 import { OrganicDriveRuntime } from './runtime';
+import { Pedestrians } from '../../src/app/services/pedestrians/pedestrians';
 import { makeStreetChecks } from './street-checks';
 
 const query = new URLSearchParams(location.search);
@@ -60,7 +61,10 @@ async function startDrive() {
     world: query.get('world') === 'street' ? 'street' : 'organic',
   });
 
+  const walkers = new Pedestrians();
+  await walkers.prepare(graphics.scene);
   const update = (dt: number) => runtime.update(dt, keys);
+  let walkEpoch = 0;
   let cameraEpoch = 0;
   const render = (dt = CONFIG.FIXED_DT) => {
     const player = runtime.player;
@@ -74,6 +78,10 @@ async function startDrive() {
     }
     graphics.updateCamera(dt, focus.x, focus.z, player.vel.x, player.vel.y, false, player.angle, player.roadY);
     graphics.updateSky(11, focus.x, focus.z, runtime.city.chunks);
+    if (visible) {
+      walkers.update(runtime.sidewalks, graphics.activeCamera, focus.x, focus.z, dt, walkEpoch !== runtime.epoch);
+      walkEpoch = runtime.epoch;
+    } else walkers.hide();
     graphics.render(dt, visible ? player : null);
     return graphics.renderInfo?.render;
   };

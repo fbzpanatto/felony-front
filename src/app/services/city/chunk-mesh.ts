@@ -170,7 +170,6 @@ export class ChunkMesh {
   *montarPassos(prep: PreparoDeChunk): Generator<void, Chunk, void> {
     const ownedGeos = prep.organic?.ownedGeos ?? [];
     const ownedBatches: THREE.BatchedMesh[] = [];
-    if (!prep.organic) return yield* this.assemble(prep, ownedGeos, ownedBatches);
     let mounted = false;
     try {
       const chunk = yield* this.assemble(prep, ownedGeos, ownedBatches);

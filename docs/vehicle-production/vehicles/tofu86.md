@@ -2,6 +2,16 @@
 
 ## Current handoff
 
+On 2026-12-21 the user requested the Panda livery and more detailed rear lamps. The special has a black hood, graphite rims and Japanese lettering on the right door. The four solid paints retain their original wheels. Existing vehicles without a saved paint still load in white. The revised rear lenses share the original body UVs and support braking, indicators and reverse. Wheel fit is unchanged.
+
+Stage 4 awaits human review. The [local captures](../evidence/tofu86/2026-12-21-panda/capture.json) cover the previous model, paint changes, lamp states, Organic City and the workshop.
+
+## Earlier wheel adjustment
+
+On 2026-12-20 the user requested a wheel fit and proportion adjustment on the installed GLB. The axle positions and tire radius now align the body with the catalog. Both arches were reshaped while preserving the trim and paint options. Stage 4 still awaits human review. Local evidence `2026-12-20-wheel-arches` includes the bench comparison, steering views, Organic City drive and source hashes.
+
+## Earlier integration handoff
+
 - Updated 2026-11-15 on base revision 513c6e7 with uncommitted scoped integration.
 - Stage 4 implementation complete, awaiting human visual review. Production-ready status is not claimed.
 - User authorized replacing the procedural tofu86 with the corrected external asset: “aplique o modelo no jogo agora, substituia o tofu86 procedural que existe no jogo hoje.”
@@ -17,6 +27,7 @@
 | Stage | Status | Human decision, date and source | Evidence |
 | --- | --- | --- | --- |
 | External asset integration | Authorized | 2026-11-15, explicit user request quoted above | Corrected v2 GLB |
+| Panda livery and rear lamps | Awaiting review | 2026-12-21, user requested this revision | [Comparison and lamp states](../evidence/tofu86/2026-12-21-panda/capture.json) |
 | In-game appearance | Awaiting review | No final visual approval yet | [Bench captures](../evidence/tofu86/2026-11-15-glb/capture.json) |
 
 ## Implementation and validation

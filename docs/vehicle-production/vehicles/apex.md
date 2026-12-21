@@ -4,6 +4,12 @@ Evidence rules: [handoff](../handoff.md#preserve-visual-evidence).
 
 ## Current handoff
 
+2026-12-21 — Awaiting review. Separate UV masks cover the front indicators. The pop-up headlights and approved recessed rear panel are unchanged. Local evidence `2026-12-21-surfaces` includes paired bench views and source hashes.
+
+On 2026-12-20 the user requested an arch and proportion adjustment. The installed GLB has narrower wheel openings, with axle positions and tire radius aligned to the catalog. The approved recessed tail panel and paint remain unchanged. Wheel fit awaits human review. Local evidence `2026-12-20-wheel-arches` includes the bench comparison, steering views, Organic City drive and source hashes.
+
+## Previous tail panel handoff
+
 - 2026-12-13 — Recessed tail panel integrated on the installed Apex GLB. The user approved the inset finish and authorized optimization and integration. The archived silhouette prototype is outside this change.
 - Dirty base `f018acdd`. Local renders and source hashes in `docs/vehicle-production/evidence/apex/2026-12-13-integrated/SHA256SUMS`. Repeat the inset views below without the tails parameter. Left and right captures use the rear setup with lamps leftreverse and right respectively.
 - The template refines edges near the panel once. The overlay reuses the shell positions, with lamp state read for each car. Angular verification and focused Karma tests for the panel and texture lamps passed. The handoff checker still reports the missing art direction link.

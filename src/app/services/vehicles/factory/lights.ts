@@ -2,6 +2,29 @@ import * as THREE from 'three';
 import { GraphicsService } from '../../graphics.service';
 import { Vehicle } from '../../../models/vehicle';
 
+let flare: THREE.DataTexture | undefined;
+
+function sirenFlare(): THREE.DataTexture {
+  if (flare) return flare;
+  const width = 128, height = 48;
+  const pixels = new Uint8Array(width * height * 4).fill(255);
+  for (let y = 0; y < height; y++) {
+    const v = ((2 * y + 1) / height - 1) ** 2;
+    for (let x = 0; x < width; x++) {
+      const u = ((2 * x + 1) / width - 1) ** 2;
+      const halo = .48 * Math.exp(-10 * u - 5 * v);
+      const streak = .52 * Math.exp(-4 * u - 110 * v);
+      pixels[4 * (width * y + x) + 3] = Math.round(255 * (halo + streak));
+    }
+  }
+  flare = new THREE.DataTexture(pixels, width, height);
+  flare.magFilter = THREE.LinearFilter;
+  flare.minFilter = THREE.LinearMipmapLinearFilter;
+  flare.generateMipmaps = true;
+  flare.needsUpdate = true;
+  return flare;
+}
+
 export function attachBlinkers(
   v: Vehicle,
   graphics: GraphicsService,
@@ -59,19 +82,18 @@ export function attachSiren(
   bar.scale.set(1.5, 0.10, 0.36); bar.position.set(0, sy - 0.10 + 0.012, -0.15);
   v.body.add(v.sirenR, v.sirenB, bar);
 
-  v.sirenGlow = new THREE.Sprite(graphics.matSprite['glow'].clone());
-  v.sirenGlow.material.color.setHex(0xff2b2b);
-  v.sirenGlow.scale.set(6.5, 6.5, 1);
-  v.sirenGlow.position.set(0, sy + 0.012, -0.15);
-  v.body.add(v.sirenGlow);
+  attachRigSirenGlow(v, graphics, v.sirenR.position);
 }
 
 export function attachRigSirenGlow(v: Vehicle, graphics: GraphicsService, at: THREE.Vector3): void {
   v.sirenGlow = new THREE.Sprite(graphics.matSprite['glow'].clone());
-  v.sirenGlow.material.color.setHex(0xff2b2b);
-  v.sirenGlow.scale.set(6.5, 6.5, 1);
+  v.sirenGlow.material.map = sirenFlare();
+  v.sirenGlow.material.opacity = 0;
+  v.sirenGlow.visible = false;
+  v.sirenGlow.scale.set(2.8, 0.8, 1);
   v.sirenGlow.position.copy(at);
   v.body.add(v.sirenGlow);
+  v.sirenR!.visible = v.sirenB!.visible = false;
 }
 
 export function attachBeam(v: Vehicle, graphics: GraphicsService): void {

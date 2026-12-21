@@ -1,3 +1,4 @@
+import { sceneDepth } from './ground-light';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ORIGINAL, type PixelArtSettings } from './pixel-art-settings';
@@ -7,7 +8,7 @@ import { pixelPalette } from './pixel-palette';
 import { PixelSwatches } from './pixel-swatches';
 import { waterLight } from './pixel-water';
 import { rimLight } from './drive-sky';
-import { SPEED_BLUR_REACH, SPEED_BLUR_SAMPLES } from './post-shaders';
+import { speedBlurKernel, SPEED_BLUR_SAMPLES } from './post-shaders';
 import { renderOrigin } from './render-origin';
 
 export function pixelScale(width: number, height: number): number {
@@ -20,7 +21,8 @@ export class PixelArtPass {
     minFilter: THREE.NearestFilter,
     magFilter: THREE.NearestFilter,
     generateMipmaps: false,
-    depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType),
+    stencilBuffer: true,
+    depthTexture: sceneDepth(1, 1),
   });
   private readonly crop = new THREE.Vector4();
   private readonly grid = new THREE.Vector2();
@@ -93,6 +95,7 @@ export class PixelArtPass {
       uniform vec2 blurCenter;
       uniform float aspect;
       varying vec2 texel;
+      ${speedBlurKernel}
       void main() {
         vec4 color = texture2D(frame, texel);
         if (blur < .002) { gl_FragColor = color; return; }
@@ -100,10 +103,8 @@ export class PixelArtPass {
         vec2 cell = floor(texel * cells);
         vec2 at = (cell + .5) / cells;
         vec2 dir = (at - crop.zw) / crop.xy - blurCenter;
-        float edge = smoothstep(.08, .55, length(dir * vec2(aspect, 1.))) * blur;
-        if (edge < .002) { gl_FragColor = color; return; }
+        vec2 stepAt = speedBlurStep(dir, aspect, blur) * crop.xy;
         float jitter = fract(52.9829189 * fract(dot(cell, vec2(.06711056, .00583715))));
-        vec2 stepAt = dir * crop.xy * edge * ${SPEED_BLUR_REACH} / float(${SPEED_BLUR_SAMPLES});
         vec3 acc = vec3(0.);
         for (int i = 0; i < ${SPEED_BLUR_SAMPLES}; i++) acc += texture2D(frame, at - stepAt * (float(i) + jitter)).rgb;
         gl_FragColor = vec4(acc / float(${SPEED_BLUR_SAMPLES}), color.a);

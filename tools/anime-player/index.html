@@ -17,6 +17,8 @@ nav { position:fixed; bottom:2.4%; display:flex; flex-wrap:wrap; justify-content
 button { cursor:pointer; color:inherit; background:none; border:0; border-radius:8px; padding:10px 11px; font:bold 13px system-ui }
 button:hover { background:#e0e3e3 }
 button[aria-pressed=true] { background:#1e2637; color:white }
+nav a { align-self:center; padding:8px 10px; color:#a42f20; font-weight:700; text-decoration:none }
+.night nav a { color:#ffbc82 }
 aside { position:fixed; top:4%; right:4%; text-align:right; font-size:12px; line-height:1.6; pointer-events:none }
 @media(max-width:650px) {aside{display:none} button{font-size:11px;padding:8px 6px} small{font-size:9px}}
 .night header,.night aside { color:#fff5da; text-shadow:0 1px 6px #101728 }
@@ -27,12 +29,13 @@ aside { position:fixed; top:4%; right:4%; text-align:right; font-size:12px; line
 @media(max-width:750px) { header{top:1.4%} h1{font-size:18px} nav{bottom:1%} }
 </style>
 <main></main>
-<header><small>Felony Grid &nbsp; / &nbsp; Protótipo 10 · 1,80 m</small><h1>RUA 03</h1></header>
+<header><small>Felony Grid &nbsp; / &nbsp; 1,80 m</small><h1>PROTAGONISTA</h1></header>
 <aside>Arraste para girar<br>Use a roda do mouse para aproximar</aside>
 <nav>
 <button data-id="idle">Parado</button><button data-id="walk">Andar</button><button data-id="run">Correr</button>
 <button data-id="face">Rosto</button><button data-id="hand">Mão</button>
 <button data-id="night">Noite</button><button data-id="jacket">Jaqueta</button><button data-id="pause">Pausa</button><button data-id="spin">Girar 360°</button><button data-id="reset">Enquadrar</button>
+<a href="elenco.html">Elenco ↗</a>
 </nav>
 <!-- viewer -->
 </html>

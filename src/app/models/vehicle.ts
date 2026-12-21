@@ -9,6 +9,7 @@ import { GutterContact, type GutterProbe } from './gutter';
 import { VehicleVisuals, type VehicleEngineEffects } from './vehicle-visuals';
 import { DriverProfile, GridNode, PoliceUnitKind, VehicleRole, VehicleSpec, VehicleType } from './types';
 import {
+  VAN_BRAND_PAINTS,
   TRUCK_LIVERY_COLORS,
   SEMI_LIVERY_COLORS,
 } from './vehicle-liveries';
@@ -297,7 +298,8 @@ export class Vehicle {
 
     if (type === 'van' || type === 'bus') {
       const palette = VEHICLE_PAINTS[type];
-      this.color = palette.find(color => color === colorHex) ?? palette[0];
+      const fleetPaint = type === 'van' && role === 'traffic' && VAN_BRAND_PAINTS.includes(colorHex);
+      this.color = fleetPaint ? colorHex : palette.find(color => color === colorHex) ?? palette[0];
       liveryId = undefined;
     }
     

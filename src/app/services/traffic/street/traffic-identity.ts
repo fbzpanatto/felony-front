@@ -1,5 +1,5 @@
 import { mulberry32 } from '../../../models/utils';
-import { superbikeRaceIndex, trafficLiveryId } from '../../../models/traffic-brands';
+import { hasSpecialPaint, specialPaintIndex, superbikeRaceIndex, trafficLiveryId } from '../../../models/traffic-brands';
 import { rosterType } from '../../../models/traffic-types';
 
 export interface TrafficObservation {
@@ -21,7 +21,9 @@ function randomFor(seed: string, id: string) {
 export function trafficAppearance(seed: string, id: string) {
   const random = randomFor(seed, id);
   const type = rosterType(random());
-  const livery = type === 'superbike' ? superbikeRaceIndex(random()) : trafficLiveryId(type, random());
+  const roll = random();
+  const livery = type === 'superbike' ? superbikeRaceIndex(roll)
+    : hasSpecialPaint(type) ? specialPaintIndex(roll) : trafficLiveryId(type, roll);
   return { type, livery, availabilityRoll: random() };
 }
 

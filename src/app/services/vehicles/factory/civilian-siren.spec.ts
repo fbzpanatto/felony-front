@@ -44,9 +44,15 @@ describe('commandeered civilian roof lights', () => {
       flashSiren(car, 0.15, true);
       expect(car.sirenR!.visible).toBeTrue();
       expect(car.sirenB!.visible).toBeFalse();
+      const glow = car.sirenGlow!;
+      expect(glow.scale.x).toBeGreaterThan(3 * glow.scale.y);
+      expect(glow.position).toEqual(car.sirenR!.position);
       flashSiren(car, 0.21, true);
       expect(car.sirenR!.visible).toBeFalse();
       expect(car.sirenB!.visible).toBeTrue();
+      expect(glow.position).toEqual(car.sirenB!.position);
+      flashSiren(car, 0, false);
+      expect(glow.visible).toBeFalse();
     });
   }
 });

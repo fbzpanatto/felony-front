@@ -3,9 +3,9 @@ import { StylizedRigSpec, StylizedWheelSlot } from '../types';
 
 export const E30_SPEC: StylizedRigSpec = { len: CONFIG.VEHICLES.bavarian.len, wid: CONFIG.VEHICLES.bavarian.wid, hgt: CONFIG.VEHICLES.bavarian.hgt };
 export const SCALE = E30_SPEC.len / 4.325;
-export const TIRE_RADIUS = (0.381 + 2 * 0.205 * 0.55) * SCALE / 2;
+export const TIRE_RADIUS = E30_SPEC.hgt * 0.25034;
 export const TIRE_WIDTH = 0.205 * SCALE;
-export const WHEELBASE = 2.57 * SCALE;
+export const WHEELBASE = E30_SPEC.len * 0.58395;
 const OVERHANG = (E30_SPEC.len - WHEELBASE) / 2;
 export const FRONT_AXLE = E30_SPEC.len / 2 - OVERHANG;
 export const REAR_AXLE = FRONT_AXLE - WHEELBASE;
@@ -21,5 +21,5 @@ export const HATCH_BASE = -1.42;
 export const HOOD_BEVEL = 0.06;
 export const capReach = (end: number): number => end > 0 ? 2.337 : 2.364;
 export const E30_SLOTS: readonly StylizedWheelSlot[] = [FRONT_AXLE, REAR_AXLE].flatMap((z, i) => [-1, 1].map((side) => ({
-  x: side * 0.915, y: HUB_Y, z, r: TIRE_RADIUS, w: TIRE_WIDTH, front: i === 0,
+  x: side * E30_SPEC.wid * 0.4085, y: HUB_Y, z, r: TIRE_RADIUS, w: TIRE_WIDTH, front: i === 0,
 })));

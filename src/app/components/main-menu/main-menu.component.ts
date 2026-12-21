@@ -1,3 +1,4 @@
+import { supportsBodyKits } from '../../models/body-kit';
 import { AuthService } from '../../services/auth.service';
 import { TestDriveComponent } from '../test-drive/test-drive.component';
 import { ChangeDetectionStrategy, Component, inject, signal, computed, HostListener, effect, untracked } from '@angular/core';
@@ -56,7 +57,7 @@ export class MainMenuComponent {
       const car = this.selectedCar();
       untracked(() => {
         if (!car) return; // garagem vazia: nada a pré-visualizar
-        this.gameLoop.previewCar(car.id, factoryLivery(car));
+        this.gameLoop.previewCar(supportsBodyKits(car.id) ? car.instanceId : car.id, factoryLivery(car));
       });
     }, { allowSignalWrites: true });
   }

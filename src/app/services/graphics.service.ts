@@ -31,11 +31,14 @@ import { BaseResourcesContext, buildSprites, buildGeos, buildMats, buildSky } fr
 import { PixelWheels } from './graphics/pixel-wheels';
 import { PixelLife } from './graphics/pixel-life';
 import { pixelClock } from './graphics/pixel-coat';
+import { maskWheels } from './graphics/ground-light';
+import type { ServiceLamp } from './graphics/service-light';
 import { PlayerReflections } from './graphics/player-reflections';
+import { streetSirens } from './graphics/asphalt-siren';
 import { LampHalo } from './graphics/lamp-halo';
 import { camposHaze, mountainWeight, SerraFog } from './graphics/campos-atmosphere';
 import { DriveSky } from './graphics/drive-sky';
-import { ShadowCache, markStaticShadowDirty } from './graphics/shadow-cache';
+import { ShadowCache } from './graphics/shadow-cache';
 import { ChunkViewCull } from './graphics/chunk-view-cull';
 import { followOrigin, pinLightToWorld, renderOrigin, worldOriginUniform } from './graphics/render-origin';
 import { haussmannOriginSeed } from './graphics/haussmann-surface';
@@ -50,7 +53,6 @@ import type { Vehicle } from '../models/vehicle';
 import { CameraRig } from './graphics/camera-rig';
 
 export type { Particle };
-
 
 @Injectable({ providedIn: 'root' })
 export class GraphicsService extends CameraRig implements OnDestroy {
@@ -76,10 +78,10 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   private moonFill!: THREE.DirectionalLight;
   private hemiBase = new THREE.Vector3();
   private moonFillBase = new THREE.Vector3();
-
   private readonly pixelWheels = new PixelWheels();
   private readonly pixelLife = new PixelLife();
-  private readonly reflections = new PlayerReflections();
+  private readonly reflections = new PlayerReflections(streetSirens);
+  readonly searchlight = this.reflections.searchlight;
   private readonly lampHalo = new LampHalo();
   private readonly driveSky = new DriveSky();
   private readonly sunShadow = new SunShadowFollow();
@@ -168,16 +170,11 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     }
   }
 
-  precompile(root: THREE.Object3D, camera: THREE.Camera): void {
-    if (!this.renderer) return;
-    try {
-      this.renderer.compile(root, camera);
-    } catch (e) {
-      console.warn('[GraphicsService] precompile falhou (seguindo com compilação lazy):', e);
-    }
+  precompile(root: THREE.Object3D, camera: THREE.Camera): Promise<void> {
+    return this.post.precompile(root, camera);
   }
 
-  prewarmTrafficTextures(vehicles: readonly Vehicle[], stillLoading: () => boolean): Promise<void> {
+  prewarmTrafficTextures(vehicles: readonly Vehicle[] | THREE.Texture, stillLoading: () => boolean): Promise<void> {
     return this.trafficTexturePrewarm.upload(this.renderer, vehicles, stillLoading);
   }
 
@@ -190,7 +187,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   }
 
   render(dt: number = 0.016, vehicle: Vehicle | null = null, traffic?: readonly Vehicle[], police?: readonly Vehicle[],
-      incoming?: IncomingHeadlights, parked?: Vehicle) {
+      incoming?: IncomingHeadlights, parked?: Vehicle, services: readonly ServiceLamp[] = []) {
     const anime = this.post.enabled && this.post.visualStyle() === 'anime';
     const subject = vehicle ?? (anime ? visibleParkedCar(parked, this.scene) : null);
     this.shadowCache.setVehicle(subject?.mesh?.visible && subject.mesh.parent === this.scene ? subject : null);
@@ -217,6 +214,9 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       const distance = !vehicle && subject ? subject.mesh.position.distanceToSquared(focus) : 0;
       updateReflectedLights(this.scene, focus, anime);
       this.reflections.focus.copy(focus);
+      this.reflections.service.update(services, focus);
+      this.reflections.siren.update(police, focus, this.scene);
+      if (subject) maskWheels(subject.wheels);
       this.contact.begin(this.scene);
       this.contact.add(subject, distance);
       this.lampHalo.begin(anime);
@@ -249,6 +249,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       const p = mesh.position;
       const distance = p.distanceToSquared(focus);
       if (distance >= 64 ** 2 || !this.batchCull.inView(p.x, p.y, p.z, car.spec.len)) continue;
+      maskWheels(car.wheels);
       if (distance < 42 ** 2) {
         this.contact.add(car, distance);
         this.reflections.apply(car.body, this.skyMat, undefined, anime ? 'driver' : undefined, car);
@@ -324,14 +325,13 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   private rebase(): void {
     this.scene.position.set(-renderOrigin.x, 0, -renderOrigin.z);
     this.scene.updateMatrix();
-    this.chunkViewCull.forget();
+    this.shadowCache.rebase(this.scene, this.chunkViewCull);
     pinLightToWorld(this.hemi, this.hemiBase, renderOrigin);
     pinLightToWorld(this.moonFill, this.moonFillBase, renderOrigin);
     worldOriginUniform.value.set(renderOrigin.x, 0, renderOrigin.z, haussmannOriginSeed(renderOrigin.x, renderOrigin.z));
     this.scene.updateMatrixWorld(true);
     this.sun.shadow.updateMatrices(this.sun);
     this.batchCull.releaseView();
-    markStaticShadowDirty();
     this.shadowViewMoved = true;
   }
 

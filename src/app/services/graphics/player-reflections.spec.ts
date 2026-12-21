@@ -1,4 +1,6 @@
-import { Group, Mesh, MeshStandardMaterial, ShaderMaterial } from 'three';
+import { Group, Mesh, MeshStandardMaterial, ShaderMaterial, Vector3 } from 'three';
+import { Vehicle } from '../../models/vehicle';
+import { addRailLight, clearRailLights } from './rail-headlights';
 import { PlayerReflections } from './player-reflections';
 
 describe('PlayerReflections', () => {
@@ -8,6 +10,37 @@ describe('PlayerReflections', () => {
     mesh.geometry.userData['paintIndex'] = null;
     return mesh;
   };
+
+  it('keeps the warmed program when a patrol enters another vehicle’s headlights', () => {
+    const reflections = new PlayerReflections();
+    const car = new Vehicle('police', 'interceptor', 0);
+    const shell = body(), glass = body();
+    glass.name = 'glb_glass';
+    car.body = new Group().add(shell, glass);
+    car.mesh = new Group().add(car.body);
+    const samples = new Group();
+    const keys = () => [shell, glass].map(part => part.material.customProgramCacheKey());
+    clearRailLights();
+    try {
+      reflections.prepareTraffic(car.body, sky, true, samples);
+      const prepared = samples.children.map(part => (part as typeof shell).material.customProgramCacheKey());
+      reflections.apply(car.body, sky, undefined, 'driver', car);
+      const unlit = shell.material;
+      expect(keys()).toEqual(prepared);
+      reflections.restore();
+      addRailLight(new Vector3(0, 0, -8), 0, 1, 0, 1, 2, 1, 30, 5, 1);
+      reflections.apply(car.body, sky, undefined, 'driver', car);
+      expect(shell.material).not.toBe(unlit);
+      expect(keys()).toEqual(prepared);
+      reflections.restore();
+      clearRailLights();
+      reflections.apply(car.body, sky, undefined, 'driver', car);
+      expect(shell.material).toBe(unlit);
+    } finally {
+      reflections.dispose();
+      clearRailLights();
+    }
+  });
 
   it('isolates shared traffic materials, wheels and paint changes', () => {
     const reflections = new PlayerReflections();
