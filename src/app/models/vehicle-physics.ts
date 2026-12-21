@@ -1,4 +1,5 @@
 import type { Vector2 } from 'three';
+import { driftAssist, terrainGrip, VehicleLongitudinal } from './vehicle-longitudinal';
 import { WeightTransfer } from './weight-transfer';
 import { rearWheelspin } from './drift-wheelspin';
 import { driftLateralSpeed } from './drift-axles';
@@ -6,10 +7,10 @@ import { differentialCarry, differentialFwdUndersteer, differentialPowerSlip, di
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
 import { CONFIG } from './constants';
-import type { VehicleRole, VehicleSpec } from './types';
+import type { VehicleSpec } from './types';
 import { clamp } from './utils';
 import type { Vehicle } from './vehicle';
-import { BIKE_LEAN_LIMIT, updatePitch, updateRoll } from './vehicle-suspension';
+import { BIKE_LEAN_LIMIT, updateRoll } from './vehicle-suspension';
 import { applyWallResponse } from './vehicle-wall-response';
 
 export { SUSPENSION_TRAVEL } from './vehicle-suspension';
@@ -58,40 +59,11 @@ export function driftCharacter(driftGrip: number, baseDriftGrip: number): { spin
   };
 }
 
-/**
- * Velocidade que o carro ATINGE em reta no asfalto, sem boost e sem dano: o equilíbrio de
- * step() entre accel, arrasto (accel/vmax²·v²) e ROLLING_RESIST — sempre abaixo de spec.maxSpeed.
- */
-export function realTopSpeed(spec: VehicleSpec): number {
-  if (spec.accel <= CONFIG.ROLLING_RESIST) return 0;
-  return spec.maxSpeed * Math.sqrt(1 - CONFIG.ROLLING_RESIST / spec.accel);
-}
-
-export function rollingResistance(speedMagnitude: number): number {
-  return speedMagnitude > 0.05 ? Math.min(speedMagnitude, CONFIG.ROLLING_RESIST) : 0;
-}
-
-export function driveLaunchFactor(spec: { cls: string; drivetrain?: VehicleSpec['drivetrain'] }, speedMagnitude: number, role: VehicleRole = 'player'): number {
-  if (spec.cls !== 'heavy' || spec.drivetrain !== 'rwd') return 1;
-  if (role === 'player') return 1 + CONFIG.HEAVY_PLAYER_LAUNCH_GAIN * Math.max(0, 1 - speedMagnitude / CONFIG.HEAVY_PLAYER_LAUNCH_END);
-  return 1 - CONFIG.HEAVY_LAUNCH_REDUCTION * (1 - Math.min(1, speedMagnitude / CONFIG.HEAVY_LAUNCH_SPEED));
-}
-
-export function terrainSpeedScale(offroad: number): number {
-  return 1 - CONFIG.OFFROAD_SPEED_LOSS * offroad;
-}
-
-export function terrainGrip(offroad: number): number {
-  return 1 - 0.25 * offroad;
-}
-
-export function terrainDrag(offroad: number, multiplier: number, speed: number): number {
-  return offroad * CONFIG.OFFROAD_DRAG * (multiplier || 1) * Math.min(1, Math.abs(speed) / CONFIG.OFFROAD_DRAG_SPEED);
-}
+export { driveLaunchFactor, realTopSpeed, rollingResistance, terrainDrag, terrainGrip, terrainSpeedScale } from './vehicle-longitudinal';
 
 export class VehiclePhysics {
   readonly driftContact = new DriftContact();
-  private carryingBoostSpeed = false;
+  private readonly longitudinal = new VehicleLongitudinal();
   private readonly load = new WeightTransfer();
   private steeringYawRate = 0;
   private driftYawRate: number = 0;
@@ -210,35 +182,7 @@ export class VehiclePhysics {
     grade: number, adapter?: VehicleDriveAdapter): number {
     const S = vehicle.spec;
     const isBike = S.cls === 'bike';
-    const towMassRatio = vehicle.trailer ? vehicle.trailer.mass / S.mass : 0;
-
-    let vmax = S.maxSpeed * vehicle.speedMult;
-    let accel = S.accel * vehicle.speedMult / (1 + towMassRatio * CONFIG.TRAILER_DRIVE_MASS_FACTOR);
-
     const hpRatio = vehicle.hp / vehicle.maxHp;
-    if (hpRatio < 0.35) {
-      if ((adapter?.random ?? Math.random)() < 0.3) accel *= (0.2 + hpRatio);
-      vmax *= (0.6 + hpRatio);
-    }
-
-    if (vehicle.limiter) vmax = Math.min(vmax, CONFIG.SPEED_LIMIT);
-
-    if (vehicle.punctureTimer > 0) {
-      vehicle.punctureTimer -= dt;
-      vmax *= 0.55;
-      accel *= 0.6;
-    }
-
-    if (vehicle.flatTires > 0) {
-      if (vehicle.punctureTimer <= 0 && (vehicle.tireHealT += dt) >= CONFIG.TIRE_REINFLATE_TIME) {
-        vehicle.flatTires--;
-        vehicle.tireHealT = 0;
-      }
-      const tirePenalty = Math.min(vehicle.flatTires, 4);
-      vmax *= Math.max(0.25, 1 - tirePenalty * 0.18);
-      accel *= Math.max(0.3, 1 - tirePenalty * 0.15);
-    }
-
     const vAbs = Math.abs(vehicle.speed);
     const tNorm = clamp(vAbs / S.maxSpeed, 0, 1);
     const fade = 1 - CONFIG.STEER_SPEED_FADE * Math.pow(tNorm, CONFIG.STEER_SPEED_CURVE);
@@ -259,97 +203,11 @@ export class VehiclePhysics {
     vehicle.steer += clamp(target - vehicle.steer, -rate, rate);
 
     const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad, adapter?.surfaceAt);
-    const terrainSpeed = vmax * terrainSpeedScale(offroad);
     const surfaceGrip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1);
-    const drag = accel / (terrainSpeed * terrainSpeed);
-    const brakeLoad = (1 + towMassRatio * CONFIG.TRAILER_BRAKE_EFFICIENCY) / (1 + towMassRatio);
-    const brake = (S.brake || CONFIG.BRAKE_DECEL) * surfaceGrip * brakeLoad;
-    const speedSign = Math.sign(vehicle.speed);
     this.driftContact.step(dt);
     const driftHb = ctl.handbrake && vehicle.usesDriftBrake && !this.driftContact.blocked;
-    const spaceBrake = ctl.handbrake && !vehicle.usesDriftBrake;
-    let a = 0;
-    vehicle.braking = spaceBrake || (!!ctl.brake && vehicle.speed > 0.4);
-
-    if (spaceBrake) {
-      a -= speedSign * (isBike ? brake * 0.30 : brake);
-      if (isBike && ctl.brake && speedSign > 0) a -= brake;
-    } else {
-      if (ctl.throttle) {
-        const offroadLoad = S.cls === 'heavy' && S.drivetrain === 'rwd' ? offroad * clamp(S.offroadMult, 0, 2) : 0;
-        const recoveryMult = speedSign < 0 && !ctl.brake && !ctl.handbrake ? CONFIG.REVERSE_RECOVERY_MULT : 1;
-        a += ctl.throttle * accel * (vehicle.drifting ? Math.cos(vehicle.slipAngle) : 1) * (vehicle.gutter?.grip ?? 1) * recoveryMult * driveLaunchFactor(S, vAbs, vehicle.role) * (1 - CONFIG.HEAVY_OFFROAD_DRIVE_LOSS * offroadLoad);
-      }
-      if (ctl.brake) {
-        // Ré: no carro é marcha (fração da aceleração); na moto é o piloto empurrando.
-        a -= vehicle.braking ? brake * clamp(ctl.brake, 0, 1) : isBike ? CONFIG.REVERSE_BIKE_ACCEL : accel * (vehicle.gutter?.grip ?? 1) * (ctl.reverseThrottle ?? (S.cls === 'heavy' ? 0.75 : 0.55));
-      }
-    }
-
-    vehicle.driveForce = vehicle.braking || ctl.handbrake ? 0 : a * vehicle.mass;
-    a -= drag * vehicle.speed * Math.abs(vehicle.speed);
-
-    // Componente da gravidade ao longo da ladeira (9,81·sen ≈ 9,81·declive).
-    if (grade !== 0 && (vAbs > 0.05 || ctl.throttle || ctl.brake)) a -= 9.81 * grade;
-
-    a -= speedSign * rollingResistance(vAbs);
-    if (vAbs > 0.05) {
-      a -= speedSign * terrainDrag(offroad, S.offroadMult, vAbs);
-      if (driftHb) {
-        const relief = clamp((CONFIG.DRIFT_HB_DRAG_END - vAbs) / (CONFIG.DRIFT_HB_DRAG_END - CONFIG.DRIFT_HB_DRAG_START), 0, 1);
-        const brakeDrag = CONFIG.DRIFT_HB_DRAG - ctl.throttle * relief * (CONFIG.DRIFT_HB_DRAG - CONFIG.DRIFT_HB_POWERED_DRAG);
-        a -= ctl.throttle * accel * CONFIG.DRIFT_HB_THRUST_CUT + speedSign * brakeDrag;
-      }
-      if (vehicle.driftSpinT > 0) {
-        const loss = CONFIG.DRIFT_SPIN_DECEL * Math.sin(Math.PI * vehicle.driftSpinT / CONFIG.DRIFT_SPIN_TIME);
-        a -= speedSign * Math.min(loss, Math.max(0, vAbs / dt + speedSign * a));
-      }
-
-      // Arrasto de esterçamento (scrub). É perda por deslizamento de pneu, então cresce
-      // com a velocidade — como constante ele era uma força de 3,5·|steer| m/s² presente
-      // até parado, e isso IMPEDIA a manobra de ré virando nos veículos pesados: o ônibus
-      // tem empuxo de ré accel·0,55 = 2,09 m/s² contra 0,55 (rolamento) + 0,46·3,5 = 2,16,
-      // ou seja, saldo positivo — ele não saía do lugar. Acima de STEER_DRAG_SPEED o valor
-      // é idêntico ao anterior, então a dirigibilidade em velocidade não muda.
-      let driftLoss = 0;
-      if (vehicle.drifting) {
-        const deep = clamp((Math.atan2(Math.abs(vehicle.lateral), vAbs) - CONFIG.DRIFT_DEEP_ANGLE) / 0.35, 0, 1);
-        a -= speedSign * CONFIG.DRIFT_DEEP_DRAG * deep;
-      }
-      if (vehicle.drifting && !ctl.handbrake) {
-        const scrubLoss = CONFIG.DRIFT_SCRUB * Math.max(1, vAbs / CONFIG.DRIFT_SCRUB_SPEED) * Math.sin(Math.atan2(Math.abs(vehicle.lateral), vAbs));
-        a -= Math.sign(vehicle.speed) * scrubLoss;
-        driftLoss += scrubLoss;
-      }
-      const scrub = clamp(vAbs / CONFIG.STEER_DRAG_SPEED, 0, 1);
-      const steerDrag = Math.abs(vehicle.steer) * CONFIG.STEER_DRAG * scrub;
-      a -= Math.sign(vehicle.speed) * steerDrag;
-      driftLoss += steerDrag;
-
-      if (vehicle.role === 'player' && vehicle.drifting && vehicle.driftSpinT <= 0 && ctl.throttle > 0 && !ctl.handbrake && vAbs < CONFIG.DRIFT_ASSIST_SPEED) {
-        // a already holds -9.81*grade, so adding it back isolates the drive/drag part.
-        const fwd = speedSign * (a + 9.81 * grade);
-        if (fwd < -CONFIG.DRIFT_ASSIST_BLEED && !ctl.brake) {
-          const relief = clamp((CONFIG.DRIFT_ASSIST_SPEED - vAbs) / CONFIG.DRIFT_ASSIST_FADE, 0, 1);
-          a += speedSign * relief * Math.min(driftLoss, -CONFIG.DRIFT_ASSIST_BLEED - fwd);
-        }
-      }
-    }
-
-    if (vehicle.contact > 0) vehicle.contact = Math.max(0, vehicle.contact - dt);
-
-    if (vehicle.gutter && vAbs > .05) a += vehicle.gutter.longitudinal;
     const before = vehicle.speed;
-    vehicle.speed += a * dt;
-    if (spaceBrake && before * vehicle.speed <= 0) vehicle.speed = 0;
-
-    const accelReal = (vehicle.speed - before) / dt;
-    updatePitch(vehicle, accelReal, ctl.throttle, isBike, dt);
-    if (!ctl.throttle && !ctl.brake && before * vehicle.speed < 0) vehicle.speed = 0;
-    const revMax = isBike ? CONFIG.REVERSE_BIKE_SPEED : vmax * CONFIG.REVERSE_MAX;
-    const forwardCap = this.carryingBoostSpeed && !vehicle.limiter ? Math.max(vmax, before) : vmax;
-    vehicle.speed = clamp(vehicle.speed, -revMax, forwardCap);
-    this.carryingBoostSpeed = vehicle.speed > vmax / vehicle.speedMult;
+    const accelReal = this.longitudinal.step(vehicle, dt, ctl, grade, offroad, surfaceGrip, driftHb, adapter?.random ?? Math.random);
 
     vehicle.driftThrottle += clamp(ctl.throttle - vehicle.driftThrottle, -dt / CONFIG.DRIFT_THROTTLE_RAMP, dt / CONFIG.DRIFT_THROTTLE_RAMP);
 
@@ -426,6 +284,11 @@ export class VehiclePhysics {
     let vf = vehicle.vel.x * fx + vehicle.vel.y * fz;
     const initialLateral = vehicle.vel.x * rx + vehicle.vel.y * rz;
     let vl = initialLateral;
+    if (vehicle.drifting && before > 0 && vehicle.speed < before) {
+      // Keeping all lateral momentum while slowing can turn a controlled slide into a spin.
+      vl *= 1 - (1 - driftAssist(before)) * (before - vehicle.speed) / before;
+    }
+
 
     // No drift a velocidade lateral sai da frontal: |vel| fica em |speed|, sem ganho ao virar de lado.
     const slidingSpeed = vehicle.drifting || vehicle.driftSpinT > 0 || powerSlipAngle > 0;
@@ -484,7 +347,7 @@ export class VehiclePhysics {
       driftGrip *= 1 - CONFIG.DRIFT_BREAKAWAY * edge * driftThrottle;
     }
     const spin = poweredRear && vehicle.drifting
-      ? rearWheelspin(pedal, accel, (S.maxLateralG || 0.8) * surfaceGrip * 9.81, frontShift, S.drivetrain === 'awd',
+      ? rearWheelspin(pedal, this.longitudinal.drive, (S.maxLateralG || 0.8) * surfaceGrip * 9.81, frontShift, S.drivetrain === 'awd',
         differentialSpin(lock, this.load.lateralLoad, driveShare))
       : driftThrottle;
     const recoverR = 1 - this.driftRecoverT / CONFIG.DRIFT_GRIP_RECOVER;

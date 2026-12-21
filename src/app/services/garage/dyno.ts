@@ -1,3 +1,4 @@
+import { driveAcceleration, roadLoad, specificPower } from '../../models/drive-power';
 import { CONFIG } from '../../models/constants';
 import { driftCharacter, driveLaunchFactor, realTopSpeed, rollingResistance } from '../../models/vehicle';
 import type { VehicleSpec } from '../../models/types';
@@ -9,7 +10,7 @@ import type { VehicleSpec } from '../../models/types';
  * modelo teórico paralelo — aqui se SIMULA a reta com o mesmo passo de Euler
  * do `Vehicle.step` (dt fixo de 1/60, throttle fundo, asfalto, sem dano):
  *
- *   a = accel·mult·driveLaunchFactor − (accel·mult)/(vmax·mult)² · v² − rollingResistance(v)
+ *   a = min(launch, power / v) − drag · v² − rollingResistance(v)
  *   v = min(v + a·dt, vmax·mult)
  *   vSolo += (v - vSolo) · resposta longitudinal
  *
@@ -85,7 +86,7 @@ function finalSustentada(s: SpecParaDyno): number {
  * cheio e drena como na pista (quando seca, o carro segue com a física de
  * fábrica — é o que acontece na reta de verdade).
  */
-function tempoAte100(s: SpecParaDyno, nitro: boolean): number {
+function tempoAte100(s: SpecParaDyno, basePower: number, nitro: boolean): number {
   const powMult = 1 + (s.boostPower ?? 0) / 100;
   const durMult = 1 + (s.boostDuration ?? 0) / 100;
   const final = finalSustentada(s);
@@ -99,7 +100,9 @@ function tempoAte100(s: SpecParaDyno, nitro: boolean): number {
     const mult = boosting ? CONFIG.BOOST_MULT * powMult : 1;
     const vmax = s.maxSpeed * mult;
     const a0 = s.accel * mult;
-    const a = a0 * driveLaunchFactor(s, v) - (a0 / (vmax * vmax)) * v * Math.abs(v) - rollingResistance(v);
+    const power = basePower * mult * mult;
+    const drag = roadLoad(a0, vmax, power);
+    const a = driveAcceleration(a0 * driveLaunchFactor(s, v), power, v) - drag * v * v - rollingResistance(v);
     v = Math.min(v + a * DT, Math.max(vmax, v));
     vSolo += (v - vSolo) * RESPOSTA_LONGITUDINAL;
     t += DT;
@@ -114,12 +117,13 @@ function tempoAte100(s: SpecParaDyno, nitro: boolean): number {
  * Pico N2O: o carro sai da final SUSTENTADA com o frasco cheio e o Shift
  * segurado. O pico é medido pela velocidade no solo, como no velocímetro.
  */
-function picoComNitro(s: SpecParaDyno): number {
+function picoComNitro(s: SpecParaDyno, basePower: number): number {
   const mult = CONFIG.BOOST_MULT * (1 + (s.boostPower ?? 0) / 100);
   const drain = CONFIG.BOOST_DRAIN / (1 + (s.boostDuration ?? 0) / 100);
   const vmax = s.maxSpeed * mult;
   const a0 = s.accel * mult;
-  const drag = a0 / (vmax * vmax);
+  const power = basePower * mult * mult;
+  const drag = roadLoad(a0, vmax, power);
 
   let v = finalSustentada(s);
   let vSolo = v;
@@ -127,7 +131,7 @@ function picoComNitro(s: SpecParaDyno): number {
   let tanque = CONFIG.BOOST_MAX;
   let t = 0;
   while (tanque > 0 && t < 20) {
-    const a = a0 * driveLaunchFactor(s, v) - drag * v * Math.abs(v) - rollingResistance(v);
+    const a = driveAcceleration(a0 * driveLaunchFactor(s, v), power, v) - drag * v * v - rollingResistance(v);
     v = Math.min(v + a * DT, vmax);
     vSolo += (v - vSolo) * RESPOSTA_LONGITUDINAL;
     tanque -= drain * DT;
@@ -143,14 +147,15 @@ function picoComNitro(s: SpecParaDyno): number {
  */
 /** `baseDriftGrip`: o do carro sem peças, para medir o quanto pneu e acerto soltaram a traseira. */
 export function computeTrueStats(s: SpecParaDyno, baseDriftGrip = s.driftGrip ?? CONFIG.GRIP_DRIFT): DynoStats {
+  const basePower = specificPower(s.accel, s.maxSpeed, s.cls);
   const drift = driftCharacter(s.driftGrip ?? CONFIG.GRIP_DRIFT, baseDriftGrip);
   return {
     driftTolerance: drift.spinSlip * 180 / Math.PI,
     driftAngle: drift.angle,
     trueMaxSpeed: finalSustentada(s),
-    boostMaxSpeed: picoComNitro(s),
-    time100: tempoAte100(s, false),
-    time100Boost: tempoAte100(s, true),
+    boostMaxSpeed: picoComNitro(s, basePower),
+    time100: tempoAte100(s, basePower, false),
+    time100Boost: tempoAte100(s, basePower, true),
     trueGrip: s.grip,
     trueLateralG: s.maxLateralG,
     trueBrake: s.brake || CONFIG.BRAKE_DECEL,

@@ -21,6 +21,7 @@ const output = local ? '../felony-backend/runtime/street-world.cjs' : option;
 if (!output || process.argv.length !== 3) throw new Error('Usage: node build-world.cjs <world.cjs|--local|--version>');
 const build = buildSync({
   write: false,
+  preserveSymlinks: true,
   metafile: true,
   alias: { three: 'three/src/Three.Core.js' },
   entryPoints: [path.join(__dirname, 'world-worker.ts')],
