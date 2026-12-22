@@ -2,6 +2,7 @@ import { PostProcessingService } from '../../services/post-processing.service';
 import { ORIGINAL, REFINED, type PixelArtSettings } from '../../services/graphics/pixel-art-settings';
 import { atmosphereSettings, ORIGINAL_ATMOSPHERE, REFINED_ATMOSPHERE, type AtmosphereSettings } from '../../services/graphics/atmosphere-settings';
 import { setShadowMode, shadowMode, type ShadowTrial } from '../../services/graphics/sun-trial';
+import { driftFeel, setDriftFeel } from '../../services/game/drift-feel-trial';
 import { DevPoliceComponent } from './dev-police.component';
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
 import { SAO_PAULO_SPOTS, type SaoPauloSpot } from '../../services/places/sao-paulo/sao-paulo-spots';
@@ -38,7 +39,7 @@ export class DevMenuComponent implements OnDestroy {
   public readonly open = signal(false);
   readonly showPolice = signal(false);
 
-  readonly tabs = ['Luz', 'Trânsito', 'Mapa', 'Pintura'] as const;
+  readonly tabs = ['Luz', 'Trânsito', 'Mapa', 'Pintura', 'Drift'] as const;
   readonly tab = signal<typeof this.tabs[number]>('Luz');
   readonly left = signal(false);
   private readonly post = inject(PostProcessingService);
@@ -87,6 +88,12 @@ export class DevMenuComponent implements OnDestroy {
 
   readonly shadowMode = shadowMode;
   readonly setShadowMode = setShadowMode;
+  readonly driftFeel = driftFeel;
+  readonly setDriftFeel = setDriftFeel;
+  readonly driftFeels = [
+    { id: 'before', name: 'Antes', detail: 'Teclado instantâneo, como estava antes das rampas' },
+    { id: 'now', name: 'Agora · em ajuste', detail: 'Direção e acelerador com rampa no drift' },
+  ] as const;
   readonly shadows = [
     { id: 'fixed', name: 'Original', detail: 'Luz fixa, limite nítido' },
     { id: 'stable', name: 'Suave', detail: 'Luz fixa, limite gradual' },

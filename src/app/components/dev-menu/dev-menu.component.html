@@ -190,6 +190,18 @@
               <button type="button" class="dev-row" (click)="clearPreview()">Remover veículo</button>
             }
           }
+          @case ('Drift') {
+            <h3>Comportamento do drift</h3>
+            <div class="shadows" role="group" aria-label="Comportamento do drift">
+              @for (choice of driftFeels; track choice.id) {
+                <button type="button" [attr.aria-pressed]="driftFeel() === choice.id" (click)="setDriftFeel(choice.id)">
+                  <span>{{ choice.name }}<small>{{ choice.detail }}</small></span>
+                  <i aria-hidden="true"></i>
+                </button>
+              }
+            </div>
+            <p class="dev-note">No modo Antes, corridas do desafio de drift podem ser recusadas pelo servidor.</p>
+          }
         }
       </div>
     </aside>

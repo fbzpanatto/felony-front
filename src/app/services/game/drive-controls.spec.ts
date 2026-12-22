@@ -9,20 +9,30 @@ const stockThrottle = { keyboardThrottle: signal({ linearity: 0, saturation: 100
 const driver = () => new Vehicle('player', 'sedan', 0, { variant: 0 });
 
 describe('Shared driving and guarded motion', () => {
-  it('responds to short throttle taps in a drift without changing brake timing or dipping on exit', () => {
+  it('feathers keyboard throttle and slows steering in a drift without changing brake timing or dipping on exit', () => {
     const controls = new DriveControls();
     const player = driver();
     const keys = { KeyW: true, KeyS: true };
+    const rise = CONFIG.DRIFT_THROTTLE_LINEARITY / 100;
     player.drifting = true;
     controls.read(0.05, keys, false, stockThrottle, player);
-    expect(controls.input.throttle).toBeGreaterThan(0.7);
+    expect(controls.input.throttle).toBeCloseTo(0.05 / rise, 12);
     expect(controls.input.brake).toBeCloseTo(1 / 3);
+    controls.read(0.25, { KeyW: true }, false, stockThrottle, player);
+    const held = controls.input.throttle;
+    expect(held).toBeCloseTo(0.3 / rise, 12);
+    controls.read(0.1, {}, false, stockThrottle, player);
+    expect(controls.input.throttle).toBeCloseTo(held - 0.1 / CONFIG.DRIFT_THROTTLE_FALL, 12);
+    controls.read(0.05, { KeyW: true }, false, stockThrottle, player);
+    const feathered = controls.input.throttle;
     player.drifting = false;
-    controls.read(0.03, keys, false, stockThrottle, player);
-    expect(controls.input.throttle).toBe(1);
-    controls.read(dt, {}, false, stockThrottle, player);
-    controls.read(0.05, keys, false, stockThrottle, player);
-    expect(controls.input.throttle).toBeCloseTo(controls.input.brake);
+    controls.read(dt, { KeyW: true }, false, stockThrottle, player);
+    expect(controls.input.throttle).toBeGreaterThanOrEqual(feathered);
+    player.drifting = true;
+    controls.read(0.1, { KeyD: true }, false, stockThrottle, player);
+    expect(controls.input.steer).toBeCloseTo(-0.1 / (CONFIG.DRIFT_STEER_LINEARITY / 100), 12);
+    controls.read(0.1 * CONFIG.STEER_BASE_LINEARITY / CONFIG.DRIFT_STEER_LINEARITY, {}, false, stockThrottle, player);
+    expect(controls.input.steer).toBeCloseTo(0, 12);
   });
 
   it('shares brake, steer, drift and nitro input with the stock vehicle', () => {

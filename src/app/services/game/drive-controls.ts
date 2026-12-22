@@ -27,19 +27,21 @@ export class DriveControls {
     settings: { keyboardThrottle(): Throttle }, player: Pick<Vehicle, 'usesDriftBrake' | 'drifting'>): void {
     const { linearity, saturation, steer = 0 } = settings.keyboardThrottle();
     const wheel = (keys['ArrowLeft'] || keys['KeyA'] ? 1 : 0) - (keys['ArrowRight'] || keys['KeyD'] ? 1 : 0);
-    const turn = dt / ((CONFIG.STEER_BASE_LINEARITY + steer * (100 - CONFIG.STEER_BASE_LINEARITY) / 100) / 100);
+    const drifting = !!player?.drifting;
+    const steerBase = drifting && wheel !== 0 ? CONFIG.DRIFT_STEER_LINEARITY : CONFIG.STEER_BASE_LINEARITY;
+    const turn = dt / ((steerBase + steer * (100 - steerBase) / 100) / 100);
     this.input.steer += Math.max(-turn, Math.min(turn, wheel - this.input.steer));
     if (!onFoot && (keys['ArrowUp'] || keys['KeyW'])) {
-      if (this.throttleHeldFor === 0) {
-        const base = player?.drifting ? CONFIG.DRIFT_THROTTLE_LINEARITY : CONFIG.THROTTLE_BASE_LINEARITY;
-        this.throttleTime = pedalTime(base, linearity);
-      }
+      if (this.throttleHeldFor === 0) this.throttleTime = pedalTime(CONFIG.THROTTLE_BASE_LINEARITY, linearity);
       this.throttleHeldFor = Math.min(1, this.throttleHeldFor + dt);
       const progress = this.throttleTime === 0 ? 1 : Math.min(1, this.throttleHeldFor / this.throttleTime);
-      this.input.throttle = progress * saturation / 100;
+      this.input.throttle = drifting
+        ? Math.min(saturation / 100, this.input.throttle + dt / pedalTime(CONFIG.DRIFT_THROTTLE_LINEARITY, linearity) * saturation / 100)
+        : Math.max(this.input.throttle, progress * saturation / 100);
     } else {
       this.throttleHeldFor = 0;
-      this.input.throttle = 0;
+      // Keyboard feathering in a slide: releasing W eases the pedal off so tap rhythm becomes a partial throttle.
+      this.input.throttle = drifting ? Math.max(0, this.input.throttle - dt / CONFIG.DRIFT_THROTTLE_FALL) : 0;
     }
     this.brakeHeldFor = keys['ArrowDown'] || keys['KeyS'] ? Math.min(1, this.brakeHeldFor + dt) : 0;
     this.input.brake = this.brakeHeldFor > 0 ? Math.min(1, this.brakeHeldFor / pedalTime(CONFIG.THROTTLE_BASE_LINEARITY, linearity)) : 0;
