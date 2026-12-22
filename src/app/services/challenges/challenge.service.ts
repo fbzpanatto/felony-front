@@ -2,7 +2,6 @@ import { loadCheers } from './mountain/fafe-cheers';
 import { FafeTrail } from './mountain/fafe-trail';
 import { rallySurface } from './mountain/fafe-contact';
 import { updateTape } from './mountain/fafe-tape';
-import { TyreEffects } from './tyre-effects';
 import { TyreContactService } from './tyre-contact.service';
 import { RallySpectators } from './mountain/fafe-spectators';
 import { rallyCars } from './drift-build';
@@ -62,7 +61,7 @@ export class ChallengeService {
   private forest?: ForestAssets;
   private readonly wheelSurface = (x: number, z: number) => {
     const route = this.stage!.route;
-    const { height, finish } = route.tarmac ? rallySurface(route, x, z) : route.driftSurface(x, z);
+    const { height, finish } = route.tarmac ? rallySurface(route, x, z, 0, this.tyres.terrain) : route.driftSurface(x, z, this.tyres.terrain);
     return this.tyres.surface(finish, height);
   };
   private stage?: ReturnType<typeof mountainStage>;
@@ -119,7 +118,7 @@ export class ChallengeService {
 
   readonly notice = signal('');
   private spectators?: RallySpectators;
-  private readonly effects = new TyreEffects();
+  private readonly effects = this.tyres.effects.create();
   private readonly pavement = { height: (x: number, z: number) => this.wheelSurface(x,z).y };
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private markers?: THREE.Group;
@@ -348,13 +347,9 @@ export class ChallengeService {
           this.audio.tapeSnap(run.rally.snap, run.rally.snapSide);
           if (!this.reducedMotion.matches) this.graphics.addShake(.06 * run.rally.snap);
         }
-        this.effects.step(CONFIG.FIXED_DT, quality, run.flight?.airborne);
+        this.effects.step(CONFIG.FIXED_DT, quality, run.flight.airborne);
         this.ranking.record(key, run);
-        const landing = run.flight?.landing ?? 0;
-        if (landing > 1.5) {
-          this.audio.gutter(Math.min(1, landing / 8));
-          this.graphics.addShake(Math.min(.3, .035 * landing));
-        }
+        this.tyres.effects.landing(run.flight.landing, this.audio, this.graphics);
         if (car.gutter?.impact) {
           this.audio.gutter(car.gutter.impact);
           this.graphics.addShake(.08 * car.gutter.impact);
@@ -426,7 +421,7 @@ export class ChallengeService {
     if (trail instanceof FafeTrail && this.spectators) {
       const camera = this.graphics.activeCamera;
       if (driving && !this.reducedMotion.matches) trail.vibrate(camera);
-      this.spectators.update(dt, car.pos.x, car.pos.y, camera, run.flight?.airborne, car.angle);
+      this.spectators.update(dt, car.pos.x, car.pos.y, camera, run.flight.airborne, car.angle);
       if (driving) this.audio.rallyCrowd(this.spectators.sound);
       else this.audio.stopRoadSounds();
     }

@@ -10,7 +10,7 @@ import type { Vehicle } from '../../../models/vehicle';
 import { updateVehicleSupport } from '../../game/vehicle-support';
 import { WorldHit } from '../../game/world-hit';
 import type { AimPoint } from '../../traffic/car-step-motion';
-import { steeringLook } from '../../traffic/street/street-driver';
+import { holdStop, steeringLook } from '../../traffic/street/street-driver';
 import { scanVehicleGaps, VERT_GATE } from '../../traffic/scan-passes';
 import { clearVehiclePath } from '../clear-vehicle-path';
 import { flashSiren } from '../siren';
@@ -501,16 +501,14 @@ export class StreetDriver {
     this.controls.brake = braking > 0 ? clamp((c.speed - target) / braking, 0, 1) : 0;
     sc.trace?.finish(target, sc.wallLimit, this.controls);
     c.step(dt, this.controls, true, c.roadGrade, terrain);
-    if (grip > 0 && target === 0 && Math.abs(c.speed) < 0.4 && c.groundSpeed() < 0.4) {
-      c.speed = 0;
-      c.vel.set(0, 0);
-    }
+    holdStop(c,target,terrain);
   }
 
   private finish(sc: StreetCop, dt: number, ctx: PoliceContext, heat: number, dist: number): void {
     const c = sc.car;
     const { audio, graphics, vehicleFactory } = this.deps;
     updateVehicleSupport(c);
+    this.tyres.settle(c, dt);
     const impact = this.hitWorld.resolve(c, dt);
     if (sc.mode !== 'chase' || sc.turnSide || c.groundSpeed() >= FOLLOW_SPEED) sc.wallContact = 0;
     else sc.wallContact = Math.max(0, sc.wallContact + (impact > 0 ? dt : -dt * 0.25));

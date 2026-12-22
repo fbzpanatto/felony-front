@@ -6,6 +6,9 @@ import type { WheelFinish } from '../../models/vehicle-physics';
 import { DriftRun } from '../challenges/drift-run';
 import { mountainRoute } from '../challenges/mountain/campos-route';
 import { loadTrack } from '../challenges/mountain/mountain-tracks';
+import { FlightService } from '../flight.service';
+import { TerrainService } from '../terrain.service';
+import { TyreEffectsService } from '../tyre-effects.service';
 import { WheelDynamicsService } from '../wheel-dynamics.service';
 import { SuspensionService } from '../suspension.service';
 import { TyreContactService } from '../challenges/tyre-contact.service';
@@ -24,7 +27,7 @@ const city = (at: (x: number, z: number) => WheelFinish) => ({
 });
 
 describe('Street and drift tyre contact', () => {
-  const tyres = Injector.create({ providers: [WheelDynamicsService, SuspensionService, TyreContactService] }).get(TyreContactService);
+  const tyres = Injector.create({ providers: [WheelDynamicsService, SuspensionService, TerrainService, FlightService, TyreEffectsService, TyreContactService] }).get(TyreContactService);
   const street = tyres.street;
   afterEach(() => street.reset());
 
@@ -93,6 +96,34 @@ describe('Street and drift tyre contact', () => {
     expect(scene.children.length).toBe(0);
   });
 
+  it('uses the same contact, vibration, drag and deposits for each material as the replay', () => {
+    const finishes: [WheelFinish, Ground][] = [
+      ['grass',Ground.Grass], ['soil',Ground.Soil], ['gravel',Ground.Gravel], ['paving',Ground.Paved],
+      ['kerb',Ground.Kerb], ['paint',Ground.Paint], ['runoff',Ground.Runoff], ['asphalt',Ground.Asphalt],
+    ];
+    for (const [finish,code] of finishes) {
+      const world = city(() => finish);
+      const a = new Vehicle('traffic','sedan',0), b = new Vehicle('traffic','sedan',0);
+      const reference = tyres.contact(b, () => ({ height: 40, finish: code }));
+      for (let i = 0; i < 10; i++) {
+        for (const car of [a,b]) {
+          car.pos.set(0,i*.25);
+          car.angle = 0;
+          car.roadY = 40;
+          car.vel.set(0,15);
+          car.speed = 15;
+        }
+        tyres.sample(reference,dt,false);
+        const { road, offroad } = street.step(world,a,dt);
+        expect(offroad).toBe(CONFIG.OFFROAD_GRAVEL * reference.gravel);
+        expect(road.wheels[0].point.finish).toBe(code);
+        expect(road.wheels[0].residue).toEqual(reference.wheels[0].residue);
+        expect(road.wheels[0].wheel.roughness).toBe(reference.wheels[0].wheel.roughness);
+        expect([road.driveGrip,road.brakeGrip,road.drag]).toEqual([reference.driveGrip,reference.brakeGrip,reference.drag]);
+      }
+    }
+  });
+
   it('keeps paving, gutters, slopes and stacked streets distinct from grass', () => {
     const car = new Vehicle('player','sedan',0);
     const world = city(x => x > 0 ? 'paving' : 'grass');
@@ -153,7 +184,7 @@ describe('Street and drift tyre contact', () => {
       const grade = car.roadGrade;
       run.tick('B');
       expect(run.contact!.grade).toBe(grade);
-      expect(run.contact!.wheels.filter(w => w.point.finish === Ground.Grass).length).toBe(2);
+      expect(run.contact!.wheels.filter(w => tyreSurface(w.point.finish).loose).length).toBe(2);
       return run;
     });
     expect(runs[0].car.pos).toEqual(runs[1].car.pos);

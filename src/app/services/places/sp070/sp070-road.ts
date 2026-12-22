@@ -1,3 +1,5 @@
+import type { TerrainPhysics } from '../../terrain-physics';
+import type { WheelFinish } from '../../../models/vehicle-physics';
 import { supportAxles } from '../real-road/axle-support';
 import { SAO_PAULO_PORTAL, SAO_PAULO_PORTAL_LANES, type PortalEnd } from '../sao-paulo/sao-paulo-portal';
 import { MathUtils, type Vector2 } from 'three';
@@ -48,6 +50,7 @@ export interface Sp070Road {
   onRoad(x: number, z: number): boolean;
   covers(x: number, z: number): boolean;
   groundY(x: number, z: number): number | null;
+  wheelSurface(x: number, z: number, terrain: TerrainPhysics, previousY?: number): { y: number; finish: WheelFinish };
   support(v: Vehicle): void;
   collide(pos: Plan, radius: number, out: Vector2, twoSided?: boolean): boolean;
 }
@@ -297,6 +300,12 @@ export function* assembleSp070(pack: Sp070Pack, e: RealRoad, w: RealRoad, exitX:
       return offset <= radius;
     },
     covers,
+    wheelSurface(x,z,terrain,previousY) {
+      if (!covers(x,z)) return { y: 0, finish: 'grass' };
+      const { near, road } = nearer(x,z,true,previousY);
+      const y = near.offset <= near.radius ? near.height : this.groundY(x,z) ?? 0;
+      return { y, finish: terrain.roadside(road,near,x,z) };
+    },
     groundY: (x, z) => {
       if (!covers(x, z)) return null;
       const { near, bulb } = nearer(x,z,true);

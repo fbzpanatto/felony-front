@@ -347,6 +347,7 @@ export class OrganicDriveRuntime {
       canMove: (x, z, angle) => this.applyMotion(from, { x, z, angle }),
       ...terrain,
     });
+    this.city.tyres.street.settle(player, dt);
     this.controls.advanceBoost(dt, player);
     this.simulatedTicks++;
     return true;

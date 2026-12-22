@@ -3,7 +3,8 @@ import { Group, Mesh, MeshStandardMaterial } from 'three';
 import { GUTTER, type GutterHit } from '../../../models/gutter';
 import { Vehicle } from '../../../models/vehicle';
 import { realRoad, RAIL_OFFSET } from '../real-road/real-road';
-import { pavement } from '../real-road/road-mesh';
+import { defaultTerrain } from '../../terrain-physics';
+import { pavement, pavementSteps, pavementTones } from '../real-road/road-mesh';
 import { TownDeck } from './town-deck';
 
 describe('Campos gutter contact', () => {
@@ -35,6 +36,28 @@ describe('Campos gutter contact', () => {
     car.groundAt = x => x > edge ? .16 : 0;
     return car;
   }
+
+  it('separates the actual raised pedestrian strip from asphalt and adjoining grass', () => {
+    const steps = pavementSteps(road, [1], undefined, { laneWidth: () => 3, walkWidth: () => 1.5 });
+    let current = steps.next();
+    while (!current.done) current = steps.next();
+    const deck = new TownDeck();
+    Array.from(deck.addSurface(current.value.geometry,pavementTones.asphalt));
+    const z = (road.sections[1].p.z + road.sections[2].p.z)/2;
+    for (const side of [-1,1]) {
+      const x = side*(edge + RAIL_OFFSET + .6);
+      expect(deck.pavementY(x,z)).toBe(-Infinity);
+      expect(deck.pavementY(x,z,Infinity,true)).toBeGreaterThan(.1);
+      expect(deck.pavementY(x + side*2,z,Infinity,true)).toBe(-Infinity);
+    }
+  });
+
+  it('distinguishes asphalt, bare shoulders and grass on a road embankment', () => {
+    const at = (x: number) => defaultTerrain.roadside(road,road.surfaceSample(x,25),x,25);
+    expect(at(0)).toBe('asphalt');
+    expect(at(edge+.35)).toBe('soil');
+    expect(at(edge+15)).toBe('grass');
+  });
 
   it('uses the rendered profile on both sides and leaves bridges flat', () => {
     expect(RAIL_OFFSET - 2*GUTTER.ramp).toBeGreaterThan(.2);

@@ -59,7 +59,7 @@ export class WorldHit {
     const level = v.groundAt(v.pos.x, v.pos.y);
     const crossed = level !== v.curbLevel;
     v.curbLevel = level;
-    if (!crossed || v.onViaduct) return 0;
+    if (!crossed || v.onViaduct || v.suspension?.inFlight) return 0;
     const excess = v.groundSpeed() - CONFIG.CURB_HIT_SPEED;
     if (excess <= 0) return 0;
     if (v.role === 'traffic') v.damage(excess * CONFIG.CURB_DAMAGE);

@@ -13,13 +13,16 @@ import { loadTrack, runSurface, tracks, type DriftTrack } from './challenges/mou
 import { TyreContactService } from './challenges/tyre-contact.service';
 import { SuspensionService } from './suspension.service';
 import { attachTrailer } from './traffic/trailer';
+import { FlightService } from './flight.service';
+import { TerrainService } from './terrain.service';
+import { TyreEffectsService } from './tyre-effects.service';
 import { WheelDynamicsService } from './wheel-dynamics.service';
 
 const dt = CONFIG.FIXED_DT;
 const vehicle = (type: VehicleType = 'bavarian') => new Vehicle('player', type, 0);
 
 describe('Independent wheel and chassis simulation', () => {
-  const injector = Injector.create({ providers: [WheelDynamicsService, SuspensionService, TyreContactService] });
+  const injector = Injector.create({ providers: [WheelDynamicsService, SuspensionService, TerrainService, FlightService, TyreEffectsService, TyreContactService] });
   const tyres = injector.get(TyreContactService);
   const chassis = injector.get(SuspensionService);
   const dynamics = injector.get(WheelDynamicsService);

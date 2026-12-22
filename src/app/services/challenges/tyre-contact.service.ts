@@ -1,30 +1,34 @@
 import { Injectable } from '@angular/core';
+import { FlightService } from '../flight.service';
+import { TerrainService } from '../terrain.service';
+import { TyreEffectsService } from '../tyre-effects.service';
 import { SuspensionService } from '../suspension.service';
 import { StreetTyres } from '../game/street-tyres';
 import type { TyreContact } from './tyre-contact';
 import type { DriftRun } from './drift-run';
 import { TyrePhysics } from './tyre-physics';
-import { tyreSurface, type Ground } from './tyre-grip';
+import type { Ground } from './tyre-grip';
 
 @Injectable({ providedIn: 'root' })
 export class TyreContactService extends TyrePhysics {
   readonly street: StreetTyres;
 
-  constructor(suspension: SuspensionService = new SuspensionService()) {
-    super(suspension);
-    this.street = new StreetTyres(suspension);
+  constructor(suspension: SuspensionService = new SuspensionService(), terrain: TerrainService = new TerrainService(),
+    flight: FlightService = new FlightService(), readonly effects: TyreEffectsService = new TyreEffectsService()) {
+    super(suspension, terrain, flight);
+    this.street = new StreetTyres(this);
   }
 
   surface(finish: Ground, height: number) {
-    return { y: height, grass: tyreSurface(finish).loose };
+    return this.terrain.effects(finish, height);
   }
 
   skid(run: DriftRun): boolean {
-    return !run.flight?.airborne && this.skidOn(run.car.drifting, this.forces(run));
+    return !run.flight.airborne && this.skidOn(run.car.drifting, this.forces(run));
   }
 
   skidOn(drifting: boolean, contact?: TyreContact): boolean {
     if (!drifting) return false;
-    return !contact || contact.wheels.some(w => Number.isFinite(w.point.x) && !tyreSurface(w.point.finish).loose);
+    return !contact || contact.wheels.some(w => Number.isFinite(w.point.x) && !this.terrain.material(w.point.finish).loose);
   }
 }

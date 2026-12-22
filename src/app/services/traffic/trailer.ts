@@ -1,3 +1,4 @@
+import type { StreetTyres } from '../game/street-tyres';
 import { placeGroundY } from '../game/place-support';
 import { CONFIG } from '../../models/constants';
 import { clamp, wrapAngle } from '../../models/utils';
@@ -39,7 +40,7 @@ export function trailerCenter(x: number, z: number, angle: number): { x: number;
   return { x: x + Math.sin(angle) * back, z: z + Math.cos(angle) * back };
 }
 
-export function followTrailer(tractor: Vehicle): void {
+export function followTrailer(tractor: Vehicle, dt = 0, street?: StreetTyres): void {
   const tr = tractor.trailer;
   if (!tr) return;
   const kx = tractor.pos.x + Math.sin(tractor.angle) * SEMI_FIFTH_Z;
@@ -61,7 +62,7 @@ export function followTrailer(tractor: Vehicle): void {
     tractor.push.set(0, 0);
     tr.speed = 0;
     tr.vel.set(0, 0);
-    syncTrailerState(tractor, tr, ax, az);
+    syncTrailerState(tractor, tr, ax, az, dt, street);
     return;
   }
   const rel = clamp(raw, -HITCH_LIMIT, HITCH_LIMIT);
@@ -72,22 +73,24 @@ export function followTrailer(tractor: Vehicle): void {
   tr.pos.set(kx - sa * SEMI_KINGPIN_Z, kz - ca * SEMI_KINGPIN_Z);
   tr.speed = tractor.speed * Math.cos(rel);
   tr.vel.set(sa * tr.speed, ca * tr.speed);
-  syncTrailerState(tractor, tr, tr.pos.x + sa * SEMI_TRAILER_AXLE_Z, tr.pos.y + ca * SEMI_TRAILER_AXLE_Z);
+  syncTrailerState(tractor, tr, tr.pos.x + sa * SEMI_TRAILER_AXLE_Z, tr.pos.y + ca * SEMI_TRAILER_AXLE_Z, dt, street);
 }
 
-function syncTrailerState(tractor: Vehicle, tr: Vehicle, axleX: number, axleZ: number): void {
+function syncTrailerState(tractor: Vehicle, tr: Vehicle, axleX: number, axleZ: number, dt: number, street?: StreetTyres): void {
   tr.dir = tractor.dir;
   tr.lane = tractor.lane;
   tr.node = tractor.node;
   tr.braking = tractor.braking;
   tr.stopped = tractor.stopped;
   const pinY = tractor.roadY + tractor.roadGrade * SEMI_FIFTH_Z;
-  const axleY = placeGroundY(axleX, axleZ);
-  tr.onPlaceRoad = axleY !== null;
+  tr.deckLevel = tractor.deckLevel;
+  tr.roadSegS = tractor.roadSegS;
+  const ground = placeGroundY(axleX, axleZ);
+  tr.onPlaceRoad = ground !== null;
+  const axleY = street ? street.trailerHeight(tr,axleX,axleZ,dt,ground) : ground;
   tr.roadGrade = axleY === null ? tractor.roadGrade * Math.cos(tr.angle - tractor.angle)
     : (pinY - axleY) / (SEMI_KINGPIN_Z - SEMI_TRAILER_AXLE_Z);
   tr.roadY = pinY - tr.roadGrade * SEMI_KINGPIN_Z;
-  tr.roadSegS = tractor.roadSegS;
   tr.roadCurv = tractor.roadCurv;
 }
 

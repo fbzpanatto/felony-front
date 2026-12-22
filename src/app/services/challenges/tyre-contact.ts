@@ -4,10 +4,11 @@ import { terrainDrag, terrainGrip } from '../../models/vehicle-longitudinal';
 import { AxleTraction } from '../../models/suspension/axle-traction';
 import { headlessSuspension, type SuspensionPhysics } from '../suspension-physics';
 import type { ChassisSuspension } from '../../models/suspension/chassis';
-import { Ground, TyreResidue, tyreSurface } from './tyre-grip';
+import { defaultTerrain, type TerrainPhysics } from '../terrain-physics';
+import { Ground, TyreResidue } from './tyre-grip';
 import { kerbProfile } from './circuit/circuit-kerbs';
 
-type TyreSample = (x: number, z: number, patch: number) => { height: number; relief?: boolean; support?: number; rise?: number; stripe?: number; finish?: Ground };
+export type TyreSample = (x: number, z: number, patch: number) => { height: number; relief?: boolean; support?: number; rise?: number; stripe?: number; finish?: Ground };
 const PEAK = kerbProfile[2][1];
 
 function tyres(rig: ChassisSuspension) {
@@ -42,6 +43,7 @@ function loseContact(w: Tyre): void {
 export class TyreContact extends AxleTraction {
   readonly wheels: Tyre[];
   readonly suspension: ChassisSuspension;
+  private readonly terrain: TerrainPhysics;
   private readonly physics: SuspensionPhysics;
   grade = 0;
   get heave() { return this.suspension.vibration.heave; }
@@ -49,8 +51,9 @@ export class TyreContact extends AxleTraction {
   get roll() { return this.suspension.vibration.roll; }
   gravel = 0;
 
-  constructor(private readonly car: Vehicle, private readonly sample: TyreSample, private readonly options: { slope?: boolean; suspension?: SuspensionPhysics } = {}) {
+  constructor(private readonly car: Vehicle, private readonly sample: TyreSample, private readonly options: { slope?: boolean; suspension?: SuspensionPhysics; terrain?: TerrainPhysics } = {}) {
     super();
+    this.terrain = options.terrain ?? defaultTerrain;
     this.physics = options.suspension ?? headlessSuspension;
     this.suspension = this.physics.mount(car);
     this.suspension.reset();
@@ -80,7 +83,7 @@ export class TyreContact extends AxleTraction {
       const z = car.pos.y - sin * w.x + cos * w.z;
       const { height, relief, rise = 0, support = rise, stripe = -1, finish = Ground.Asphalt } = sample(x, z, w.patch);
       const { point, residue } = w;
-      const surface = tyreSurface(finish);
+      const surface = this.terrain.material(finish);
       w.distance = surface.loose || residue.grass || residue.soil ? Math.hypot(x - point.x, z - point.z) : 0;
       point.x = x;
       point.z = z;
@@ -93,7 +96,7 @@ export class TyreContact extends AxleTraction {
       excite(w, rise, stripe, speed, dt);
       const residual = height - support - car.roadY - w.z * car.roadGrade;
       w.wheel.road = support + (relief ? clamp(residual, -.12, .12) : 0);
-      w.wheel.surface(speed, dt, !surface.loose ? 0 : finish === Ground.Grass ? .005 : .008);
+      w.wheel.surface(speed, dt, surface.roughness);
     }
     this.physics.step(car, dt);
     for (const w of wheels) {
@@ -104,7 +107,7 @@ export class TyreContact extends AxleTraction {
         this.addWheel(w, 0, 0);
         continue;
       }
-      const surface = tyreSurface(finish);
+      const surface = this.terrain.material(finish);
       if (w.distance > 0) residue.roll(w.distance, finish);
       const load = w.axleShare * .5 * support;
       const shock = Math.max(w.hit, Math.min(1, Math.abs(wheel.hubSpeed) / 1.5));

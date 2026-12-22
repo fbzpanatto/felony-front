@@ -24,7 +24,7 @@ export interface VehicleControls {
   selfAlign?: boolean;
 }
 
-export type WheelFinish = 'asphalt' | 'paving' | 'grass';
+export type WheelFinish = 'asphalt' | 'paving' | 'grass' | 'soil' | 'gravel' | 'paint' | 'kerb' | 'runoff';
 
 export interface VehicleDriveAdapter {
   readonly road?: RoadForces;

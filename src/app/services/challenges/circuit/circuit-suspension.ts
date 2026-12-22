@@ -33,7 +33,7 @@ export class CircuitSuspension {
 
   update(): void {
     const { wheels, car, pavement } = this;
-    if (wheels.length < 2) return;
+    if (wheels.length < 2 || car.suspension?.inFlight) return;
     const sin = Math.sin(car.angle), cos = Math.cos(car.angle);
     const bike = car.spec.cls === 'bike';
     let base = 0, bank = 0, grade = 0;

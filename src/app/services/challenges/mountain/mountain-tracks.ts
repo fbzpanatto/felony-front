@@ -13,11 +13,11 @@ export const tracks = {
 export type ChallengeMode = 'drift' | 'rally';
 export const rallyTracks: ReadonlySet<DriftTrack> = new Set(['fafe']);
 
-/** Client and server replay must build the same run: gravel grip and jumps on rally stages. */
+/** Client and server replay must build the same run: gravel grip on rally stages. */
 export function runSurface(track: DriftTrack): RunSurface {
-  return rallyTracks.has(track) ? { offroad: CONFIG.OFFROAD_GRAVEL, jumps: true } : {};
+  return rallyTracks.has(track) ? { offroad: CONFIG.OFFROAD_GRAVEL } : {};
 }
-export interface RunSurface { offroad?: number; jumps?: boolean }
+export interface RunSurface { offroad?: number }
 
 export type DriftTrack = keyof typeof tracks;
 type PackTrack = Exclude<DriftTrack, 'sp123'>;

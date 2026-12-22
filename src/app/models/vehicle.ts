@@ -356,13 +356,13 @@ export class Vehicle {
     if (!this.suspension?.contactDriven) adapter = headlessSuspension.standaloneStep(this, dt, adapter);
     if (this.impactSliding) {
       this.reverseTurn.reset();
-      return stepImpactSlide(this, dt, adapter?.canMove);
+      return stepImpactSlide(this, dt, adapter);
     }
     if (adapter?.road && !adapter.road.frontGrip && !adapter.road.rearGrip) return this.physics.coast(this, dt, adapter);
     stepSpin(this, dt);
     this.push.set(0, 0);
     const wheels = adapter?.wheels ?? this.visuals.wheelContacts;
-    if (this.gutterProbe && this.role === 'player' && dt > 0) {
+    if (this.gutterProbe && dt > 0) {
       (this.gutter ??= new GutterContact()).step(this, this.suspension?.corners ?? wheels, this.gutterProbe, dt);
     } else this.gutter = undefined;
     if (this.reverseTurn.engage(this, ctl)) {

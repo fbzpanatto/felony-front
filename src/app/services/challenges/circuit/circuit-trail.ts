@@ -1,7 +1,7 @@
 import { clamp } from '../../../models/utils';
 import type { Vehicle } from '../../../models/vehicle';
 import type { TyreContact } from '../tyre-contact';
-import { Ground, tyreSurface } from '../tyre-grip';
+import { tyreSurface } from '../tyre-grip';
 import type { CircuitSpray } from './circuit-spray';
 
 function tread(contact: TyreContact) {
@@ -35,8 +35,9 @@ export class CircuitTrail {
     for (const t of tyres) {
       const w = t.wheel;
       const { x, z, height, finish } = w.point;
-      const loose = power > 0 && !airborne && Number.isFinite(x) && tyreSurface(finish).loose;
-      const soil = finish === Ground.Soil || finish === Ground.Gravel;
+      const surface = tyreSurface(finish);
+      const loose = power > 0 && !airborne && Number.isFinite(x) && surface.loose;
+      const soil = surface.dust;
       const entry = loose && (!t.active || t.soil !== soil);
       t.active = loose;
       t.soil = soil;

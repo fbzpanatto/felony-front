@@ -13,6 +13,7 @@ import { ChunkMesh, Chunk } from './city/chunk-mesh';
 import { PILOT_REMAP } from './city/pilot-remap';
 import { ChunkStreaming } from './city/streaming';
 import { CityCollision } from './city/city-collision';
+import type { WheelFinish } from '../models/vehicle-physics';
 import { organicSurfaceContains, organicSurfaceY, type DistrictSurface } from '../models/organic-district-surfaces';
 import type { OrganicChunkFeed, OrganicChunkInspection } from './city/chunk-feed';
 import type { DriveWorld, PreviewWorld } from './city/drive-world';
@@ -35,7 +36,6 @@ import { sp070ExitX } from './places/sp070/sp070-road';
 import { placeBuckets } from './places/sp070/sp070-sites-mesh';
 import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../models/world-descriptor';
 
-import { walkHeight } from './places/campos-town/girardi-walk';
 import { TyreContactService } from './challenges/tyre-contact.service';
 
 export interface ServiceZone { type: 'safe' | 'repair' | 'home'; x: number; z: number; r: number }
@@ -226,14 +226,11 @@ export class CityService {
     return (!!this.street && this.street.ground.sample(x, z) && this.street.ground.isRoad) || !!this.roadAt(x,z)?.onRoad(x, z);
   }
 
-  wheelSurface(x: number, z: number): { y: number; absoluteY?: boolean; grass: boolean; finish: DistrictSurface['finish'] } {
+  wheelSurface(x: number, z: number, previousY?: number): { y: number; absoluteY?: boolean; grass: boolean; finish: WheelFinish } {
     if (this.campos) {
-      const road = this.roadAt(x,z);
-      const paved = !!road?.onRoad(x,z);
-      const walk = !paved && road && 'origin' in road && road.pack.manifest.place === 'campos-town' &&
-        walkHeight(x - road.origin.x, z - road.origin.z) !== undefined;
-      return { y: road?.groundY(x,z) ?? 0, absoluteY: true, grass: !paved && !walk,
-        finish: paved ? 'asphalt' : walk ? 'paving' : 'grass' };
+      const surface = this.roadAt(x,z)?.wheelSurface(x,z,this.tyres.terrain,previousY);
+      const finish = surface?.finish ?? 'grass';
+      return { y: surface?.y ?? 0, absoluteY: true, grass: this.tyres.terrain.material(this.tyres.terrain.ground(finish)).loose, finish };
     }
     const cx = Math.round(x / CONFIG.CHUNK), cz = Math.round(z / CONFIG.CHUNK);
     const data = this.chunks.get(`${cx},${cz}`)?.group.userData;

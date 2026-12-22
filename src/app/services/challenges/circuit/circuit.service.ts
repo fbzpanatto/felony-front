@@ -25,7 +25,6 @@ import { loadCircuit } from './circuit-pack';
 import { circuitVehicles } from './circuit-vehicles';
 import { circuitStage, type CircuitStage } from './circuit-stage';
 import { CircuitSuspension } from './circuit-suspension';
-import { TyreEffects } from '../tyre-effects';
 import { LAPS, LapTimer, circuitTick, type LapRecord } from './lap-timer';
 
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
@@ -75,7 +74,7 @@ export class CircuitService {
   private run?: DriftRun;
   private rider?: RaceRider;
   private suspension?: CircuitSuspension;
-  private readonly effects = new TyreEffects();
+  private readonly effects = this.tyres.effects.create();
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private timer?: LapTimer;
   private readonly keys: Record<string, boolean> = {};
@@ -209,7 +208,8 @@ export class CircuitService {
         const laps = timer.laps.length;
         const key = encodeKeys(this.keys);
         circuitTick(stage.route, run, timer, key);
-        this.effects.step(CONFIG.FIXED_DT, quality);
+        this.effects.step(CONFIG.FIXED_DT, quality, run.flight.airborne);
+        this.tyres.effects.landing(run.flight.landing, this.audio, this.graphics);
         if (run.contact) {
           for (const w of run.contact.wheels) {
             if (w.hit > .08) this.audio.kerb(w.hit, w.x, w.front);

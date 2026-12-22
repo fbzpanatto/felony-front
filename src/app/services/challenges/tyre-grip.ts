@@ -1,12 +1,12 @@
 // The survey codes through Water follow tools/places/interlagos/raster.py.
 export const enum Ground { None, Asphalt, Paved, Runoff, Paint, Kerb, Grass, Soil, Tree, Building, Water, Gravel }
 
-const pavement = { grip: 1, drag: 0, loose: false };
-const paved = { grip: .84, drag: .36, loose: false };
-const painted = { grip: .74, drag: .62, loose: false };
-const gravel = { grip: 1, drag: 0, loose: true };
-const grass = { grip: .34, drag: 2.35, loose: true };
-const soil = { grip: .43, drag: 3, loose: true };
+const pavement = { grip: 1, drag: 0, loose: false, dust: false, roughness: 0 };
+const paved = { grip: .84, drag: .36, loose: false, dust: false, roughness: 0 };
+const painted = { grip: .74, drag: .62, loose: false, dust: false, roughness: 0 };
+const gravel = { grip: 1, drag: 0, loose: true, dust: true, roughness: .008 };
+const grass = { grip: .34, drag: 2.35, loose: true, dust: false, roughness: .005 };
+const soil = { grip: .43, drag: 3, loose: true, dust: true, roughness: .008 };
 
 export function tyreSurface(ground: Ground) {
   switch (ground) {

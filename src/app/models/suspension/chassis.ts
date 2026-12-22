@@ -14,6 +14,7 @@ export class ChassisSuspension {
   private standalone?: AxleTraction;
   private spec;
   private airborne = false;
+  get inFlight(): boolean { return this.airborne; }
   private landing = 0;
   contactDriven = false;
   longitudinal = 0;

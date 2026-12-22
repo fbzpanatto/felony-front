@@ -338,7 +338,7 @@ export class GameLoopService extends GameSession {
     if (!this.onFoot && this.player.type === 'semi' && !this.player.trailer && this.player.speed < 0) {
       for (const c of this.traffic.list()) if (c.isTrailer && !c.tractor) stopAtHitchLimit(this.player, c);
     }
-    followTrailer(this.player);
+    if (this.player.trailer) followTrailer(this.player,dt,this.city.tyres.street);
     this.player.syncMesh(this.vehicleFactory.lampMatTail, this.vehicleFactory.lampMatBrake, dt);
     this.driving.syncNitro();
     updateHydraulics(this.player, this.bindings.keys, !this.onFoot && this.state === 'PLAYING', dt);

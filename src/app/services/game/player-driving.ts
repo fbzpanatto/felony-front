@@ -1,4 +1,4 @@
-import { TyreEffects } from '../challenges/tyre-effects';
+import type { TyreEffects } from '../challenges/tyre-effects';
 import { streetSurface } from './street-tyres';
 import { renderedYaw } from '../graphics/render-interpolator';
 import { fireNitroExhaust } from './nitro-exhaust';
@@ -18,7 +18,7 @@ export type { VehicleControls as DriveInput } from '../../models/vehicle-physics
 
 export class PlayerDriving extends DriveControls {
   private readonly hit: WorldHit;
-  private readonly effects = new TyreEffects();
+  private readonly effects: TyreEffects;
   private readonly pavement = { height: (x: number, z: number) => this.wheelSurface(x,z).y };
 
   constructor(
@@ -31,6 +31,7 @@ export class PlayerDriving extends DriveControls {
   ) {
     super();
     this.hit = new WorldHit(city);
+    this.effects = city.tyres.effects.create();
   }
 
   readInput(dt: number): void {
@@ -57,7 +58,7 @@ export class PlayerDriving extends DriveControls {
     player['speedMult'] = this.speedMultiplier(player);
     player['limiter'] = this.host.stealthMode;
     // T04: apoio (viaduto/solo) antes do passo para o declive agir na aceleração.
-    updateVehicleSupport(player);
+    if (!player.suspension?.inFlight) updateVehicleSupport(player);
     player.groundAt ??= this.hit.groundFor(player);
     const terrain = this.city.tyres.street.step(this.city, player, dt);
     this.effects.attach(this.graphics.scene, player, terrain.road, this.pavement);
@@ -66,13 +67,15 @@ export class PlayerDriving extends DriveControls {
     const steer = this.input.steer;
     if (player.flatTires) this.input.steer = Math.max(-1, Math.min(1, steer + player.tirePull));
     const distance = player.step(dt, this.input, true, player.roadGrade, terrain);
-    this.effects.step(dt, this.gameState.quality());
     this.input.steer = steer;
     if (player.gutter?.impact) {
       this.audio.gutter(player.gutter.impact);
       this.graphics.addShake(.08 * player.gutter.impact);
     }
     updateVehicleSupport(player);
+    this.city.tyres.street.settle(player, dt);
+    this.effects.step(dt, this.gameState.quality(), terrain.flight.airborne);
+    this.city.tyres.effects.landing(terrain.flight.landing, this.audio, this.graphics);
     if (!player.temporaryPolice) this.host.distance += distance;
 
     this.graphics.fxY = player.roadY;
@@ -136,7 +139,7 @@ export class PlayerDriving extends DriveControls {
   }
 
   readonly wheelSurface = (x: number, z: number) => {
-    const { finish, height } = streetSurface(this.city, this.host.player, x, z);
+    const { finish, height } = streetSurface(this.city, this.host.player, x, z, this.city.tyres.terrain);
     return this.city.tyres.surface(finish, height);
   };
 

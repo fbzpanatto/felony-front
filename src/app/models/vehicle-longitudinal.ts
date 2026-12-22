@@ -93,7 +93,8 @@ export class VehicleLongitudinal {
     const spaceBrake = ctl.handbrake && road?.rearGrip !== 0 && !vehicle.usesDriftBrake;
     const driveGrip = (road?.driveGrip ?? 1) * (vehicle.gutter?.grip ?? 1);
     let a = 0;
-    vehicle.braking = spaceBrake || (!!ctl.brake && vehicle.speed > 0.4);
+    const brakeOnly = ctl.reverseThrottle === 0 && !!ctl.brake;
+    vehicle.braking = spaceBrake || (!!ctl.brake && vehicle.speed > (brakeOnly ? 0 : .4));
 
     if (spaceBrake) {
       a -= speedSign * baseBrake * grip * (road?.rearGrip ?? 1) * (isBike ? .30 : 1);
@@ -166,7 +167,7 @@ export class VehicleLongitudinal {
     if (road && vAbs > .05) a -= speedSign * road.drag;
     const before = vehicle.speed;
     vehicle.speed += a * dt;
-    if (spaceBrake && before * vehicle.speed <= 0) vehicle.speed = 0;
+    if ((spaceBrake || brakeOnly) && before * vehicle.speed <= 0) vehicle.speed = 0;
 
     const accelReal = (vehicle.speed - before) / dt;
     updatePitch(vehicle, accelReal, ctl.throttle);
