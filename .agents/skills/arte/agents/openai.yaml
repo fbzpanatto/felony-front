@@ -1,0 +1,4 @@
+interface:
+  display_name: "ARTE"
+  short_description: "Direção de arte Anime do Felony Grid"
+  default_prompt: "Use $arte para orientar a criação ou revisão visual no estilo Anime do Felony Grid com base no código do jogo."

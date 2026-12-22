@@ -73,6 +73,7 @@ export class DriveSky {
     dome.visible = top > 0;
     const u = material.uniforms;
     const corridor = this.skyArt.prepare(camera, dome, challenge, !!direct);
+    if (this.skyArt.city) strength = 0;
     ridgeOrigin(u['skyOrigin'].value, challenge);
     if (direct) u['skyOrigin'].value.z += this.skyArt.valleyShift;
     if (direct && this.directPower !== undefined) {

@@ -48,10 +48,12 @@ export class GutterContact {
       const drop = Math.min(depth, last + (rate - .5*G*dt)*dt);
       this.drops[i] = drop;
       this.rates[i] = drop < depth ? rate : 0;
+      const spring = car.suspension?.corners[i]?.wheel;
+      if (car.suspension?.contactDriven && spring && !spring.normalForce) continue;
       const transfer = Math.min(.65, Math.abs(car.speed*car.speed*Math.tan(car.steer)/car.wheelbase)/G*.38);
       const load = (1 - Math.sign(x*car.steer)*transfer)/count;
       if (drop < depth) {
-        this.grip -= load;
+        if (!car.suspension?.contactDriven) this.grip -= load;
         continue;
       }
       const slope = run > 0 && run < GUTTER.ramp ? Math.sign(GUTTER.width/2-hit.offset)*GUTTER.depth/GUTTER.ramp : 0;
@@ -62,7 +64,7 @@ export class GutterContact {
       const reaction = load * (G*slope - Math.sign(crossSpeed)*damping);
       this.lateral += reaction*across;
       this.longitudinal += reaction*along;
-      this.grip -= load * (.06 + .24*Math.min(1,impact/3));
+      if (!car.suspension?.contactDriven) this.grip -= load * (.06 + .24*Math.min(1,impact/3));
     }
     this.grip = Math.max(0, this.grip);
     if (this.impact) this.cooldown = .09;

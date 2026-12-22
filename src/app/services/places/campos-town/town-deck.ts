@@ -28,6 +28,7 @@ export class TownDeck {
   }
 
   private readonly surfaces: RoadSurfaceIndex[] = [];
+  private readonly walks: RoadSurfaceIndex[] = [];
 
   *addSurface(geometry: BufferGeometry, asphalt: Color) {
     const colors = geometry.getAttribute('color');
@@ -35,11 +36,17 @@ export class TownDeck {
     const surface = new RoadSurfaceIndex(geometry.getAttribute('position'), geometry.index!);
     yield* surface.build(i => colors.getX(i) === r && colors.getY(i) === g && colors.getZ(i) === b);
     this.surfaces.push(surface);
+    const uv = geometry.getAttribute('uv');
+    if (!uv) return;
+    // Road mesh UV bands 5–6 and 7–8 are the kerb top and the sidewalk, including driveway slopes.
+    const walk = new RoadSurfaceIndex(geometry.getAttribute('position'), geometry.index!);
+    yield* walk.build(i => uv.getY(i) >= 5 && uv.getY(i) <= 8);
+    this.walks.push(walk);
   }
 
-  pavementY(x: number, z: number, ceiling = Infinity): number {
+  pavementY(x: number, z: number, ceiling = Infinity, walk = false): number {
     let y = -Infinity;
-    for (const surface of this.surfaces) y = Math.max(y, surface.localHeight(x,z,undefined,ceiling));
+    for (const surface of walk ? this.walks : this.surfaces) y = Math.max(y, surface.localHeight(x,z,undefined,ceiling));
     return y;
   }
 

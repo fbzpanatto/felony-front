@@ -14,24 +14,23 @@ import { terrainCover } from '../../graphics/land-cover';
 import { forestTerrain } from '../campos-town/forest-frame';
 import { onChunkView } from '../../graphics/chunk-view-cull';
 import { pavementFinish } from './pavement-finish';
+import { grassBank, illustrateGravel, openVerges, RALLY_LABEL } from './rally-gravel';
 import { GuardBeam, serraBeam } from './guard-beam';
 import { bridgeBarrier, kerb, kerbFace, sidewalk, streetHeight, walk, type EdgePaint, type StripCut, type WalkAccess } from './road-border';
 import type { GuardPost } from './guard-post';
-import { highwayTrees, mountainTrees, type MountainForest } from '../campos-town/mountain-forest';
+import { fafeLandscape, fafeMeadow, roadside, woodland } from './fafe-landscape';
+import { highwayTrees, mountainTrees, rallyTrees, type MountainForest } from '../campos-town/mountain-forest';
 import { ForestPlanting } from '../campos-town/forest-planting';
 import { forestSector } from '../campos-town/forest-sector';
 import { FlatPavement } from './flat-pavement';
 import * as THREE from 'three';
 import { bankSoilWeight, EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RealRoad, type RoadSection, type roadChunks } from './real-road';
 import { roadLandscapeSteps, type RoadRect } from './road-landscape';
-
 const STEP = 4;
 export { STEP as TERRAIN_STEP };
 // The city exit arm overlaps the first metres of the lead at the same height: the highway asphalt must win.
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, ...ROAD_DEPTH });
-
 export type EdgeSkip = (section: RoadSection, side: -1 | 1) => boolean;
-
 export function surface(vertices: number[], indices: number[], colors: number[], materials = material) {
   return drain(surfaceSteps(vertices,indices,colors,materials));
 }
@@ -148,6 +147,7 @@ export function* roadTerrain(road: Pick<RealRoad, 'heightAt' | 'sample' | 'terra
 
 const highway = pavementFinish(material);
 const serraHighway = pavementFinish(material, true);
+const rallyGravel = pavementFinish(material, true, true);
 const asphalt = new THREE.Color(0x45494a), shoulder = new THREE.Color(0x82796b);
 const gutterBank = new THREE.Color(0xa6a39c), channel = new THREE.Color(0x696660);
 const white = new THREE.Color(0xe7e3d6), yellow = new THREE.Color(0xf1bf50), concrete = new THREE.Color(0x868783);
@@ -192,7 +192,7 @@ function bandEdge(radius: number, n: number, divisions: number, bands: number) {
   return (2*column/divisions - 1)*radius;
 }
 
-export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly number[], skipEdge?: EdgeSkip,
+export function* pavementSteps(road: Pick<RealRoad, 'sections'> & { vergeWidth?: number }, spans: readonly number[], skipEdge?: EdgeSkip,
   streets?: {
     access?: WalkAccess;
     edgeLine?: (s: RoadSection, side: -1 | 1) => EdgePaint;
@@ -202,7 +202,7 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     level?: (x: number, z: number, near?: number) => number;
     flatWalk?: boolean;
     stripe?: (section: RoadSection, offset: number) => boolean;
-  }) {
+  }, gravel = false) {
   const beam = new GuardBeam();
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
   const finish: number[] | undefined = streets ? undefined : [];
@@ -288,8 +288,8 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     }
     function verge(side: -1 | 1) {
       if (streets && skipEdge?.(a,side)) return;
-      const x = side*a.radius, z = side*b.radius;
-      const edge = side*RAIL_OFFSET;
+      const x = side*a.radius, z = side*b.radius, edge = side*(road.vergeWidth ?? RAIL_OFFSET);
+      if (gravel) grassBank(a, b, edge, strip, shoulder);
       if (!((a.gutters ?? 0) & (side < 0 ? 1 : 2))) {
         if (side < 0) strip(x+edge,x,z+edge,z,shoulder);
         else strip(x,x+edge,z,z+edge,shoulder);
@@ -317,7 +317,7 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
         paintPair(a, streets.edgeLine(a,side), side);
         paintPair(b, streets.edgeLine(b,side), side);
         indices.push(k, k+2, k+1, k+1, k+2, k+3);
-      } else {
+      } else if (!gravel) {
         const p = side * (a.radius - EDGE_INSET), q = side * (b.radius - EDGE_INSET);
         strip(p - .07, p + .07, q - .07, q + .07, white, .025);
       }
@@ -339,7 +339,7 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
         strip(outerA, outerA, outerB, outerB, shoulder, side > 0 ? 0 : -1, side > 0 ? -1 : 0);
       }
     }
-    for (let lane = 1; lane < a.layout.lanes; lane++) {
+    for (let lane = 1; lane < (gravel ? 1 : a.layout.lanes); lane++) {
       const opposing = lane === a.layout.travelLanes;
       if (streets && !opposing && Math.floor(a.meters / 4) % 2) continue;
       const p = a.divider + (lane - a.layout.travelLanes) * laneWidth;
@@ -449,19 +449,21 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip, forest?: MountainForest, post?: GuardPost,
   origin: SerraOrigin | undefined = forest?.origin): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
-  const mountain = label === 'SP-123' || label === 'Rota 33';
+  const rally = label === RALLY_LABEL, mountain = rally || label === 'SP-123' || label === 'Rota 33' || label === 'SC-390';
   const illustrated = mountain || label === 'SP-070';
-  const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials, mountain));
+  const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials, mountain), rally ? roadside : undefined);
   yield;
   const local = chunks.spans.get(key);
-  const plants = forest && new ForestPlanting(forest.assets.groundCover, forest.highway);
-  const trees = plants && (forest?.highway ? highwayTrees(plants) : mountainTrees(plants, forest?.origin));
+  const plants = forest && new ForestPlanting(forest.assets.groundCover, forest.highway, rally);
+  const trees = plants && (forest?.highway ? highwayTrees(plants) : rally ? rallyTrees(plants) : mountainTrees(plants, forest?.origin));
+  skipEdge ??= rally ? openVerges : undefined;
   const root = forest?.root ?? tile;
-  const landscape = yield* roadLandscapeSteps(road, rect, ground.floor, local ?? [], materials, skipEdge, undefined, trees, undefined, plants,
-    post ?? forest?.assets.guardPost, illustrated ? root : undefined);
+  const landscape = yield* roadLandscapeSteps(road, rect, ground.floor, local ?? [], materials, skipEdge,
+    rally ? woodland : undefined, trees, undefined, plants, post ?? forest?.assets.guardPost, illustrated ? root : undefined);
+  if (rally) fafeLandscape(landscape, road, rect, ground.floor, plants);
   roadView(root, ground.mesh);
   landscapeView(root, landscape);
-  if (illustrated && local?.length && forest) {
+  if (illustrated && !rally && local?.length && forest) {
     yield;
     (yield* bankCoverSteps(road, local, ground.floor)).attach(root, forest.assets, mountain ? true : 'anime-only');
     yield;
@@ -472,18 +474,20 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   tile.add(ground.mesh, landscape);
   if (illustrated) {
     if (label === 'SP-123' && inSerraPilot(rect, origin)) yield* mountSerraPilot(root, tile, rect, road, local, ground, STEP, origin);
+    else if (rally) fafeMeadow(root, ground.mesh);
     else mountSerraMeadow(root, ground.mesh, origin);
     yield* mountSlopeGrass(root, { road, rect, floor: ground.floor, origin });
   }
   yield;
   if (local) {
-    const pavedRoad = yield* pavementSteps(road, local, skipEdge);
-    if (illustrated) illustratePavement(root, pavedRoad);
+    const pavedRoad = yield* pavementSteps(road, local, skipEdge, undefined, rally);
+    if (rally) illustrateGravel(root, pavedRoad, rallyGravel, road);
+    else if (illustrated) illustratePavement(root, pavedRoad);
     pavedRoad.castShadow = true;
     roadView(root, pavedRoad);
     tile.add(pavedRoad);
   }
-  for (const { section, km } of kilometerSigns(chunks).get(key) ?? []) tile.add(kilometerSign(section, km, label));
+  for (const { section, km } of rally ? [] : kilometerSigns(chunks).get(key) ?? []) tile.add(kilometerSign(section, km, label));
   return tile;
 }
 

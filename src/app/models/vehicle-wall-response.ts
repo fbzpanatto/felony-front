@@ -15,7 +15,7 @@ export function applyWallResponse(vehicle: Vehicle, n: Vector2, dt: number, slid
   let vt = vehicle.vel.x * tx + vehicle.vel.y * tz;
   const grazing = slide && Math.abs(vt) > impact;
   const velMag = slide ? Math.hypot(vehicle.vel.x, vehicle.vel.y) : 0;
-  if (grazing) alignToWall(vehicle, tx, tz, dt);
+  if (grazing) alignToWall(vehicle, tx, tz, dt, Math.abs(vt) * dt);
 
   if (firstTouch) {
     const e = slide ? 0 : 0.685 * Math.exp(-0.1677 * impact);
@@ -43,8 +43,10 @@ export function applyWallResponse(vehicle: Vehicle, n: Vector2, dt: number, slid
   }
 }
 
-function alignToWall(vehicle: Vehicle, tx: number, tz: number, dt: number): void {
+function alignToWall(vehicle: Vehicle, tx: number, tz: number, dt: number, travel: number): void {
   const fx = Math.sin(vehicle.angle);
   const fz = Math.cos(vehicle.angle);
-  vehicle.angle += (tx * fz - tz * fx) * Math.sign(tx * fx + tz * fz) * Math.min(1, CONFIG.WALL_ALIGN * dt);
+  const turn = (tx * fz - tz * fx) * Math.sign(tx * fx + tz * fz) * Math.min(1, CONFIG.WALL_ALIGN * dt);
+  const limit = travel / vehicle.halfLen;
+  vehicle.angle += clamp(turn, -limit, limit);
 }

@@ -1,7 +1,7 @@
 import { CONFIG } from './constants';
 import { clamp } from './utils';
 import type { Vehicle } from './vehicle';
-import { rollingResistance, terrainDrag, terrainGrip, type VehicleControls, type VehicleDriveAdapter } from './vehicle-physics';
+import { axleGrip, rollingResistance, terrainDrag, terrainGrip, type VehicleControls, type VehicleDriveAdapter } from './vehicle-physics';
 
 const MIN_REVERSE = 20 / 3.6;
 
@@ -43,11 +43,13 @@ export class ReverseTurn {
 
   step(car: Vehicle, ctl: VehicleControls, dt: number, grade: number, offroad: number, adapter?: VehicleDriveAdapter): number {
     const speed = car.vel.length();
-    const grip = terrainGrip(offroad) * (car.gutter?.grip ?? 1);
+    const road = adapter?.road;
+    const base = terrainGrip(offroad) * (car.gutter?.grip ?? 1);
+    const grip = base * axleGrip(road);
     const spec = car.spec;
     const steering = -this.direction * ctl.steer;
     const catching = this.rotation > Math.PI - .85;
-    const torque = catching ? 0 : this.agility * Math.min(1, speed / MIN_REVERSE) * (1.4 + 3.2 * steering);
+    const torque = catching ? 0 : (road?.frontGrip ?? 1) * this.agility * Math.min(1, speed / MIN_REVERSE) * (1.4 + 3.2 * steering);
     if (catching && !this.catchRate) this.catchRate = this.rate;
     const damping = catching ? (.65 + .83 * this.catchRate) * (1 + .27 * ctl.throttle - .4 * steering)
       : .58 + .45 * grip + Math.max(0, -steering) * 2;
@@ -57,15 +59,15 @@ export class ReverseTurn {
     const fx = Math.sin(angle), fz = Math.cos(angle);
 
     // Project existing momentum onto the rotating axes so crossing 90 degrees never flips velocity.
-    const drag = rollingResistance(speed) + terrainDrag(offroad, spec.offroadMult, speed);
+    const drag = rollingResistance(speed) + terrainDrag(offroad, spec.offroadMult, speed) + (road?.drag ?? 0);
     const keep = Math.max(0, 1 - dt * drag / Math.max(speed, .01));
     const forward = (car.vel.x * fx + car.vel.y * fz) * keep;
     const lateral = (car.vel.x * fz - car.vel.y * fx) * keep;
     const recovery = clamp((this.rotation - 2.5) / .65, 0, 1);
     const friction = (spec.driftGrip * .22 + recovery ** 2 * spec.grip) * grip;
-    const side = lateral * Math.exp(-friction * dt) + (car.gutter?.lateral ?? 0) * dt;
+    const side = lateral * Math.exp(-friction * dt) + ((car.gutter?.lateral ?? 0) + (road?.lateral ?? 0)) * dt;
     const brake = Math.min(Math.max(0, forward), ctl.brake * spec.brake * grip * dt);
-    const thrust = ctl.throttle * spec.accel * grip;
+    const thrust = ctl.throttle * spec.accel * base * (road?.driveGrip ?? 1);
     const along = forward - brake + (thrust - 9.81 * grade + (car.gutter?.longitudinal ?? 0)) * dt;
     const vx = fx * along + fz * side, vz = fz * along - fx * side;
     const x = car.pos.x + vx * dt, z = car.pos.y + vz * dt;

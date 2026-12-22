@@ -48,7 +48,7 @@ export class ThreePointTurn {
     }
     const distance = (remaining - Math.PI + this.ends[this.leg - 1]!) * car.wheelbase / Math.tan(car.spec.steerMax);
     const brake = 0.85 * (this.reversing ? car.spec.accel : car.spec.brake);
-    const stop = this.leg < 3 && distance <= 0.08 + v * v / (2 * brake);
+    const stop = this.leg < 3 && distance <= 0.08 + v * dt + v * v / (2 * brake);
     if (stop && v < 0.4) this.leg++;
     this.steer = this.reversing ? -side : side;
     const ready = car.steer * this.steer > car.spec.steerMax * 0.9;

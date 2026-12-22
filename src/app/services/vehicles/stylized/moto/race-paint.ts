@@ -3,11 +3,14 @@ import { SUPERBIKE_RACE_PAINTS } from '../../../../models/vehicle-paints';
 
 const materials = new WeakMap<THREE.MeshStandardMaterial, Map<number, THREE.MeshStandardMaterial>>();
 
-export async function loadRaceAtlas(): Promise<THREE.Texture> {
-  const atlas = await new THREE.TextureLoader().loadAsync('assets/cars/superbike/racing.png');
-  atlas.colorSpace = THREE.SRGBColorSpace;
-  atlas.flipY = false;
-  return atlas;
+let raceAtlas: Promise<THREE.Texture> | undefined;
+
+export function loadRaceAtlas(): Promise<THREE.Texture> {
+  return raceAtlas ??= new THREE.TextureLoader().loadAsync('assets/cars/superbike/racing.png').then(atlas => {
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    atlas.flipY = false;
+    return atlas;
+  });
 }
 
 // Project in the original GLB space so steering and lean cannot move the artwork.

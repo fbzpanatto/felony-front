@@ -1,3 +1,4 @@
+import { rallyProfile } from './rally-profile';
 import { CameraHintComponent } from '../hud/camera-hint.component';
 import { driftBreakdown } from './drift-breakdown';
 import { scoreWeights } from '../../services/challenges/drift-score';
@@ -5,14 +6,14 @@ import { DriftPerformanceComponent } from './drift-performance.component';
 import { DriftLeadersComponent } from './drift-leaders.component';
 import { raceTime } from '../../services/challenges/drift-ranking';
 import { CarIconService } from '../../services/car-icon.service';
-import { driftCars, driftStats } from '../../services/challenges/drift-setup';
+import { driftStats } from '../../services/challenges/drift-setup';
 import { computeTrueStats } from '../../services/garage/dyno';
 import { tracks } from '../../services/challenges/mountain/mountain-tracks';
 import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
 import { DriftMeterComponent } from '../hud/drift-meter/drift-meter.component';
 import { PauseMenuComponent } from '../hud/pause-menu/pause-menu.component';
 import { GameStateService } from '../../services/game-state.service';
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterRender, computed, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterRender, computed, inject, signal, viewChild } from '@angular/core';
 import { ChallengeService } from '../../services/challenges/challenge.service';
 import { MEDALS, RANK_LIMIT_MS } from '../../services/challenges/course';
 
@@ -32,9 +33,9 @@ export class ChallengesComponent {
   readonly breakdown = computed(() => driftBreakdown(this.game.driftCredit(), this.game.speedCredit(), this.game.timeCredit()));
   readonly limit = RANK_LIMIT_MS;
   readonly medals = MEDALS;
-  readonly setup = this.game.setup;
-  readonly tracks = Object.entries(tracks).map(([id, track]) => ({ id: id as keyof typeof tracks, ...track }));
-  readonly cars = driftCars;
+  get setup() { return this.game.setup; }
+  readonly tracks = computed(() => this.game.modeTracks().map(id => ({ id, ...tracks[id] })));
+  readonly rally = computed(() => this.game.mode() === 'rally');
   readonly attributes = driftStats;
   private readonly icons = inject(CarIconService);
   readonly carIcon = computed(() => {
@@ -46,6 +47,27 @@ export class ChallengesComponent {
     const stats = computeTrueStats(this.game.vehicleSpec());
     return { speed: (stats.trueMaxSpeed * 3.6).toFixed(1), time: Number.isFinite(stats.time100)
       ? stats.time100.toFixed(2).replace('.', ',') + ' s' : '—' };
+  });
+  readonly altitude = signal(false);
+  readonly plan = computed(() => {
+    const survey = this.game.survey();
+    return survey?.stage ? rallyProfile(survey, survey.stage) : null;
+  });
+  readonly stageNote = computed(() => {
+    const stage = this.game.survey()?.stage, km = this.game.roadHud()?.km;
+    if (!stage || km == null) return '';
+    const m = km * 1000;
+    for (const [place, label, start, end] of [
+      ['Vila Pouca', 'Asfalto', ...stage.vila],
+      ['Pereira', 'Salto', stage.pereira, stage.pereira + 30],
+      ['Confurco', 'Asfalto', ...stage.confurco],
+      ['Pedra Sentada', 'Salto', stage.jump, stage.jump + 30],
+    ] as const) {
+      if (m < start - 200 || m > end) continue;
+      const distance = Math.ceil((start - m) / 10) * 10;
+      return place + ' · ' + label + (distance > 0 ? ' em ' + distance + ' m' : '');
+    }
+    return '';
   });
   readonly profile = computed(() => {
     const survey = this.game.survey();

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { Vehicle } from '../../models/vehicle';
+import { headlessSuspension } from '../suspension-physics';
 import { ParticleFx } from './particle-fx';
 import { tireMarkMaterial } from './tire-mark-material';
 
@@ -21,6 +23,29 @@ describe('drift marks', () => {
       expect(color.getHex()).toBe(i % 2 ? 0x925932 : 0x1b1918);
       expect(matrix.elements[4] / matrix.elements[6]).toBeCloseTo(0.2);
     }
+  });
+
+  it('breaks the mark on a lifted tyre and waits for ground travel to resume smoke', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { quad: new THREE.PlaneGeometry() }, mat: { tireMark: tireMarkMaterial() } });
+    fx.setMarkCount(16);
+    const rig = headlessSuspension.mount(new Vehicle('player', 'bavarian', 0));
+    const wheel = rig.wheels[0];
+    spyOn(Math, 'random').and.returnValue(.1);
+    const smoke = spyOn(fx, 'smoke');
+    const mark = spyOn(scene.children[0] as THREE.InstancedMesh, 'setMatrixAt');
+    const move = (z: number) => fx.wheelMarks(0, z, 0, 2, 2, () => ({ y: 0, grass: false }), rig);
+    move(0);
+    wheel.normalForce = 0;
+    move(1);
+    expect(mark).toHaveBeenCalledTimes(3);
+    wheel.normalForce = wheel.setup.staticLoad;
+    move(2);
+    expect(mark).toHaveBeenCalledTimes(6);
+    expect(smoke).toHaveBeenCalledTimes(6);
+    move(3);
+    expect(mark).toHaveBeenCalledTimes(10);
+    expect(smoke).toHaveBeenCalledTimes(10);
   });
 
   it('aligns marks and smoke with the slope under each wheel in Campos', () => {

@@ -13,7 +13,7 @@ Each stage needs explicit human approval tied to a revision and the evidence rev
 
 ## Pilot reference car benchmark
 
-The Porto Norte pilot is the art direction ([Art direction](../art-direction.md)). The pilot reference car (source `.phase-notes/pilot-src/reference-car.js`) is the artistic benchmark and the build model for every new or visually revised procedural vehicle: surfaces, edge treatment, flat-shaded materials, lamp and fascia fit, wheels, and readability in the city. Preserve each vehicle's own silhouette, proportions and parts.
+Apply [ARTE](../../.agents/skills/arte/SKILL.md) for the in-game Anime finish. Use the Porto Norte pilot reference car (source `.phase-notes/pilot-src/reference-car.js`) as the benchmark for procedural vehicle construction, surfaces, edge treatment, flat-shaded materials, lamp and fascia fit, wheels, and readability in the city. Preserve each vehicle's own silhouette, proportions and parts.
 
 Compare against the reference car and, for the city context, against the pilot HTML at the same hour: same pilot daylight, exposure, shadows and screen size. Label bench comparisons as previews and record what was compared, what differs and which views remain missing.
 

@@ -6,6 +6,8 @@ description: >-
 
 # Instalar GLB
 
+Read [ARTE](../arte/SKILL.md) for the Anime finish. Check paint, glazing and lamp response in the game after removing baked lighting.
+
 Use [car-rig](../car-rig/SKILL.md#vehicle-art-direction) for fleet art direction and rig integration. Inspect the registered module before editing. The GLB supplies the body while the rig retains the wheel slots, steering, spinning wheels and lamp references.
 
 The views the Tripo model is generated from, and the Tripo settings, live in [vistas-tripo](../vistas-tripo/SKILL.md); when an install problem traces back to the drawing, add the rule there.

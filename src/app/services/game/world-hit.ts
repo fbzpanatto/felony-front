@@ -3,18 +3,28 @@ import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import type { Vehicle } from '../../models/vehicle';
 import type { CityService } from '../city.service';
-import { placeRoadCollide } from './place-support';
+import { placeRoadCollide, sweepRoad, type RoadBarrier } from './place-support';
 import { streetOverpassCollide } from './street-overpass-support';
 import { onRampApron, viaductCollide } from './vehicle-support';
+import { WallContact } from './wall-contact';
 
 export type WorldHitCity = Pick<CityService, 'collideBuildings' | 'collideSignals' | 'smashProps' | 'isOnRoad' | 'wheelSurface'>;
 
 export const WALL_IMPACT_MIN = 2.0;
 export const FATAL_IMPACT = 38;
 
-export function resolveWallImpact(v: Vehicle, normal: THREE.Vector2, dt: number, damage = true): number {
-  v.wallNormal.copy(normal);
-  const impact = v.resolveWorldCollision(normal, dt, CONFIG.WALL_SLIDE);
+export function roadImpact(rails: RoadBarrier) {
+  const contact = new WallContact();
+  const normal = new THREE.Vector2();
+  return (car: Vehicle, oldX: number, oldZ: number, oldAngle: number): number => {
+    contact.reset(car);
+    if (!sweepRoad(car, rails, normal, oldX, oldZ, oldAngle, contact)) return 0;
+    return resolveWallImpact(car, contact, CONFIG.FIXED_DT);
+  };
+}
+
+function resolveWallImpact(v: Vehicle, contact: WallContact, dt: number, damage = true): number {
+  const impact = contact.resolve(v, dt);
   if (!damage) return impact;
   if (impact <= WALL_IMPACT_MIN) return impact;
   if (impact > FATAL_IMPACT) {
@@ -31,8 +41,8 @@ export function resolveWallImpact(v: Vehicle, normal: THREE.Vector2, dt: number,
 export class WorldHit {
   /** Props broken by the last `resolve` call. */
   smashed = 0;
-  private readonly viaductContact = { structural: false };
-  private readonly n = new THREE.Vector2();
+  private readonly wall = new WallContact();
+  private readonly viaductContact = { structural: false, wall: this.wall };
   private readonly m = new THREE.Vector2();
   private readonly probe = new THREE.Vector2();
 
@@ -43,17 +53,13 @@ export class WorldHit {
     return (x, z) => v.onViaduct || this.city.isOnRoad(x, z, 0) || onRampApron(x, z) ? 0 : CONFIG.SIDEWALK_H;
   }
 
-  surfaceAt(v: Vehicle, x: number, z: number): ReturnType<CityService['wheelSurface']>['finish'] {
-    return v.onViaduct || onRampApron(x, z) ? 'asphalt' : this.city.wheelSurface(x, z).finish;
-  }
-
   /** Curb crossing impact; returns the speed excess over the curb limit (0 when nothing was hit). */
   curb(v: Vehicle): number {
     if (!v.groundAt) return 0;
     const level = v.groundAt(v.pos.x, v.pos.y);
     const crossed = level !== v.curbLevel;
     v.curbLevel = level;
-    if (!crossed || v.onViaduct) return 0;
+    if (!crossed || v.onViaduct || v.suspension?.inFlight) return 0;
     const excess = v.groundSpeed() - CONFIG.CURB_HIT_SPEED;
     if (excess <= 0) return 0;
     if (v.role === 'traffic') v.damage(excess * CONFIG.CURB_DAMAGE);
@@ -64,31 +70,40 @@ export class WorldHit {
   resolve(v: Vehicle, dt: number, oldX = v.pos.x, oldZ = v.pos.y, oldAngle = v.angle): number {
     // T04: on the viaduct only the deck parapets collide; on the ground the curb of the street below does not apply.
     this.smashed = v.onViaduct ? 0 : this.smashProps(v);
-    const hitViaduct = viaductCollide(v, this.n, this.viaductContact) !== null || streetOverpassCollide(v, this.n, this.viaductContact) !== null
-      || placeRoadCollide(v, this.n, this.viaductContact, oldX, oldZ, oldAngle) !== null;
+    this.wall.reset(v);
+    const hitViaduct = viaductCollide(v, this.m, this.viaductContact) !== null || streetOverpassCollide(v, this.m, this.viaductContact) !== null
+      || placeRoadCollide(v, this.m, this.viaductContact, oldX, oldZ, oldAngle) !== null;
     const hitWall = !v.onViaduct && this.offRoadHit(v);
     if (!hitWall && !hitViaduct) return 0;
 
     const exempt = v.role === 'police' && hitViaduct && !hitWall && !this.viaductContact.structural;
-    return resolveWallImpact(v, this.n, dt, !exempt);
+    return resolveWallImpact(v, this.wall, dt, !exempt);
   }
 
   private offRoadHit(v: Vehicle): boolean {
     const fx = Math.sin(v.angle), fz = Math.cos(v.angle);
     const radius = this.useBodyWidth ? v.spec.wid / 2 : v.radius;
     const reach = Math.max(0, v.halfLen - radius);
-    let nx = 0, nz = 0;
+    let hit = false;
     for (let k = -1; k <= 1; k++) {
       const px = v.pos.x + fx * reach * k, pz = v.pos.y + fz * reach * k;
       this.probe.set(px, pz);
-      if (this.city.collideBuildings(this.probe, radius, this.m) !== null) { nx += this.m.x; nz += this.m.y; }
-      if (this.city.collideSignals(this.probe, v.radius, this.m) !== null) { nx += this.m.x; nz += this.m.y; }
+      for (let pass = 0; pass < 4; pass++) {
+        const x = this.probe.x, z = this.probe.y;
+        if (this.city.collideBuildings(this.probe, radius, this.m)) {
+          this.wall.add(this.m, reach * k);
+          hit = true;
+        }
+        if (this.city.collideSignals(this.probe, v.radius, this.m)) {
+          this.wall.add(this.m, reach * k);
+          hit = true;
+        }
+        if (Math.abs(this.probe.x - x) + Math.abs(this.probe.y - z) < 1e-7) break;
+      }
       v.pos.x += this.probe.x - px;
       v.pos.y += this.probe.y - pz;
     }
-    if (nx === 0 && nz === 0) return false;
-    this.n.set(nx, nz).normalize();
-    return true;
+    return hit;
   }
 
   /** Posts and traffic lights give way above the minimum speed: the car keeps going and only loses some momentum. */

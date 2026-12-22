@@ -10,6 +10,8 @@ The four views are the start of a GLB vehicle: image model → four PNGs → Tri
 
 ## From source views to game paint
 
+Read [ARTE](../arte/SKILL.md) for the target in-game look. Keep the source views neutral so the renderer supplies Anime contours, lighting and reflections.
+
 Follow the [vehicle art direction](../car-rig/SKILL.md#vehicle-art-direction). For sports liveries, use Lancia Delta, Escort, Bavarian, Kaido, Nissan 350Z and Flower Esprit as finish references. Keep the user’s intended graphics, hood finish and glass tint in the installation brief. The four source views describe the shape in clean, uniform paint. Apply graphics after UV placement so they stay aligned across panels.
 
 Keep rim lips neutral unless the user explicitly requests colored lips. Record that request for the final wheel material. Keep source rims pale silver. A wing needs visible supports and a clear gap above the deck in the relevant views. Leave the deck evenly lit beneath it.

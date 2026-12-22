@@ -62,16 +62,18 @@ export class TownBarriers {
   }
 }
 
-interface BarrierField {
+export interface BarrierField {
   push(x: number, z: number, radius: number, out: THREE.Vector2): number;
 }
 
-export function resolveBarrier(field: BarrierField, pos: { x: number; y: number }, radius: number, out: THREE.Vector2): boolean {
+export function resolveBarrier(field: BarrierField, pos: { x: number; y: number }, radius: number, out: THREE.Vector2,
+  contact?: { add(n: THREE.Vector2, along: number): void }, along = 0): boolean {
   const x = pos.x, z = pos.y;
   // At an inside bend the first correction can still overlap the next face.
   for (let pass = 0; pass < 4; pass++) {
     const depth = field.push(pos.x, pos.y, radius, out);
     if (depth <= 1e-7) break;
+    contact?.add(out, along);
     pos.x += out.x * depth;
     pos.y += out.y * depth;
   }

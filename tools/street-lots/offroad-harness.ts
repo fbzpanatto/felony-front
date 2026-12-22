@@ -14,6 +14,7 @@ import { organicSurfaceY } from '../../src/app/services/city/organic-district-su
 import { StreetCityChunkSource } from '../../src/app/services/city/organic-street-chunks';
 import { Signals } from '../../src/app/services/city/signals';
 import { ChunkStreaming } from '../../src/app/services/city/streaming';
+import { StreetTyres } from '../../src/app/services/game/street-tyres';
 import { WorldHit, type WorldHitCity } from '../../src/app/services/game/world-hit';
 
 export const MAIN_SEEDS = ['00000000000000000000000000000000', '12345678901234567890123456789012', 'deadbeefdeadbeefdeadbeefdeadbeef'];
@@ -197,18 +198,18 @@ function solidAt(world: World, x: number, z: number, radius: number): boolean {
 }
 
 function runTrial(world: World, lots: boolean, t: Trial): { contact: boolean; invisible: number; penetrations: number } {
-  const hit = new WorldHit(worldHitCity(world, lots));
+  const city = worldHitCity(world, lots);
+  const hit = new WorldHit(city);
   const car = new Vehicle('player', t.type, 0x888888, { variant: 0 });
   car.pos.set(t.x, t.z);
   car.angle = t.heading;
   car.speed = START_SPEED;
   car.vel.set(Math.sin(t.heading) * START_SPEED, Math.cos(t.heading) * START_SPEED);
   car.groundAt = hit.groundFor(car);
-  const terrain = { surfaceAt: (x: number, z: number): WheelFinish => hit.surfaceAt(car, x, z) };
-  const city = worldHitCity(world, false);
+  const tyres = new StreetTyres();
   let contact = false, invisible = 0, penetrations = 0;
   for (let f = 0; f < TRIAL_S / DT; f++) {
-    car.step(DT, CONTROLS, city.isOnRoad(car.pos.x, car.pos.y, 0), 0, terrain);
+    car.step(DT, CONTROLS, true, 0, tyres.step(city, car, DT));
     hit.resolve(car, DT);
     hit.curb(car);
     const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
@@ -270,8 +271,9 @@ export function seedReport(seed: string, mode: ProbeMode): SeedReport {
 
 function steady(type: VehicleType, finish: WheelFinish): number {
   const car = new Vehicle('player', type, 0x888888, { variant: 0 });
-  const terrain = { surfaceAt: (): WheelFinish => finish };
-  for (let f = 0; f < 40 / DT; f++) car.step(DT, CONTROLS, finish === 'asphalt', 0, terrain);
+  const tyres = new StreetTyres();
+  const city = { wheelSurface: () => ({ y: 0, absoluteY: true, grass: finish === 'grass', finish }) };
+  for (let f = 0; f < 40 / DT; f++) car.step(DT, CONTROLS, true, 0, tyres.step(city, car, DT));
   return car.speed;
 }
 

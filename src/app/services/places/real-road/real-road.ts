@@ -36,6 +36,7 @@ export interface RealRoadInput {
   kilometerMarks: readonly (readonly number[])[];
   altitude: (y: number) => number;
   laneWidth?: number;
+  vergeWidth?: number;
   gutters?: boolean;
   firstPavedSpan?: number;
   taperMetersPerLane?: number;
@@ -125,6 +126,7 @@ function* build(input: RealRoadInput) {
   let run = 0;
   const tapers = input.taperMetersPerLane ? laneTapers(input.sections, input.stations, input.taperMetersPerLane) : null;
   const laneWidth = input.laneWidth ?? LANE_WIDTH;
+  const vergeWidth = input.vergeWidth ?? RAIL_OFFSET;
   const layout = points.map((_, i) => {
     const runs = input.sections;
     if (run + 1 < runs.length && i >= runs[run + 1].fromIndex) run++;
@@ -221,8 +223,8 @@ function* build(input: RealRoadInput) {
   const rails = sections.slice(0, -1).map((a, i) => {
     const b = sections[i + 1];
     return [-1, 1].map(side => {
-      const x = a.p.x + side * a.tz * (a.radius + RAIL_OFFSET), z = a.p.z - side * a.tx * (a.radius + RAIL_OFFSET);
-      const dx = b.p.x + side * b.tz * (b.radius + RAIL_OFFSET) - x, dz = b.p.z - side * b.tx * (b.radius + RAIL_OFFSET) - z;
+      const x = a.p.x + side * a.tz * (a.radius + vergeWidth), z = a.p.z - side * a.tx * (a.radius + vergeWidth);
+      const dx = b.p.x + side * b.tz * (b.radius + vergeWidth) - x, dz = b.p.z - side * b.tx * (b.radius + vergeWidth) - z;
       return { x, z, dx, dz, lengthSq: dx * dx + dz * dz };
     });
   });
@@ -287,7 +289,7 @@ function* build(input: RealRoadInput) {
     const sightline = road.height + Math.max(0, clearance - 3) * 0.65;
     const fill = Math.max(0, bed - natural);
     const run = 8 + Math.min(17, fill * 1.6) + 1.6 * Math.sin(x / 12 + z / 17);
-    const blend = road.structure === 'road' ? MathUtils.smoothstep(clearance, RAIL_OFFSET, run) : MathUtils.smoothstep(clearance, 5, 20);
+    const blend = road.structure === 'road' ? MathUtils.smoothstep(clearance, vergeWidth, run) : MathUtils.smoothstep(clearance, 5, 20);
     const base = MathUtils.lerp(bed, Math.min(natural, sightline), blend);
     if (!road.cut || clearance <= 5 || clearance >= 34) return base;
     const crest = 7.5 + 1.2 * Math.sin(x / 8 + z / 11);
@@ -309,7 +311,7 @@ function* build(input: RealRoadInput) {
   }
   function telemetry(x: number, z: number, car?: Vehicle) {
     const road = surfaceSample(x, z);
-    if (road.offset > road.radius + 1) {
+    if (road.offset > road.radius + Math.max(1, vergeWidth)) {
       return car ? { km: null, altitude: altitude(car.roadY), grade: car.roadGrade * 100 } : null;
     }
     const marks = kilometerMarks;
@@ -322,7 +324,7 @@ function* build(input: RealRoadInput) {
       grade: road.grade * 100,
     };
   }
-  return { points, heights, layout, sections, rails, sample, surfaceSample, gutterProbe: measure, support, terrainHeight, telemetry, heightAt, kilometerMarks };
+  return { points, heights, layout, sections, rails, vergeWidth, sample, surfaceSample, gutterProbe: measure, support, terrainHeight, telemetry, heightAt, kilometerMarks };
 }
 
 type Built = ReturnType<typeof build> extends Generator<unknown, infer R, unknown> ? R : never;

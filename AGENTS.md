@@ -30,6 +30,7 @@ Para qualquer alteração que toque em renderização, geometrias, animações o
 - **Atlas PBR:** A topologia e as coordenadas UV (`rect`s) devem ser 100% idênticas para todos os mapas (diffuse, glow, roughness). Nunca recalcule o bin-packing separadamente.
 
 ## Regras do projeto
+- For any new or revised player-facing visual, read [ARTE](.agents/skills/arte/SKILL.md) first. Apply the game's Anime art direction alongside the relevant specialist skill. Link ARTE from future skills that create or review visuals.
 - For an explicit "rodar deploy" request, follow [rodar-deploy](.agents/skills/rodar-deploy/SKILL.md) to commit, merge, push and publish both game repositories.
 - Develop and playtest gameplay changes in Organic City. Confirm the active map in the running game before sharing a test build.
 - To create or refactor a car, use the canonical [car-rig skill](.agents/skills/car-rig/SKILL.md).

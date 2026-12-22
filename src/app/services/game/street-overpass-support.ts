@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BarrierContact } from './wall-contact';
 import { supportAxles } from '../places/real-road/axle-support';
 import type { Vehicle } from '../../models/vehicle';
 import { FLYOVER_BODY_Y, FLYOVER_WALL_M, flyoverToeM, type OverpassSample } from '../../models/world-overpasses';
@@ -70,7 +71,7 @@ function bodyHit(v: Vehicle, p: OverpassSample, out: THREE.Vector2): boolean {
 }
 
 /** Level 1: parapets on the curb lines. Level 0: the ramp body and its abutment faces are solid. */
-export function streetOverpassCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: boolean }): THREE.Vector2 | null {
+export function streetOverpassCollide(v: Vehicle, out: THREE.Vector2, contact?: BarrierContact): THREE.Vector2 | null {
   if (!streetOverpass || v.roadSegS >= 0) return null;
   const fx = Math.sin(v.angle), fz = Math.cos(v.angle), half = v.spec.wid / 2;
   let hit = false;
@@ -79,6 +80,7 @@ export function streetOverpassCollide(v: Vehicle, out: THREE.Vector2, contact?: 
       const px = v.pos.x + fx * v.halfLen * k + fz * half * side, pz = v.pos.y + fz * v.halfLen * k - fx * half * side;
       if (!streetOverpass(px, pz, PROBE) || !PROBE.flyover) continue;
       const touched = v.deckLevel === 1 ? parapetHit(v, PROBE, out) : bodyHit(v, PROBE, out);
+      if (touched) contact?.wall?.add(out, v.halfLen * k, half * side);
       hit ||= touched;
     }
   }

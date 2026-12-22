@@ -1,6 +1,8 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, viewChild, inject, computed } from '@angular/core';
 import { ChallengeService } from './services/challenges/challenge.service';
 import { ChallengesComponent } from './components/challenges/challenges.component';
+import { CircuitComponent } from './components/circuit/circuit.component';
+import { CircuitService } from './services/challenges/circuit/circuit.service';
 import { HudComponent } from './components/hud/hud.component';
 import { MainMenuComponent } from './components/main-menu/main-menu.component';
 import { GameLoopService } from './services/game-loop.service';
@@ -17,13 +19,14 @@ import { loadingFrame } from './services/game/loading-frame';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [ChallengesComponent, HudComponent, MainMenuComponent, LoadingScreenComponent],
+  imports: [ChallengesComponent, CircuitComponent, HudComponent, MainMenuComponent, LoadingScreenComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AppComponent implements AfterViewInit, OnDestroy {
   readonly challenges = inject(ChallengeService);
+  readonly circuit = inject(CircuitService);
   readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('gameCanvas');
 
   private readonly gameLoop = inject(GameLoopService);

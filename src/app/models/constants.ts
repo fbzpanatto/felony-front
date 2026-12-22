@@ -62,8 +62,7 @@ export const CONFIG = {
   OFFROAD_DRAG: 3.2,
   OFFROAD_DRAG_SPEED: 15,
   OFFROAD_SPEED_LOSS: 0.22,
-  OFFROAD_PAVING: 0.27,
-  OFFROAD_GRASS: 0.75,
+  OFFROAD_GRAVEL: 0.5,
   HEAVY_PLAYER_LAUNCH_GAIN: 0.55,
   HEAVY_PLAYER_LAUNCH_END: 15,
   HEAVY_LAUNCH_SPEED: 5,
@@ -114,6 +113,8 @@ export const CONFIG = {
   DRIFT_BREAKAWAY: 0.35,
   DRIFT_SPIN_LOOKAHEAD: 0.12,
   DRIFT_SPIN_MARGIN: 10 * Math.PI / 180,
+  DRIFT_SPIN_HARD: 15 * Math.PI / 180,
+  DRIFT_EDGE_GRACE: 0.4,
   DRIFT_SWING_TIME: 0.30,
   DRIFT_SPIN_DECEL: 9,
   // Traseira mais solta que a de fábrica (pneu de drift, acerto): quanto ganha de tolerância, ângulo e entrada.

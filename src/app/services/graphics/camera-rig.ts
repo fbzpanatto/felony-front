@@ -8,8 +8,8 @@ import { applyIsoFrustum } from './scene-rig';
 import { angleDamp, clamp } from '../../models/utils';
 import { ThreatIndicator, ThreatPoint } from './threat-indicator';
 import { BustMeter } from './bust-meter';
-import { MountainCamera, minimumDriveElevation } from './mountain-camera';
-import { ThirdPersonCamera } from './third-person-camera';
+import { MOUNTAIN_FAR, MountainCamera, minimumDriveElevation } from './mountain-camera';
+import { THIRD_PERSON_FAR, ThirdPersonCamera } from './third-person-camera';
 
 const MIN_CAMERA_ZOOM = 0.30;
 const THREAT_SHIFT_MAX = 7;
@@ -33,6 +33,7 @@ export abstract class CameraRig {
   private readonly showcasePose = { x: 0, z: 0, angle: 0 };
 
   public activeCamera!: THREE.Camera;
+  chaseFar = THIRD_PERSON_FAR;
   protected spawnViewReady = false;
   get spawnCamera(): THREE.Camera | null { return this.spawnViewReady ? this.activeCamera : null; }
   public isoYaw = 0;
@@ -40,7 +41,7 @@ export abstract class CameraRig {
   readonly mountainCameraFollow = signal(true);
   private mountainYaw?: number;
   readonly driveTarget = { value: new THREE.Vector4(0, 0, 0, 0) };
-  private readonly mountainView = new MountainCamera(40, 1, 0.5, 2000);
+  private readonly mountainView = new MountainCamera(40, 1, 0.5, MOUNTAIN_FAR);
   private readonly cameraBack = new THREE.Vector3();
   private mountainBlend = 0;
   private travelYaw = 0;
@@ -427,6 +428,11 @@ export abstract class CameraRig {
     this.camIso.lookAt(this.camFocus.x - renderOrigin.x, fy, this.camFocus.z - renderOrigin.z);
     if (this.thirdPersonWanted && !menu) {
       this.camThirdPerson ??= new ThirdPersonCamera(aspect);
+      const far = driftYaw === undefined ? this.chaseFar : MOUNTAIN_FAR;
+      if (this.camThirdPerson.far !== far) {
+        this.camThirdPerson.far = far;
+        this.camThirdPerson.updateProjectionMatrix();
+      }
       this.camThirdPerson.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset, dt, vx, vz);
       this.setActiveCamera(this.camThirdPerson);
     } else if (driftYaw !== undefined) {

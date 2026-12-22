@@ -12,6 +12,7 @@ import { VehicleFactoryService } from './services/vehicle-factory.service';
 import { TrafficService } from './services/traffic.service';
 import { PoliceService } from './services/police.service';
 import { ChallengeService } from './services/challenges/challenge.service';
+import { CircuitService } from './services/challenges/circuit/circuit.service';
 
 @Component({ selector: 'app-hud', standalone: true, template: 'HUD' }) class HudStub {}
 @Component({ selector: 'app-main-menu', standalone: true, template: '<button>JOGAR</button>' }) class MenuStub {}
@@ -26,6 +27,7 @@ describe('App loading exclusivity', () => {
       { provide: GameStateService, useValue: state },
       { provide: GameLoopService, useValue: { stop: () => {}, collectibles: { picking: signal(false) } } },
       { provide: ChallengeService, useValue: { screen: signal('closed') } },
+      { provide: CircuitService, useValue: { screen: signal('closed') } },
       ...[GraphicsService, CityService, VehicleFactoryService, TrafficService, PoliceService].map(provide => ({ provide, useValue: {} })),
     ] }).overrideComponent(AppComponent, {
       remove: { imports: [HudComponent, MainMenuComponent, LoadingScreenComponent] },

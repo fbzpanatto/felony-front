@@ -1,3 +1,4 @@
+import { headlessSuspension } from '../services/suspension-physics';
 import { repairFinish } from './paint-scuffs';
 import * as THREE from 'three';
 import { VEHICLE_PAINTS } from './vehicle-paints';
@@ -9,13 +10,10 @@ import { GutterContact, type GutterProbe } from './gutter';
 import { VehicleVisuals, type VehicleEngineEffects } from './vehicle-visuals';
 import { DriverProfile, GridNode, PoliceUnitKind, VehicleRole, VehicleSpec, VehicleType } from './types';
 import {
-  VAN_BRAND_PAINTS,
-  TRUCK_LIVERY_COLORS,
-  SEMI_LIVERY_COLORS,
+  VAN_BRAND_PAINTS, TRUCK_LIVERY_COLORS, SEMI_LIVERY_COLORS,
 } from './vehicle-liveries';
 
 export { driftCharacter, driveLaunchFactor, realTopSpeed, rollingResistance, SUSPENSION_TRAVEL } from './vehicle-physics';
-
 
 export interface VehicleOptions {
   police?: boolean;
@@ -204,6 +202,7 @@ export class Vehicle {
   public signalT: number = 0;
   public braking: boolean = false;
   
+  public suspension?: import('./suspension/chassis').ChassisSuspension;
   public pitch: number = 0;
   public roll: number = 0;
   /**
@@ -348,24 +347,26 @@ export class Vehicle {
     return this.visuals.wheelContacts.reduce((reach, { x, z, r }) => Math.max(reach, Math.hypot(x, z) + Math.SQRT2 * r), 0);
   }
 
-  public offroadFraction(isOnRoad: boolean, surfaceAt?: VehicleDriveAdapter['surfaceAt']): number {
-    return this.physics.offroadFraction(this, this.visuals.wheelContacts, isOnRoad, surfaceAt);
+  public offroadFraction(isOnRoad: boolean): number {
+    return this.physics.offroadFraction(this, this.visuals.wheelContacts, isOnRoad);
   }
 
   public step(dt: number, ctl: VehicleControls, isOnRoad: boolean, grade: number = 0, adapter?: VehicleDriveAdapter): number {
     this.driveForce = 0;
+    if (!this.suspension?.contactDriven) adapter = headlessSuspension.standaloneStep(this, dt, adapter);
     if (this.impactSliding) {
       this.reverseTurn.reset();
-      return stepImpactSlide(this, dt, adapter?.canMove);
+      return stepImpactSlide(this, dt, adapter);
     }
+    if (adapter?.road && !adapter.road.frontGrip && !adapter.road.rearGrip) return this.physics.coast(this, dt, adapter);
     stepSpin(this, dt);
     this.push.set(0, 0);
     const wheels = adapter?.wheels ?? this.visuals.wheelContacts;
-    if (this.gutterProbe && this.role === 'player' && dt > 0) {
-      (this.gutter ??= new GutterContact()).step(this, wheels, this.gutterProbe, dt);
+    if (this.gutterProbe && dt > 0) {
+      (this.gutter ??= new GutterContact()).step(this, this.suspension?.corners ?? wheels, this.gutterProbe, dt);
     } else this.gutter = undefined;
     if (this.reverseTurn.engage(this, ctl)) {
-      const offroad = adapter?.offroad ?? this.physics.offroadFraction(this, wheels, isOnRoad, adapter?.surfaceAt);
+      const offroad = adapter?.offroad ?? this.physics.offroadFraction(this, wheels, isOnRoad);
       return this.reverseTurn.step(this, ctl, dt, grade, offroad, adapter);
     }
     return this.physics.step(this, wheels, dt, ctl, isOnRoad, grade, adapter);
@@ -385,6 +386,7 @@ export class Vehicle {
     this.speed = 0;
     this.steer = 0;
     this.lateral = 0;
+    this.suspension?.reset();
     this.pitch = 0;
     this.roll = 0;
     this.vel.set(0, 0);

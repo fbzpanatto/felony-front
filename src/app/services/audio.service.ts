@@ -9,8 +9,10 @@ import { loadMusicSamples, musicStepSeconds, playMusicStep } from './audio/music
 import { EngineInstruments } from './audio/engine-instruments';
 import { ProceduralEngine, supportsProceduralEngine, type ProceduralEngineTelemetry } from './audio/procedural-engine';
 import { PursuitAmbience } from './audio/pursuit-ambience';
-import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playExplosion, playNitroBurst, playWhoosh } from './audio/sfx';
+import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playKerb, playExplosion, playNitroBurst, playTapeSnap, playWhoosh } from './audio/sfx';
 import { playTrafficHorn, playVehicleHorn } from './audio/vehicle-horn';
+import { RallyCrowd, type CrowdSound } from './audio/rally-crowd';
+import { TyreNoise, type TyreSound } from './audio/tyre-noise';
 
 export interface AudioState {
   speed: number;
@@ -47,6 +49,9 @@ export class AudioService {
   private skidGain!: GainNode;
   private skidFilter!: BiquadFilterNode;
   private noiseBuf!: AudioBuffer;
+  private tyres?: TyreNoise;
+  private crowd?: RallyCrowd;
+  private loadingCrowd = false;
   private musicTimer: ReturnType<typeof setInterval> | null = null;
   private musicGain!: GainNode;
   private musicSamples: AudioBuffer | null = null;
@@ -84,6 +89,7 @@ export class AudioService {
    * separado e continua durante a pausa (comportamento já existente).
    */
   aplicarPausa(pausado: boolean): void {
+    if (pausado) this.stopRoadSounds();
     if (pausado === this.pausado) return;
     this.pausado = pausado;
 
@@ -126,6 +132,7 @@ export class AudioService {
    * `setMusicEnabled`: aqui motor, sirene, efeitos e trilha silenciam juntos.
    */
   public setSoundEnabled(enabled: boolean) {
+    if (!enabled) this.stopRoadSounds();
     this.soundEnabled.set(enabled);
     try {
       localStorage.setItem(SOUND_PREF_KEY, String(enabled));
@@ -259,6 +266,39 @@ export class AudioService {
 
   gutter(power: number) {
     if (this.canPlay()) playGutter(this.ctx!, this.master!, this.noiseBuf, power);
+  }
+
+  tapeSnap(power: number, side: number) {
+    if (this.canPlay()) playTapeSnap(this.ctx!, this.master!, this.noiseBuf, power, side);
+  }
+
+  kerb(power: number, side: number, front: boolean) {
+    if (this.canPlay()) playKerb(this.ctx!, this.master!, this.noiseBuf, power, side, front);
+  }
+
+  stopRoadSounds(): void {
+    this.tyres?.stop();
+    this.crowd?.stop();
+  }
+
+  prepareCrowd(): void {
+    if (this.crowd || this.loadingCrowd || !this.ctx || !this.master) return;
+    this.loadingCrowd = true;
+    void RallyCrowd.load(this.ctx, this.master)
+      .then(crowd => { this.crowd = crowd; })
+      .catch(error => console.warn('Fafe crowd unavailable', error))
+      .finally(() => { this.loadingCrowd = false; });
+  }
+
+  rallyCrowd(sound: CrowdSound): void {
+    if (!this.canPlay() || this.pausado) return this.crowd?.stop();
+    this.crowd?.update(sound);
+  }
+
+  tyreNoise(wheels: readonly TyreSound[], speed: number): void {
+    if (!wheels.length || !this.canPlay() || this.pausado) return this.tyres?.stop();
+    if (!this.tyres && !wheels.some(w => w.intensity)) return;
+    (this.tyres ??= new TyreNoise(this.ctx!, this.master!)).update(wheels, speed);
   }
 
   crash(power: number) {

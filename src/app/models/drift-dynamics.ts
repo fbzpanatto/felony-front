@@ -4,9 +4,10 @@ import { clamp } from './utils';
 export class DriftDynamics {
   private swingTime = 0;
   private spinRate = 0;
+  private edgeTime = 0;
 
   reset(): void {
-    this.swingTime = this.spinRate = 0;
+    this.swingTime = this.spinRate = this.edgeTime = 0;
   }
 
   crossing(dt: number, side: number, steer: number, slip: number): boolean {
@@ -21,11 +22,13 @@ export class DriftDynamics {
   losesGrip(slip: number, limit: number, previous: number, dt: number): boolean {
     const opening = (Math.abs(slip) - Math.abs(previous)) / dt;
     const margin = clamp(opening * CONFIG.DRIFT_SPIN_LOOKAHEAD, 0, CONFIG.DRIFT_SPIN_MARGIN);
-    return opening > 0 && Math.abs(slip) >= limit - margin;
+    if (Math.abs(slip) >= limit + CONFIG.DRIFT_SPIN_HARD) return true;
+    this.edgeTime = Math.abs(slip) >= limit - margin ? this.edgeTime + dt : Math.max(0, this.edgeTime - 2 * dt);
+    return this.edgeTime >= CONFIG.DRIFT_EDGE_GRACE;
   }
 
   beginSpin(rate: number): void {
-    this.swingTime = 0;
+    this.swingTime = this.edgeTime = 0;
     this.spinRate = rate;
   }
 

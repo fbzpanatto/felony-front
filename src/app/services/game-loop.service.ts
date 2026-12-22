@@ -113,7 +113,8 @@ export class GameLoopService extends GameSession {
     this.clock.lastNow = now;
     if (!isFinite(dt) || dt < 0) dt = 0;
     dt = Math.min(dt, 0.25);
-    if (this.challenges.screen() !== 'closed') {
+    const challenge = this.challenges.screen() !== 'closed' ? this.challenges : this.circuit.screen() !== 'closed' ? this.circuit : null;
+    if (challenge) {
       if (!this.hiddenChallengeVehicles) {
         this.hiddenChallengeVehicles = [this.player, ...this.traffic.list(), ...this.police.list()]
           .map(v => v.mesh).filter(mesh => mesh?.visible);
@@ -122,7 +123,7 @@ export class GameLoopService extends GameSession {
       this.trafficHeadlights.hide();
       this.city.town?.passengers?.hide();
       this.pedestrians.hide();
-      this.challenges.frame(dt, this.sky.challengeLight());
+      challenge.frame(dt, this.sky.challengeLight());
       perfFrameEnd(this.graphics.renderInfo);
       return;
     }
@@ -226,6 +227,7 @@ export class GameLoopService extends GameSession {
     this.graphics.mat['beam'].opacity = .27 * level;
     const pose = this.player.mesh?.position;
     updateTownHeadlights(this.player, pose && this.city.town?.at(pose.x, pose.z), level);
+    this.driving.drawTyres(dt);
     updateNeon(this.player, dt, this.driving.wheelSurface);
     this.graphics.updateFx(dt);
 
@@ -336,7 +338,7 @@ export class GameLoopService extends GameSession {
     if (!this.onFoot && this.player.type === 'semi' && !this.player.trailer && this.player.speed < 0) {
       for (const c of this.traffic.list()) if (c.isTrailer && !c.tractor) stopAtHitchLimit(this.player, c);
     }
-    followTrailer(this.player);
+    if (this.player.trailer) followTrailer(this.player,dt,this.city.tyres.street);
     this.player.syncMesh(this.vehicleFactory.lampMatTail, this.vehicleFactory.lampMatBrake, dt);
     this.driving.syncNitro();
     updateHydraulics(this.player, this.bindings.keys, !this.onFoot && this.state === 'PLAYING', dt);

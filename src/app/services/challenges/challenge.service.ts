@@ -1,14 +1,22 @@
+import { loadCheers } from './mountain/fafe-cheers';
+import { FafeTrail } from './mountain/fafe-trail';
+import { rallySurface } from './mountain/fafe-contact';
+import { updateTape } from './mountain/fafe-tape';
+import { TyreContactService } from './tyre-contact.service';
+import { RallySpectators } from './mountain/fafe-spectators';
+import { rallyCars } from './drift-build';
+import { loadFafeLand } from '../places/real-road/fafe-land';
+import { loadWind } from './mountain/fafe-wind';
 import { SerraFog } from '../graphics/campos-atmosphere';
 import { sceneInk } from '../graphics/anime-light';
 import { updateTownHeadlights } from '../places/campos-town/town-headlights';
 import { DriftGhost } from './drift-ghost';
-import { gutterHeight } from '../graphics/gutter-height';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
 import { DriftRun, encodeKeys } from './drift-run';
 import { DriftRanking } from './drift-ranking';
 import { integrity } from '../game/integrity';
 import { playerWallEffects } from '../game/player-wall-effects';
-import { mountainAssets, type ForestAssets } from '../places/campos-town/forest-assets';
+import { forestAssets, mountainAssets, type ForestAssets } from '../places/campos-town/forest-assets';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
@@ -18,14 +26,14 @@ import { GraphicsService } from '../graphics.service';
 import { VehicleFactoryService } from '../vehicle-factory.service';
 import { fireNitroExhaust } from '../game/nitro-exhaust';
 import { CatalogService } from '../catalog.service';
-import { DriftSetup, driftCars } from './drift-setup';
+import { DriftSetup } from './drift-setup';
 import { Attempt } from './attempt';
 import { challengeVehicleSpec } from './challenge-vehicle';
 import { courseMarkers } from './course-markers';
 import { mountainOrigin, type SerraDirection } from './mountain/campos-data';
 import { driftRules, type MountainRoute } from './mountain/campos-route';
 import { roadBends } from '../places/real-road/real-road';
-import { loadTrack, mountainSurvey, tracks, type DriftTrack } from './mountain/mountain-tracks';
+import { loadTrack, mountainSurvey, rallyTracks, runSurface, tracks, type ChallengeMode, type DriftTrack } from './mountain/mountain-tracks';
 import { mountainStage } from './mountain/campos-scene';
 
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
@@ -33,6 +41,9 @@ type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
 @Injectable({ providedIn: 'root' })
 export class ChallengeService {
   readonly screen = signal<Screen>('closed');
+  readonly mode = signal<ChallengeMode>('drift');
+  readonly modeTracks = computed(() => (Object.keys(tracks) as DriftTrack[])
+    .filter(track => rallyTracks.has(track) === (this.mode() === 'rally')));
   readonly track = signal<DriftTrack>('sp123');
   readonly mountain = computed(() => tracks[this.track()]);
   readonly direction = signal<SerraDirection>('down');
@@ -45,21 +56,25 @@ export class ChallengeService {
     const { startKm, endKm } = survey.properties;
     return { startKm, endKm, length: roadBends(survey.bendAxis, mountainOrigin, survey.bendNodes).length };
   });
+  private previousFar = 0;
   private mountainSky?: Pick<THREE.Scene, 'background' | 'fog'>;
   private forest?: ForestAssets;
   private readonly wheelSurface = (x: number, z: number) => {
     const route = this.stage!.route;
-    const road = route.surfaceSample(x, z);
-    const y = road.offset > road.radius ? gutterHeight(road.height, x, z, route.gutterProbe) : road.height;
-    return { y, grass: road.offset > road.radius && y === road.height };
+    const { height, finish } = route.tarmac ? rallySurface(route, x, z, 0, this.tyres.terrain) : route.driftSurface(x, z, this.tyres.terrain);
+    return this.tyres.surface(finish, height);
   };
   private stage?: ReturnType<typeof mountainStage>;
   readonly rules = driftRules;
   private readonly catalog = inject(CatalogService);
+  private readonly tyres = inject(TyreContactService);
   readonly ghost = inject(DriftGhost);
   readonly ranking = inject(DriftRanking);
-  readonly setup = new DriftSetup(() => this.catalog.rules?.garage.maxPfPerVehicle ?? 100);
-  readonly vehicleEntry = computed(() => driftCars.find(entry => entry.id === this.setup.car())!);
+  private readonly budget = () => this.catalog.rules?.garage.maxPfPerVehicle ?? 100;
+  private readonly driftSetup = new DriftSetup(this.budget);
+  private readonly rallySetup = new DriftSetup(this.budget, rallyCars);
+  get setup() { return this.mode() === 'rally' ? this.rallySetup : this.driftSetup; }
+  readonly vehicleEntry = computed(() => this.setup.vehicles.find(entry => entry.id === this.setup.car())!);
   readonly vehicleSpec = computed(() => challengeVehicleSpec(this.catalog.specDe(this.setup.car()), this.setup.build()));
   readonly timeMs = signal(0);
   private run?: DriftRun;
@@ -102,13 +117,17 @@ export class ChallengeService {
   private readonly settings = inject(GameStateService);
 
   readonly notice = signal('');
+  private spectators?: RallySpectators;
+  private readonly effects = this.tyres.effects.create();
+  private readonly pavement = { height: (x: number, z: number) => this.wheelSurface(x,z).y };
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private markers?: THREE.Group;
   private readonly keys: Record<string, boolean> = {};
   private countdown = 3;
   private accum = 0;
 
   chooseTrack(track: DriftTrack): void {
-    if (this.track() === track) return;
+    if (this.track() === track || !this.modeTracks().includes(track)) return;
     this.ghost.clear();
     this.mountainReady.set(false);
     this.track.set(track);
@@ -119,28 +138,39 @@ export class ChallengeService {
   private prepareTrack(): void {
     const track = this.track();
     if (!this.mountainReady()) {
-      void Promise.all([loadTrack(track), mountainAssets()]).then(([, assets]) => {
+      void Promise.all([
+        loadTrack(track), track === 'fafe' ? forestAssets() : mountainAssets(),
+        track === 'fafe' && Promise.all([loadWind(), loadFafeLand()]), track === 'fafe' && loadCheers(),
+      ]).then(([, assets, , cheers]) => {
         if (track !== this.track()) return;
+        if (cheers) this.spectators ??= new RallySpectators(cheers);
         this.forest = assets ?? undefined;
         this.mountainReady.set(true);
       }).catch(() => {
         if (track !== this.track()) return;
-        this.notice.set('Falha ao carregar a serra. Reabra o desafio para tentar de novo.');
+        this.notice.set('Falha ao carregar a pista. Reabra o desafio para tentar de novo.');
       });
-    } else if (!this.forest) {
+    } else if (!this.forest && track !== 'fafe') {
       void mountainAssets().then(assets => { if (assets) this.forest = assets; });
     }
   }
 
-  open(): void {
+  open(mode = this.mode()): void {
+    if (mode !== this.mode()) {
+      this.mode.set(mode);
+      this.chooseDirection('down');
+      this.chooseTrack(this.modeTracks()[0]);
+    } else {
+      this.prepareTrack();
+    }
     this.clearCar();
     this.notice.set('');
-    this.prepareTrack();
     this.audio.aplicarPausa(true);
     this.screen.set('list');
   }
 
   chooseDirection(direction: SerraDirection): void {
+    if (this.mode() === 'rally' && direction !== 'down') return;
     if (direction !== this.direction()) this.ghost.clear();
     this.direction.set(direction);
   }
@@ -155,29 +185,37 @@ export class ChallengeService {
   }
 
   start(): void {
-    if (!this.mountainReady() || this.ghost.loading()) return;
+    if (!this.mountainReady() || this.ghost.loading() || !this.vehicleEntry()) return;
     this.clearCar();
     this.stage = mountainStage(this.track(), this.direction(), this.graphics.mat, this.forest);
     const route = this.stage.route.course;
     this.notice.set('');
     const scene = this.graphics.scene;
     this.mountainSky = { background: scene.background, fog: scene.fog };
-    scene.fog = new SerraFog();
+    this.previousFar = this.graphics.chaseFar;
+    if (this.mode() === 'rally') this.graphics.chaseFar = 9000;
+    scene.fog = new SerraFog(this.track() === 'fafe' ? 'fafe' : 'mountains');
     scene.background = scene.fog.color;
     scene.add(this.stage.mesh);
 
-    this.markers = courseMarkers(route, this.mountain().markerInterval);
-    const heights = this.stage.route.heights;
-    this.markers.children.forEach(gate => gate.position.y = heights[gate.userData['gate'] + 1]);
-    this.graphics.scene.add(this.markers);
-    this.showGates(0);
+    if (this.stage.route.stage) {
+      this.spectators?.attach(scene, this.stage.route);
+    } else {
+      this.markers = courseMarkers(route, this.mountain().markerInterval);
+      const heights = this.stage.route.heights;
+      this.markers.children.forEach(gate => gate.position.y = heights[gate.userData['gate'] + 1]);
+      scene.add(this.markers);
+      this.showGates(0);
+    }
     const { id, livery } = this.vehicleEntry();
-    this.run = new DriftRun(this.stage.route, id, this.vehicleSpec(), this.settings.keyboardThrottle(), livery);
+    this.run = new DriftRun(this.stage.route, id, this.vehicleSpec(), this.settings.keyboardThrottle(), livery, runSurface(this.track()), this.tyres);
     const { car } = this.run;
     this.ranking.start({ track: this.track(), direction: this.direction(), carId: id }, this.setup.levels(), this.run);
     this.timeMs.set(0);
     this.roadHud.set(this.stage.route.telemetry(...route.start));
     this.factory.createMesh(car, this.graphics.scene);
+    const road = this.tyres.forces(this.run);
+    if (road) this.effects.attach(scene, car, road, this.pavement, this.run.rally ? 'rally' : 'street');
     this.ghost.attach(scene);
     this.graphics.resetCamera();
     this.graphics.updateCamera(1, car.pos.x, car.pos.y, 0, 0, false, car.angle, car.roadY, car.roadY);
@@ -204,6 +242,7 @@ export class ChallengeService {
     this.gate = 0;
     this.result.set(null);
     this.audio.init();
+    if (this.run.rally) this.audio.prepareCrowd();
     this.audio.resume();
     this.audio.aplicarPausa(false);
     this.screen.set('drive');
@@ -221,9 +260,13 @@ export class ChallengeService {
 
   private clearCar(): void {
     this.ghost.detach();
+    this.spectators?.detach();
+    if (this.effects.trail) this.audio.stopRoadSounds();
+    this.effects.reset();
     this.run?.car.dispose(this.graphics.scene);
     if (this.markers) this.graphics.scene.remove(this.markers);
     if (this.stage) {
+      this.graphics.chaseFar = this.previousFar;
       this.graphics.resetFx();
       this.graphics.fxY = 0;
       this.graphics.resetCamera();
@@ -257,7 +300,9 @@ export class ChallengeService {
   }
 
   toggleCameraExperiment(): void {
-    this.graphics.toggleDriveCamera();
+    if (this.mode() !== 'rally') return this.graphics.toggleDriveCamera();
+    const iso = this.graphics.activeCamera instanceof THREE.OrthographicCamera;
+    this.graphics.setDriveCamera(iso ? 2 : this.cameraExperiment() ? 0 : 1);
   }
 
   toggleCameraFollow(): void {
@@ -266,6 +311,10 @@ export class ChallengeService {
 
   key(event: KeyboardEvent, pressed: boolean): void {
     if (this.screen() !== 'drive') return;
+    if (event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (pressed && !event.repeat) this.toggleCameraExperiment();
+      return;
+    }
     if (event.code === 'KeyN' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (pressed && !event.repeat && this.run) cycleNeon(this.run.car);
       return;
@@ -283,6 +332,7 @@ export class ChallengeService {
     if (!this.stage || !run || this.screen() === 'paused') return;
     const { car, attempt, controls } = run;
     if (this.screen() === 'drive' && !document.hidden) {
+      const quality = this.settings.quality();
       this.accum += dt;
       while (this.accum >= CONFIG.FIXED_DT && !attempt.result) {
         this.accum -= CONFIG.FIXED_DT;
@@ -293,7 +343,13 @@ export class ChallengeService {
         }
         const key = encodeKeys(this.keys);
         run.tick(key);
+        if (run.rally?.snap) {
+          this.audio.tapeSnap(run.rally.snap, run.rally.snapSide);
+          if (!this.reducedMotion.matches) this.graphics.addShake(.06 * run.rally.snap);
+        }
+        this.effects.step(CONFIG.FIXED_DT, quality, run.flight.airborne);
         this.ranking.record(key, run);
+        this.tyres.effects.landing(run.flight.landing, this.audio, this.graphics);
         if (car.gutter?.impact) {
           this.audio.gutter(car.gutter.impact);
           this.graphics.addShake(.08 * car.gutter.impact);
@@ -337,11 +393,14 @@ export class ChallengeService {
       const state = this.audioState;
       state.boosting = controls.boosting;
       state.speed = car.speed;
-      state.skid = car.drifting;
+      state.skid = this.tyres.skid(run);
       state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.input, attempt.time);
       this.audio.update(dt, state);
     }
+    const driving = this.screen() === 'drive' && !document.hidden;
     car.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, dt);
+    this.effects.draw(dt, driving);
+    this.effects.sound(this.audio, driving);
     if (headlamps !== undefined) {
       updateTownHeadlights(car, null, headlamps);
       const { fog, background } = this.graphics.scene;
@@ -353,9 +412,19 @@ export class ChallengeService {
     updateNeon(car, dt, this.wheelSurface);
     this.roadHud.set(this.stage.route.telemetry(car.pos.x, car.pos.y, car));
     this.stage.update(car.pos.x, car.pos.y);
+    if (run.rally) updateTape(this.stage.mesh, run.rally.broken, run.ticks);
+    this.stage.advanceWind?.(dt);
     this.graphics.updateFx(dt);
     if (controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
     this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, car.roadY);
+    const trail = this.effects.trail;
+    if (trail instanceof FafeTrail && this.spectators) {
+      const camera = this.graphics.activeCamera;
+      if (driving && !this.reducedMotion.matches) trail.vibrate(camera);
+      this.spectators.update(dt, car.pos.x, car.pos.y, camera, run.flight.airborne, car.angle);
+      if (driving) this.audio.rallyCrowd(this.spectators.sound);
+      else this.audio.stopRoadSounds();
+    }
     this.graphics.updatePlayerMarker(dt, true, car.pos.x, car.roadY + car.spec.hgt, car.pos.y);
     this.graphics.render(dt, car);
   }

@@ -1,7 +1,8 @@
 import { CONFIG } from './constants';
 import { clamp } from './utils';
 import type { Vehicle } from './vehicle';
-import type { VehicleDriveAdapter } from './vehicle-physics';
+import { axleGrip, type VehicleDriveAdapter } from './vehicle-physics';
+import { terrainGrip } from './vehicle-longitudinal';
 
 const standard = { rotation: 0.48, steerLimit: 0.45, pushLimit: 3, grip: 0.65 };
 const heavy = { rotation: 0.225, steerLimit: 0.6, pushLimit: 5, grip: 0.75 };
@@ -41,7 +42,7 @@ export function stepSpin(v: Vehicle, dt: number): void {
   if (Math.abs(v.spinRate) < 0.02) v.spinRate = 0;
 }
 
-export function stepImpactSlide(v: Vehicle, dt: number, canMove?: VehicleDriveAdapter['canMove']): number {
+export function stepImpactSlide(v: Vehicle, dt: number, adapter?: VehicleDriveAdapter): number {
   v.driveForce = 0;
   const angle = v.angle;
   stepSpin(v, dt);
@@ -50,11 +51,12 @@ export function stepImpactSlide(v: Vehicle, dt: number, canMove?: VehicleDriveAd
   // Preserve existing rolling motion without restoring speed lost in the collision.
   const prior = v.impactRollingSpeed ?? 0;
   const rolling = clamp(forward, Math.min(0, prior), Math.max(0, prior));
-  const loss = 1 - Math.exp(-v.spec.grip * response(v).grip * dt);
+  const contact = axleGrip(adapter?.road) * terrainGrip(adapter?.offroad ?? 0);
+  const loss = 1 - Math.exp(-v.spec.grip * response(v).grip * contact * dt);
   v.vel.x -= (v.vel.x - fx * rolling) * loss;
   v.vel.y -= (v.vel.y - fz * rolling) * loss;
   const x = v.pos.x + v.vel.x * dt, z = v.pos.y + v.vel.y * dt;
-  if (canMove && !canMove(x, z, v.angle)) {
+  if (adapter?.canMove && !adapter.canMove(x, z, v.angle)) {
     v.angle = angle;
     v.vel.set(0, 0);
     v.spinRate = v.speed = v.lateral = 0;
@@ -67,7 +69,7 @@ export function stepImpactSlide(v: Vehicle, dt: number, canMove?: VehicleDriveAd
   v.lateral = fz * v.vel.x - fx * v.vel.y;
   v.push.set(fz * v.lateral, -fx * v.lateral);
   const slip = v.speed - rolling;
-  v.braking = Math.abs(slip) >= 1;
+  v.braking = contact > 0 && Math.abs(slip) >= 1;
   const sliding = slip * slip + v.lateral * v.lateral >= 1 || Math.abs(v.spinRate) >= response(v).steerLimit;
   v.impactRollingSpeed = sliding ? rolling : null;
   return v.vel.length() * dt;

@@ -15,6 +15,7 @@ import { placeGroundY, ridePlaceRoad } from './place-support';
 import type { PreviewWorld } from '../city/drive-world';
 import { applyAxleHeights } from '../places/real-road/axle-support';
 import { rideStreetOverpass, setStreetOverpass } from './street-overpass-support';
+import type { BarrierContact } from './wall-contact';
 
 const SUP: ViaductSupport = {
   s: 0, y: 0, tx: 1, tz: 0, grade: 0, curvature: 0, lateral: 0,
@@ -145,7 +146,7 @@ function leadInHit(v: Vehicle, body: number, px: number, pz: number, out: THREE.
  * vão é baixo demais para o veículo (empurra lateralmente para fora do corredor).
  * Retorna a normal em `out` (ou null), como `RoadQuery.collide`.
  */
-export function viaductCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: boolean }): THREE.Vector2 | null {
+export function viaductCollide(v: Vehicle, out: THREE.Vector2, contact?: BarrierContact): THREE.Vector2 | null {
   if (contact) contact.structural = false;
   const cornerHit = cornersCollide(v, out, contact);
   return viaductAxisCollide(v, out, contact) ?? (cornerHit ? out : null);
@@ -158,7 +159,7 @@ const CORNER_STEPS = [-1, -0.5, 0, 0.5, 1] as const;
  * leva os cantos para fora da faixa mesmo com o eixo dentro dela (mesma ideia das
  * sondas de caixa de `RoadQuery.collide`).
  */
-function cornersCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: boolean }): boolean {
+function cornersCollide(v: Vehicle, out: THREE.Vector2, contact?: BarrierContact): boolean {
   const via = pilotViaduct();
   const fx = Math.sin(v.angle), fz = Math.cos(v.angle);
   const half = v.spec.wid / 2;
@@ -170,23 +171,23 @@ function cornersCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: 
       const pz = v.pos.y + fz * v.halfLen * k - fx * half * side;
       if (!via.supportAt(px, pz, SUP, prevS)) continue;
       if (SUP.s < via.walkStart) {
-        if (leadInHit(v, 0.05, px, pz, out)) hit = true;
+        if (!leadInHit(v, 0.05, px, pz, out)) continue;
       } else if (prevS >= 0) {
         const p2 = PROBE.set(px, pz);
-        if (via.collideEdge(SUP.s, p2, 0.05, N2)) {
-          if (contact) contact.structural = true;
-          v.pos.x += p2.x - px;
-          v.pos.y += p2.y - pz;
-          out.set(N2.x, N2.y);
-          hit = true;
-        }
-      }
+        if (!via.collideEdge(SUP.s, p2, 0.05, N2)) continue;
+        if (contact) contact.structural = true;
+        v.pos.x += p2.x - px;
+        v.pos.y += p2.y - pz;
+        out.set(N2.x, N2.y);
+      } else continue;
+      contact?.wall?.add(out, v.halfLen * k, half * side);
+      hit = true;
     }
   }
   return hit;
 }
 
-function viaductAxisCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: boolean }): THREE.Vector2 | null {
+function viaductAxisCollide(v: Vehicle, out: THREE.Vector2, contact?: BarrierContact): THREE.Vector2 | null {
   const via = pilotViaduct();
   if (v.roadSegS >= 0) {
     const fx = Math.sin(v.angle), fz = Math.cos(v.angle);
@@ -197,7 +198,9 @@ function viaductAxisCollide(v: Vehicle, out: THREE.Vector2, contact?: { structur
       const got = via.supportAt(px, pz, SUP, v.roadSegS);
       if (!got) continue;
       if (SUP.s < via.walkStart) {
-        if (leadInHit(v, probe === 0 ? v.spec.wid / 2 : 0.2, px, pz, out)) hit = true;
+        if (!leadInHit(v, probe === 0 ? v.spec.wid / 2 : 0.2, px, pz, out)) continue;
+        contact?.wall?.add(out, v.halfLen * probe);
+        hit = true;
         continue;
       }
       const p2 = PROBE.set(px, pz);
@@ -207,6 +210,7 @@ function viaductAxisCollide(v: Vehicle, out: THREE.Vector2, contact?: { structur
         v.pos.x += p2.x - px;
         v.pos.y += p2.y - pz;
         out.set(N2.x, N2.y);
+        contact?.wall?.add(out, v.halfLen * probe);
         hit = true;
       }
     }
@@ -218,7 +222,9 @@ function viaductAxisCollide(v: Vehicle, out: THREE.Vector2, contact?: { structur
     const px = v.pos.x + fx * v.halfLen * probe, pz = v.pos.y + fz * v.halfLen * probe;
     if (!via.supportAt(px, pz, SUP, -1)) continue;
     if (SUP.s < via.walkStart) {
-      if (leadInHit(v, probe === 0 ? v.spec.wid / 2 : 0.2, px, pz, out)) hit = true;
+      if (!leadInHit(v, probe === 0 ? v.spec.wid / 2 : 0.2, px, pz, out)) continue;
+      contact?.wall?.add(out, v.halfLen * probe);
+      hit = true;
       continue;
     }
     if (SUP.y - via.spec.deckThickness >= v.spec.hgt + 0.25) continue;
@@ -232,6 +238,7 @@ function viaductAxisCollide(v: Vehicle, out: THREE.Vector2, contact?: { structur
     v.pos.y -= SUP.tx * delta;
     const sgn = left ? 1 : -1;
     out.set(SUP.tz * sgn, -SUP.tx * sgn);
+    contact?.wall?.add(out, v.halfLen * probe);
     hit = true;
   }
   return hit ? out : null;

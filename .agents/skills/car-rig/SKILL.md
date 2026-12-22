@@ -6,7 +6,7 @@ description: >-
 
 # Car rig
 
-Use the [Porto Norte art direction](../../../docs/art-direction.md) for proportions and visual detail. Start with the vehicle’s registered rig in `stylized/registry.ts`. Keep its construction method unless the user requests a conversion.
+Read [ARTE](../arte/SKILL.md) for the in-game Anime finish and use the [Porto Norte benchmark](../../../docs/vehicle-production/visual-standard.md#pilot-reference-car-benchmark) for procedural proportions and visual detail. Start with the vehicle’s registered rig in `stylized/registry.ts`. Keep its construction method unless the user requests a conversion.
 
 For new GLB vehicles, prepare [Tripo views](../vistas-tripo/SKILL.md) and follow [the installation and texture standard](../instalar-glb/SKILL.md#mandatory-car-texture-standard). This also applies to GLB vans, buses and motorcycles. The procedural construction sections below apply only to geometry generated in code.
 

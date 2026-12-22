@@ -24,19 +24,28 @@ export interface VehicleControls {
   selfAlign?: boolean;
 }
 
-export type WheelFinish = 'asphalt' | 'paving' | 'grass';
-
-function finishOffroad(finish: WheelFinish): number {
-  if (finish === 'asphalt') return 0;
-  return finish === 'paving' ? CONFIG.OFFROAD_PAVING : CONFIG.OFFROAD_GRASS;
-}
+export type WheelFinish = 'asphalt' | 'paving' | 'grass' | 'soil' | 'gravel' | 'paint' | 'kerb' | 'runoff';
 
 export interface VehicleDriveAdapter {
+  readonly road?: RoadForces;
   readonly wheels?: readonly WheelContact[];
   readonly random?: () => number;
   readonly canMove?: (x: number, z: number, angle: number) => boolean;
-  readonly surfaceAt?: (x: number, z: number) => WheelFinish;
   readonly offroad?: number;
+}
+
+export interface RoadForces {
+  readonly frontGrip: number;
+  readonly rearGrip: number;
+  readonly driveGrip: number;
+  readonly brakeGrip?: number;
+  readonly lateral: number;
+  readonly drag: number;
+  readonly yawRate: number;
+}
+
+export function axleGrip(road?: RoadForces): number {
+  return road ? (road.frontGrip + road.rearGrip) / 2 : 1;
 }
 
 export interface WheelContact {
@@ -158,17 +167,24 @@ export class VehiclePhysics {
     if (Math.abs(vehicle.push.y) < 0.02) vehicle.push.y = 0;
   }
 
-  public offroadFraction(vehicle: Vehicle, wheels: readonly WheelContact[], isOnRoad: boolean,
-    surfaceAt?: VehicleDriveAdapter['surfaceAt']): number {
+  coast(vehicle: Vehicle, dt: number, adapter: VehicleDriveAdapter): number {
+    vehicle.braking = false;
+    vehicle.gutter = undefined;
+    this.steeringYawRate = 0;
+    const x = vehicle.pos.x + vehicle.vel.x * dt, z = vehicle.pos.y + vehicle.vel.y * dt;
+    if (adapter.canMove && !adapter.canMove(x, z, vehicle.angle)) return 0;
+    vehicle.pos.set(x, z);
+    return vehicle.groundSpeed() * dt;
+  }
+
+  public offroadFraction(vehicle: Vehicle, wheels: readonly WheelContact[], isOnRoad: boolean): number {
     const ground = vehicle.groundAt;
-    if (!wheels.length || (!ground && !surfaceAt)) {
-      return surfaceAt ? finishOffroad(surfaceAt(vehicle.pos.x, vehicle.pos.y)) : isOnRoad ? 0 : 1;
-    }
+    if (!wheels.length || !ground) return isOnRoad ? 0 : 1;
     const sin = Math.sin(vehicle.angle), cos = Math.cos(vehicle.angle);
     let offroad = 0;
     for (const { x, z } of wheels) {
       const wx = vehicle.pos.x + cos * x + sin * z, wz = vehicle.pos.y - sin * x + cos * z;
-      offroad += surfaceAt ? finishOffroad(surfaceAt(wx, wz)) : Number(ground!(wx, wz) > 0);
+      offroad += Number(ground(wx, wz) > 0);
     }
     return offroad / wheels.length;
   }
@@ -202,12 +218,14 @@ export class VehiclePhysics {
     const rate = (aligning ? CONFIG.STEER_ALIGN_RATE : released ? CONFIG.STEER_RETURN : steerRate) * dt;
     vehicle.steer += clamp(target - vehicle.steer, -rate, rate);
 
-    const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad, adapter?.surfaceAt);
-    const surfaceGrip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1);
+    const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad);
+    const road = adapter?.road;
+    const gripScale = axleGrip(road);
+    const surfaceGrip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1) * gripScale;
     this.driftContact.step(dt);
-    const driftHb = ctl.handbrake && vehicle.usesDriftBrake && !this.driftContact.blocked;
+    const driftHb = ctl.handbrake && road?.rearGrip !== 0 && vehicle.usesDriftBrake && !this.driftContact.blocked;
     const before = vehicle.speed;
-    const accelReal = this.longitudinal.step(vehicle, dt, ctl, grade, offroad, surfaceGrip, driftHb, adapter?.random ?? Math.random);
+    const accelReal = this.longitudinal.step(vehicle, dt, ctl, grade, offroad, surfaceGrip, driftHb, adapter?.random ?? Math.random, road);
 
     vehicle.driftThrottle += clamp(ctl.throttle - vehicle.driftThrottle, -dt / CONFIG.DRIFT_THROTTLE_RAMP, dt / CONFIG.DRIFT_THROTTLE_RAMP);
 
@@ -215,14 +233,14 @@ export class VehiclePhysics {
       && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0 && vehicle.speed > 2 && dt > 0;
     if (!transfer) this.load.reset();
     const tuning = transfer ? S.suspensionTuning : undefined;
-    const frontBalance = this.load.axleGrip(tuning?.frontBalance);
-    const rearBalance = this.load.axleGrip(tuning?.rearBalance);
+    const frontBalance = this.load.axleGrip(tuning?.frontBalance) * (road ? road.frontGrip / gripScale : 1);
+    const rearBalance = this.load.axleGrip(tuning?.rearBalance) * (road ? road.rearGrip / gripScale : 1);
     const frontShift = this.load.frontShift;
     const lock = vehicle.role === 'player' && S.cls === 'car' ? S.differentialLock ?? 0 : 0;
     const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
     let powerSlipAngle = 0;
-    let yaw = rawYaw;
-    let bankForce = vehicle.gutter?.lateral ?? 0;
+    let yaw = road?.frontGrip === 0 ? 0 : rawYaw;
+    let bankForce = (road?.lateral ?? 0) + (vehicle.gutter?.lateral ?? 0);
     if (vAbs > 2.0) {
       // O pneu já está DENTRO do spec (é uma peça como motor/freio). Misturar
       // um multiplicador extra aqui aplicaria o pneu duas vezes.
@@ -236,7 +254,7 @@ export class VehiclePhysics {
       if (support > 0) bankForce -= Math.sign(bankForce)*Math.max(0, Math.abs(yaw)*vAbs - maxG*9.81);
       if ((powerOversteer > 0 || S.drivetrain === 'fwd') && vehicle.speed > CONFIG.POWER_SLIP_MIN_SPEED
         && !this.driftContact.blocked && !ctl.handbrake && !vehicle.drifting && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0) {
-        const cornerLoad = clamp(Math.abs(rawYaw) / maxYaw, 0, 1);
+        const cornerLoad = maxYaw > 0 ? clamp(Math.abs(rawYaw) / maxYaw, 0, 1) : 0;
         const driveLoad = clamp(accelReal / lateralLimit, 0, 1) * vehicle.driftThrottle;
         const speedWindow = clamp((vAbs - CONFIG.POWER_SLIP_MIN_SPEED) / CONFIG.POWER_SLIP_MIN_SPEED, 0, 1) * (1 - tNorm);
         const combinedLoad = cornerLoad ** 2 * driveLoad * speedWindow;
@@ -245,6 +263,7 @@ export class VehiclePhysics {
         if (S.drivetrain === 'fwd') yaw *= 1 - CONFIG.FWD_POWER_UNDERSTEER * combinedLoad * differentialFwdUndersteer(lock);
       }
     }
+    if (road?.frontGrip === 0) this.steeringYawRate = 0;
     if (vehicle.drifting && yaw * vehicle.lateral > 0) {
       yaw *= 1 - (1 - CONFIG.DRIFT_COUNTER_RESPONSE) * Math.min(1, Math.abs(vehicle.lateral) / 2);
     }
@@ -261,6 +280,7 @@ export class VehiclePhysics {
       vehicle.driftSpinT = Math.max(0, vehicle.driftSpinT - dt);
     }
     const startAngle = vehicle.angle;
+    if (road && vAbs > .05) yaw += road.yawRate;
     vehicle.angle += yaw * dt;
 
     const yawScale = Math.max(CONFIG.DRIFT_YAW_FLOOR, Math.min(1, vAbs / CONFIG.DRIFT_FULL_SPEED));

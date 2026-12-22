@@ -35,9 +35,10 @@ export class DriveControls {
       if (this.throttleHeldFor === 0) this.throttleTime = pedalTime(CONFIG.THROTTLE_BASE_LINEARITY, linearity);
       this.throttleHeldFor = Math.min(1, this.throttleHeldFor + dt);
       const progress = this.throttleTime === 0 ? 1 : Math.min(1, this.throttleHeldFor / this.throttleTime);
-      this.input.throttle = drifting
-        ? Math.min(saturation / 100, this.input.throttle + dt / pedalTime(CONFIG.DRIFT_THROTTLE_LINEARITY, linearity) * saturation / 100)
+      const demand = drifting
+        ? this.input.throttle + dt / pedalTime(CONFIG.DRIFT_THROTTLE_LINEARITY, linearity) * saturation / 100
         : Math.max(this.input.throttle, progress * saturation / 100);
+      this.input.throttle = Math.min(saturation / 100, demand);
     } else {
       this.throttleHeldFor = 0;
       // Keyboard feathering in a slide: releasing W eases the pedal off so tap rhythm becomes a partial throttle.

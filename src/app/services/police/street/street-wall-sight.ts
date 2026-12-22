@@ -55,6 +55,7 @@ export class StreetWallSight {
   speedLimit(car: Vehicle, aim: AimPoint, want: number, grip: number, followLane = false): number {
     this.steering = 0;
     if (want < 0 || car.onViaduct) return Infinity;
+    if (grip < .01) return 0;
     const speed = Math.max(1, car.speed, Math.min(want, car.speed + car.spec.accel * (WALL_SCAN_PERIOD + Math.abs(car.speed) / car.spec.brake)));
     const brake = car.spec.brake * grip * 0.8;
     const reaction = speed * (WALL_SCAN_PERIOD + 1 / 30);

@@ -16,6 +16,7 @@ import { TrafficSpawner } from './traffic/spawn';
 import { TrafficSensors } from './traffic/sensors';
 import { nearestDir, removeCarAt } from './traffic/grid-dir';
 import type { TrafficObservation } from './traffic/street/traffic-identity';
+import { TrafficDrivingService } from './traffic/street/traffic-driving.service';
 import { civilBudget, StreetTraffic } from './traffic/street/street-traffic';
 import type { StreetLaneGraph } from './traffic/street/lane-graph';
 import { prepareTrafficLod, supportsTrafficLod, TRAFFIC_LOD_FAR_DISTANCE_SQUARED, updateTrafficLod } from './vehicles/traffic-lod';
@@ -52,6 +53,7 @@ export class TrafficService {
     private vehicleFactory: VehicleFactoryService,
     private city: CityService,
     private audio: AudioService,
+    private readonly driving: TrafficDrivingService = new TrafficDrivingService(),
   ) {
     this.spawner = new TrafficSpawner(vehicleFactory, this.pool, this.cars);
   }
@@ -74,6 +76,7 @@ export class TrafficService {
 
   private createStreet(graph: StreetLaneGraph): StreetTraffic {
     return new StreetTraffic({
+      driving: this.driving,
       seed: this.city.streetWorld?.seed, graph, signals: this.city.streetWorld?.signals, spawner: this.spawner, pool: this.pool, cars: this.cars, sensors: this.sensors,
       graphics: this.graphics, vehicleFactory: this.vehicleFactory, city: this.city, audio: this.audio,
       scene: this.scene, inView: this.inTrafficView,

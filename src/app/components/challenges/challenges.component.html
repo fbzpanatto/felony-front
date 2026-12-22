@@ -4,36 +4,64 @@
   <main class="overlay">
     <section class="panel selector">
       <header>
-        <h1>Drift · Serra</h1>
+        <h1>{{ rally() ? 'Rally · Especial' : 'Drift · Serra' }}</h1>
         <button (click)="game.close()">Menu principal</button>
       </header>
       <div class="layout">
         <section class="route">
+          @if (tracks().length > 1) {
           <div class="pair tracks" role="group" aria-label="Pista">
-            @for (track of tracks; track track.id) {
+            @for (track of tracks(); track track.id) {
               <button [attr.aria-pressed]="game.track() === track.id" (click)="game.chooseTrack(track.id)">{{ track.button }}</button>
             }
           </div>
-          <small>{{ game.mountain().label }} · {{ game.mountain().detail }}</small>
+          }
+          <small>{{ rally() ? 'Portugal · Especial de terra' : game.mountain().label + ' · ' + game.mountain().detail }}</small>
           <h2>{{ game.mountain().name }}</h2>
+          @if (rally()) {
+          <div class="pair" role="group" aria-label="Vista da pista">
+            <button [attr.aria-pressed]="!altitude()" (click)="altitude.set(false)">Traçado</button>
+            <button [attr.aria-pressed]="altitude()" (click)="altitude.set(true)">Altitude</button>
+          </div>
+          } @else {
           <div class="pair" role="group" aria-label="Sentido">
             <button [attr.aria-pressed]="game.direction() === 'down'" (click)="game.chooseDirection('down')">↘ Descida</button>
             <button [attr.aria-pressed]="game.direction() === 'up'" (click)="game.chooseDirection('up')">↗ Subida</button>
           </div>
+          }
           @if (profile(); as elevation) {
             @let road = game.routeInfo();
-            <figure>
-              <figcaption>Perfil de altitude <strong>{{ (road.length / 1000).toFixed(2).replace('.', ',') }} km</strong></figcaption>
+            @let map = plan();
+            <figure [class.special]="rally()">
+              <figcaption>{{ map && !altitude() ? 'Especial completa' : 'Perfil de altitude' }} <strong>{{ (road.length / 1000).toFixed(2).replace('.', ',') }} km</strong></figcaption>
+              @if (map && !altitude()) {
+              <svg viewBox="0 0 320 152" role="img" aria-label="Traçado de Fafe, da largada à chegada após a Pedra Sentada">
+                <path [attr.d]="map.path" stroke="#ff3954" stroke-width="3" stroke-linejoin="round" fill="none"/>
+                <circle [attr.cx]="map.start.x" [attr.cy]="map.start.y" r="5" fill="#c3ff43" stroke="#0b1019" stroke-width="2"/>
+                <rect [attr.x]="map.finish.x - 4" [attr.y]="map.finish.y - 4" width="8" height="8" fill="white"/>
+                @for (mark of map.marks; track mark.label) {
+                  <circle [attr.cx]="mark.x" [attr.cy]="mark.y" r="4" [attr.fill]="mark.color" stroke="#0b1019" stroke-width="1.5"/>
+                  <text [attr.x]="mark.x + mark.dx" [attr.y]="mark.y + mark.dy" [attr.text-anchor]="mark.dx > 0 ? 'start' : 'end'"
+                    [attr.fill]="mark.color">{{ mark.label }}</text>
+                }
+              </svg>
+              <div class="between key"><span>Largada</span><span>Asfalto</span><span>Salto</span><span>Chegada</span></div>
+              } @else {
               <svg viewBox="0 0 320 84" preserveAspectRatio="none" aria-hidden="true">
                 <path [attr.d]="elevation.path + 'L320 84H0Z'" fill="#ed153425"/>
                 <path [attr.d]="elevation.path" stroke="#ff3954" stroke-width="2" fill="none"/>
               </svg>
               <div class="between">
                 <span>km {{ road.startKm.toFixed(1).replace('.', ',') }} · {{ elevation.start }} m</span>
-                <span>km {{ road.endKm.toFixed(1).replace('.', ',') }} · {{ elevation.end }} m</span>
+                <span>km {{ road.endKm.toFixed(rally() ? 2 : 1).replace('.', ',') }} · {{ elevation.end }} m</span>
               </div>
+              }
             </figure>
-          } @else { <p role="status">{{ game.notice() || 'Carregando a serra…' }}</p> }
+          } @else { <p role="status">{{ game.notice() || 'Carregando a pista…' }}</p> }
+          @if (rally()) {
+          <p>O menor tempo vence. Freie no asfalto do Confurco e alinhe o carro para o salto da Pedra Sentada.</p>
+          <p class="note">As fitas cedem ao impacto. Na grama, o carro perde velocidade e aderência. Termine em menos de 10 min para entrar no ranking.</p>
+          } @else {
           <p>{{ rules.goal }}</p>
           <p class="note">Avance com pelo menos 7° por 0,35 s. Alterne os lados em até 3 s para fazer combo. Batidas e giros cortam o combo. Termine em menos de 10 min para entrar no ranking.</p>
           <details class="note">
@@ -43,6 +71,7 @@
             <p>Pesos da fórmula por metro de drift válido: drift {{ weights.drift }}%, velocidade {{ weights.speed }}% e tempo {{ weights.time }}%. A participação nos pontos varia conforme a pilotagem.</p>
           </details>
           <p class="note">Bronze {{ rules.targets[0] }} · Prata {{ rules.targets[1] }} · Ouro {{ rules.targets[2] }}</p>
+          }
         </section>
         <section class="setup">
           @let car = game.vehicleEntry();
@@ -50,7 +79,7 @@
             <img [src]="carIcon()" alt="">
             <div>
               <select aria-label="Carro da prova" #vehicle (change)="setup.select(vehicle.value)">
-                @for (option of cars; track option.id) {
+                @for (option of setup.vehicles; track option.id) {
                   <option [value]="option.id" [selected]="option.id === car.id">{{ option.name }}</option>
                 }
               </select>
@@ -70,14 +99,16 @@
               <output>{{ value }}</output>
             </label>
           }
-          <p class="note">Peças de fábrica · PF válidos só na serra.</p>
+          <p class="note">Peças de fábrica · PF válidos {{ rally() ? 'só na especial' : 'só na serra' }}.</p>
           @if (!game.ranking.loggedIn()) { <p class="login">Entre na sua conta antes de largar para registrar recordes.</p> }
         </section>
         <app-drift-leaders />
       </div>
       <footer>
-        <small>@if (game.track() === 'sp123') { Marcos DER-SP · } @else { Km locais desde Yaseone · } Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><br>@if (game.track() === 'sp123') { Ortofotos IGC-SP 2023/2024 · } Relevo Mapzen Terrain Tiles</small>
-        <button class="primary" #primary [disabled]="!game.mountainReady() || game.ghost.loading()" (click)="game.start()">Iniciar {{ game.direction() === 'down' ? 'descida' : 'subida' }}</button>
+        <small>@if (game.track() === 'sp123') { Marcos DER-SP · } @else if (game.track() === 'haruna') { Km locais desde Yaseone · } @else if (rally()) { Km desde a largada · } @else { Km locais desde o mirante · } Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><br>@if (game.track() === 'sp123') { Ortofotos IGC-SP 2023/2024 · } Relevo Mapzen Terrain Tiles
+          @if (rally()) { · Cobertura <a href="/assets/places/fafe/v1/manifest.json" target="_blank" rel="noopener">© ESA WorldCover 2021</a> }
+        </small>
+        <button class="primary" #primary [disabled]="!game.mountainReady() || game.ghost.loading()" (click)="game.start()">{{ rally() ? 'Largar' : game.direction() === 'down' ? 'Iniciar descida' : 'Iniciar subida' }}</button>
       </footer>
     </section>
   </main>
@@ -87,8 +118,8 @@
     @let road = game.roadHud();
     <div class="road-hud" [attr.aria-label]="'Perfil de ' + game.mountain().name">
       <svg viewBox="0 0 54 28" aria-hidden="true"><path d="M0 28 18 0 26 12 35 0 54 28H43L35 16 27 28 18 15 10 28Z"/></svg>
-      <div><strong>{{ game.mountain().label }}</strong> / {{ game.direction() === 'down' ? 'Descida' : 'Subida' }}
-        <div class="name">{{ game.mountain().name }}</div>
+      <div><strong>{{ game.mountain().label }}</strong> / {{ rally() ? 'Especial' : game.direction() === 'down' ? 'Descida' : 'Subida' }}
+        <div class="name">{{ stageNote() || game.mountain().name }}</div>
       </div>
       <div class="altitude">
         <span>{{ road && road.km !== null ? 'km ' + road.km.toFixed(2).replace('.', ',') : 'Fora da pista' }}</span>
@@ -107,12 +138,14 @@
       </div>
       <div>Faltam {{ game.remainingKm() }}</div>
     </div>
+    @if (!rally()) {
     <div class="drift-score">
       @for (points of [game.driftPoints()]; track points) {
         <strong>{{ formatPoints(points) }}</strong>
       } PTS
       <div class="target">◆ Ouro <span>{{ formatPoints(rules.targets[2]) }}</span></div>
     </div>
+    }
     <div class="details">
       @if (game.screen() === 'drive') {
         <div class="camera-controls">
@@ -128,15 +161,17 @@
           }
         </div>
       }
-      <app-drift-performance />
+      @if (!rally()) { <app-drift-performance /> }
     </div>
     <app-speedometer [speed]="settings.speedForDisplay(game.speed())" [unit]="settings.displayUnit()"
       [gear]="game.gear()" odometer=""
       [boost]="game.boost()" [exhausted]="game.boostExhausted()" [integrity]="game.health.hpPercentage()"
       [integrityColor]="game.health.hpColor()"
       [critical]="game.health.isHpCritical()" [limiter]="false" [wrongWay]="false" [overLimit]="false" />
+    @if (!rally()) {
     <app-drift-meter [state]="game.driftState()" [ratio]="game.driftRatio()" [degrees]="game.degrees()"
       [combo]="game.combo()" [award]="game.award()" />
+    }
     @if (game.count()) { <strong class="count" role="status">{{ game.count() }}</strong> }
   </div>
   @if (game.screen() === 'paused') {
@@ -154,6 +189,12 @@
 } @else if (result) {
   <main class="overlay"><section class="panel result" aria-live="polite">
     <small>{{ game.mountain().name }} · {{ game.vehicleEntry().name }}</small>
+    @if (rally()) {
+    <h1>{{ result.reason ? 'Especial interrompida' : 'Especial concluída' }}</h1>
+    <h2>{{ time(game.timeMs()) }}</h2>
+    <p>{{ result.reason || game.ranking.message() }}</p>
+    @if (game.ranking.retry()) { <button (click)="game.ranking.submit()">Reenviar resultado</button> }
+    } @else {
     <h1>{{ result.reason ? 'Prova interrompida' : result.stars ? medals[result.stars - 1] : 'Prova concluída' }}</h1>
     <b class="rating" [attr.aria-label]="result.stars + ' estrelas'">{{ '★'.repeat(result.stars) }}{{ '☆'.repeat(3 - result.stars) }}</b>
     <h2>{{ formatPoints(result.value) }} pts · {{ time(game.timeMs()) }}</h2>
@@ -167,6 +208,7 @@
     </table>
     <p>{{ result.reason || game.ranking.message() }}</p>
     @if (game.ranking.retry()) { <button (click)="game.ranking.submit()">Reenviar resultado</button> }
+    }
     <button #primary class="primary" (click)="game.start()">Tentar de novo</button>
     <button (click)="game.open()">Escolher prova</button>
   </section></main>

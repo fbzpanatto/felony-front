@@ -25,7 +25,7 @@ describe('Campos mountain atmosphere', () => {
     camposHaze(fog, horizon, weight, 0, -43500);
     expect(fog.density).toBeGreaterThan(transition);
     expect(fog.density).toBeGreaterThan(PILOT_FOG_DENSITY);
-    expect(fog.density).toBeLessThan(new SerraFog().density);
+    expect(new SerraFog().density).toBe(0);
     expect(horizon.getHex()).toBe(0xd8ac89);
     camposHaze(fog, horizon, 0, 1, 0);
     expect(fog.density).toBe(PILOT_FOG_DENSITY);

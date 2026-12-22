@@ -70,7 +70,7 @@ export function makeStreetChecks(
   };
   const place = (point: DistrictPoint, angle: number, speed: number) => {
     const player = runtime.player;
-    player.respawn();
+    runtime.resetPlayer();
     player.pos.set(point.x, point.z);
     player.angle = angle;
     player.speed = speed;
@@ -147,14 +147,22 @@ export function makeStreetChecks(
     }
     if (String(runtime.status) !== 'collision') return 'no collision';
     const entry = runtime.player.groundSpeed();
-    hold(pressed, ESCAPE_TICKS, 'graze');
+    let wallKept = runtime.wallRetention;
+    let grassTicks = 0;
+    for (let tick = 0; tick < ESCAPE_TICKS; tick++) {
+      check(runtime.step(pressed), `graze: step stalled (${runtime.status}) at ${tick}`);
+      wallKept *= runtime.wallRetention;
+      if (runtime.onGrass) grassTicks++;
+    }
+    // A slide can end on grass. Measure the wall impulse separately from rolling drag.
     const kept = runtime.player.groundSpeed() / entry;
-    check(kept >= MIN_GRAZE_KEEP, `Grazing ${placement.id} kept ${(kept * 100).toFixed(0)}% of ${entry.toFixed(1)} m/s`);
+    check(wallKept >= MIN_GRAZE_KEEP, `Wall contacts at ${placement.id} kept ${(wallKept * 100).toFixed(1)}%`);
+    if (!grassTicks) check(kept >= MIN_GRAZE_KEEP, `Grazing ${placement.id} kept ${(kept * 100).toFixed(0)}% of ${entry.toFixed(1)} m/s`);
     const touch = position();
     hold({ KeyW: true, [toward === 'KeyA' ? 'KeyD' : 'KeyA']: true }, ESCAPE_TICKS, 'steer away');
     const escaped = distanceFrom(touch);
     check(escaped >= MIN_ESCAPE_DISTANCE, `Steering away stayed stuck at ${escaped.toFixed(2)} m on ${placement.id}`);
-    return { entry, kept, escaped };
+    return { entry, kept, wallKept, grassTicks, escaped };
   };
 
   const firstClean = <T extends object>(candidates: readonly StreetPlacement[], run: (placement: StreetPlacement) => T | string, what: string) => {

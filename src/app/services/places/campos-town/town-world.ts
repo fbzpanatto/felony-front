@@ -1,3 +1,5 @@
+import type { TerrainPhysics } from '../../terrain-physics';
+import type { WheelFinish } from '../../../models/vehicle-physics';
 import { walkHeight } from './girardi-walk';
 import { TownWater } from './town-water';
 import { SummitBlend } from './summit-blend';
@@ -104,7 +106,7 @@ export class TownWorld implements PlaceRoad {
     this.reference = this.levels.length ? worldY - this.origin.y : NaN;
   }
 
-  private deckHeight(x: number, z: number, shoulder: number, hit?: GutterHit) {
+  private deckHeight(x: number, z: number, shoulder: number, hit?: GutterHit, walk = false) {
     this.contact.asphalt = false;
     const ceiling = Number.isNaN(this.reference) ? Infinity : this.reference + CLIMB;
     let y = -Infinity, verge = -Infinity;
@@ -120,7 +122,8 @@ export class TownWorld implements PlaceRoad {
             if (this.contact.asphalt) return level;
             continue;
           }
-          y = Math.max(y,deck.pavementY(x,z,ceiling));
+          y = Math.max(y,deck.pavementY(x,z,ceiling,walk));
+          if (walk) continue;
           // A deck has no verge to fall back on: its shoulder stays at deck height up to the rail.
           if (pack.level) y = Math.max(y,deck.height(x,z,shoulder,undefined,undefined,ceiling));
           else if (!Number.isFinite(y)) verge = Math.max(verge,deck.height(x,z,shoulder,undefined,undefined,ceiling));
@@ -134,6 +137,24 @@ export class TownWorld implements PlaceRoad {
     if (!this.route) return false;
     const summit = this.route.sections[1];
     return z > 1 || (z >= -1 && x*summit.tx + z*summit.tz >= 0);
+  }
+
+  wheelSurface(worldX: number, worldZ: number, terrain: TerrainPhysics, previousY?: number): { y: number; finish: WheelFinish } {
+    if (previousY !== undefined) this.atHeight(previousY);
+    const x = worldX - this.origin.x, z = worldZ - this.origin.z;
+    const y = this.groundY(worldX,worldZ) ?? 0;
+    if (this.route && this.pastSummit(x,z)) {
+      const near = this.route.surfaceSample(x,z);
+      if (near.offset <= near.radius + RAIL_OFFSET || z >= this.townEnd || this.pack.clearance(x,z) > RAIL_OFFSET)
+        return { y, finish: terrain.roadside(this.route,near,x,z) };
+    }
+    const clearance = this.pack.clearance(x,z);
+    if (clearance <= 0 || Number.isFinite(this.deckHeight(x,z,0))) return { y, finish: 'asphalt' };
+    if (clearance <= RAIL_OFFSET) return { y, finish: 'paving' };
+    const walk = this.deckHeight(x,z,0,undefined,true);
+    if (Number.isFinite(walk) && !(this.reference - walk > DROP)) return { y: this.origin.y + walk, finish: 'paving' };
+    const pedestrian = this.pack.manifest.place === 'campos-town' && walkHeight(x,z) !== undefined;
+    return { y, finish: pedestrian ? 'paving' : 'grass' };
   }
 
   groundY(worldX: number, worldZ: number): number | null {

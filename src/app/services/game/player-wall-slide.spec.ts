@@ -8,6 +8,7 @@ import type { Signals } from '../city/signals';
 import type { ChunkStreaming } from '../city/streaming';
 import type { GameStateService } from '../game-state.service';
 import type { GraphicsService } from '../graphics.service';
+import { TyreContactService } from '../challenges/tyre-contact.service';
 import { PlayerDriving } from './player-driving';
 import { viaductCollide } from './vehicle-support';
 import type { WaveHeat } from './wave-heat';
@@ -59,6 +60,7 @@ function drive(solids: Solid[] | null, yaw: number, incidence: number, slide: bo
       collideSignals: () => null,
       smashProps: () => 0,
       isOnRoad: () => true,
+      tyres: new TyreContactService(),
     } as unknown as CityService;
     const graphics = { impact: () => undefined, addShake: () => undefined, addPopupOverlay: () => undefined } as unknown as GraphicsService;
     let peakImpact = 0;

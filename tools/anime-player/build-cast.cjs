@@ -3,7 +3,7 @@ const path = require('node:path');
 const T = require('three');
 const root = path.resolve(__dirname,'../../public/assets/characters');
 const code = require('esbuild').buildSync({
-  stdin: { contents: "export * from './supporting-mesh'; export * from './cast-motion'; export * from '../../src/app/services/game/anime-player/stance';",resolveDir:__dirname },
+  stdin: { contents: "export * from './supporting-mesh'; export * from './cast-motion'; export * from './cast-cheer'; export * from '../../src/app/services/game/anime-player/stance';",resolveDir:__dirname },
   bundle:true,write:false,platform:'node',external:['three'],
 }).outputFiles[0].text;
 const kit = {};
@@ -132,7 +132,7 @@ function officer() {
   file.save();
 }
 
-function passengers() {
+function passengers(rally = false) {
   const [old,bin]=source('capivari-passengers');
   const original=old.meshes[0].extras.targetNames;
   const motion=original.indexOf('rest0');
@@ -140,13 +140,14 @@ function passengers() {
   const targetNames=[...civilians.slice(1).map(person=>person.name),...original.slice(motion)];
   const stance=targetNames.length;
   targetNames.push(...civilians.map(person=>'wait_'+person.name),'armSwing');
+  if (rally) targetNames.splice(identity,targetNames.length,...Object.keys(kit.exports.cheers));
   const nodes=civilians.map(({name,height},i)=>({
     mesh:0,name,scale:[height,height,height],translation:[(i-identity/2)*1.1,0,0],
     weights:targetNames.map((_,j)=>Number(j===i-1)),
   }));
   nodes.push({name:'Threshold'});
   const doc={nodes,asset:old.asset,scene:0,scenes:[{nodes:nodes.map((_,i)=>i)}],bufferViews:[],accessors:[],animations:[]};
-  const file=writer('anime-passengers',doc);
+  const file=writer(rally?'anime-cheers':'anime-passengers',doc);
   const {rig,bones}=skeleton(rigData);
   const mesh=supportingMesh(rig,false);
   const walk=rigData.animations.find(a=>a.name==='walk');
@@ -204,6 +205,12 @@ function passengers() {
     return delta(front,back,2);
   }
   prim.targets=targetNames.map((name,i)=>{
+    if(rally && i>=identity) {
+      const figure=skeleton(rigData).rig, fan=supportingMesh(figure,false);
+      relaxedStance(figure);
+      kit.exports.cheerPose(figure,name);
+      return delta(sample(fan),base);
+    }
     if(name==='armSwing') return swing();
     if(i>=stance) {
       const other=skeleton(rigData).rig, variant=supportingMesh(other,false,i-stance);
@@ -244,6 +251,15 @@ function passengers() {
     return delta(frame,base);
   });
   doc.meshes=[{primitives:[prim],extras:{targetNames}}];
+  if (rally) {
+    const hand=mesh.skeleton.bones.findIndex(b=>b.name==='mixamorigLeftHand');
+    const grip=mesh.geometry.attributes.skinIndex.array.findIndex((bone,i)=>i%4===0 && bone===hand)/4;
+    if(hand<0 || grip<0) throw Error('Missing left palm');
+    doc.nodes=[{mesh:0,name:'Cheer',extras:{grip}}];
+    doc.scenes[0].nodes=[0];
+    delete doc.animations;
+    return file.save();
+  }
   const ids=new Map();
   function copy(i,input=false) {
     if(!ids.has(i)) ids.set(i,file.add(values(old,bin,i),old.accessors[i].type,input));
@@ -281,5 +297,8 @@ function passengers() {
   file.save();
 }
 
-officer();
-passengers();
+if (!process.argv.includes('--cheers')) {
+  officer();
+  passengers();
+}
+passengers(true);

@@ -1,0 +1,65 @@
+---
+name: arte
+description: >-
+  Apply Felony Grid's Anime art direction when creating, importing, revising or reviewing anything players see.
+  Use for ARTE, visual briefs, places, scenery, vegetation, skies, lighting, reflections, assets, effects and UI.
+  Skip changes with no visual impact.
+---
+
+# ARTE
+
+Make every new frame feel like the same illustrated driving game. Give each place its own skyline, plants, architecture and landmarks. Tie them together with clear silhouettes, painted light and shadow, selective dark ink and atmospheric depth.
+
+## Start with the game
+
+- Identify the map, mode, camera and hour. Find the closest shipped scene or asset and trace its active rendering path. Use approved references for identity, proportions and local details. Use the game for the finish.
+- For a new place, choose the defining landform, vegetation, built forms and focal landmark before placing props. Use the place pack, elevation, land cover and local references. If a species or style is uncertain, use a supported local silhouette and flag the assumption.
+- Keep the relevant specialist skill in charge of geography, clearance, construction and asset preparation. Carry the same art direction into briefs, generation prompts, implementation and review. Keep nonvisual work out of scope.
+
+## Compose for motion
+
+- Frame the next bend or destination with nearby trees, walls and roofs. Leave openings for sight lines. Separate the playable road, the middle distance and the skyline by value. Keep traffic, pedestrians, signs and exits legible against each layer.
+- Group detail into broad shapes. Show form through a readable shadow mass, a lit plane and selective highlights. Reserve the strongest local contrast for gameplay cues and landmarks. Reduce texture frequency, saturation and ink strength with distance.
+- Follow [AnimeOutput](../../../src/app/services/graphics/anime-output.ts) for softened cel bands, deep navy contours at depth breaks, lighter internal strokes and protected lamp highlights. Avoid a uniform black stroke, photographic surface noise and a second full-screen cartoon filter.
+
+## Paint the landscape
+
+### Trees and ground cover
+
+Choose species by region, altitude, moisture, exposure and land use. Change the mix across valleys, slopes, clearings and planted streets. Use stable variation in height, spacing, age, lean and hue. Let groups share a canopy rhythm with occasional gaps for sky and distant scenery.
+
+| Setting | Reference in the game |
+| --- | --- |
+| Campos do Jordão and the SP-123 climb | Follow [mountainTrees](../../../src/app/services/places/campos-town/mountain-forest.ts) for the shift from broadleaf stands to pines and high, umbrella-shaped araucarias. |
+| Fafe and Minho | Follow `rallyTrees` in the same file for maritime pine and broadleaf. Keep the araucaria silhouette specific to its region. |
+| Urban streets and parks | Select from [city flora](../../../src/app/services/city/flora.ts) and [park planting](../../../src/app/services/city/park-flora.ts). Use flowering ipê or jacaranda as local accents where appropriate. Keep intersections clear. |
+| Race circuits | Follow [Interlagos](../../../src/app/services/challenges/circuit/circuit-trees.ts) for surveyed tree positions, track clearance and a continuous distant canopy. |
+
+- Draw a recognizable tree in silhouette first. Taper the trunk, show the main branching pattern and anchor overlapping leaf clusters to boughs. Break the crown edge with uneven tufts and pockets of sky. Avoid identical spheres, cones and visible card edges.
+- Give foliage a cool deep interior, mid-green masses and yellow-green sunlit tips. Vary by species and season. Ground the trunk with contact shade. Group grass, shrubs, flowers and bare soil along habitat edges. Keep leaf detail stable as the camera moves.
+- Study [tree models](../../../src/app/services/places/campos-town/anime-trees.ts), [forest paint](../../../src/app/services/places/campos-town/anime-forest.ts) and [vegetation lighting](../../../src/app/services/graphics/vegetation-light.ts). Match the near silhouette, color and footing in the [distant atlas](../../../src/app/services/places/campos-town/anime-tree-atlas.ts). Preserve clearings at every detail level.
+
+### Sky, clouds and distance
+
+- Build from a pale horizon through cyan into deeper blue. Group cumulus into uneven banks with clear sky between them. Shape cool blue undersides, stepped faces and warm ivory sunlit rims. At low sun, shift lit edges toward peach and shaded masses toward violet. Let the clouds recede at night.
+- Follow [cloud shapes](../../../src/app/services/graphics/campos-clouds.ts) and [sky paint](../../../src/app/services/graphics/campos-scenery.ts) for seamless movement and sun-facing relief. Preserve a readable sun or moon. Match the fog to the horizon. Layer distant forms with progressively cooler, softer contrast and natural parallax.
+- Use [SerraSky](../../../src/app/services/graphics/serra-sky.ts) and [Campos coverage](../../../src/app/services/graphics/campos-anime.ts) to distinguish sky coverage from town shading. Blend at region edges. Keep the actual local horizon and biome when borrowing a painting technique.
+
+## Light and reflections
+
+- Follow [DriveSky](../../../src/app/services/graphics/drive-sky.ts) and [sceneInk](../../../src/app/services/graphics/anime-light.ts). Use warm direct light, cool sky fill and colored shadows with visible detail. Deepen blue shadows at night. Let headlights, windows and street lamps create distinct pools of light. Preserve dark areas between sources.
+- Share [cloud projection and visibility](../../../src/app/services/graphics/anime-reflection.ts) across sky, paint, glazing and water. Match the time, source direction, cover and occlusion. Interrupt reflections where terrain, buildings or canopy block the sky.
+- Shape [bodywork and glass](../../../src/app/services/graphics/anime-coat.ts) with narrow horizon bands and restrained glints. Keep paint color and graphics readable. Break [water reflections](../../../src/app/services/graphics/water-surface.ts) into ripples, shoreline colors and short light streaks. Keep dry pavement, plaster and bark matte.
+
+## Carry the look across the game
+
+- **Streets and buildings.** Use local rooflines, real recesses, projecting trim and readable signs. Keep wear subordinate to lane markings. Compare [pavement](../../../src/app/services/places/real-road/pavement-finish.ts), [village surfaces](../../../src/app/services/places/campos-town/anime-village.ts) and [interior light](../../../src/app/services/interiors/room-light.ts) as applicable.
+- **Vehicles and props.** Preserve approved proportions and material separation. Keep production views and albedo free of baked outlines, directional shadows and sky reflections. Judge the finished asset under the game's lighting.
+- **Characters and effects.** Follow [character shading](../../../src/app/services/graphics/anime-character.ts) and [player artwork](../../../src/app/services/game/anime-player/paint.ts) for expressive silhouettes, face detail and grouped folds. Anchor [particles](../../../src/app/services/graphics/particle-fx.ts) to their source. Keep smoke, dust and sparks readable without hiding the route.
+- **HUD, menus and illustrations.** Reuse the [menu](../../../src/app/styles/_menu-ui.scss) and [HUD](../../../src/app/styles/_hud-ui.scss) typography, dark panels, accent colors and state hierarchy. Apply the scene palette and ink to illustrations. Keep labels and instruments crisp over bright and dark scenery.
+
+## Verify the result
+
+- For rendering changes, follow [project constraints](../../../AGENTS.md) and the [post-processing service](../../../src/app/services/post-processing.service.ts). Preserve HDR alpha tags, shared depth, cached resources and the Natural, Pixel and disabled paths. Keep local changes scoped to the affected scene.
+- Compare the changed view with the reference using the same camera, hour and quality. Confirm Anime is active. For world changes, drive the affected route at gameplay speed by day and night. Check low sun for lighting work, and both sides of streaming or detail transitions for landscape work.
+- Look for duplicated ink, floating trees, flicker, sudden palette changes, mismatched reflections and obscured cues. For UI, test the affected states against gameplay. Run relevant checks and report what was visually confirmed and any unverified views. A build alone cannot establish visual consistency.

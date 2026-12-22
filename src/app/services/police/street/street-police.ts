@@ -344,6 +344,7 @@ export class StreetPolice {
       pool[at] = pool[pool.length - 1]!;
       pool.pop();
       car.spec = spec;
+      this.driver.tyres.forget(car);
       car.respawn();
     } else {
       car = new Vehicle('police', cls.type, COP_COLOR, { customSpec: spec, police: true, variant: variantFor(cls.type) });

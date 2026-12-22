@@ -2,6 +2,8 @@ import { buildStreetGeometry } from '../../../models/organic-street-geometry';
 import { generateStreetNetwork } from '../../../models/organic-street-network';
 import { Vehicle } from '../../../models/vehicle';
 import { buildStreetLaneGraph, RING_RANK, type StreetLaneGraph, type StreetPath } from './lane-graph';
+import { TrafficDrivingService } from './traffic-driving.service';
+import { StreetTyres } from '../../game/street-tyres';
 import { StreetPopulation } from './street-population';
 import { StreetTraffic, YIELD_SIDE, type StreetTrafficDeps } from './street-traffic';
 
@@ -103,17 +105,20 @@ describe('street traffic roundabout exits', () => {
       path: ring.id, next: ring.succ[0]!, seg: 0, s: 0,
       detour: -3, detourGoal: 0, yieldGoal: 0, passing: null, px: car.pos.x, pz: car.pos.y,
     };
-    const traffic = new StreetTraffic({ graph } as StreetTrafficDeps) as unknown as {
-      drive(t: Vehicle, carState: typeof state, dt: number): boolean;
-      place(t: Vehicle, carState: typeof state, dt: number): void;
-    };
-    traffic.drive(car, state, 1 / 60);
-    expect(state.detour).toBe(0);
+    const driving = new TrafficDrivingService(), tyres = new StreetTyres();
+    car.vel.set(5 * ring.fx[0]!, 5 * ring.fz[0]!);
     const gap = () => Math.hypot(car.pos.x - state.px, car.pos.y - state.pz);
-    const before = gap();
-    traffic.place(car, state, 1 / 60);
-    expect(gap()).toBeGreaterThan(2);
-    expect(gap()).toBeLessThan(before);
+    const lateral = () => Math.abs((car.pos.y-ring.zs[0]!) * ring.fx[0]! - (car.pos.x-ring.xs[0]!) * ring.fz[0]!);
+    const dt = 1 / 60;
+    for (let i = 0; i < 20; i++) {
+      state.px = car.pos.x;
+      state.pz = car.pos.y;
+      const terrain = tyres.step({}, car, dt);
+      state.s += driving.step(car, graph.paths, state, 5, dt, terrain);
+      expect(gap()).toBeLessThan(.11);
+    }
+    expect(lateral()).toBeGreaterThan(2);
+    expect(lateral()).toBeLessThan(3);
   });
 
   it('clears a short exit with a legal continuation that has room for the trailer', () => {

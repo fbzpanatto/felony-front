@@ -6,6 +6,8 @@ import { CityCollision } from '../city/city-collision';
 import type { Signals } from '../city/signals';
 import type { ChunkStreaming } from '../city/streaming';
 import type { GraphicsService } from '../graphics.service';
+import { TownBarriers } from '../places/campos-town/town-walls';
+import { setPlaceRoad } from './place-support';
 import { FATAL_IMPACT, WorldHit, type WorldHitCity } from './world-hit';
 import { setStreetDeck, updateVehicleSupport } from './vehicle-support';
 
@@ -125,6 +127,107 @@ describe('WorldHit parity between player and police', () => {
       expect(car.hp).toBe(car.maxHp);
     }
   });
+});
+
+describe('Player corner contact', () => {
+  const x = START.x + CLEARANCE, z = START.y + CLEARANCE;
+  const dt = CONFIG.FIXED_DT;
+  afterEach(() => setPlaceRoad(null));
+
+  function tick(car: Vehicle, hit: WorldHit, input = COAST): number {
+    const px = car.pos.x, pz = car.pos.y, angle = car.angle;
+    car.step(dt, input, true);
+    return hit.resolve(car, dt, px, pz, angle);
+  }
+
+  function obstacle(rail: boolean, shape: 'straight' | 'corner' | 'end'): WorldHit {
+    const start = shape === 'end' ? z : z - 200;
+    if (!rail) {
+      const solids = [{ x: x + WALL_HALF, z: start + 200, hw: WALL_HALF, hd: 200 }];
+      if (shape === 'corner') solids.push({ x, z: z + WALL_HALF, hw: 200, hd: WALL_HALF });
+      return worldHit(solids);
+    }
+    const rails = new TownBarriers();
+    rails.add(x, start, x, z + 200);
+    if (shape === 'corner') rails.add(x - 200, z, x + 200, z);
+    setPlaceRoad(Object.assign(rails, { covers: () => true, groundY: () => 0, support: () => {} }));
+    return worldHit([]);
+  }
+
+  for (const rail of [false, true]) {
+    const name = rail ? 'guardrail' : 'wall';
+    it('slides continuously from a bumper strike and can steer away from the ' + name, () => {
+      const hit = obstacle(rail, 'straight');
+      const car = launch('player', 35 * Math.PI / 180, 25);
+      const radius = rail ? car.spec.wid / 2 : car.radius;
+      const reach = car.halfLen - radius;
+      const clearance = () => x - car.pos.x - radius - reach * Math.abs(Math.sin(car.angle));
+      car.pos.x += clearance() - .01;
+      let gap = 0, jumps = 0, impacts = 0;
+      for (let i = 0; i < 30; i++) {
+        if (tick(car, hit) > 0) impacts++;
+        gap = Math.max(gap, Math.abs(clearance()));
+        jumps = Math.max(jumps, Math.abs(car.vel.x));
+      }
+      expect(gap).toBeLessThan(.001);
+      expect(jumps).toBeLessThan(.01);
+      expect(impacts).toBe(1);
+      expect(car.angle).toBeCloseTo(0, 1);
+      expect(car.vel.y).toBeGreaterThan(5);
+      for (let i = 0; i < 40; i++) tick(car, hit, { ...COAST, steer: -1, throttle: 1 });
+      expect(clearance()).toBeGreaterThan(.2);
+    });
+
+    it('settles after clipping the exposed end of a ' + name, () => {
+      const hit = obstacle(rail, 'end');
+      const car = launch('player', 20 * Math.PI / 180, 25);
+      const radius = rail ? car.spec.wid / 2 : car.radius;
+      const reach = car.halfLen - radius;
+      car.pos.set(x - radius + .09 - reach * Math.sin(car.angle), z - .5 - reach * Math.cos(car.angle));
+      expect(tick(car, hit)).toBeGreaterThan(2);
+      expect(car.wallNormal.y).toBeLessThan(0);
+      let lateral = 0;
+      for (let i = 1; i < 30; i++) {
+        tick(car, hit);
+        if (i >= 10) lateral = Math.max(lateral, Math.abs(car.vel.x));
+      }
+      expect(lateral).toBeLessThan(.01);
+      expect(car.vel.y).toBeGreaterThan(10);
+    });
+
+    it('limits the turn to the distance travelled when reversing slowly against a ' + name, () => {
+      const hit = obstacle(rail, 'straight');
+      const angle = -Math.PI / 6;
+      const car = launch('player', angle, -1);
+      const radius = rail ? car.spec.wid / 2 : car.radius;
+      const reach = car.halfLen - radius;
+      car.pos.x = x - radius + reach * Math.sin(angle) - .001;
+      tick(car, hit);
+      expect(car.angle).toBeGreaterThan(angle);
+      expect((car.angle - angle) * car.halfLen).toBeLessThanOrEqual(dt);
+      expect(car.pos.x - reach * Math.sin(car.angle) + radius).toBeCloseTo(x, 5);
+    });
+
+    it('stops against both faces of an inside ' + name + ' corner in one tick', () => {
+      const hit = obstacle(rail, 'corner');
+      const car = launch('player', 35 * Math.PI / 180, 25);
+      const radius = rail ? car.spec.wid / 2 : car.radius;
+      const reach = car.halfLen - radius;
+      const angle = car.angle;
+      const px = x - radius - reach * Math.sin(angle), pz = z - radius - reach * Math.cos(angle);
+      car.pos.set(px - .01, pz - .07);
+      expect(tick(car, hit)).toBeGreaterThan(2);
+      expect(car.pos.x).toBeCloseTo(px, 5);
+      expect(car.pos.y).toBeCloseTo(pz, 5);
+      expect(car.vel.length()).toBeLessThan(.001);
+      const hp = car.hp;
+      for (let i = 0; i < 60; i++) tick(car, hit, { ...COAST, throttle: 1 });
+      expect(car.hp).toBe(hp);
+      expect(car.angle).toBeCloseTo(angle, 5);
+      expect(car.pos.x).toBeCloseTo(px, 5);
+      expect(car.pos.y).toBeCloseTo(pz, 5);
+    });
+  }
 });
 
 describe('WorldHit on a street bridge deck', () => {

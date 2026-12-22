@@ -11,6 +11,8 @@ Work as an architect who also ships a game: first decide what makes a building r
 
 ## Art direction
 
+Read [ARTE](../arte/SKILL.md) before designing a building. Match the local architecture to the game's Anime lighting, material response and street silhouettes.
+
 Use approved images as the target when matching a specific building. For new work, use the four Porto Norte images in `~/Documents/Repositorios/pilot/referencias/imagens/` and the approved Edifício Central, Pão da Luz, Mercado Vila and Livros do Bairro as references for proportions, materials and detail. Adapt those principles to each building's use and regional architecture. The Porto Norte HTML pilot is the implementation reference.
 
 - Judge the block as well as the building. Keep adjoining sidewalks, ground-floor scale and the material palette coherent. Vary the rhythm of openings, rooflines and setbacks. Use chamfered, curved and circular forms where the footprint supports them.

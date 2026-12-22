@@ -1,16 +1,14 @@
-import { gutterHeight } from '../graphics/gutter-height';
+import type { TyreEffects } from '../challenges/tyre-effects';
+import { streetSurface } from './street-tyres';
 import { renderedYaw } from '../graphics/render-interpolator';
 import { fireNitroExhaust } from './nitro-exhaust';
 import { CONFIG } from '../../models/constants';
-import type { VehicleDriveAdapter } from '../../models/vehicle-physics';
 import { AudioService } from '../audio.service';
 import { CityService } from '../city.service';
 import { GameStateService } from '../game-state.service';
 import { GraphicsService } from '../graphics.service';
 import { LoopHost } from './loop-host';
-import { TOP_LIFT } from '../city/street-overpass';
-import { streetOverpassY } from './street-overpass-support';
-import { onRampApron, streetDeckY, updateVehicleSupport, viaductSurfaceY } from './vehicle-support';
+import { updateVehicleSupport } from './vehicle-support';
 import { playerWallEffects } from './player-wall-effects';
 import { WorldHit } from './world-hit';
 import { WaveHeat } from './wave-heat';
@@ -20,9 +18,8 @@ export type { VehicleControls as DriveInput } from '../../models/vehicle-physics
 
 export class PlayerDriving extends DriveControls {
   private readonly hit: WorldHit;
-  private readonly terrain: VehicleDriveAdapter = {
-    surfaceAt: (x, z) => this.hit.surfaceAt(this.host.player, x, z),
-  };
+  private readonly effects: TyreEffects;
+  private readonly pavement = { height: (x: number, z: number) => this.wheelSurface(x,z).y };
 
   constructor(
     private readonly host: Pick<LoopHost, 'player' | 'state' | 'onFoot' | 'stealthMode' | 'keys' | 'distance' | 'gameOver'>,
@@ -34,6 +31,7 @@ export class PlayerDriving extends DriveControls {
   ) {
     super();
     this.hit = new WorldHit(city);
+    this.effects = city.tyres.effects.create();
   }
 
   readInput(dt: number): void {
@@ -60,20 +58,24 @@ export class PlayerDriving extends DriveControls {
     player['speedMult'] = this.speedMultiplier(player);
     player['limiter'] = this.host.stealthMode;
     // T04: apoio (viaduto/solo) antes do passo para o declive agir na aceleração.
-    updateVehicleSupport(player);
+    if (!player.suspension?.inFlight) updateVehicleSupport(player);
     player.groundAt ??= this.hit.groundFor(player);
-    const onRoad = player.onViaduct || this.city.isOnRoad(player.pos.x, player.pos.y, 0) || onRampApron(player.pos.x, player.pos.y);
+    const terrain = this.city.tyres.street.step(this.city, player, dt);
+    this.effects.attach(this.graphics.scene, player, terrain.road, this.pavement);
     this.input.reverseThrottle = this.city.streetWorld ? 1 : undefined;
     const oldX = player.pos.x, oldZ = player.pos.y, oldAngle = player.angle;
     const steer = this.input.steer;
     if (player.flatTires) this.input.steer = Math.max(-1, Math.min(1, steer + player.tirePull));
-    const distance = player.step(dt, this.input, onRoad, player.roadGrade, this.terrain);
+    const distance = player.step(dt, this.input, true, player.roadGrade, terrain);
     this.input.steer = steer;
     if (player.gutter?.impact) {
       this.audio.gutter(player.gutter.impact);
       this.graphics.addShake(.08 * player.gutter.impact);
     }
     updateVehicleSupport(player);
+    this.city.tyres.street.settle(player, dt);
+    this.effects.step(dt, this.gameState.quality(), terrain.flight.airborne);
+    this.city.tyres.effects.landing(terrain.flight.landing, this.audio, this.graphics);
     if (!player.temporaryPolice) this.host.distance += distance;
 
     this.graphics.fxY = player.roadY;
@@ -137,17 +139,25 @@ export class PlayerDriving extends DriveControls {
   }
 
   readonly wheelSurface = (x: number, z: number) => {
-    const player = this.host.player;
-    if (player.deckLevel === 1) return { y: streetOverpassY(x, z) + TOP_LIFT, grass: false };
-    if (player.onViaduct) return { y: viaductSurfaceY(player, x, z) + 0.08, grass: false };
-    const surface = this.city.wheelSurface(x, z);
-    if (surface.absoluteY) {
-      const y = gutterHeight(surface.y, x, z, player.gutterProbe);
-      return y === surface.y ? surface : { y, grass: false };
-    }
-    const deck = streetDeckY(x, z);
-    return { y: deck + (player.onPlaceRoad ? 0 : surface.y), grass: surface.grass };
+    const { finish, height } = streetSurface(this.city, this.host.player, x, z, this.city.tyres.terrain);
+    return this.city.tyres.surface(finish, height);
   };
+
+  override reset(): void {
+    super.reset();
+    this.effects?.sound(this.audio, false);
+    this.effects?.reset();
+  }
+
+  drawTyres(dt: number): void {
+    this.effects.draw(dt, !this.host.onFoot && !this.gameState.isShopOpen());
+  }
+
+  tyreAudio(driving: boolean): boolean {
+    driving &&= this.host.player.groundSpeed() > 0;
+    this.effects.sound(this.audio, driving);
+    return driving && this.city.tyres.skidOn(this.host.player.drifting, this.effects.contact);
+  }
 
   private fluxPending = false;
 

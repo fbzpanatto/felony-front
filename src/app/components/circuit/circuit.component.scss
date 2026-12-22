@@ -1,0 +1,18 @@
+@use '../challenges/challenges.component';
+@use '../../styles/menu-ui' as ui;
+
+.route figure svg { height: clamp(128px, 20vh, 178px); }
+.finish::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: ui.$lime; border-radius: 50%; }
+.paints { margin: 6px 0 12px; }
+.paints button { position: relative; padding: 4px 0; }
+.pattern, .number { display: block; background-image: url('/assets/cars/superbike/racing.png'); background-repeat: no-repeat; }
+.pattern { position: absolute; inset: 2px; background-size: 200% calc(100% * 1024 / 336); opacity: .52; }
+.number { position: relative; width: 36px; height: 32px; margin: auto; background-size: 256px; }
+button:is(:hover, [aria-pressed=true]) .pattern { opacity: 1; }
+@media (max-width: 740px) { .route figure svg { height: 112px; } }
+
+.laps { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.laps th, .laps td { padding: 6px 2px; border-bottom: 1px solid ui.$line; text-align: right; }
+.laps th { text-align: left; }
+.race-clock.late strong { color: #ff5b5b; }
+.road-hud { grid-template-columns: auto; }

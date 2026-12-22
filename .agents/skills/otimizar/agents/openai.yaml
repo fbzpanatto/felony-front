@@ -1,0 +1,4 @@
+interface:
+  display_name: "OTIMIZAR"
+  short_description: "Otimize o Felony Grid sem perder qualidade visual"
+  default_prompt: "Use $otimizar para auditar o próximo tópico FG no Felony Grid, preservando a qualidade visual e comparando Intel UHD e GTX 1650."

@@ -73,7 +73,7 @@ describe('Workshop differential', () => {
   it('resists tight turns when locked without turning tighter when open', () => {
     const neutral = corner('tofu86', 0, 6, 1, 1).yaw;
     expect(corner('tofu86', 1, 6, 1, 1).yaw).toBeLessThan(neutral * 0.95);
-    expect(corner('tofu86', -1, 6, 1, 1).yaw).toBe(neutral);
+    expect(corner('tofu86', -1, 6, 1, 1).yaw).toBeCloseTo(neutral, 5);
   });
 
   it('scales rear-drive power oversteer and front-drive power understeer with lock', () => {

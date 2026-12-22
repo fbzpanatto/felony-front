@@ -39,7 +39,7 @@ function tree(species: Species, base: T.Vector3, yaw: number, height: number): T
 }
 
 export class ForestPlanting {
-  constructor(private readonly groundCover = true, readonly keepRoadRocks = false) {}
+  constructor(private readonly groundCover = true, readonly keepRoadRocks = false, private readonly minho = false) {}
 
   readonly trees: Tree[] = [];
   triangles = 0;
@@ -69,7 +69,9 @@ export class ForestPlanting {
     const h = Math.min(3.4, 2.15 * size);
     const current = tree(2, new T.Vector3(x, y - h * 0.22, z), yaw, h);
     current.low = true;
-    if (this.groundCover) {
+    if (this.groundCover && this.minho) {
+      this.minhoCover(current, x, z);
+    } else if (this.groundCover) {
       const wood = grove(x, z);
       const roll = seed(x + 17, z - 13);
       const light = 0.72 + 0.46 * seed(z + 61, x);
@@ -86,6 +88,32 @@ export class ForestPlanting {
     }
     this.trees.push(current);
     this.triangles += 66;
+  }
+
+  granite(x: number, y: number, z: number, height: number, yaw: number) {
+    const current = tree(2, new T.Vector3(x,y-height*.23,z), yaw, height);
+    current.low = true;
+    current.model = seed(z+37,x) < .58 ? 3 : 5;
+    current.tone.setRGB(1.12,1.08,1.02).multiplyScalar(.78 + .34 * seed(z,x));
+    this.trees.push(current);
+    this.triangles += 66;
+  }
+
+  // Minho verges: granite, yellow-flowering gorse (tojo), purple heather (urze), then grass.
+  private minhoCover(current: Tree, x: number, z: number) {
+    const roll = seed(x + 17, z - 13), light = 0.74 + 0.42 * seed(z + 61, x);
+    if (roll < 0.3) {
+      current.model = seed(z + 37, x) < 0.6 ? 3 : 5;
+      current.tone.setRGB(1.12, 1.08, 1.02).multiplyScalar(light);
+    } else if (roll < 0.62) {
+      current.tone.setRGB(1.55, 1.28, 0.32).multiplyScalar(light);
+    } else if (roll < 0.84) {
+      current.model = 4;
+      current.tone.setRGB(1.02, 0.52, 0.98).multiplyScalar(light);
+    } else {
+      current.model = 6;
+      current.tone.setRGB(0.92, 0.96, 0.66).multiplyScalar(light);
+    }
   }
 
   thicken(rect: RoadRect, allow: ReturnType<typeof plantingArea>, floor: (x: number, z: number) => number) {
