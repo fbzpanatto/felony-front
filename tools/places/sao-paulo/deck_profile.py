@@ -2,6 +2,7 @@ import heapq
 import math
 
 CLOSE_M, SMOOTH_PASSES, RAMP_GRADE = 60., 40, .10
+EASE_PASSES, EASE_RINGS = 4, 3
 
 
 def smooth_decks(free: set[int], adjacent: dict, height: dict, run, sign: dict, bounds) -> None:
@@ -56,3 +57,21 @@ def keep_grades(before: dict, adjacent: dict, height: dict, run) -> None:
             return
         for n in steep:
             height[n] = before[n]
+
+
+def ease_grades(changed: set[int], adjacent: dict, height: dict, run, fixed: set[int]) -> set[int]:
+    """Round the grade breaks solving leaves at the foot of each ramp and trench; returns every node it touched."""
+    near = set(changed)
+    for _ in range(EASE_RINGS):
+        near |= {m for n in near for m in adjacent[n]}
+    near -= fixed
+    order = sorted(near)
+    for _ in range(EASE_PASSES):
+        mean = {}
+        for n in order:
+            links = adjacent[n]
+            weights = [1 / max(run(n, m), .5) for m in links]
+            mean[n] = sum(w * height[m] for w, m in zip(weights, links)) / sum(weights)
+        for n, v in mean.items():
+            height[n] += .5 * (v - height[n])
+    return near

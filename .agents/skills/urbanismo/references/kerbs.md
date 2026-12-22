@@ -19,3 +19,24 @@ Crumpled kerbs in a new place show up as kinks at junction mouths, dents along a
 - **Do not taper a wide street out of a merge.** Two one-way streets joining into a wider one put its full width at the node, and the outer kerb steps out (the small dip left at Rua Itatiara). Tapering the wide street from the pair's width over 30 m was tried and reverted: where the pair arrives as an open V, the narrowed street leaves a needle island between the arms. The São Paulo scan gained 53 corner kinks and lost 14.
 - **Gate.** `check-world.cjs` must pass after each step. The failures that catch these mistakes are the Tranchesi truck markings (outer kerb cut), unmatched street edges (seam or tangent drift), missing vehicle barriers (hidden or duplicated segments), narrow painted sections, paint crossing a lane, and roundabout asphalt misses (nose paving holes).
 - **Server parity.** Campos kerbs, corner arcs and their barriers are built only on the client (`townRoad`, `TownCorners`). The street worker does not import them. Recheck this before you assume a kerb edit is visual-only in a new place, and follow the urbanismo parity steps if the worker consumes the edges.
+
+## Sidewalks and low walls
+
+A sidewalk or low wall that looks folded like paper has one of the causes below. Fix each one where it starts. `tools/places/sao-paulo/scan-walks.cjs` lists folded pieces, tilted pieces and loose bits of kerb.
+
+- **The walk follows the ground instead of its kerb.** An outer edge that takes its height from the terrain or from the next street tilts and waves. Give both edges the height of the kerb (`flatWalk`, `streetHeight` in `real-road/road-border.ts`). Only the wall under the walk goes down to the ground (`footed`). Campos keeps the walks it was measured with.
+- **The walk is wider than its bend.** Inside a tight bend, or beside another kerb, a walk of fixed width crosses itself. End it where its outer edge is as near to another kerb as to its own (`room` in `town-markings.ts`, used by `walkWidth` in `town-road.ts`). Leave the next samples of the same kerb out of that test, because they only measure noise in its normal.
+- **The street changes width at one node.** The kerb jumps sideways and folds, and the end of a wide avenue gets no kerb at all. `easeWidths` in `town-turns.ts` spreads the change along the narrower street with an S curve, over about eight times the difference.
+- **A side street slopes from the middle of the junction.** One surface is drawn there, so the asphalt and the kerb returns fold. Keep the side street level with the wider street until it has crossed that street's pavement. Then let it return to its own slope with an eased crest. Leave it alone where the ramp would be too steep (`mouth_heights.py`).
+- **The ring of a roundabout has slivers.** Rounding its bends leaves very short pieces. The client folds the island's kerb on them and drops it, which leaves bare earth in the middle. Space the nodes evenly between the arms (`rings.py`). A ring too small for an island keeps its slivers, or a stump of kerb would stand in the junction.
+- **Two halves of an avenue end a cross street at different nodes.** When carriageways are merged, the runs on both sides of a crossing must share one node, or a kerb closes the crossing (`resolve` in `carriageways.py`).
+
+## Level changes
+
+Each level of a stacked city is built alone. A street that goes into a tunnel or onto a viaduct leaves a gap in the kerbs of the level it left, and the kerb code tries to close it.
+
+- **Decide by headroom.** The joiner closed that gap with a corner, an island nose or a median strip across the lanes of the ramp, so a kerb stood in the mouth of many tunnels. Refuse every piece that lies over lanes of another level with no room for a car in between (`TownCorners.blocks`). Two rules by distance failed first. Refusing pieces that end at the level change missed the arcs between other kerbs. Refusing arcs near it moved the arc a few metres further along.
+- **Keep the change out of a junction's corner.** It breaks the kerb return there. The builder prices it (`CORNER` in `level_assignment.py`).
+- **Two streets of one level at different heights** share one sloped surface until a kerb fits between them. From there each keeps its own height (`letGo` in `street-blend.ts`).
+- **A ramp overlaps its avenue.** Game lanes are 5.9 m wide, not 3.5 m, so a ramp starts under or over the lanes beside it. The asphalt of the avenue is never cut and covers part of the ramp. `scan-forks.py` lists these places with the overlap in metres. The kerb code cannot solve it. The fix is to move the two axes apart in the builder.
+- **Look at every level change from above and from the driver's seat.** `plot-kerbs.cjs` draws the pavement, the kerbs and the heights of every level around a point, which shows what closes a mouth. The probes only count.

@@ -6,7 +6,7 @@ import type { TownPack } from './town-pack';
 interface Point { x: number; z: number }
 interface Station extends Point { level: number; distance: number }
 interface Reach { a: Station; b: Station; inv: number; radius: number; narrow: boolean; park?: boolean }
-interface Lake { ring: Point[]; level: number }
+interface Lake { ring: Point[]; level: number; flows?: boolean }
 interface Cell { reaches: Reach[]; lakes: Lake[]; stream?: boolean }
 
 export const CELL = 32;
@@ -52,10 +52,13 @@ export class TownWater {
   readonly cells = new Map<number, Cell>();
 
   constructor(private readonly pack: TownPack) {
-    for (const ring of joinedLines(pack, 'water')) {
+    const named = (kind: string) => pack.manifest.features.filter(f => f.kind === kind).map(f => f.name);
+    const rivers = new Set(pack.campos ? [] : named('river')), names = named('water');
+    for (const [n, ring] of joinedLines(pack, 'water').entries()) {
       const level = Math.min(...ring.map(p => this.elevation(p.x,p.z))) - 1.3;
       if (!Number.isFinite(level)) continue;
-      const lake = {ring,level};
+      // The outline of a river runs downhill with its line: one level for all of it leaves the upper reaches dry.
+      const lake: Lake = { ring, level, flows: !!names[n] && rivers.has(names[n]) };
       this.index(ring, BANK, cell => cell.lakes.push(lake));
     }
     for (const kind of ['river', 'stream']) {
@@ -110,8 +113,10 @@ export class TownWater {
       station.level = sum/weight;
       const cell = this.cells.get(key(Math.floor(station.x/CELL),Math.floor(station.z/CELL)));
       for (const lake of cell?.lakes ?? []) {
-        if (lakeDistance(lake.ring,station.x,station.z) < radius + 12) station.level = lake.level;
+        if (!lake.flows && lakeDistance(lake.ring,station.x,station.z) < radius + 12) station.level = lake.level;
       }
+      // City avenues run along the channel and over culverts: the water stays under the lowest of them.
+      if (!this.pack.campos) station.level = Math.min(station.level, this.pack.lowestStreet(station.x,station.z,20) - .5);
     }
     // Constrain the bed from downstream first so a low valley cannot produce a sudden step.
     const grade = radius > 1 ? 0.022 : 0.12;
@@ -131,7 +136,7 @@ export class TownWater {
       const narrow = park || radius === 1 || (a.x > 2590 && a.x < 2810 && a.z < -2620 && a.z > -2760);
       const width = park ? 1.95 + 1.8 * MathUtils.smoothstep(Math.abs(a.x-1750),65,130) : radius;
       const reach = { a,b,inv,radius: width,narrow,park };
-      this.index([a,b],radius+BANK,cell => cell.reaches.push(reach));
+      this.index([a,b],radius+BANK+(this.pack.campos ? 0 : 16),cell => cell.reaches.push(reach));
       if (narrow) this.index([a,b],park ? 18 : radius+STREAM_MARGIN,cell => cell.stream = true);
     }
   }
@@ -162,22 +167,26 @@ export class TownWater {
   sample(x: number, z: number) {
     const cell = this.cells.get(key(Math.floor(x/CELL),Math.floor(z/CELL)));
     if (!cell) return;
-    let edge = BANK, level = 0, stream = false, park = false;
+    let edge = BANK, level = 0, stream = false, park = false, near = Infinity, flow = 0;
     for (const {a,b,inv,radius,narrow,park: local} of cell.reaches) {
       const dx = b.x-a.x, dz = b.z-a.z;
       const t = MathUtils.clamp(((x-a.x)*dx + (z-a.z)*dz)*inv,0,1);
       const gap = Math.sqrt((x-a.x-t*dx)**2 + (z-a.z-t*dz)**2) - radius;
+      if (gap < near) {
+        near = gap;
+        flow = MathUtils.lerp(a.level,b.level,t);
+      }
       if (gap >= edge) continue;
       edge = gap;
-      level = MathUtils.lerp(a.level,b.level,t);
+      level = flow;
       stream = narrow;
       park = !!local;
     }
     for (const lake of cell.lakes) {
       const gap = lakeDistance(lake.ring,x,z);
-      if (gap > edge) continue;
+      if (gap > edge || lake.flows && near === Infinity) continue;
       edge = gap;
-      level = lake.level;
+      level = lake.flows ? flow : lake.level;
       stream = false;
       park = false;
     }

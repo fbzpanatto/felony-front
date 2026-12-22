@@ -3,7 +3,9 @@ const path = require('node:path');
 const { buildSync } = require('esbuild');
 const out = path.join(__dirname, 'out');
 fs.mkdirSync(out, { recursive: true });
-const outfile = path.join(out, 'sp-scan-kinks.cjs');
+// SHARD=k/n scans one part and writes sp-kinks-k.json, so that parts can run at the same time.
+const [shard, shards] = (process.env.SHARD ?? '0/1').split('/').map(Number), part = shards > 1 ? `-${shard}` : '';
+const outfile = path.join(out, `sp-scan-kinks${part}.cjs`);
 buildSync({
   stdin: {
     contents: `
@@ -19,13 +21,14 @@ buildSync({
   },
   bundle: true, platform: 'node', outfile, logLevel: 'error', loader: { '.glsl': 'text' },
 });
-const { TownWorld, TownPack, TownBarriers, TownGrade, TOWN_WIDTHS, townRoad, drain, RAIL_OFFSET } = require(outfile);
+const { joinLevels, TownWorld, TownPack, TownBarriers, TownGrade, TOWN_WIDTHS, townRoad, drain, RAIL_OFFSET } = require(outfile);
 const root = path.resolve(__dirname, '../../../public/assets/places/sao-paulo/v1');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
 const packTiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(path.join(root, `t_${i}_${j}.json`))));
 const levels = [...new Set(Object.values(manifest.roads).map(r => r.level ?? 0))].filter(Boolean);
 const layers = levels.map(level => new TownPack(manifest, packTiles.map(t => ({ ...t })), TOWN_WIDTHS, level));
 const ground = new TownPack(manifest, packTiles);
+joinLevels([ground, ...layers]);
 const world = new TownWorld(ground, { x: 0, y: 0, z: 0 }, null, layers);
 // AREA=x,z scans only the tiles around a point.
 const AREA = process.env.AREA?.split(',').map(Number);
@@ -33,7 +36,7 @@ const jobs = [ground, ...layers].flatMap(pack => {
   const grade = pack === ground ? world.grade : new TownGrade(pack);
   return manifest.tiles.map(({ i, j }) => ({ pack, tile: pack.tile(i, j), grade })).filter(job => job.pack.spans(job.tile).size)
     .filter(({ tile }) => !AREA || Math.hypot(tile.minX + 240 - AREA[0], tile.minZ + 180 - AREA[1]) < 400);
-});
+}).filter((_, k) => k % shards === shard);
 
 // Kerb top edge, as drawn by road-mesh, for every visible side of every strip.
 const found = [], sharp = [];
@@ -180,5 +183,5 @@ const kinds = {};
 for (const f of found) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;
 console.log(`joints ${joints}`, JSON.stringify(kinds));
 found.sort((a, b) => b.score - a.score);
-if (process.argv.includes('--json')) fs.writeFileSync(path.join(out, 'sp-kinks.json'), JSON.stringify(found));
+if (process.argv.includes('--json')) fs.writeFileSync(path.join(out, `sp-kinks${part}.json`), JSON.stringify(found));
 for (const k of found.slice(0, Number(process.argv[2] ?? 40))) console.log(JSON.stringify(k));

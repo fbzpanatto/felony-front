@@ -1,14 +1,23 @@
 import heapq
 import math
 from collections import defaultdict
+from functools import cache
+
+import numpy as np
 
 from network import PORTAL, Edge
-from deck_profile import smooth_decks
+from deck_profile import ease_grades, smooth_decks
 from level_spacing import half_width
 from osm_tags import layer
 
 CLEAR_OVER_M, CLEAR_UNDER_M, RAMP_GRADE, RAMP_REACH_M = 6.5, 7., .10, 150.
 BESIDE_M = 14.
+# Soil and roof a mapped tunnel keeps over its road wherever the ramps to its portals allow.
+COVER_M = 6.
+# Clearance holds across the whole width of the other road, at most this far along a skewed crossing.
+FOOTPRINT_M, FOOTPRINT_MAX_M = 2., 40.
+ROUNDS, PASSES, SLACK_M = 8, 4, .05
+JOIN_M, FORK_M, PARALLEL_COS, LEVEL_FORK_M = 100., 300., .94, 2.
 
 
 def crossings(edges: list[Edge], level, xyz: dict):
@@ -64,8 +73,47 @@ def overlaps(edges: list[Edge], level, xyz: dict, reach, touching: bool = False)
     return found
 
 
-def structures(edges: list[Edge], ways: dict, xyz: dict) -> tuple[dict, set[int], list[str]]:
-    """Grade-separate bridges and tunnels: solve each connected structure as one graph between its abutments."""
+def side_of_ground(edges: list[Edge], ways: dict, level: dict, free: set[int], xyz: dict, ground) -> tuple[dict, dict]:
+    """Floors for decks and ceilings for tunnels from the ground itself: a deck never dips under it, a tunnel keeps its cover."""
+    nodes = sorted({n for e in edges if level[e.way] for n in (e.a, e.b) if n in free})
+    x, z = (np.array([xyz[n][k] for n in nodes]) / 100 for k in (0, 2))
+    surface = dict(zip(nodes, ground(None, x, z).tolist()))
+    low, high = {}, {}
+    for e in edges:
+        for n in (e.a, e.b):
+            if n not in surface or not level[e.way]:
+                continue
+            if level[e.way] > 0:
+                low[n] = surface[n]
+            else:
+                cover = COVER_M if ways[e.way]['tags'].get('tunnel', 'no') != 'no' else 0.
+                high[n] = min(high.get(n, math.inf), surface[n] - cover)
+    return low, high
+
+
+def open_ramps(structure: set[int], graded: set[int], adjacent: dict, run) -> set[int]:
+    """Nodes the solver may move: every structure sample and its approaches, mapped as ordinary road, up to the last junction."""
+    free = structure - graded - {PORTAL}
+    abutments = structure - free
+    for end in sorted(abutments):
+        prev = next((n for n in adjacent[end] if n in free), None)
+        node, length = end, 0.
+        while prev is not None and len(adjacent[node]) == 2 and node != PORTAL and length < RAMP_REACH_M:
+            nxt = next(n for n in adjacent[node] if n != prev)
+            free.add(node)
+            # A stretch between two structures is all ramp: one node left behind pinned the tunnel to the street above it.
+            if nxt in free or nxt in abutments:
+                break
+            length += run(node, nxt)
+            prev, node = node, nxt
+    return free
+
+
+def structures(edges: list[Edge], ways: dict, xyz: dict, ground) -> tuple[dict, set[int], list[str]]:
+    """Grade-separate bridges and tunnels.
+
+    Each structure and its ramps settle between the streets they start from, above or below everything they cross. Where
+    the ramps have no room, the street on the other side moves into a trench or onto a hump, and the structures settle again."""
     level = {e.way: layer(ways[e.way]['tags']) if e.way > 0 else 0 for e in edges}
     adjacent = defaultdict(set)
     graded = set()
@@ -74,23 +122,12 @@ def structures(edges: list[Edge], ways: dict, xyz: dict) -> tuple[dict, set[int]
         adjacent[e.b].add(e.a)
         if not level[e.way]:
             graded.update((e.a, e.b))
-    free = {n for e in edges if level[e.way] for n in (e.a, e.b) if n not in graded and n != PORTAL}
-    abutments = {n for e in edges if level[e.way] for n in (e.a, e.b) if n not in free}
-    for end in sorted(abutments):
-        # Embankment ramps are mapped as ordinary road: free the approach up to the last junction.
-        prev = next((n for n in adjacent[end] if n in free), None)
-        node, length = end, 0.
-        while prev is not None and len(adjacent[node]) == 2 and node != PORTAL and length < RAMP_REACH_M:
-            nxt = next(n for n in adjacent[node] if n != prev)
-            if nxt in free or nxt in abutments:
-                break
-            free.add(node)
-            length += math.dist(xyz[node][::2], xyz[nxt][::2]) / 100
-            prev, node = node, nxt
-    height = {n: xyz[n][1] / 100 for n in adjacent}
     run = lambda a, b: math.dist(xyz[a][::2], xyz[b][::2]) / 100
+    free = open_ramps({n for e in edges if level[e.way] for n in (e.a, e.b)}, graded, adjacent, run)
+    height = {n: xyz[n][1] / 100 for n in adjacent}
+    natural = dict(height)
     for _ in range(400):
-        # Harmonic interpolation between the fixed abutments.
+        # Harmonic interpolation between the streets at both ends.
         for n in free:
             links = adjacent[n]
             weights = [1 / max(run(n, m), .5) for m in links]
@@ -105,108 +142,149 @@ def structures(edges: list[Edge], ways: dict, xyz: dict) -> tuple[dict, set[int]
                 reached[m] = reached[n]
                 frontier.append(m)
     lvl = lambda e: level[e.way] or (reached.get(e.a, 0) if e.a in free and e.b in free else 0)
-    found = crossings(edges, lvl, xyz)
     tags = lambda e: ways[e.way]['tags'] if e.way in ways else {}
+    half = lambda e: half_width(tags(e), tags(e).get('oneway') == 'yes')
+    # Two roads that join a few metres on cannot clear each other: that crossing is a fork drawn over itself, and an
+    # overlap is the next stretch of the same road. Asking for the clearance anyway lifted or sank both by 7 m on every
+    # pass (Consolação ended 16 m up). Two structures leaving one fork side by side only differ in where OSM changes the tag.
+    linked = cache(lambda e, limit: distances({e.a, e.b}, adjacent, run, limit))
+
+    def apart(c) -> bool:
+        top, _, bottom, _ = c
+        beside_fork = level[top.way] * level[bottom.way] > 0 and abs(cosine(top, bottom, xyz)) > PARALLEL_COS
+        return not {bottom.a, bottom.b} & linked(top, FORK_M if beside_fork else JOIN_M).keys()
+    crossed = sorted(crossings(edges, lvl, xyz))
+    found = [c for c in crossed if apart(c)]
     # Only mapped bridges and tunnels: an approach on plain road would rise beside the street it shares pavement with.
-    lapped = overlaps(edges, lambda e: level[e.way], xyz, lambda e: half_width(tags(e), tags(e).get('oneway') == 'yes') * 100)
-    low, high = {}, {}
-    # Overlaps only bound the structure; a street is trenched or humped only where it really crosses.
-    for top, t, bottom, o in found | lapped:
-        top_y = lambda e, k: height[e.a] + k * (height[e.b] - height[e.a])
-        for target, other, k, sign in ((top, bottom, t, 1), (bottom, top, o, -1)):
-            for n, share in ((target.a, k), (target.b, 1 - k)):
-                if n not in free:
-                    continue
-                clear = CLEAR_OVER_M if sign > 0 else CLEAR_UNDER_M
-                other_k = o if sign > 0 else t
-                bound = (top_y(other, other_k) + sign * clear) - sign * RAMP_GRADE * share * run(target.a, target.b)
-                if sign > 0 and lvl(other) < lvl(target):
-                    low[n] = max(low.get(n, -math.inf), bound)
-                elif sign < 0 and lvl(target) < 0:
-                    high[n] = min(high.get(n, math.inf), bound)
-    def cone(bounds: dict, sign: int, movable) -> dict:
-        best = {n: sign * v for n, v in bounds.items()}
-        queue = [(-v, n) for n, v in best.items()]
-        heapq.heapify(queue)
-        while queue:
-            value, n = heapq.heappop(queue)
-            value = -value
-            if value < best.get(n, -math.inf):
-                continue
-            for m in adjacent[n]:
-                if movable(m) and value - RAMP_GRADE * run(n, m) > best.get(m, -math.inf):
-                    best[m] = value - RAMP_GRADE * run(n, m)
-                    heapq.heappush(queue, (-best[m], m))
-        return {n: sign * v for n, v in best.items()}
-    floor, ceiling = cone(low, 1, free.__contains__), cone(high, -1, free.__contains__)
-    anchors = {m: height[m] for n in free for m in adjacent[n] if m not in free}
-    reach_up, reach_down = cone(anchors, -1, free.__contains__), cone(anchors, 1, free.__contains__)
-    def bounds(n: int, h: float) -> float:
-        top = min(floor.get(n, -math.inf), reach_up.get(n, math.inf))
-        bottom = max(ceiling.get(n, math.inf), reach_down.get(n, -math.inf))
-        h = min(max(h, reach_down.get(n, -math.inf)), reach_up.get(n, math.inf))
-        return min(max(h, top), bottom)
-    for n in free:
-        height[n] = bounds(n, height[n])
+    lapped = set(filter(apart, overlaps(edges, lambda e: level[e.way], xyz, lambda e: half(e) * 100)))
+    spots = [(c, footprint(c[0], c[1], half(c[2]), c[2], adjacent, xyz, run), footprint(c[2], c[3], half(c[0]), c[0], adjacent, xyz, run))
+             for c in found]
+    spots += [(c, {c[0].a, c[0].b}, {c[2].a, c[2].b}) for c in sorted(lapped - set(found))]
+    at = lambda e, k: height[e.a] + k * (height[e.b] - height[e.a])
+    clearance = lambda c: CLEAR_UNDER_M if lvl(c[2]) < 0 else CLEAR_OVER_M
+    missing = lambda c: clearance(c) - at(c[0], c[1]) + at(c[2], c[3])
     sign = {n: 1 if level[e.way] > 0 else -1 for e in edges if level[e.way] for n in (e.a, e.b)}
-    smooth_decks(free, adjacent, height, run, sign, bounds)
-    # Where a structure has no room for its ramps, the road on the other side moves: a trench or a hump.
-    moved, sunk = set(), set()
-    to_structure = {n: 0. for n in free | abutments}
-    queue = [(0., n) for n in to_structure]
-    heapq.heapify(queue)
-    while queue:
-        d, n = heapq.heappop(queue)
-        for m in adjacent[n]:
-            if d <= to_structure[n] and d + run(n, m) < to_structure.get(m, math.inf) and d + run(n, m) < 300:
-                to_structure[m] = d + run(n, m)
-                heapq.heappush(queue, (to_structure[m], m))
-    for _ in range(3):
-        sink, lift = {}, {}
-        for top, t, bottom, o in found:
-            gap = (height[top.a] + t * (height[top.b] - height[top.a])) - (height[bottom.a] + o * (height[bottom.b] - height[bottom.a]))
-            clear = CLEAR_UNDER_M if lvl(bottom) < 0 else CLEAR_OVER_M
-            if gap >= clear - .05:
+    low, high = side_of_ground(edges, ways, level, free, xyz, ground)
+    street = lambda n: n in graded and n not in free and n != PORTAL
+    raised, sunk = {}, {}
+    to_structure = distances(free, adjacent, run, 300.)
+    # A carriageway never sinks or rises alone: the street beside it follows, or their kerbs clash.
+    # Within ramp reach of a structure, only as deep as the ramp grade lets the road get back to it.
+    room = lambda n: RAMP_GRADE * .4 * max(0., to_structure.get(n, math.inf) - 20)
+    for _ in range(PASSES):
+        anchors = {m: height[m] for n in free for m in adjacent[n] if m not in free}
+        reach_up, reach_down = cone(anchors, -1, free.__contains__, adjacent, run), cone(anchors, 1, free.__contains__, adjacent, run)
+        for _ in range(ROUNDS):
+            floor, ceiling = cone(low, 1, free.__contains__, adjacent, run), cone(high, -1, free.__contains__, adjacent, run)
+
+            def bounds(n: int, h: float) -> float:
+                top = min(floor.get(n, -math.inf), reach_up.get(n, math.inf))
+                bottom = max(ceiling.get(n, math.inf), reach_down.get(n, -math.inf))
+                h = min(max(h, reach_down.get(n, -math.inf)), reach_up.get(n, math.inf))
+                return min(max(h, top), bottom)
+            for n in free:
+                height[n] = bounds(n, height[n])
+            for c, over, under in spots:
+                short = missing(c)
+                if short <= SLACK_M:
+                    continue
+                up = [n for n in over & free if reach_up.get(n, math.inf) > height[n] + SLACK_M]
+                # A ramp on plain road below a bridge dips only once the bridge has no ramp left to climb.
+                sinks = lvl(c[2]) < 0 or not up and not level[c[2].way]
+                down = [n for n in under & free if reach_down.get(n, -math.inf) < height[n] - SLACK_M] if sinks else []
+                # Each side takes half; asking both for the whole clearance opened 14 m between a bridge and a tunnel.
+                share = short / 2 if up and down else short
+                for n in up:
+                    low[n] = max(low.get(n, -math.inf), at(c[0], c[1]) + share)
+                for n in down:
+                    high[n] = min(high.get(n, math.inf), at(c[2], c[3]) - share)
+        smooth_decks(free, adjacent, height, run, sign, bounds)
+        tight = [(c, over, under) for c, over, under in spots if missing(c) > SLACK_M]
+        for c, over, under in tight:
+            if c not in found:
                 continue
-            target, bounds, sign = (bottom, sink, -1) if lvl(top) > 0 or not lvl(bottom) else (top, lift, 1)
-            for n in (target.a, target.b):
-                if n != PORTAL:
-                    value = height[n] + sign * (clear - gap + .1)
-                    bounds[n] = max(bounds.get(n, -math.inf), value) if sign > 0 else min(bounds.get(n, math.inf), value)
-        if not sink and not lift:
+            if lvl(c[0]) > 0 or not lvl(c[2]):
+                for n in filter(street, under):
+                    sunk[n] = min(sunk.get(n, math.inf), at(c[0], c[1]) - clearance(c))
+            else:
+                for n in filter(street, over):
+                    raised[n] = max(raised.get(n, -math.inf), at(c[2], c[3]) + clearance(c))
+        down, up = dict(sunk), dict(raised)
+        beside(down, min, street, xyz, adjacent, lambda m, v: max(v, natural[m] - room(m)))
+        beside(up, max, street, xyz, adjacent, lambda m, v: min(v, natural[m] + room(m)))
+        down, up = cone(down, -1, street, adjacent, run), cone(up, 1, street, adjacent, run)
+        for n in down.keys() | up.keys():
+            height[n] = min(max(natural[n], up.get(n, -math.inf)), down.get(n, math.inf))
+        if not tight:
             break
-        ground = lambda n: n != PORTAL and n in graded
-        # A carriageway never sinks or rises alone: the street beside it follows, or their kerbs clash.
-        # Within ramp reach of a structure, only as deep as the ramp grade lets the road get back to it.
-        room = lambda n: RAMP_GRADE * .4 * max(0., to_structure.get(n, math.inf) - 20)
-        beside(sink, min, ground, xyz, adjacent, lambda m, v: max(v, height[m] - room(m)))
-        beside(lift, max, ground, xyz, adjacent, lambda m, v: min(v, height[m] + room(m)))
-        down, up = cone(sink, -1, ground), cone(lift, 1, ground)
-        for n, v in down.items():
-            if v < height[n] - .01:
-                height[n], _ = v, moved.add(n)
-                sunk.add(n)
-        for n, v in up.items():
-            if v > height[n] + .01:
-                height[n], _ = v, moved.add(n)
-    # A trench or hump that reaches a ramp (ramp samples on plain road are both free and ground) drags the ramp along.
-    follow = lambda n: n in free and n not in moved
-    for n, v in cone({n: height[n] for n in sunk}, -1, follow).items():
-        height[n] = min(height[n], v)
-    for n, v in cone({n: height[n] for n in moved - sunk}, 1, follow).items():
-        height[n] = max(height[n], v)
-    problems = []
+    moved = {n for n in down.keys() | up.keys() if abs(height[n] - natural[n]) > .01}
     changed = free | moved
+    # A fork drawn over itself is one pavement: its arms meet at one height.
+    for c in crossed:
+        gap = at(c[0], c[1]) - at(c[2], c[3])
+        if c not in found and abs(gap) < LEVEL_FORK_M:
+            for e, side in ((c[0], -.5), (c[2], .5)):
+                for n in {e.a, e.b} - {PORTAL}:
+                    height[n] += side * gap
+                    changed.add(n)
+    changed |= ease_grades(changed, adjacent, height, run, {PORTAL})
+    problems = []
     for e in edges:
         if e.a in changed or e.b in changed:
             grade = abs(height[e.a] - height[e.b]) / max(run(e.a, e.b), 1e-6)
             if grade > RAMP_GRADE + .02:
-                problems.append(f'{e.way} {ways[e.way]["tags"].get("name") if e.way > 0 else ""} {e.a}→{e.b} grade {grade:.2f}')
+                problems.append(f'{e.way} {tags(e).get("name", "")} {e.a}→{e.b} grade {grade:.2f}')
     for n in changed:
         x, _, z = xyz[n]
         xyz[n] = (x, round(height[n] * 100), z)
-    print(f'{len(moved)} street samples moved into trenches or humps')
+    print(f'{len(moved)} street samples moved into trenches or humps, {sum(missing(c) > 1 for c in found)} crossings left over a metre short')
     return dict(chains=len(found)), changed, problems
+
+
+def cone(bounds: dict, sign: int, movable, adjacent: dict, run) -> dict:
+    """Carry each bound along the movable road, easing off at the ramp grade."""
+    best = {n: sign * v for n, v in bounds.items()}
+    queue = [(-v, n) for n, v in best.items()]
+    heapq.heapify(queue)
+    while queue:
+        value, n = heapq.heappop(queue)
+        value = -value
+        if value < best.get(n, -math.inf):
+            continue
+        for m in adjacent[n]:
+            if movable(m) and value - RAMP_GRADE * run(n, m) > best.get(m, -math.inf):
+                best[m] = value - RAMP_GRADE * run(n, m)
+                heapq.heappush(queue, (-best[m], m))
+    return {n: sign * v for n, v in best.items()}
+
+
+def distances(sources, adjacent: dict, run, limit: float, start: dict | None = None) -> dict[int, float]:
+    best = dict(start) if start else {n: 0. for n in sources}
+    queue = [(d, n) for n, d in best.items()]
+    heapq.heapify(queue)
+    while queue:
+        d, n = heapq.heappop(queue)
+        if d > best[n]:
+            continue
+        for m in adjacent[n]:
+            far = d + run(n, m)
+            if far < min(limit, best.get(m, math.inf)):
+                best[m] = far
+                heapq.heappush(queue, (far, m))
+    return best
+
+
+def cosine(e: Edge, f: Edge, xyz: dict) -> float:
+    (x, z), (u, w) = ((xyz[g.b][0] - xyz[g.a][0], xyz[g.b][2] - xyz[g.a][2]) for g in (e, f))
+    return (x * u + z * w) / max(math.hypot(x, z) * math.hypot(u, w), 1e-9)
+
+
+def footprint(e: Edge, k: float, half: float, other: Edge, adjacent: dict, xyz: dict, run) -> set[int]:
+    """Samples of `e`'s road under or over the full width of the other road, plus the two ends of the crossing sample."""
+    sine = math.sqrt(max(0., 1 - cosine(e, other, xyz) ** 2))
+    reach = min((half + FOOTPRINT_M) / max(sine, .1), FOOTPRINT_MAX_M)
+    length = run(e.a, e.b)
+    return set(distances((), adjacent, run, reach, {e.a: k * length, e.b: (1 - k) * length}))
 
 
 def beside(bounds: dict, pick, movable, xyz: dict, adjacent: dict, limit) -> None:

@@ -40,7 +40,8 @@ function continuation(links: TownSpan[], span: TownSpan, node: number) {
 
 function endpoint(pack: TownPack, span: TownSpan, end: boolean, gaps: ReadonlyMap<number, number>, summit?: RoadSection) {
   const node = end ? span.b : span.a;
-  const links = pack.connections.get(node)!;
+  const own = pack.connections.get(node)!, joint = pack.joints.get(node);
+  const links = joint ? [...own, ...joint] : own;
   const scale = Math.sqrt(span.invLengthSq);
   const tangent = new Vector3(span.dx * scale, 0, span.dz * scale);
   let slope = span.dy * scale;
@@ -58,22 +59,22 @@ function endpoint(pack: TownPack, span: TownSpan, end: boolean, gaps: ReadonlyMa
       if (before*after > 0) widthSlope = 2*before*after/(before+after);
     }
   }
-  const junction = links.length > 2 && node !== SPLIT;
+  const junction = own.length > 2 && node !== SPLIT;
   if (junction) slope = 0;
   if (node === 0 && summit) tangent.set(-summit.tx, 0, -summit.tz);
   if (node === SPLIT) tangent.set(0, 0, Math.sign(span.dz));
   tangent.y = slope;
   const p = new Vector3(span.x, span.y, span.z);
   if (end) p.add(new Vector3(span.dx, span.dy, span.dz));
-  const cap = junction && (span.road.junction === 'roundabout' || !links.some(s => s.road.junction === 'roundabout'));
+  const cap = junction && (span.road.junction === 'roundabout' || !own.some(s => s.road.junction === 'roundabout'));
   return { p, tangent, radius, widthSlope, junction: cap, gap: gaps.get(node) ?? 0 };
 }
 
 function pavementBands(p: Vector3, tx: number, tz: number, radius: number, grade: TownGrade) {
   if (radius <= LANE_WIDTH + EDGE_INSET) return 6;
   const dx = tz*radius, dz = -tx*radius;
-  const center = grade.at(p.x,p.z);
-  const crown = (grade.at(p.x+dx,p.z+dz) + grade.at(p.x-dx,p.z-dz))/2 - center;
+  const center = grade.at(p.x,p.z,p.y);
+  const crown = (grade.at(p.x+dx,p.z+dz,p.y) + grade.at(p.x-dx,p.z-dz,p.y))/2 - center;
   if (Math.abs(crown) < .03) return 6;
   return radius > 8 ? 24 : 12;
 }
@@ -105,7 +106,8 @@ function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>,
 }
 
 export interface TownRoad {
-  level: (x: number, z: number) => number;
+  level: (x: number, z: number, near?: number) => number;
+  flatWalk: boolean;
   sections: RoadSection[];
   spans: number[];
   caps: Map<number, RoadSection>;
@@ -201,20 +203,31 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     a.trackWeight = b.trackWeight = 0;
     for (const side of sides) {
       if (!skipEdge(a,side)) continue;
-      const radius = a.layout.travelLanes === 1 && Math.abs(a.p.y - b.p.y) < .035 ? .87 : .51;
-      const fill = (s: RoadSection) => {
-        const r = side * (s.radius + radius - .18);
-        const p = new Vector3(s.p.x + s.tz*r, s.p.y - .035, s.p.z - s.tx*r);
-        return { ...s, gutters: 0, p, tx: s.tx*side, tz: s.tz*side, radius, layout: { ...s.layout, radius, lanes: 1 } };
-      };
-      const u = fill(side > 0 ? a : b), v = fill(side > 0 ? b : a);
-      if (pack.clearance(u.p.x,u.p.z) < -.5 && pack.clearance(v.p.x,v.p.z) < -.5) continue;
-      const far = (s: RoadSection) => pack.clearance(s.p.x + s.tz*radius,s.p.z - s.tx*radius);
-      if (Math.min(far(u),far(v)) > .78) continue;
-      if (barriers.push(u.p.x,u.p.z,radius,normal) || barriers.push(v.p.x,v.p.z,radius,normal)) continue;
-      blocked.set(u,3);
-      spans.push(sections.length);
-      sections.push(u,v);
+      const narrow = a.layout.travelLanes === 1 && Math.abs(a.p.y - b.p.y) < .035 ? .87 : .51;
+      // City avenues run closer together than a kerbed median needs: the strip widens until it reaches the other side.
+      // A deck has nothing under a median that a wall cuts short: there the strip narrows until it fits.
+      let walled = false;
+      for (const radius of pack.campos ? [narrow] : pack.level > 0 ? [narrow, 1.4, 2.1, 1.1, .8, .51] : [narrow, 1.4, 2.1]) {
+        const fill = (s: RoadSection) => {
+          const r = side * (s.radius + radius - .18);
+          const p = new Vector3(s.p.x + s.tz*r, s.p.y - .035, s.p.z - s.tx*r);
+          return { ...s, gutters: 0, p, tx: s.tx*side, tz: s.tz*side, radius, layout: { ...s.layout, radius, lanes: 1 } };
+        };
+        const u = fill(side > 0 ? a : b), v = fill(side > 0 ? b : a);
+        if ([u, v].some(({ p }) => corners.blocks(p.x, p.y, p.z))) break;
+        if (pack.clearance(u.p.x,u.p.z) < -.5 && pack.clearance(v.p.x,v.p.z) < -.5) break;
+        const far = (s: RoadSection) => pack.clearance(s.p.x + s.tz*radius,s.p.z - s.tx*radius);
+        if (!walled && Math.min(far(u),far(v)) > .78) continue;
+        if (barriers.push(u.p.x,u.p.z,radius,normal) || barriers.push(v.p.x,v.p.z,radius,normal)) {
+          if (!(pack.level > 0)) break;
+          walled = true;
+          continue;
+        }
+        blocked.set(u,3);
+        spans.push(sections.length);
+        sections.push(u,v);
+        break;
+      }
     }
   }
   function edgeLine(s: RoadSection, side: -1 | 1) {
@@ -222,6 +235,11 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   }
   function walkWidth(s: RoadSection, side: -1 | 1) {
     const reach = side * (s.radius + RAIL_OFFSET);
+    if (!pack.campos) {
+      const x = s.p.x + s.tz*reach, z = s.p.z - s.tx*reach, nx = side*s.tz, nz = -side*s.tx;
+      const free = paint.room(x, z, nx, nz, 1.4);
+      return Math.max(.2, Math.min(free, free - RAIL_OFFSET + pack.clearance(x + nx*free, z + nz*free)));
+    }
     const outer = reach + side * 1.4;
     const room = pack.clearance(s.p.x + s.tz*outer, s.p.z - s.tx*outer);
     return MathUtils.lerp(.25, 1.4, MathUtils.smoothstep(room,.1,1.9));
@@ -231,7 +249,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     if (Math.abs(z) > 8 || Math.abs(x) > summit.radius + RAIL_OFFSET + 1.5) return y;
     return MathUtils.lerp(summit.p.y,y,MathUtils.smoothstep(Math.abs(x*summit.tx+z*summit.tz),0,6));
   } : grade.at;
-  return { level, sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
+  return { level, flatWalk: !pack.campos, sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
     laneCount: s => widths.get(s)!.road.lanes, laneWidth: s => widths.get(s)?.laneWidth ?? 0,
     paved: (x, z) => pack.clearance(x, z) <= 0,
     // Streets laid over each other (an avenue merged onto its midline beside its own carriageways) paint once.

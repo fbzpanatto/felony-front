@@ -15,7 +15,7 @@ import { forestTerrain } from '../campos-town/forest-frame';
 import { onChunkView } from '../../graphics/chunk-view-cull';
 import { pavementFinish } from './pavement-finish';
 import { GuardBeam, serraBeam } from './guard-beam';
-import { bridgeBarrier, kerb, kerbFace, sidewalk, walk, type EdgePaint, type StripCut, type WalkAccess } from './road-border';
+import { bridgeBarrier, kerb, kerbFace, sidewalk, streetHeight, walk, type EdgePaint, type StripCut, type WalkAccess } from './road-border';
 import type { GuardPost } from './guard-post';
 import { highwayTrees, mountainTrees, type MountainForest } from '../campos-town/mountain-forest';
 import { ForestPlanting } from '../campos-town/forest-planting';
@@ -199,7 +199,8 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
     parapet?: (x: number, z: number) => number;
     laneWidth: (section: RoadSection) => number;
     walkWidth: (section: RoadSection, side: -1 | 1) => number;
-    level?: (x: number, z: number) => number;
+    level?: (x: number, z: number, near?: number) => number;
+    flatWalk?: boolean;
     stripe?: (section: RoadSection, offset: number) => boolean;
   }) {
   const beam = new GuardBeam();
@@ -210,8 +211,7 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
   function pair(s: RoadSection, left: number, right: number, color: THREE.Color, lift: number, top: number, laneScale: number) {
     const ax = s.p.x + s.tz * left, az = s.p.z - s.tx * left;
     const bx = s.p.x + s.tz * right, bz = s.p.z - s.tx * right;
-    const ay = streets?.level && Math.abs(left) <= s.radius + RAIL_OFFSET + 1.5 ? streets.level(ax,az) : s.p.y;
-    const by = streets?.level && Math.abs(right) <= s.radius + RAIL_OFFSET + 1.5 ? streets.level(bx,bz) : s.p.y;
+    const ay = streetHeight(s,left,streets), by = streetHeight(s,right,streets);
     vertices.push(ax, ay + lift, az, bx, by + top, bz);
     color.toArray(colors, colors.length);
     color.toArray(colors, colors.length);
@@ -242,7 +242,7 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'>, spans: readonly
   function paintPair(s: RoadSection, paint: EdgePaint, side: number) {
     for (const offset of [-.07 * side, .07 * side]) {
       const x = paint.x + paint.nx * offset, z = paint.z + paint.nz * offset;
-      vertices.push(x, (streets?.level?.(x,z) ?? s.p.y) + .025, z);
+      vertices.push(x, (streets?.level?.(x,z,s.p.y) ?? s.p.y) + .025, z);
       white.toArray(colors, colors.length);
     }
     uv!.push(s.meters, 0, s.meters, 0);

@@ -26,7 +26,7 @@ describe('Campos paving', () => {
 
   it('paves both shelter orientations without covering the opposite lawn', () => {
     const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
-    const pack = { manifest: { features: [] }, clearance: (_x: number,z: number) => 18-z } as unknown as TownPack;
+    const pack = { campos: true, manifest: { features: [] }, clearance: (_x: number,z: number) => 18-z } as unknown as TownPack;
     for (const side of [-1,1]) {
       const mask = townTexture(pack,tile,1,undefined,true);
       const ctx = (mask.image as HTMLCanvasElement).getContext('2d')!;
@@ -46,7 +46,7 @@ describe('Campos paving', () => {
 
   it('covers the newsstand corners while retaining the grass beyond the stall', () => {
     const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
-    const pack = { manifest: { features: [] }, clearance: (_x: number,z: number) => 18-z } as unknown as TownPack;
+    const pack = { campos: true, manifest: { features: [] }, clearance: (_x: number,z: number) => 18-z } as unknown as TownPack;
     const lot = { x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'edificio-comercial' as const,size:18,corners:[] };
     const mask = townTexture(pack,tile,1,undefined,true);
     const ctx = (mask.image as HTMLCanvasElement).getContext('2d')!;
@@ -102,7 +102,7 @@ describe('Campos paving', () => {
     }
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(.18),3));
     const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
-    const pack = { manifest: { features: [] }, clearance: (x: number,z: number) => 17-z } as unknown as TownPack;
+    const pack = { campos: true, manifest: { features: [] }, clearance: (x: number,z: number) => 17-z } as unknown as TownPack;
     const mask = townTexture(pack,tile,1,undefined,true);
     const texture = (rgb: number[]) => {
       const map = new THREE.DataTexture(new Uint8Array([...rgb,255]),1,1);

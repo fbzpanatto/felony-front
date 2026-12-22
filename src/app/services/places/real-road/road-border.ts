@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { Color, MathUtils } from 'three';
 import { RAIL_OFFSET, type RoadSection } from './real-road';
 
 export interface EdgePaint {
@@ -24,6 +24,15 @@ const base = new Color(0x77746e);
 const cement = new Color(0xa6a59f);
 const coping = new Color(0xc5c3b8);
 
+/** Street height at an offset of a section. A flat walk keeps the height of its kerb. */
+export function streetHeight(s: RoadSection, offset: number,
+                             streets?: { level?: (x: number, z: number, near?: number) => number; flatWalk?: boolean }): number {
+  const edge = s.radius + RAIL_OFFSET;
+  if (!streets?.level || Math.abs(offset) > edge + 1.5) return s.p.y;
+  const at = streets.flatWalk ? MathUtils.clamp(offset,-edge,edge) : offset;
+  return streets.level(s.p.x + s.tz*at, s.p.z - s.tx*at, s.p.y);
+}
+
 export function bridgeBarrier(a: RoadSection, b: RoadSection, side: number, strip: Strip) {
   const x = side * (a.radius + RAIL_OFFSET), z = side * (b.radius + RAIL_OFFSET);
   const outer = side * .44;
@@ -37,13 +46,16 @@ export function bridgeBarrier(a: RoadSection, b: RoadSection, side: number, stri
 export interface WalkAccess {
   weight(s: RoadSection, side: -1 | 1, surface?: Color): number;
   floor(x: number, z: number): number;
+  /** Carries the wall below the walk down to the ground at its own foot. */
+  footed?: boolean;
 }
 
 function bankBase(s: RoadSection, edge: number, side: -1 | 1, access?: WalkAccess): number {
   if (!access || s.layout.structure !== 'road') return -1.1;
   // Project the mid-slope drop to the foot of the bank to block grazing light.
-  const d = edge + side * 12;
-  return Math.min(-1.1, 2 * (access.floor(s.p.x + d*s.tz, s.p.z - d*s.tx) - s.p.y));
+  const d = edge + side * 12, foot = edge + side * .4;
+  const drop = Math.min(-1.1, 2 * (access.floor(s.p.x + d*s.tz, s.p.z - d*s.tx) - s.p.y));
+  return access.footed ? Math.min(drop, access.floor(s.p.x + foot*s.tz, s.p.z - foot*s.tx) - s.p.y - .4) : drop;
 }
 
 export function sidewalk(a: RoadSection, b: RoadSection, side: -1 | 1, strip: Strip,
