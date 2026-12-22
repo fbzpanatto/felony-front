@@ -411,7 +411,7 @@ export class ChallengeService {
     this.ghost.draw(run.ticks, car);
     updateNeon(car, dt, this.wheelSurface);
     this.roadHud.set(this.stage.route.telemetry(car.pos.x, car.pos.y, car));
-    this.stage.update(car.pos.x, car.pos.y);
+    this.stage.update(car.pos.x, car.pos.y, attempt.gate);
     if (run.rally) updateTape(this.stage.mesh, run.rally.broken, run.ticks);
     this.stage.advanceWind?.(dt);
     this.graphics.updateFx(dt);

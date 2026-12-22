@@ -8,10 +8,23 @@ import { mountainOrigin, type SerraDirection } from './campos-data';
 import { mountainRoute } from './campos-route';
 import { STATIC_SHADOW, markStaticShadowDirty } from '../../graphics/shadow-cache';
 import { roadChunks } from '../../places/real-road/real-road';
-import { disposeRoadTile, roadTile } from '../../places/real-road/road-mesh';
+import { disposeRoadTile, roadTileSteps } from '../../places/real-road/road-mesh';
+import { surfaceNormals } from '../../places/real-road/surface-normals';
+import { drain, pacer } from '../../city/street-pacer';
 import { tracks, type DriftTrack } from './mountain-tracks';
 
 const TILE = 160;
+const LOOKAHEAD_GATES = 32;
+const PREPARE_MS = 1;
+interface Preview {
+  cx: number;
+  cz: number;
+  gate: number;
+  surface: THREE.BufferGeometry;
+  steps: Generator<void, void>;
+  done: boolean;
+}
+
 export const HORIZON_RING = 'horizon-ring';
 const CELL = 20, GROWTH = 1.12, OUTER = 47, SKIRT = 150_000;
 const SEGMENTS = 88 + 2 * OUTER, ROW = SEGMENTS + 1, HOLE0 = 32 + OUTER, HOLE1 = 56 + OUTER;
@@ -85,37 +98,130 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     painted.uniforms['stageDensity'].value = route.stage ? -1 : fog.density;
     ridges.material = painted;
   });
+  const pending = new Map<string, THREE.Group>();
+  const spare: THREE.BufferGeometry[] = [];
+  const previews: Preview[] = [];
+  let checkedGate = -1;
   let lastX = Infinity, lastZ = Infinity;
-  function update(x: number, z: number) {
-    const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
-    if (cx === lastX && cz === lastZ) return;
-    lastX = cx;
-    lastZ = cz;
-    mesh.clear();
-    ridges.position.set((cx + 0.5) * TILE, 0, (cz + 0.5) * TILE);
-    stageOffset.copy(ridges.position).sub(mountainOrigin);
-    const heights = hills.getAttribute('position');
+
+  function* tileSteps(i: number, j: number, key: string) {
+    const tile = yield* roadTileSteps(route, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials,
+      tracks[track].label, undefined, assets ? { assets, origin: mountainOrigin } : undefined, undefined, mountainOrigin);
+    const spans = chunks.spans.get(key);
+    if (route.stage && spans?.length) {
+      yield;
+      rallyTile(tile, route, spans);
+    }
+    return tile;
+  }
+
+  function* horizon(cx: number, cz: number, surface: THREE.BufferGeometry) {
+    const ox = (cx + .5) * TILE, oz = (cz + .5) * TILE;
+    const heights = surface.getAttribute('position');
+    const pause = pacer();
     for (let k = 0; k < heights.count; k++) {
+      if (!(k % 512) && pause()) yield;
       const localX = heights.getX(k), localZ = heights.getZ(k);
-      const x = localX + ridges.position.x, z = localZ + ridges.position.z;
+      const x = localX + ox, z = localZ + oz;
       const seam = Math.max(Math.abs(localX), Math.abs(localZ)) === TILE * 1.5;
       heights.setY(k, seam ? route.terrainHeight(x, z) : route.horizonAt(x, z));
     }
-    heights.needsUpdate = true;
-    hills.computeVertexNormals();
-    hills.computeBoundingSphere();
+    if (surface === hills) heights.needsUpdate = true;
+    if (surface === hills && (track === 'sp123' || hills.hasAttribute('normal'))) {
+      hills.computeVertexNormals();
+    } else {
+      yield;
+      yield* surfaceNormals(surface);
+      yield;
+    }
+    surface.computeBoundingSphere();
+  }
+
+  function* prepare(cx: number, cz: number, surface: THREE.BufferGeometry) {
+    yield* horizon(cx, cz, surface);
+    yield;
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+      const key = i + ',' + j;
+      if (tiles.has(key) || pending.has(key)) continue;
+      pending.set(key, yield* tileSteps(i, j, key));
+      yield;
+    }
+  }
+
+  function cancel() {
+    for (const preview of previews) {
+      preview.steps.return(undefined);
+      spare.push(preview.surface);
+    }
+    previews.length = 0;
+    checkedGate = -1;
+    for (const tile of pending.values()) disposeRoadTile(tile);
+    pending.clear();
+  }
+  mesh.addEventListener('removed', cancel);
+
+  function anticipate(gate: number) {
+    if (previews.length && gate > previews[0].gate + 1) cancel();
+    let job = previews.at(-1);
+    if (!job || job.done) {
+      // A corner can cross two tile boundaries on consecutive frames.
+      if (previews.length === 2 || gate === checkedGate) return;
+      checkedGate = gate;
+      const gates = route.course.gates;
+      const start = job ? job.gate + 1 : gate;
+      const range = track === 'rastro' && gate === 0 ? 2 * LOOKAHEAD_GATES : LOOKAHEAD_GATES;
+      for (let i = start; i < Math.min(gates.length, gate + range); i++) {
+        const cx = Math.floor(gates[i][0] / TILE), cz = Math.floor(gates[i][1] / TILE);
+        if (cx === (job?.cx ?? lastX) && cz === (job?.cz ?? lastZ)) continue;
+        const surface = spare.pop() ?? new THREE.BufferGeometry()
+          .setIndex(hills.index).setAttribute('position', hills.getAttribute('position').clone());
+        job = { cx, cz, gate: i, surface, steps: prepare(cx, cz, surface), done: false };
+        previews.push(job);
+        checkedGate = -1;
+        break;
+      }
+    }
+    if (!job || job.done) return;
+    const until = performance.now() + PREPARE_MS;
+    do {
+      job.done = !!job.steps.next().done;
+    } while (!job.done && performance.now() < until);
+  }
+
+  function update(x: number, z: number, gate?: number) {
+    const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
+    if (cx === lastX && cz === lastZ) {
+      if (gate !== undefined && track !== 'sp123') anticipate(gate);
+      return;
+    }
+    // An unpredicted crossing must still publish the entire destination on this frame.
+    if (previews.length && (cx !== previews[0].cx || cz !== previews[0].cz)) cancel();
+    checkedGate = -1;
+    const next = previews.shift();
+    if (next) {
+      if (!next.done) drain(next.steps);
+      for (const key of ['position', 'normal']) {
+        const attribute = hills.getAttribute(key);
+        attribute.array.set(next.surface.getAttribute(key).array);
+        attribute.needsUpdate = true;
+      }
+      hills.boundingSphere!.copy(next.surface.boundingSphere!);
+      spare.push(next.surface);
+    } else {
+      drain(horizon(cx, cz, hills));
+    }
+    lastX = cx;
+    lastZ = cz;
+    mesh.clear();
+    ridges.position.set((cx + .5) * TILE, 0, (cz + .5) * TILE);
+    stageOffset.copy(ridges.position).sub(mountainOrigin);
     markStaticShadowDirty();
     mesh.add(ridges);
     if (wind) mesh.add(wind.root);
     for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
       const key = i + ',' + j;
-      let tile = tiles.get(key);
-      if (!tile) {
-        tile = roadTile(route, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials, tracks[track].label,
-          assets ? { assets, origin: mountainOrigin } : undefined, mountainOrigin);
-        const spans = chunks.spans.get(key);
-        if (route.stage && spans?.length) rallyTile(tile, route, spans);
-      }
+      const tile = tiles.get(key) ?? pending.get(key) ?? drain(tileSteps(i, j, key));
+      pending.delete(key);
       tiles.delete(key);
       tiles.set(key, tile);
       mesh.add(tile);
