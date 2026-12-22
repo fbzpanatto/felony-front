@@ -8,6 +8,10 @@ from osm_tags import layer
 # A street lying inside a wider parallel street's game pavement for most of its length is drawn twice: two kerb sets
 # and dash rows out of phase (Rua Estela inside Avenida 23 de Maio). Drop it when every route it carried survives.
 COVER, PARALLEL_COS, SAMPLE_M, PASSES = .8, .94, 3., 3
+# Only a minor street gives way, to one clearly wider. Dropping an avenue or a merged carriageway (negative id) inside
+# a same-width twin left long stretches without kerbs or asphalt.
+WIDER_M, MINOR = 1., {'residential', 'unclassified', 'service', 'living_street', 'tertiary', 'tertiary_link',
+                      'secondary_link', 'primary_link', 'trunk_link'}
 # A dead-end branch whose tip stops inside or just short of another street is a leftover: a kerb nub in the other
 # street and a strip of asphalt to nowhere (Rua Simão Pereira at Avenida Armando Ferrentini). The merge half widths
 # run a few metres under the game's, so 8 m here is about 2 m of kerb in game.
@@ -41,7 +45,7 @@ class _Index:
                 continue
             t = max(0., min(1., ((x - x1) * dx + (z - z1) * dz) / length ** 2))
             half = _half(self.ways[e.way], e.one_way)
-            if half < width:
+            if half < width + WIDER_M:
                 continue
             gap = hypot(x1 + t * dx - x, z1 + t * dz - z) - half
             best = gap if best is None else min(best, gap)
@@ -92,12 +96,18 @@ def drop_doubles(edges: list[Edge], points: dict, ways: dict, keep: set[int]) ->
         drop: set[Edge] = set()
         touched: set[int] = set()
         gone: set[int] = set()
-        candidates = [(c, _covered(run, points, ways, index)) for c, run in enumerate(runs) if _plain(run, ways, keep)]
+        degree = defaultdict(int)
+        for e in edges:
+            degree[e.a] += 1
+            degree[e.b] += 1
+        minor = lambda run: all(e.way > 0 and ways[e.way]['tags'].get('highway') in MINOR for e, _ in run)
+        candidates = [(c, _covered(run, points, ways, index)) for c, run in enumerate(runs) if _plain(run, ways, keep) and minor(run)]
         for c, cover in sorted(candidates, key=lambda x: -x[1]):
             if cover < COVER:
                 break
             run, ns = runs[c], _nodes(runs[c])
-            if ns[0] in touched or ns[-1] in touched:
+            # A drop that leaves a dead end draws a kerb cap across the street it served.
+            if ns[0] in touched or ns[-1] in touched or min(degree[ns[0]], degree[ns[-1]]) < 3:
                 continue
             fw, bw = _directions(run)
             limit = _length(run, points) + DETOUR_M
