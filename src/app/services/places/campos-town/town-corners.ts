@@ -6,7 +6,7 @@ import { MathUtils, Vector3 } from 'three';
 import { railCellKey } from '../real-road/road-rails';
 import { RAIL_OFFSET, ROAD_BED_M, type RoadSection } from '../real-road/real-road';
 import type { TownEdgePaint } from './town-markings';
-import type { TownPack } from './town-pack';
+import { seamKey, type TownPack } from './town-pack';
 import type { TownBarriers } from './town-walls';
 
 const JOIN_LIMIT = 21;
@@ -166,10 +166,12 @@ function bend(pack: TownPack, a: End, b: End, incoming: Segment, outgoing: Segme
     const { x, z } = s.p;
     const tile = pack.tile(Math.round(x / W), Math.round(z / D));
     if (!tile) continue;
-    const level = pack.height(tile,x,z);
+    // The terrain knows nothing of a deck or a tunnel: a kerb there follows its own street.
+    const ground = (u: number, v: number) => pack.level ? pack.streetLevel(u,v) : pack.height(tile,u,v);
+    const level = ground(x,z);
     if (meters >= 4) s.p.y += (level - s.p.y) * (16*t*t*(1-t)*(1-t));
     if (s.radius <= 1.2) continue;
-    const inside = pack.height(tile,x - s.tz*s.radius,z + s.tx*s.radius);
+    const inside = ground(x - s.tz*s.radius,z + s.tx*s.radius);
     const lift = inside - ROAD_BED_M - s.p.y;
     if (lift <= raise) continue;
     crest = s.meters;
@@ -230,6 +232,10 @@ export class TownCorners {
     sections.push(...arc);
   }
 
+  private seam({ section: { p } }: End) {
+    return this.pack.seams.has(seamKey(p.x, p.z));
+  }
+
   private hide(s: RoadSection, side: Side) {
     this.blocked.set(s, (this.blocked.get(s) ?? 0) | (side < 0 ? 1 : 2));
   }
@@ -248,7 +254,8 @@ export class TownCorners {
         length += Math.hypot(part.start.x - part.end.x, part.start.z - part.end.z);
         part = this.starts.get(part.end.key);
       }
-      if (length >= 5) {
+      // Short only because the street runs on in another level: a corner may still need this kerb.
+      if (length >= 5 || this.seam(s.start) || this.seam(chain[chain.length - 1].end)) {
         if (!part) fragments.push(chain);
         continue;
       }
@@ -271,7 +278,9 @@ export class TownCorners {
     const joined = new Set<Segment>();
     // Both tiles must trim the same segments. Only the incoming tile emits the arc.
     const tips = [...this.ends.values()].filter(s => !this.starts.has(s.end.key));
-    tips.sort((a,b) => a.end.key - b.end.key);
+    // A kerb that ends at a seam runs on in another level: it only closes a gap that no other kerb takes.
+    const late = new Set([...tips.filter(s => this.seam(s.end)), ...[...openings.values()].flat().filter(s => this.seam(s.start))]);
+    tips.sort((a,b) => Number(late.has(a)) - Number(late.has(b)) || a.end.key - b.end.key);
     for (const incoming of tips) {
       const tip = incoming.end;
       if (removed.has(incoming)) continue;
@@ -289,7 +298,7 @@ export class TownCorners {
         }
       }
       if (tip.section.p.x === 0 && tip.section.p.z === 0) continue;
-      options.sort((a,b) => a.distance - b.distance);
+      options.sort((a,b) => Number(late.has(a.outgoing)) - Number(late.has(b.outgoing)) || a.distance - b.distance);
       candidates: for (const { outgoing } of options) {
         const trims = incoming.boulevard !== outgoing.boulevard ? AVENUE_TRIMS : TRIMS;
         let narrow: { arc: RoadSection[]; trim: Segment[]; turn: number } | undefined;

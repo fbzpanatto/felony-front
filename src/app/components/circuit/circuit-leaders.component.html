@@ -1,0 +1,27 @@
+<h2>Quadro de líderes</h2>
+<div role="group" aria-label="Classificação">
+  <button [attr.aria-pressed]="mode() === 'course'" (click)="mode.set('course')">Pista</button>
+  <button [attr.aria-pressed]="mode() === 'car'" (click)="mode.set('car')">Por veículo</button>
+</div>
+<p>{{ mode() === 'car' ? game.vehicleEntry().name : 'Top 100' }} · Interlagos · Melhor volta</p>
+@let entries = rows();
+@if (entries === null) {
+  <p role="status">Ranking indisponível.</p>
+  <button (click)="game.ranking.revision.update(refresh)">Recarregar</button>
+} @else if (!entries) {
+  <p role="status">Carregando…</p>
+} @else if (!entries.length) {
+  <p role="status">Ainda sem recordes. Complete as {{ game.laps }} voltas em menos de 10 minutos com pelo menos uma volta válida.</p>
+} @else {
+  <ol tabindex="0" aria-label="Melhores voltas">
+    @for (row of entries; track row.username) {
+      <li>
+        <strong>{{ $index + 1 }}</strong>
+        <span>{{ row.username }}
+          @if (mode() !== 'car') { <small>{{ names.get(row.carId) || row.carId }}</small> }
+        </span>
+        <b>{{ time(row.timeMs) }}</b>
+      </li>
+    }
+  </ol>
+}

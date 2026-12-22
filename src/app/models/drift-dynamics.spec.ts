@@ -36,26 +36,37 @@ describe('Organic City stock drift', () => {
         expect(car.speed * 3.6).toBeGreaterThan(32);
       });
     }
-
-    it(`preserves angular velocity when the ${type} spins`, () => {
-      const car = stock(type, 24);
-      const lock = { ...gas, steer: 1 };
-      let delta = 0;
-      for (let i = 0; i < 120 && !car.driftSpinT; i++) {
-        const start = car.angle;
-        car.step(dt, lock, true);
-        delta = car.angle - start;
-      }
-      expect(car.driftSpinT).toBeGreaterThan(0);
-      expect(car.slipAngle).toBeGreaterThan(1);
-      const before = car.angle;
-      car.step(dt, lock, true);
-      expect(car.angle - before).toBeCloseTo(delta, 6);
-      for (let i = 0; i < 65; i++) car.step(dt, { ...gas, throttle: 0 }, true);
-      expect(car.driftSpinT).toBe(0);
-      expect(car.speed).toBeGreaterThanOrEqual(0);
-    });
   }
+
+  it('preserves angular velocity when the apex spins', () => {
+    const car = stock('apex', 24);
+    const lock = { ...gas, steer: 1 };
+    let delta = 0;
+    for (let i = 0; i < 120 && !car.driftSpinT; i++) {
+      const start = car.angle;
+      car.step(dt, lock, true);
+      delta = car.angle - start;
+    }
+    expect(car.driftSpinT).toBeGreaterThan(0);
+    expect(car.slipAngle).toBeGreaterThan(1);
+    const before = car.angle;
+    car.step(dt, lock, true);
+    expect(car.angle - before).toBeCloseTo(delta, 6);
+    for (let i = 0; i < 65; i++) car.step(dt, { ...gas, throttle: 0 }, true);
+    expect(car.driftSpinT).toBe(0);
+    expect(car.speed).toBeGreaterThanOrEqual(0);
+  });
+
+  it('lets the sedan pull out of full-lock power oversteer inside the edge grace', () => {
+    const car = stock('sedan', 24);
+    let peak = 0;
+    for (let i = 0; i < 120; i++) {
+      car.step(dt, { ...gas, steer: 1 }, true);
+      peak = Math.max(peak, car.slipAngle);
+      expect(car.driftSpinT).withContext(String(i)).toBe(0);
+    }
+    expect(peak).toBeGreaterThan(CONFIG.DRIFT_SPIN_SLIP - CONFIG.DRIFT_SPIN_MARGIN);
+  });
 
   it('recovers speed under power without giving the sedan free speed on lift', () => {
     const sedan = stock('sedan', 24);
@@ -72,11 +83,18 @@ describe('Organic City stock drift', () => {
     expect(coast.speed * 3.6).toBeLessThan(28);
   });
 
-  it('allows recovery at the same angle that triggers a fast opening spin', () => {
+  it('spins only after the edge grace, drains it on recovery and spins at once past the hard limit', () => {
     const dynamics = new DriftDynamics();
     const limit = CONFIG.DRIFT_SPIN_SLIP;
     const slip = limit - 0.1;
-    expect(dynamics.losesGrip(slip, limit, slip - 0.03, dt)).toBeTrue();
     expect(dynamics.losesGrip(slip, limit, slip + 0.03, dt)).toBeFalse();
+    let frames = 1;
+    while (!dynamics.losesGrip(slip, limit, slip - 0.03, dt)) frames++;
+    expect(frames * dt).toBeCloseTo(CONFIG.DRIFT_EDGE_GRACE, 1);
+    dynamics.reset();
+    for (let i = 0; i < frames - 2; i++) expect(dynamics.losesGrip(slip, limit, slip - 0.03, dt)).toBeFalse();
+    for (let i = 0; i < frames; i++) expect(dynamics.losesGrip(limit - 0.3, limit, limit - 0.29, dt)).toBeFalse();
+    expect(dynamics.losesGrip(slip, limit, slip - 0.03, dt)).toBeFalse();
+    expect(dynamics.losesGrip(limit + CONFIG.DRIFT_SPIN_HARD, limit, limit + CONFIG.DRIFT_SPIN_HARD, dt)).toBeTrue();
   });
 });

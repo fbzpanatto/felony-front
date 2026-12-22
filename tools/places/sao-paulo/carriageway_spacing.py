@@ -1,5 +1,6 @@
 import math
 from collections import defaultdict
+from heapq import heapify, heappop, heappush
 
 from network import Edge
 from portal import PORTALS
@@ -7,6 +8,7 @@ from osm_tags import lanes
 
 LANE_M, EDGE_M, MEDIAN_M = 5.94, .3, 1.
 PARALLEL_MIN_GAP_M, MAX_PUSH_M, CELL_M, PASSES = 5., 6., 30., 2
+TAPER, SIDEWAYS = .1, .4
 
 
 def half_width(tags: dict) -> float:
@@ -61,6 +63,31 @@ def spread(edges: list[Edge], points: dict, ways: dict, fixed: set[int]) -> set[
                 amount = min((need - gap) / 2, MAX_PUSH_M)
                 if amount > math.hypot(*push.get(n, (0., 0.))):
                     push[n] = ((x - cx) / gap * amount, (y - cy) / gap * amount)
+    ease_in(push, one_way, points, fixed)
     for n, (dx, dy) in push.items():
         points[n] = (points[n][0] + dx, points[n][1] + dy)
     return set(push)
+
+
+def ease_in(push: dict[int, tuple[float, float]], edges: list[Edge], points: dict, fixed: set[int]) -> None:
+    """Fade each shift out along its road: a node pushed on its own would jog the carriageway sideways."""
+    along = defaultdict(list)
+    for e in edges:
+        (x, y), (u, v) = points[e.a], points[e.b]
+        if length := math.hypot(u - x, v - y):
+            for n, m in ((e.a, e.b), (e.b, e.a)):
+                along[n].append((m, length, (u - x) / length, (v - y) / length))
+    queue, done = [(-math.hypot(*p), n) for n, p in push.items()], set()
+    heapify(queue)
+    while queue:
+        size, n = heappop(queue)
+        if n in done:
+            continue
+        done.add(n)
+        ux, uy = push[n][0] / -size, push[n][1] / -size
+        for m, length, tx, ty in along[n]:
+            rest, (px, py) = -size - length * TAPER, push.get(m, (0., 0.))
+            if m in done or m in fixed or abs(ux * tx + uy * ty) > SIDEWAYS or px * ux + py * uy < 0 or rest <= math.hypot(px, py):
+                continue
+            push[m] = (ux * rest, uy * rest)
+            heappush(queue, (-rest, m))

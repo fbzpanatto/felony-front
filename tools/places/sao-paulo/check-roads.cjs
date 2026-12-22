@@ -3,7 +3,7 @@ const path = require('node:path');
 const { buildSync } = require('esbuild');
 const out = path.join(__dirname, 'out');
 fs.mkdirSync(out, { recursive: true });
-const outfile = path.join(out, 'town-roads.cjs');
+const outfile = path.join(out, `town-roads${process.env.SHARD?.replace('/','_') ?? ''}.cjs`);
 buildSync({
   stdin: {
     contents: `
@@ -18,20 +18,22 @@ buildSync({
   },
   bundle: true, platform: 'node', outfile, logLevel: 'error',
 });
-const { TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownDeck, townPavementMeshes, drain } = require(outfile);
+const { joinLevels, TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownDeck, townPavementMeshes, drain } = require(outfile);
 const root = path.resolve(__dirname, '../../../public/assets/places/sao-paulo/v1');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
 const tiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(path.join(root, `t_${i}_${j}.json`))));
 const start = performance.now();
 const levels = [...new Set(Object.values(manifest.roads).map(road => road.level ?? 0))].sort((a, b) => a - b);
 const packs = levels.map(level => new TownPack(manifest, level ? tiles.map(tile => ({ ...tile })) : tiles, TOWN_WIDTHS, level));
+joinLevels(packs);
 console.log(`${packs.length} layers (${levels.join(', ')}), ${Math.round(performance.now() - start)} ms`);
 const failures = [];
+const [SK, SN] = (process.env.SHARD ?? '0/1').split('/').map(Number);
 // Rua Rino Pieralini (r 6.24) ends square on Rua Capitão Cavalcanti (r 4.75): its round cap would bulge the far kerb.
 const ground = packs[levels.indexOf(0)];
 if (ground.clearance(-2324.8 + .18 * 5.25, 7472.6 + .98 * 5.25) <= 0) failures.push('wide arm cap bulges the far kerb at node 387903254');
 let sections = 0, worst = 0;
-for (const pack of packs) for (const { i, j } of manifest.tiles) {
+for (const pack of packs) for (const { i, j } of manifest.tiles.filter((_, k) => k % SN === SK)) {
   const tile = pack.tile(i, j);
   if (!pack.spans(tile).size) continue;
   const t0 = performance.now();

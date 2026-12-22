@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Vehicle } from '../../models/vehicle';
 import type { Sp070Road } from '../places/sp070/sp070-road';
+import { resolveBarrier, type BarrierField } from '../places/campos-town/town-walls';
+import type { BarrierContact, WallContact } from './wall-contact';
 
 export type PlaceRoad = Pick<Sp070Road, 'covers' | 'support' | 'collide' | 'groundY'> & {
   footObstacle?(x: number, z: number, radius: number, normal: THREE.Vector2, solidOnly: boolean): number;
@@ -50,12 +52,12 @@ export function ridePlaceRoad(v: Vehicle): boolean {
 }
 
 /** Guard rails of the place road: three probes along the body, pushed back to the asphalt side. */
-export function placeRoadCollide(v: Vehicle, out: THREE.Vector2, contact?: { structural: boolean },
+export function placeRoadCollide(v: Vehicle, out: THREE.Vector2, contact?: BarrierContact,
   oldX = v.pos.x, oldZ = v.pos.y, oldAngle = v.angle): THREE.Vector2 | null {
   const placeRoad = coveredRoad(v.pos.x, v.pos.y) ?? coveredRoad(oldX, oldZ);
   if (!placeRoad) return null;
   placeRoad.atHeight?.(v.roadY);
-  if (!sweepRoad(v, placeRoad, out, oldX, oldZ, oldAngle)) return null;
+  if (!sweepRoad(v, placeRoad, out, oldX, oldZ, oldAngle, contact?.wall)) return null;
   if (contact) contact.structural = true;
   return out;
 }
@@ -69,16 +71,21 @@ export function separateAlongRoad(v: Vehicle, dx: number, dz: number): void {
   if (source && (dx || dz)) placeRoadCollide(v, separationNormal, undefined, x, z);
 }
 
-type RoadBarrier = Pick<PlaceRoad, 'collide'>;
+export type RoadBarrier = Pick<PlaceRoad, 'collide'> | BarrierField;
 
-function probeRoad(v: Vehicle, road: RoadBarrier, out: THREE.Vector2, angle: number): THREE.Vector2 | null {
+function probeRoad(v: Vehicle, road: RoadBarrier, out: THREE.Vector2, angle: number, wall?: WallContact): THREE.Vector2 | null {
   const fx = Math.sin(angle), fz = Math.cos(angle);
   const half = v.spec.wid / 2, reach = Math.max(0, v.halfLen - half);
   let nx = 0, nz = 0;
   for (let k = -1; k <= 1; k++) {
     const x = v.pos.x + fx * reach * k, z = v.pos.y + fz * reach * k;
     PROBE.set(x, z);
-    if (!road.collide(PROBE, half, NORMAL)) continue;
+    if ('push' in road) {
+      if (!resolveBarrier(road, PROBE, half, NORMAL, wall, reach * k)) continue;
+    } else {
+      if (!road.collide(PROBE, half, NORMAL)) continue;
+      wall?.add(NORMAL, reach * k);
+    }
     v.pos.x += PROBE.x - x;
     v.pos.y += PROBE.y - z;
     nx += NORMAL.x;
@@ -89,7 +96,7 @@ function probeRoad(v: Vehicle, road: RoadBarrier, out: THREE.Vector2, angle: num
 }
 
 export function sweepRoad(v: Vehicle, road: RoadBarrier, out: THREE.Vector2,
-  oldX: number, oldZ: number, oldAngle: number): boolean {
+  oldX: number, oldZ: number, oldAngle: number, wall?: WallContact): boolean {
   const radius = v.spec.wid / 2, reach = Math.max(0, v.halfLen - radius);
   const dx = v.pos.x - oldX, dz = v.pos.y - oldZ;
   const turn = Math.atan2(Math.sin(v.angle - oldAngle), Math.cos(v.angle - oldAngle));
@@ -99,7 +106,7 @@ export function sweepRoad(v: Vehicle, road: RoadBarrier, out: THREE.Vector2,
   for (let step = 1; step <= steps; step++) {
     v.pos.x += dx / steps;
     v.pos.y += dz / steps;
-    if (probeRoad(v, road, out, oldAngle + turn * step / steps)) hit = true;
+    if (probeRoad(v, road, out, oldAngle + turn * step / steps, wall)) hit = true;
   }
   return hit;
 }

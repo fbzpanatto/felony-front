@@ -23,10 +23,10 @@ export class PassengerBatch {
   private readonly stride: number;
   private count = 0;
 
-  constructor({ scene, animations }: GLTF) {
+  constructor({ scene, animations }: GLTF, capacity = 6) {
     this.actors = scene.children.filter((node): node is T.Mesh => node instanceof T.Mesh);
     const [first] = this.actors;
-    this.mesh = new T.InstancedMesh(first.geometry, castMaterial(), 6);
+    this.mesh = new T.InstancedMesh(first.geometry, castMaterial(), capacity);
     this.mesh.name = 'Campos · passageiros';
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     this.mesh.boundingSphere = new T.Sphere(new T.Vector3(), 24);

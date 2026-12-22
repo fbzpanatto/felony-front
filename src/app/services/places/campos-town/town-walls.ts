@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { railCellKey } from '../real-road/road-rails';
 
 const CELL = 16;
-const LEVEL_BAND = 3;
-interface Edge { x: number; z: number; dx: number; dz: number; inv: number; walkable: boolean | 'crossing'; top: number; endTop: number }
+export const LEVEL_BAND = 3;
+interface Edge { x: number; z: number; dx: number; dz: number; inv: number; walkable: boolean | 'crossing'; top: number; endTop: number; low: number; high: number }
 
 export class TownBarriers {
   private readonly grid = new Map<number, Edge[]>();
@@ -22,10 +22,11 @@ export class TownBarriers {
     return resolveBarrier(this, pos, radius, out);
   }
 
-  add(x: number, z: number, u: number, w: number, walkable: Edge['walkable'] = false, top = NaN, endTop = top) {
+  add(x: number, z: number, u: number, w: number, walkable: Edge['walkable'] = false, top = NaN, endTop = top,
+    low = (top + endTop) / 2 - LEVEL_BAND, high = (top + endTop) / 2 + LEVEL_BAND) {
     const dx = u - x, dz = w - z;
     if (dx * dx + dz * dz < 1e-10) return;
-    const edge = { x, z, dx, dz, walkable, top, endTop, inv: 1 / (dx * dx + dz * dz) };
+    const edge = { x, z, dx, dz, walkable, top, endTop, low, high, inv: 1 / (dx * dx + dz * dz) };
     for (let i = Math.floor((Math.min(x, u) - 3) / CELL); i <= (Math.max(x, u) + 3) / CELL; i++) {
       for (let j = Math.floor((Math.min(z, w) - 3) / CELL); j <= (Math.max(z, w) + 3) / CELL; j++) {
         const k = railCellKey(i, j);
@@ -36,7 +37,7 @@ export class TownBarriers {
     }
   }
 
-  /** With a finite `level`, kerbs more than LEVEL_BAND above or below it belong to another deck and are skipped. */
+  /** With a finite `level`, kerbs that do not span it from `low` to `high` belong to another deck and are skipped. */
   push(x: number, z: number, radius: number, out: THREE.Vector2, filter: boolean | 'foot' = false, hit?: { top: number }, level = NaN): number {
     const bucket = this.grid.get(railCellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!bucket) return 0;
@@ -44,7 +45,7 @@ export class TownBarriers {
     for (const e of bucket) {
       if (filter === true && e.walkable) continue;
       if (filter === 'foot' && e.walkable === 'crossing') continue;
-      if (Math.abs(THREE.MathUtils.lerp(e.top, e.endTop, .5) - level) > LEVEL_BAND) continue;
+      if (level < e.low || level > e.high) continue;
       const rx = x - e.x, rz = z - e.z;
       const t = THREE.MathUtils.clamp((rx * e.dx + rz * e.dz) * e.inv, 0, 1);
       const dx = rx - t * e.dx, dz = rz - t * e.dz;
@@ -61,16 +62,18 @@ export class TownBarriers {
   }
 }
 
-interface BarrierField {
+export interface BarrierField {
   push(x: number, z: number, radius: number, out: THREE.Vector2): number;
 }
 
-export function resolveBarrier(field: BarrierField, pos: { x: number; y: number }, radius: number, out: THREE.Vector2): boolean {
+export function resolveBarrier(field: BarrierField, pos: { x: number; y: number }, radius: number, out: THREE.Vector2,
+  contact?: { add(n: THREE.Vector2, along: number): void }, along = 0): boolean {
   const x = pos.x, z = pos.y;
   // At an inside bend the first correction can still overlap the next face.
   for (let pass = 0; pass < 4; pass++) {
     const depth = field.push(pos.x, pos.y, radius, out);
     if (depth <= 1e-7) break;
+    contact?.add(out, along);
     pos.x += out.x * depth;
     pos.y += out.y * depth;
   }

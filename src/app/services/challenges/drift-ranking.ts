@@ -1,9 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { DriftApiService, type DriftBoard, type DriftBody } from '../api/drift-api.service';
+import { DriftApiService, type BoardTrack, type DriftBoard, type DriftBody, type DriftResult } from '../api/drift-api.service';
 import { AuthService } from '../auth.service';
 import { RANK_LIMIT_MS } from './course';
 import type { Allocation } from './drift-build';
 import type { DriftRun } from './drift-run';
+import { rallyTracks } from './mountain/mountain-tracks';
 
 export function raceTime(ms: number): string {
   const min = Math.floor(ms / 60000);
@@ -21,7 +22,7 @@ export class DriftRanking {
   private owner?: string;
   private body?: DriftBody;
 
-  start(board: DriftBoard, levels: Allocation, run: DriftRun): void {
+  start(board: DriftBoard<BoardTrack>, levels: Allocation, run: DriftRun): void {
     this.owner = this.auth.usuario()?.id;
     this.body = this.owner ? { ...board, levels, throttle: run.throttle, inputs: '' } : undefined;
     this.message.set('');
@@ -29,9 +30,17 @@ export class DriftRanking {
   }
 
   record(key: string, run: DriftRun): void {
+    this.append(key, run);
+    if (!run.attempt.result || run.attempt.result.reason) return;
+    this.finish(run);
+  }
+
+  append(key: string, run: DriftRun): void {
     if (run.timeMs >= RANK_LIMIT_MS) this.body = undefined;
     if (this.body) this.body.inputs += key;
-    if (!run.attempt.result || run.attempt.result.reason) return;
+  }
+
+  finish(run: DriftRun): void {
     if (run.timeMs >= RANK_LIMIT_MS) {
       this.message.set('Fora do ranking. Termine em menos de 10 minutos.');
       return;
@@ -51,8 +60,8 @@ export class DriftRanking {
       next: ({ best, result }) => {
         this.revision.update(n => n + 1);
         if (this.body !== body) return;
-        this.message.set('Validado · ' + result.score + ' pts em ' + raceTime(result.timeMs)
-          + (best ? ' · Melhor no ranking · ' + best.score + ' pts em ' + raceTime(best.timeMs) : ' · Fora do top 100'));
+        const mark = (r: DriftResult) => (body.track === 'interlagos' || rallyTracks.has(body.track) ? '' : r.score + ' pts em ') + raceTime(r.timeMs);
+        this.message.set('Validado · ' + mark(result) + (best ? ' · Melhor no ranking · ' + mark(best) : ' · Fora do top 100'));
       },
       error: (error: { status: number }) => {
         if (this.body !== body) return;

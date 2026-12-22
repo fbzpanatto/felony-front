@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const { buildSync } = require('esbuild');
 const out = path.join(__dirname, 'out');
 fs.mkdirSync(out, { recursive: true });
-const outfile = path.join(out, 'town-levels.cjs');
+const outfile = path.join(out, `town-levels${process.env.SHARD?.replace('/','_') ?? ''}.cjs`);
 buildSync({
   stdin: {
     contents: `
@@ -14,13 +14,14 @@ buildSync({
       export * from './src/app/services/places/campos-town/town-pavement';
       export * from './src/app/services/places/campos-town/town-deck';
       export * from './src/app/services/places/campos-town/town-world';
+      export * from './src/app/services/places/sao-paulo/level-seams';
       export { drain } from './src/app/services/city/street-pacer';
     `,
     resolveDir: path.resolve(__dirname, '../../..'),
   },
   bundle: true, platform: 'node', outfile, logLevel: 'error', loader: { '.glsl': 'text' },
 });
-const { TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownDeck, townPavementMeshes, TownWorld, drain } = require(outfile);
+const { joinLevels, TownPack, TOWN_WIDTHS, townRoad, TownDeck, townPavementMeshes, TownWorld, onOtherLanes, SeamBarriers, drain } = require(outfile);
 const { Vector2 } = require('three');
 const root = path.resolve(__dirname, '../../../public/assets/places/sao-paulo/v1');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
@@ -28,13 +29,14 @@ const tiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(path.j
 const levels = [...new Set(Object.values(manifest.roads).map(road => road.level ?? 0))].filter(Boolean);
 const layers = levels.map(level => new TownPack(manifest, tiles.map(tile => ({ ...tile })), TOWN_WIDTHS, level));
 const ground = new TownPack(manifest, tiles);
+joinLevels([ground, ...layers]);
 const world = new TownWorld(ground, { x: 0, y: 0, z: 0 }, null, layers);
 const W = 480, D = 360;
 
 function mount(pack, i, j) {
   const tile = pack.tile(i, j);
   if (!tile || world.decks.has(tile)) return;
-  const rails = new TownBarriers();
+  const rails = new SeamBarriers(pack, [ground, ...layers].filter(p => p !== pack));
   const road = drain(townRoad(pack, tile, rails));
   const deck = new TownDeck();
   for (const k of road.spans) deck.add(road.sections[k], road.sections[k + 1]);
@@ -61,7 +63,10 @@ for (const layer of layers) for (const { i, j } of manifest.tiles) {
     if (c) found.set(`${Math.round(c.x / 20)},${Math.round(c.z / 20)}`, { ...c, level: layer.level });
   }
 }
-const cases = [...found.values()];
+const [SK, SN] = (process.env.SHARD ?? '0/1').split('/').map(Number);
+const tileOrder = c => Math.round(c.x / W) * 1000 + Math.round(c.z / D);
+const shard = (list, at) => { const s = list.map(v => [tileOrder(at(v)), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]); return s.slice(Math.floor(s.length * SK / SN), Math.floor(s.length * (SK + 1) / SN)); };
+const cases = shard([...found.values()], c => c);
 let checked = 0;
 const failures = [];
 const push = new Vector2();
@@ -90,7 +95,7 @@ for (const layer of layers) for (const { i, j } of manifest.tiles) {
   }
 }
 let seamFailures = 0;
-for (const { s, g, end, level } of seams) {
+for (const { s, g, end, level } of shard(seams, v => v.s)) {
   const i = Math.round(s.x / W), j = Math.round(s.z / D);
   for (const pack of [ground, ...layers]) for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) mount(pack, u, v);
   const len = Math.hypot(s.dx, s.dz), tx = s.dx / len, tz = s.dz / len, sign = end ? 1 : -1;
@@ -105,7 +110,7 @@ for (const { s, g, end, level } of seams) {
 }
 console.log(`${seams.length} ends where a structure meets its street, ${seamFailures} probes pushed`);
 console.log(`${checked} crossings between a structure and a street, ${failures.length} failures`);
-for (const f of failures.slice(0, 12)) console.log(f);
+for (const f of failures.slice(0, 40)) console.log(f);
 // shortcut: seam probes are reported, not failed; kerb tips of the other layer still graze at a few ramp junctions, fix when layers share junction context.
 const hard = failures.filter(f => !f.startsWith('seam')).length;
 process.exitCode = hard ? 1 : 0;

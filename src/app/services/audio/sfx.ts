@@ -47,7 +47,7 @@ interface NoiseBurstShape {
   stop: number;
 }
 
-function playNoiseBurst(ctx: AudioContext, master: GainNode, noise: AudioBuffer, shape: NoiseBurstShape) {
+function playNoiseBurst(ctx: BaseAudioContext, master: AudioNode, noise: AudioBuffer, shape: NoiseBurstShape) {
   const t = ctx.currentTime;
   const src = ctx.createBufferSource();
   src.buffer = noise;
@@ -59,6 +59,7 @@ function playNoiseBurst(ctx: AudioContext, master: GainNode, noise: AudioBuffer,
   g.gain.exponentialRampToValueAtTime(0.001, t + shape.decay);
   src.connect(f); f.connect(g); g.connect(master);
   src.start(t); src.stop(t + shape.stop);
+  return g.gain;
 }
 
 export function playBlip(ctx: AudioContext, master: GainNode, type: string) {
@@ -132,6 +133,25 @@ export function playBlip(ctx: AudioContext, master: GainNode, type: string) {
 
 export function playGutter(ctx: AudioContext, master: GainNode, noise: AudioBuffer, power: number) {
   playNoiseBurst(ctx, master, noise, { filter: 'lowpass', from: 680, to: 85, sweep: .07, peak: .32*power, decay: .11, stop: .13 });
+}
+
+export function playTapeSnap(ctx: BaseAudioContext, master: GainNode, noise: AudioBuffer, power: number, side: number) {
+  const pan = ctx.createStereoPanner();
+  pan.pan.value = -Math.sign(side) * .65;
+  pan.connect(master);
+  playNoiseBurst(ctx, pan, noise, { filter: 'lowpass', from: 1180, to: 145, sweep: .04, peak: .45*power, decay: .09, stop: .1 });
+  playNoiseBurst(ctx, pan, noise, { filter: 'bandpass', from: 4200, to: 950, sweep: .11, peak: .25*power, decay: .14, stop: .16 });
+}
+
+export function playKerb(ctx: BaseAudioContext, master: GainNode, noise: AudioBuffer, power: number, side: number, front: boolean) {
+  const pan = ctx.createStereoPanner();
+  pan.pan.value = -Math.sign(side) * .62;
+  pan.connect(master);
+  const gain = playNoiseBurst(ctx, pan, noise, {
+    filter: 'lowpass', from: front ? 830 : 560, to: 95, sweep: .038,
+    peak: .39 * power, decay: .06, stop: .065,
+  });
+  gain.linearRampToValueAtTime(0, ctx.currentTime + .065);
 }
 
 export function playCrash(ctx: AudioContext, master: GainNode, noise: AudioBuffer, power: number) {

@@ -8,12 +8,18 @@ import { PILOT_FOG_DENSITY } from '../../models/pilot-daylight';
 import { mulberry32 } from '../../models/utils';
 
 export class SerraFog extends FogExp2 {
-  constructor() { super(0xa3bbcf, 0.00282); }
+  constructor(readonly horizon: 'mountains' | 'city' | 'fafe' = 'mountains') { super(0xa3bbcf, 0); }
 
   followRoute(horizon: Color, night: number, x: number, z: number): void {
+    if (this.horizon === 'fafe') {
+      this.color.copy(horizon);
+      this.density = .00045 + .00016 * night;
+      return;
+    }
     const worldX = x - mountainOrigin.x + CAMPOS_TOP.x;
     const worldZ = z - mountainOrigin.z + CAMPOS_TOP.z;
     camposHaze(this, horizon, mountainWeight(worldX, worldZ), night, worldZ);
+    this.density = 0;
   }
 }
 

@@ -30,6 +30,7 @@
 *.glb
 !/public/assets/characters/anime-officer.glb
 !/public/assets/characters/anime-passengers.glb
+!/public/assets/characters/anime-cheers.glb
 !/public/assets/interiors/*.glb
 !/public/assets/buildings/urban/*.glb
 !/public/assets/buildings/urban/lod*/*.glb
@@ -59,6 +60,7 @@
 !.claude/skills/building-rig/
 !.claude/skills/lugar-real
 !.claude/skills/urbanismo
+!.claude/skills/otimizar
 .agents/*
 !.agents/skills/
 .agents/skills/*
@@ -69,6 +71,7 @@
 !.agents/skills/sonorizacao/
 !.agents/skills/lugar-real/
 !.agents/skills/urbanismo/
+!.agents/skills/otimizar/
 
 # Historical composite includes an external photograph without redistribution permission.
 /docs/vehicle-production/evidence/compact89/2026-11-11/reference-before-after.png

@@ -17,6 +17,50 @@ import { VehicleFactoryService } from '../../services/vehicle-factory.service';
 import { ChallengesComponent } from './challenges.component';
 
 describe('Drift menu', () => {
+  function menu(leaders: jasmine.Spy, ghost: jasmine.Spy) {
+    TestBed.configureTestingModule({ imports: [ChallengesComponent], providers: [
+      provideExperimentalZonelessChangeDetection(),
+      { provide: AuthService, useValue: { autenticado: signal(false) } },
+      { provide: DriftApiService, useValue: { leaders, ghost } },
+      { provide: CatalogService, useValue: { specDe: (type: VehicleType) => VEHICLE_SPECS[type] } },
+      { provide: CarIconService, useValue: { iconRendered: signal(0), getIcon: () => 'data:,' } },
+      { provide: GraphicsService, useValue: { mountainCameraExperiment: signal(false), mountainCameraFollow: signal(false) } },
+      { provide: AudioService, useValue: { aplicarPausa: () => undefined } },
+      ...[GameStateService, VehicleFactoryService].map(provide => ({ provide, useValue: {} })),
+    ] });
+    return TestBed.createComponent(ChallengesComponent);
+  }
+
+  it('keeps the two rally cars separate from drift selections and ghosts', async () => {
+    const row = { username: 'Legacy', ghostId: 1, direction: 'down', track: 'fafe', score: 0, carId: 'bavarian', timeMs: 67 } as const;
+    const leaders = jasmine.createSpy('leaders').and.returnValue(of([row, { ...row, username: 'Rally', carId: 'escort' }]));
+    const ghost = jasmine.createSpy('ghost');
+    const fixture = menu(leaders, ghost);
+    const game = fixture.componentInstance.game;
+    game.setup.select('kanjo');
+    game.open('rally');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.selector');
+    const cars = panel.querySelector('select')!;
+    expect(Array.from(cars.options, o => o.value)).toEqual(['delta', 'escort']);
+    expect(game.vehicleEntry().id).toBe('delta');
+    expect(panel.textContent).toContain('Rally');
+    expect(panel.textContent).not.toContain('Legacy');
+    cars.value = 'escort';
+    cars.dispatchEvent(new Event('change'));
+    game.setup.select('bavarian');
+    game.chooseTrack('sp123');
+    game.chooseDirection('up');
+    expect(game.track()).toBe('fafe');
+    expect(game.direction()).toBe('down');
+    expect(game.vehicleEntry().id).toBe('escort');
+    await game.ghost.select(row);
+    expect(ghost).not.toHaveBeenCalled();
+    game.open('drift');
+    expect(game.vehicleEntry().id).toBe('kanjo');
+  });
+
   it('filters the board and loads only the selected ghost', async () => {
     const data = new ArrayBuffer(46);
     new DataView(data).setUint32(0, 4, true);
@@ -25,16 +69,7 @@ describe('Drift menu', () => {
       { username: 'Pilot', ghostId: 42, direction: 'down', track: 'haruna', score: 42, carId: 'bavarian', timeMs: 67 },
       { username: 'Legacy', ghostId: null, direction: 'down', track: 'sp123', score: 21, carId: 'kanjo', timeMs: 80 },
     ]));
-    TestBed.configureTestingModule({ imports: [ChallengesComponent], providers: [
-      provideExperimentalZonelessChangeDetection(),
-      { provide: AuthService, useValue: { autenticado: signal(false) } },
-      { provide: DriftApiService, useValue: { leaders, ghost } },
-      { provide: CatalogService, useValue: { specDe: (type: VehicleType) => VEHICLE_SPECS[type] } },
-      { provide: CarIconService, useValue: { iconRendered: signal(0), getIcon: () => 'data:,' } },
-      { provide: GraphicsService, useValue: { mountainCameraExperiment: signal(false), mountainCameraFollow: signal(false) } },
-      ...[AudioService, GameStateService, VehicleFactoryService].map(provide => ({ provide, useValue: {} })),
-    ] });
-    const fixture = TestBed.createComponent(ChallengesComponent);
+    const fixture = menu(leaders, ghost);
     const game = fixture.componentInstance.game;
     game.screen.set('list');
     game.mountainReady.set(true);
@@ -67,9 +102,12 @@ describe('Drift menu', () => {
     expect(leaders).toHaveBeenCalledWith({ track: 'sp123', direction: 'up' });
     click('app-drift-leaders div button:nth-child(2)');
     expect(leaders).toHaveBeenCalledWith({ track: 'sp123', direction: 'up', carId: 'kanjo' });
-    click('.tracks button:last-child');
+    click('.tracks button:nth-child(2)');
     expect(game.track()).toBe('haruna');
     expect(leaders).toHaveBeenCalledWith({ track: 'haruna', direction: 'up', carId: 'kanjo' });
+    click('.tracks button:last-child');
+    expect(game.track()).toBe('rastro');
+    expect(leaders).toHaveBeenCalledWith({ track: 'rastro', direction: 'up', carId: 'kanjo' });
     click('.tracks button:first-child');
     expect(game.track()).toBe('sp123');
     click('app-drift-leaders button:last-child');

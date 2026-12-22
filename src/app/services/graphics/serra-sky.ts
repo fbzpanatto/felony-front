@@ -1,4 +1,5 @@
-import { MathUtils, type Camera, type Mesh } from 'three';
+import { MathUtils, Scene, type Camera, type Mesh } from 'three';
+import { SerraFog } from './campos-atmosphere';
 import { CAMPOS_AXIS } from '../../models/campos-axis';
 import { TAUBATE } from '../../models/world-descriptor';
 import { animeCoat } from './anime-coat';
@@ -25,6 +26,7 @@ export function serraSkyWeight(x: number, z: number): number {
 
 export class SerraSky {
   private corridor = 0;
+  city = false;
   valleyShift = 0;
   readonly ridges: { readonly value: number };
   readonly clouds: { readonly value: ReturnType<typeof camposClouds> | null };
@@ -36,7 +38,7 @@ export class SerraSky {
   }
 
   get value(): number {
-    return animeCoat.value ? Math.max(camposAnime.value, this.corridor) : 0;
+    return animeCoat.value ? Math.max(camposAnime.value, this.city ? 1 : this.corridor) : 0;
   }
 
   prepare(camera: Camera, dome: Mesh, challenge: boolean, anime = true): number {
@@ -44,7 +46,9 @@ export class SerraSky {
     const x = camera.position.x - (origin?.x ?? 0), z = camera.position.z - (origin?.z ?? 0);
     const highway = anime && !challenge ? highwaySkyWeight(dome.parent, x, z) : 0;
     this.valleyShift = highway > 0 ? valleyParallax(z) : 0;
-    this.corridor = challenge ? 1 : Math.max(highway, serraSkyWeight(x, z));
+    const fog = dome.parent instanceof Scene ? dome.parent.fog : null;
+    this.city = challenge && fog instanceof SerraFog && fog.horizon !== 'mountains';
+    this.corridor = this.city ? 0 : challenge ? 1 : Math.max(highway, serraSkyWeight(x, z));
     return this.corridor;
   }
 }

@@ -3,7 +3,7 @@ import { driveAcceleration, roadLoad, specificPower, terminalSpeed } from './dri
 import type { VehicleRole, VehicleSpec } from './types';
 import { clamp } from './utils';
 import type { Vehicle } from './vehicle';
-import type { VehicleControls } from './vehicle-physics';
+import type { RoadForces, VehicleControls } from './vehicle-physics';
 import { updatePitch } from './vehicle-suspension';
 
 export function realTopSpeed(spec: VehicleSpec): number {
@@ -44,7 +44,7 @@ export class VehicleLongitudinal {
   private carryingBoostSpeed = false;
 
   step(vehicle: Vehicle, dt: number, ctl: VehicleControls, grade: number, offroad: number, surfaceGrip: number,
-    driftHb: boolean, random: () => number): number {
+    driftHb: boolean, random: () => number, road?: RoadForces): number {
     const S = vehicle.spec;
     const isBike = S.cls === 'bike';
     const vAbs = Math.abs(vehicle.speed);
@@ -89,6 +89,7 @@ export class VehicleLongitudinal {
     const brake = (S.brake || CONFIG.BRAKE_DECEL) * surfaceGrip * brakeLoad;
     const speedSign = Math.sign(vehicle.speed);
     const spaceBrake = ctl.handbrake && !vehicle.usesDriftBrake;
+    const driveGrip = road?.driveGrip ?? vehicle.gutter?.grip ?? 1;
     let a = 0;
     vehicle.braking = spaceBrake || (!!ctl.brake && vehicle.speed > 0.4);
 
@@ -99,11 +100,11 @@ export class VehicleLongitudinal {
       if (ctl.throttle) {
         const offroadLoad = S.cls === 'heavy' && S.drivetrain === 'rwd' ? offroad * clamp(S.offroadMult, 0, 2) : 0;
         const recoveryMult = speedSign < 0 && !ctl.brake && !ctl.handbrake ? CONFIG.REVERSE_RECOVERY_MULT : 1;
-        a += ctl.throttle * this.drive * (vehicle.gutter?.grip ?? 1) * recoveryMult * (1 - CONFIG.HEAVY_OFFROAD_DRIVE_LOSS * offroadLoad);
+        a += ctl.throttle * this.drive * driveGrip * recoveryMult * (1 - CONFIG.HEAVY_OFFROAD_DRIVE_LOSS * offroadLoad);
       }
       if (ctl.brake) {
         // Ré: no carro é marcha (fração da aceleração); na moto é o piloto empurrando.
-        a -= vehicle.braking ? brake * clamp(ctl.brake, 0, 1) : isBike ? CONFIG.REVERSE_BIKE_ACCEL : accel * (vehicle.gutter?.grip ?? 1) * (ctl.reverseThrottle ?? (S.cls === 'heavy' ? 0.75 : 0.55));
+        a -= vehicle.braking ? brake * clamp(ctl.brake, 0, 1) : isBike ? CONFIG.REVERSE_BIKE_ACCEL : accel * driveGrip * (ctl.reverseThrottle ?? (S.cls === 'heavy' ? 0.75 : 0.55));
       }
     }
 
@@ -160,6 +161,7 @@ export class VehicleLongitudinal {
     if (vehicle.contact > 0) vehicle.contact = Math.max(0, vehicle.contact - dt);
 
     if (vehicle.gutter && vAbs > .05) a += vehicle.gutter.longitudinal;
+    if (road && vAbs > .05) a -= speedSign * road.drag;
     const before = vehicle.speed;
     vehicle.speed += a * dt;
     if (spaceBrake && before * vehicle.speed <= 0) vehicle.speed = 0;

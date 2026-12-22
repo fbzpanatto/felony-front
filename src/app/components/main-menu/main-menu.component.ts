@@ -4,6 +4,7 @@ import { TestDriveComponent } from '../test-drive/test-drive.component';
 import { ChangeDetectionStrategy, Component, inject, signal, computed, HostListener, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ChallengeService } from '../../services/challenges/challenge.service';
+import { CircuitService } from '../../services/challenges/circuit/circuit.service';
 import { AudioService } from '../../services/audio.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
@@ -40,6 +41,7 @@ function factoryLivery(car: CarOption): number {
 export class MainMenuComponent {
   readonly auth = inject(AuthService);
   readonly challenges = inject(ChallengeService);
+  readonly circuit = inject(CircuitService);
   private readonly audio = inject(AudioService);
   private readonly gameLoop = inject(GameLoopService);
   public readonly gameState = inject(GameStateService);

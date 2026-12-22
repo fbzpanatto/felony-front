@@ -15,7 +15,7 @@ export interface StripCut {
   wall?: Color;
 }
 
-type Strip = (a: number, b: number, c: number, d: number, color: Color, lift: number, top: number, reverse: boolean, endLift?: number, endTop?: number, endColor?: Color, cut?: StripCut) => void;
+export type Strip = (a: number, b: number, c: number, d: number, color: Color, lift: number, top: number, reverse: boolean, endLift?: number, endTop?: number, endColor?: Color, cut?: StripCut) => void;
 export const kerb = new Color(0xc2bcb0);
 export const kerbFace = new Color(0x928579);
 export const walk = new Color(0xb1a89a);

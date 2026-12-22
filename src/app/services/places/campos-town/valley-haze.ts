@@ -50,11 +50,7 @@ export const reliefPaint = `
       slope = mix(slope,valley,camposAnime * .78);
       haze = mix(haze,blue,camposAnime * .41);
     }
-    if (stageDensity >= 0.) {
-      float opticalDepth = stageDensity * distanceM;
-      air = 1. - exp(-opticalDepth * opticalDepth);
-      haze = mix(haze,horizon,air);
-    }
+    if (stageDensity >= 0.) air = stageDensity;
     return mix(slope,haze,air);
   }
 `;

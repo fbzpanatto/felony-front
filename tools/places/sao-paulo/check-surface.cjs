@@ -19,13 +19,14 @@ buildSync({
   },
   bundle: true, platform: 'node', outfile, logLevel: 'error', loader: { '.glsl': 'text' },
 });
-const { TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownDeck, TownGrade, townPavementMeshes, TownWorld, drain } = require(outfile);
+const { joinLevels, TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownDeck, TownGrade, townPavementMeshes, TownWorld, drain } = require(outfile);
 const root = process.env.ROOT ?? path.resolve(__dirname, '../../../public/assets/places', process.env.PLACE ?? 'sao-paulo', 'v1');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
 const tiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(path.join(root, `t_${i}_${j}.json`))));
 const levels = [...new Set(Object.values(manifest.roads).map(r => r.level ?? 0))].filter(Boolean);
 const layers = levels.map(level => new TownPack(manifest, tiles.map(t => ({ ...t })), TOWN_WIDTHS, level));
 const ground = new TownPack(manifest, tiles);
+joinLevels([ground, ...layers]);
 const world = new TownWorld(ground, { x: 0, y: 0, z: 0 }, null, layers);
 const grades = new Map([[ground, world.grade], ...layers.map(l => [l, new TownGrade(l)])]);
 const W = 480, D = 360;

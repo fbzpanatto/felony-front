@@ -32,11 +32,21 @@ function finishOffroad(finish: WheelFinish): number {
 }
 
 export interface VehicleDriveAdapter {
+  readonly road?: RoadForces;
   readonly wheels?: readonly WheelContact[];
   readonly random?: () => number;
   readonly canMove?: (x: number, z: number, angle: number) => boolean;
   readonly surfaceAt?: (x: number, z: number) => WheelFinish;
   readonly offroad?: number;
+}
+
+export interface RoadForces {
+  readonly frontGrip: number;
+  readonly rearGrip: number;
+  readonly driveGrip: number;
+  readonly lateral: number;
+  readonly drag: number;
+  readonly yawRate: number;
 }
 
 export interface WheelContact {
@@ -203,11 +213,13 @@ export class VehiclePhysics {
     vehicle.steer += clamp(target - vehicle.steer, -rate, rate);
 
     const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad, adapter?.surfaceAt);
-    const surfaceGrip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1);
+    const road = adapter?.road;
+    const gripScale = road ? (road.frontGrip + road.rearGrip) / 2 : 1;
+    const surfaceGrip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1) * gripScale;
     this.driftContact.step(dt);
     const driftHb = ctl.handbrake && vehicle.usesDriftBrake && !this.driftContact.blocked;
     const before = vehicle.speed;
-    const accelReal = this.longitudinal.step(vehicle, dt, ctl, grade, offroad, surfaceGrip, driftHb, adapter?.random ?? Math.random);
+    const accelReal = this.longitudinal.step(vehicle, dt, ctl, grade, offroad, surfaceGrip, driftHb, adapter?.random ?? Math.random, road);
 
     vehicle.driftThrottle += clamp(ctl.throttle - vehicle.driftThrottle, -dt / CONFIG.DRIFT_THROTTLE_RAMP, dt / CONFIG.DRIFT_THROTTLE_RAMP);
 
@@ -215,14 +227,14 @@ export class VehiclePhysics {
       && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0 && vehicle.speed > 2 && dt > 0;
     if (!transfer) this.load.reset();
     const tuning = transfer ? S.suspensionTuning : undefined;
-    const frontBalance = this.load.axleGrip(tuning?.frontBalance);
-    const rearBalance = this.load.axleGrip(tuning?.rearBalance);
+    const frontBalance = this.load.axleGrip(tuning?.frontBalance) * (road ? road.frontGrip / gripScale : 1);
+    const rearBalance = this.load.axleGrip(tuning?.rearBalance) * (road ? road.rearGrip / gripScale : 1);
     const frontShift = this.load.frontShift;
     const lock = vehicle.role === 'player' && S.cls === 'car' ? S.differentialLock ?? 0 : 0;
     const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
     let powerSlipAngle = 0;
     let yaw = rawYaw;
-    let bankForce = vehicle.gutter?.lateral ?? 0;
+    let bankForce = road?.lateral ?? vehicle.gutter?.lateral ?? 0;
     if (vAbs > 2.0) {
       // O pneu já está DENTRO do spec (é uma peça como motor/freio). Misturar
       // um multiplicador extra aqui aplicaria o pneu duas vezes.
@@ -261,6 +273,7 @@ export class VehiclePhysics {
       vehicle.driftSpinT = Math.max(0, vehicle.driftSpinT - dt);
     }
     const startAngle = vehicle.angle;
+    if (road && vAbs > .05) yaw += road.yawRate;
     vehicle.angle += yaw * dt;
 
     const yawScale = Math.max(CONFIG.DRIFT_YAW_FLOOR, Math.min(1, vAbs / CONFIG.DRIFT_FULL_SPEED));

@@ -283,7 +283,7 @@ export const COP_CLASSES: Readonly<Record<CopClassId, CopClassTuning>> = {
     capMin: POLICE_CONFIG.COP_CHASE_SPEED_MIN, capMax: POLICE_CONFIG.COP_CHASE_SPEED_MAX,
     trailMin: POLICE_CONFIG.COP_TRAIL_MIN_M, trailMax: POLICE_CONFIG.COP_TRAIL_MAX_M,
     driftMin: POLICE_CONFIG.COP_TRAIL_DRIFT_MIN, driftMax: POLICE_CONFIG.COP_TRAIL_DRIFT_MAX,
-    pit: true, followTrail: true, spec: {},
+    pit: true, followTrail: true, spec: { accel: 7.8125 },
   },
   heavy: {
     type: 'swat',

@@ -6,8 +6,12 @@ import type { Vehicle } from '../../models/vehicle';
 import { DriftApiService, type DriftEntry } from '../api/drift-api.service';
 import { wheelSlotsFor } from '../vehicles/factory/wheels';
 import { getStylizedRigModule } from '../vehicles/stylized/registry';
-import { driftCars } from './drift-build';
+import { driftCars, rallyCars } from './drift-build';
 import { GhostTrack } from './ghost-track';
+
+export function eligibleGhost(row: DriftEntry): boolean {
+  return row.track !== 'fafe' || (row.direction === 'down' && rallyCars.some(car => car.id === row.carId));
+}
 
 async function createGhost(row: DriftEntry, track: GhostTrack) {
   const car = driftCars.find(c => c.id === row.carId);
@@ -92,7 +96,7 @@ export class DriftGhost {
   private model?: Awaited<ReturnType<typeof createGhost>>;
 
   async select(row: DriftEntry): Promise<void> {
-    if (!row.ghostId) return;
+    if (!row.ghostId || !eligibleGhost(row)) return;
     this.clear();
     const request = this.generation;
     this.loading.set(true);

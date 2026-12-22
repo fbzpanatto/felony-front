@@ -9,10 +9,12 @@ export class DriftSetup {
   readonly remaining = computed(() => this.budget() - Object.values(this.levels()).reduce((a, b) => a + b, 0));
   readonly build = computed(() => driftBuild(this.car(), this.levels()));
 
-  constructor(readonly budget: () => number) {}
+  constructor(readonly budget: () => number, readonly vehicles = driftCars) {
+    if (!vehicles.some(car => car.id === this.car())) this.select(vehicles[0].id);
+  }
 
   select(id: string): void {
-    const entry = driftCars.find(car => car.id === id);
+    const entry = this.vehicles.find(car => car.id === id);
     if (entry) this.car.set(entry.id);
   }
 

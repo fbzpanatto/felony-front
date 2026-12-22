@@ -113,7 +113,8 @@ export class GameLoopService extends GameSession {
     this.clock.lastNow = now;
     if (!isFinite(dt) || dt < 0) dt = 0;
     dt = Math.min(dt, 0.25);
-    if (this.challenges.screen() !== 'closed') {
+    const challenge = this.challenges.screen() !== 'closed' ? this.challenges : this.circuit.screen() !== 'closed' ? this.circuit : null;
+    if (challenge) {
       if (!this.hiddenChallengeVehicles) {
         this.hiddenChallengeVehicles = [this.player, ...this.traffic.list(), ...this.police.list()]
           .map(v => v.mesh).filter(mesh => mesh?.visible);
@@ -122,7 +123,7 @@ export class GameLoopService extends GameSession {
       this.trafficHeadlights.hide();
       this.city.town?.passengers?.hide();
       this.pedestrians.hide();
-      this.challenges.frame(dt, this.sky.challengeLight());
+      challenge.frame(dt, this.sky.challengeLight());
       perfFrameEnd(this.graphics.renderInfo);
       return;
     }

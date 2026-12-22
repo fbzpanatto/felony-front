@@ -26,6 +26,14 @@ export function mountainTrees(plants: ForestPlanting, origin: Origin = { x: 0, y
   };
 }
 
+// Minho hills: maritime pine and broadleaf, no araucaria.
+export function rallyTrees(plants: ForestPlanting): RoadTree {
+  return (flora, x, y, z, size, width, height, yaw, roll) => {
+    const pine = roll < .62;
+    plants.place(flora, pine ? 1 : 2, x, y, z, yaw, pine ? width * .85 : width, (pine ? 3.78 : 3.24) * size + height * (pine ? 1.03 : .81));
+  };
+}
+
 export function highwayTrees(plants: ForestPlanting): RoadTree {
   return (flora, x, y, z, size, width, height, yaw, roll) => {
     const pine = roll < .2;

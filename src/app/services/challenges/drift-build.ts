@@ -7,6 +7,8 @@ export const driftCars = [...CARDEX_CATALOG, { id: 'interceptor-c5' as const, na
   .filter(({ id }) => !['bike', 'heavy'].includes(VEHICLE_SPECS[id].cls))
   .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
+export const rallyCars = driftCars.filter(car => car.id === 'delta' || car.id === 'escort');
+
 export const driftStats = [
   ['maxSpeed', 'Velocidade final'], ['accel', 'Aceleração'], ['brake', 'Freios'],
   ['control', 'Controle'], ['hp', 'Lataria'], ['mass', 'Alívio de peso'],

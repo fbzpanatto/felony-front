@@ -24,8 +24,8 @@ from carriageways import consolidate  # noqa: E402
 from carriageway_spacing import separate  # noqa: E402
 from grade_separation import structures  # noqa: E402
 from level_spacing import clear_sides  # noqa: E402
-from ramp_levels import promote_ramps
-from level_sharing import match_sides, share_levels  # noqa: E402
+from level_assignment import assign_levels  # noqa: E402
+from side_heights import level_sides  # noqa: E402
 from doubles import drop_doubles, drop_stubs  # noqa: E402
 from spurs import SPUR_M, prune_spurs  # noqa: E402
 from islets import simplify_islets  # noqa: E402
@@ -249,16 +249,18 @@ def main() -> None:
     # Anchor the deck at the westbound end, at its own ground: a pinned eastbound end would ramp down to it.
     anchor = np.array([points[PORTAL_IN]]).T
     xyz = town.profile(dem, points, sampled, ways, at=heights, anchor=PORTAL_IN, anchor_height=float(heights(dem, anchor[0], -anchor[1])[0]))
-    bridges, lifted, steep = structures(sampled, ways, xyz)
+    print(f'{level_sides(sampled, ways, xyz)} street samples brought level with the street beside them')
+    decked = {n for e in sampled if layer(ways[e.way]['tags']) for n in (e.a, e.b)}
+    surface = street_level(heights, dem, {n: p for n, p in xyz.items() if n not in decked})
+    before = {n: y for n, (_, y, _) in xyz.items()}
+    bridges, lifted, steep = structures(sampled, ways, xyz, surface)
     print(f'{len(steep)} structures need ramps beyond their own length', *steep[:8], sep='\n  ')
     print(f'{clear_sides(sampled, ways, xyz)} street samples moved off bridges and tunnels beside them')
-    graded = street_level(heights, dem, {n: p for n, p in xyz.items() if n not in lifted})
-    sampled, promoted = promote_ramps(sampled, ways, xyz, lifted, graded, heights)
-    print(f'{promoted} ramp samples off the ground moved into their structure level')
-    sampled, shared = share_levels(sampled, ways, xyz, graded)
-    print(f'{shared} samples moved onto the level of a road they overlap at the same height')
-    sampled, sides = match_sides(sampled, ways, xyz, graded)
-    print(f'{sides} structure samples moved to the side of the ground they lie on')
+    # A ramp that barely moved still carries the ground: left out, a street in a shallow dip looked like a trench.
+    kept = {n for n in lifted - decked if abs(xyz[n][1] - before[n]) < 100}
+    graded = street_level(heights, dem, {n: p for n, p in xyz.items() if n not in lifted or n in kept})
+    sampled, moved, seams = assign_levels(sampled, ways, xyz, lifted, graded, heights)
+    print(f'{moved} samples moved to another level, {seams} level changes')
     seam = min(xyz) - 1
     # The SP-070 lead's ground is flat 0 past the portal edge: ease into it as the SP-070 pack eases out at its own edge.
     def edge_ground(d: geo.Dem, x: np.ndarray, z: np.ndarray) -> np.ndarray:

@@ -7,6 +7,8 @@ import type { TownPack, TownSpan, TownTile } from './town-pack';
 export const TOWN_TEXTURE_PAD = 4;
 const PAD = TOWN_TEXTURE_PAD;
 
+// Its blue must not pass red or green: the ground shader reads bluer colours as water.
+const UNDER_ASPHALT = '#4a4a4a';
 const OVERLAY_KINDS = new Set(['water', 'square', 'stream', 'river']);
 
 export function townTexture(pack: TownPack, tile: TownTile, scale: number, close?: { x: number; z: number; size: number }, overlay = false): THREE.CanvasTexture {
@@ -46,7 +48,18 @@ export function townTexture(pack: TownPack, tile: TownTile, scale: number, close
     }
   }
 
-  if (overlay) return canvasTexture(canvas);
+  if (overlay) {
+    // Dead ends and slivers between streets have no asphalt mesh or kerb: their ground takes the asphalt colour.
+    if (!pack.campos) for (const s of pack.spans(tile)) {
+      ctx.strokeStyle = UNDER_ASPHALT;
+      ctx.lineWidth = 2 * Math.min(s.radius, s.endRadius) + 1;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.z);
+      ctx.lineTo(s.x + s.dx, s.z + s.dz);
+      ctx.stroke();
+    }
+    return canvasTexture(canvas);
+  }
   const spans = pack.spans(tile);
   if (close) {
     for (const { i, j } of pack.manifest.tiles) {

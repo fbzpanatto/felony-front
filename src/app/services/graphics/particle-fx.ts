@@ -4,10 +4,11 @@ import { CONFIG } from '../../models/constants';
 import { Plume, combustionMesh, writePlume } from './combustion';
 import { NitroFlame } from './nitro-flame';
 
-export type WheelSurfaceAt = (x: number, z: number) => { y: number; grass: boolean };
+export type WheelSurfaceAt = (x: number, z: number) => { y: number; grass: boolean; dust?: boolean };
 
 const RUBBER = new THREE.Color(0x1b1918);
 const SOIL = new THREE.Color(0x925932);
+const DUST = 0xc9a77c;
 
 export interface Particle {
   shape?: 'spark' | 'chip';
@@ -258,9 +259,9 @@ export class ParticleFx {
     }
   }
 
-  smoke(x: number, z: number, size = 1, groundY = this.fxY): void {
+  smoke(x: number, z: number, size = 1, groundY = this.fxY, hex = 0xffffff): void {
     if (Math.random() > this.quality) return;
-    const p = this.emitParticle(x, .18, z, 0xffffff, groundY);
+    const p = this.emitParticle(x, .18, z, hex, groundY);
     p.plume = Plume.Tire;
     p.vx = (Math.random() - .5) * 1.25;
     p.vz = (Math.random() - .5) * 1.25;
@@ -364,7 +365,9 @@ export class ParticleFx {
       if (Number.isNaN(lx) || d > 4) continue;
       const rise = surface.y - previousY;
       const mx = (lx + wx) / 2, mz = (lz + wz) / 2;
-      if (!surface.grass && Math.random() < (w < 2 ? .28 : .85)) this.smoke(wx, wz, w < 2 ? .55 : .9, surface.y);
+      if ((!surface.grass || surface.dust) && Math.random() < (w < 2 ? .28 : .85)) {
+        this.smoke(wx, wz, (w < 2 ? .55 : .9) * (surface.dust ? 1.6 : 1), surface.y, surface.dust ? DUST : 0xffffff);
+      }
       const i = this.markCursor;
       this.markCursor = (this.markCursor + 1) % this.maxMarks;
       const width = surface.grass ? .34 : .26;

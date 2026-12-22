@@ -1,9 +1,12 @@
 // Bare ground inside the kerbs: points the kerb line encloses that no asphalt covers (brown patches at junctions).
+// OPEN=1 looks for holes beside the asphalt instead: ground up to 1 m out that no asphalt, gutter or kerb covers.
 // node check-paving.cjs [--json]   AREA=x,z limits the run to tiles within 400 m. PLACE=campos-town for the reference.
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildSync } = require('esbuild');
-const outfile = path.join(__dirname, 'out', 'town-paving-check.cjs');
+// SHARD=k/n checks one part of the tiles, so that parts can run at the same time.
+const [shard, shards] = (process.env.SHARD ?? '0/1').split('/').map(Number), part = shards > 1 ? `-${shard}` : '';
+const outfile = path.join(__dirname, 'out', `town-paving-check${part}.cjs`);
 buildSync({
   stdin: {
     contents: `
@@ -14,21 +17,24 @@ buildSync({
       export * from './src/app/services/places/campos-town/town-deck';
       export * from './src/app/services/places/campos-town/town-grade';
       export { drain } from './src/app/services/city/street-pacer';
+      export { RoadSurfaceIndex } from './src/app/services/places/real-road/road-surface-index';
+      export { openSeams, onOtherLanes } from './src/app/services/places/sao-paulo/level-seams';
     `,
     resolveDir: path.resolve(__dirname, '../../..'),
   },
   bundle: true, platform: 'node', outfile, logLevel: 'error', loader: { '.glsl': 'text' },
 });
-const { TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownDeck, TownGrade, townPavementMeshes, drain } = require(outfile);
+const { joinLevels, TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownDeck, TownGrade, townPavementMeshes, drain, RoadSurfaceIndex, openSeams, onOtherLanes } = require(outfile);
 const root = path.resolve(__dirname, '../../../public/assets/places', process.env.PLACE ?? 'sao-paulo', 'v1');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
 const tiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(path.join(root, `t_${i}_${j}.json`))));
 const levels = [0, ...new Set(Object.values(manifest.roads).map(r => r.level ?? 0))].filter((l, k, a) => a.indexOf(l) === k);
-const W = 480, D = 360, STEP = .5, INSIDE = Number(process.env.INSIDE ?? .4), MIN_AREA = Number(process.env.MIN_AREA ?? 1);
+const W = 480, D = 360, STEP = .5, OPEN = !!process.env.OPEN, INSIDE = Number(process.env.INSIDE ?? (OPEN ? -1 : .4)), MIN_AREA = Number(process.env.MIN_AREA ?? 1);
 const area = process.env.AREA?.split(',').map(Number);
 
 const found = [];
 const packs = levels.map(level => level ? new TownPack(manifest, tiles.map(t => ({ ...t })), TOWN_WIDTHS, level) : new TownPack(manifest, tiles));
+joinLevels(packs);
 for (const pack of packs) {
   const level = pack.level ?? 0;
   // Ground a structure also claims is a cutting or lies under a deck: judged by the structure's own pass.
@@ -41,17 +47,24 @@ for (const pack of packs) {
     const tile = pack.tile(i, j);
     let deck = null;
     if (tile && pack.spans(tile).size) {
-      const road = drain(townRoad(pack, tile, new TownBarriers(), undefined, grade));
+      let road = drain(townRoad(pack, tile, new TownBarriers(), undefined, grade));
+      if (OPEN) road = openSeams(pack, tile, road, onOtherLanes(pack, others));
       if (road.spans.length) {
         deck = new TownDeck();
         for (const k of road.spans) deck.add(road.sections[k], road.sections[k + 1]);
-        drain(townPavementMeshes(road, deck));
+        const meshes = drain(townPavementMeshes(road, deck));
+        if (OPEN) {
+          const covers = meshes.map(m => new RoadSurfaceIndex(m.geometry.getAttribute('position'), m.geometry.index));
+          for (const c of covers) drain(c.build(() => true));
+          deck.pavementY = (x, z) => Math.max(...covers.map(c => c.localHeight(x, z)));
+        }
       }
     }
     decks.set(key, deck);
     return deck;
   };
-  const order = manifest.tiles.slice().sort((a, b) => a.i - b.i || a.j - b.j);
+  const all = manifest.tiles.slice().sort((a, b) => a.i - b.i || a.j - b.j);
+  const order = all.slice(all.length * shard / shards, all.length * (shard + 1) / shards);
   for (const { i, j } of order) {
     if (area && Math.hypot(i * W - area[0], j * D - area[1]) > 400) continue;
     for (const key of decks.keys()) if (+key.split(',')[0] < i - 1) decks.delete(key);
@@ -92,7 +105,7 @@ for (const pack of packs) {
 }
 found.sort((a, b) => b.score - a.score);
 fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
-fs.writeFileSync(path.join(__dirname, 'out', `${process.env.PLACE ?? 'sao-paulo'}-paving.json`), JSON.stringify(found));
+fs.writeFileSync(path.join(__dirname, 'out', `${process.env.PLACE ?? 'sao-paulo'}-paving${part}.json`), JSON.stringify(found));
 const total = found.reduce((s, f) => s + f.score, 0);
 console.log(`bare ${found.length} patches, ${total.toFixed(0)} m² inside the kerbs without asphalt`);
 if (process.argv.includes('--json')) for (const f of found.slice(0, 40)) console.log(JSON.stringify(f));

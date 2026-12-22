@@ -1,13 +1,13 @@
 import '../../challenges/mountain/campos-fixture';
 import * as THREE from 'three';
-import { camposStage } from '../../challenges/mountain/campos-scene';
+import { camposStage, HORIZON_RING } from '../../challenges/mountain/campos-scene';
 import type { SerraDirection } from '../../challenges/mountain/campos-data';
 
 const EXPECTED: Record<string, string> = {
-  'down-false': 'fafd140d',
-  'up-false': '399c6fd3',
-  'down-true': 'b3a2eec2',
-  'up-true': 'd6646e87',
+  'down-false': '3908915d',
+  'up-false': '1744287b',
+  'down-true': 'c7be3379',
+  'up-true': '778878ad',
 };
 
 class Fnv {
@@ -36,7 +36,9 @@ function fingerprint(direction: SerraDirection, short: boolean): string {
   hash.numbers([route.course.length, ...route.course.gateWidths!]);
   const [x, z] = route.points[2];
   stage.update(x, z);
+  // The horizon ring depends on the optional far pack and is covered by mountain-horizon.spec.ts.
   stage.mesh.traverse(part => {
+    if (part.name === HORIZON_RING) return;
     hash.numbers([part.position.x, part.position.y, part.position.z, part.rotation.x, part.rotation.y, part.rotation.z]);
     if (!(part instanceof THREE.Mesh)) return;
     const geometry = part.geometry as THREE.BufferGeometry;

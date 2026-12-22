@@ -40,7 +40,8 @@ function continuation(links: TownSpan[], span: TownSpan, node: number) {
 
 function endpoint(pack: TownPack, span: TownSpan, end: boolean, gaps: ReadonlyMap<number, number>, summit?: RoadSection) {
   const node = end ? span.b : span.a;
-  const links = pack.connections.get(node)!;
+  const own = pack.connections.get(node)!, joint = pack.joints.get(node);
+  const links = joint ? [...own, ...joint] : own;
   const scale = Math.sqrt(span.invLengthSq);
   const tangent = new Vector3(span.dx * scale, 0, span.dz * scale);
   let slope = span.dy * scale;
@@ -58,14 +59,14 @@ function endpoint(pack: TownPack, span: TownSpan, end: boolean, gaps: ReadonlyMa
       if (before*after > 0) widthSlope = 2*before*after/(before+after);
     }
   }
-  const junction = links.length > 2 && node !== SPLIT;
+  const junction = own.length > 2 && node !== SPLIT;
   if (junction) slope = 0;
   if (node === 0 && summit) tangent.set(-summit.tx, 0, -summit.tz);
   if (node === SPLIT) tangent.set(0, 0, Math.sign(span.dz));
   tangent.y = slope;
   const p = new Vector3(span.x, span.y, span.z);
   if (end) p.add(new Vector3(span.dx, span.dy, span.dz));
-  const cap = junction && (span.road.junction === 'roundabout' || !links.some(s => s.road.junction === 'roundabout'));
+  const cap = junction && (span.road.junction === 'roundabout' || !own.some(s => s.road.junction === 'roundabout'));
   return { p, tangent, radius, widthSlope, junction: cap, gap: gaps.get(node) ?? 0 };
 }
 
@@ -201,20 +202,24 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     a.trackWeight = b.trackWeight = 0;
     for (const side of sides) {
       if (!skipEdge(a,side)) continue;
-      const radius = a.layout.travelLanes === 1 && Math.abs(a.p.y - b.p.y) < .035 ? .87 : .51;
-      const fill = (s: RoadSection) => {
-        const r = side * (s.radius + radius - .18);
-        const p = new Vector3(s.p.x + s.tz*r, s.p.y - .035, s.p.z - s.tx*r);
-        return { ...s, gutters: 0, p, tx: s.tx*side, tz: s.tz*side, radius, layout: { ...s.layout, radius, lanes: 1 } };
-      };
-      const u = fill(side > 0 ? a : b), v = fill(side > 0 ? b : a);
-      if (pack.clearance(u.p.x,u.p.z) < -.5 && pack.clearance(v.p.x,v.p.z) < -.5) continue;
-      const far = (s: RoadSection) => pack.clearance(s.p.x + s.tz*radius,s.p.z - s.tx*radius);
-      if (Math.min(far(u),far(v)) > .78) continue;
-      if (barriers.push(u.p.x,u.p.z,radius,normal) || barriers.push(v.p.x,v.p.z,radius,normal)) continue;
-      blocked.set(u,3);
-      spans.push(sections.length);
-      sections.push(u,v);
+      const narrow = a.layout.travelLanes === 1 && Math.abs(a.p.y - b.p.y) < .035 ? .87 : .51;
+      // City avenues run closer together than a kerbed median needs: the strip widens until it reaches the other side.
+      for (const radius of pack.campos ? [narrow] : [narrow, 1.4, 2.1]) {
+        const fill = (s: RoadSection) => {
+          const r = side * (s.radius + radius - .18);
+          const p = new Vector3(s.p.x + s.tz*r, s.p.y - .035, s.p.z - s.tx*r);
+          return { ...s, gutters: 0, p, tx: s.tx*side, tz: s.tz*side, radius, layout: { ...s.layout, radius, lanes: 1 } };
+        };
+        const u = fill(side > 0 ? a : b), v = fill(side > 0 ? b : a);
+        if (pack.clearance(u.p.x,u.p.z) < -.5 && pack.clearance(v.p.x,v.p.z) < -.5) break;
+        const far = (s: RoadSection) => pack.clearance(s.p.x + s.tz*radius,s.p.z - s.tx*radius);
+        if (Math.min(far(u),far(v)) > .78) continue;
+        if (barriers.push(u.p.x,u.p.z,radius,normal) || barriers.push(v.p.x,v.p.z,radius,normal)) break;
+        blocked.set(u,3);
+        spans.push(sections.length);
+        sections.push(u,v);
+        break;
+      }
     }
   }
   function edgeLine(s: RoadSection, side: -1 | 1) {

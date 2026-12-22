@@ -25,7 +25,7 @@ For new places, road removals and geometry edits, follow [police connectivity ch
 Include new surveyed regions in the build-time checks behind `npm run test:street-release`. Extend the atlas assembly and directed access tests in `tools/street-police/corridor.cjs`, the relevant physical probes and the pursuit replays. Test a broken join and both valid travel directions where allowed. The existing suite loads Campos, SP-123, Taubaté and SP-070 explicitly. A pack alone does not register a new region. See [urbanismo](../urbanismo/SKILL.md#verify-police-connectivity-separately).
 
 - **Interpreted map:** the landmark stretch (serra, characteristic highway curves, town centre) is 1:1 real scale. Connectors between places are shortened to about 10–20 km and keep their character (carriageways, curves, tolls, services, landscape).
-- **Sources:** OpenStreetMap (ODbL), Mapzen Terrain Tiles / AWS Open Data (Terrarium), DER-SP road layer (CC BY 4.0), IGC-SP orthophotos (DataGEO) for checks. **Never Google Maps data**, not even to look up a coordinate.
+- **Sources:** OpenStreetMap (ODbL), Mapzen Terrain Tiles / AWS Open Data (Terrarium), DER-SP road layer (CC BY 4.0), IGC-SP orthophotos (DataGEO) for checks, and inside São Paulo city the PMSP LiDAR ([lidar-sao-paulo](references/lidar-sao-paulo.md)). **Never Google Maps data**, not even to look up a coordinate.
 - **Credits** go into the place manifest and must list every source the build used.
 - **Shared systems only:** lanes on the lane graph and atlas, guardrails as WorldHit solids, vehicle height through the support/deck pattern, streaming through the world tile stream, geometry through `src/app/services/places/real-road/`. Never fork the serra or another place's code; generalise it.
 - **Browser first:** place data lives in `public/assets/places/<id>/v<N>/`, fetched on demand near the place, never in the JS bundle. Report the gzip size per tile and in total.
@@ -115,6 +115,7 @@ Stop after step 2 with a proposal of at most 12 lines for the owner, then do one
 
 Complementary skill: load [urbanismo](../urbanismo/SKILL.md) as well for any work on the streets themselves (layout, junctions, kerbs, lots, frontage, vehicle clearance). This skill covers bringing the place in; urbanismo covers making its streets playable.
 
+- [São Paulo city LiDAR](references/lidar-sao-paulo.md): Interlagos lessons (LAZ source, classes, intensity edges, venv).
 - [São Paulo](references/sao-paulo.md): big-city lessons (DEM, grade separation, layers, merged avenues, portal, defect probes, islets). Read before touching the São Paulo pack or any dense city.
 - [Terrain streaming near tunnels](references/tunnel-streaming.md): stalls near tunnel portals or slow teleports.
 - [Kerbs](../urbanismo/references/kerbs.md) and [town streets](../urbanismo/references/town-streets.md) in urbanismo: kerb kinks, junction returns, island noses, bends, earthworks, frontage and street ends.

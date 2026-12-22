@@ -436,7 +436,7 @@ export class StreetNavigation {
   private cornerCap(path: StreetPath, seg: number, s: number, offset: number, reach: number, g: number, brake: number, limit: number, sc: StreetCop): number {
     const chase = sc.mode === 'chase';
     const reaction = chase ? 0.14 * Math.max(0, sc.car.speed) : 0;
-    const pace = !chase ? 1 : sc.car.onPlaceRoad ? 0.9 : sc.car.type === 'interceptor-c5' ? 1.035 : sc.car.type === 'swat' ? 1.015 : 1.025;
+    const pace = !chase ? 1 : sc.car.onPlaceRoad ? 1 : sc.car.type === 'interceptor-c5' ? 1.035 : sc.car.type === 'swat' ? 1.015 : 1.025;
     const connector = chase && path.kind === 'connector' && sc.bendDistance === Infinity;
     for (let k = seg; k < path.xs.length - 1; k++) {
       const d = offset + Math.max(0, path.cum[k]! - s);

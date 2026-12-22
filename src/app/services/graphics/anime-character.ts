@@ -27,7 +27,7 @@ const characterLight = `
   #include <opaque_fragment>
 `;
 
-function characterMaterial(original: MeshStandardMaterial, atlas: boolean): MeshStandardMaterial {
+export function characterMaterial(original: MeshStandardMaterial, atlas: boolean): MeshStandardMaterial {
   const cached = materials.get(original);
   if (cached) return cached;
   const material = original.clone();

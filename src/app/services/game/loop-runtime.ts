@@ -8,6 +8,7 @@ import { DOCUMENT } from '@angular/common';
 import { environment } from '../../../environments/environment';
 import * as THREE from 'three';
 import { ChallengeService } from '../challenges/challenge.service';
+import { CircuitService } from '../challenges/circuit/circuit.service';
 import { GraphicsService } from '../graphics.service';
 import { Carteira, novaCarteira } from './wallet';
 import * as sync from './server-sync';
@@ -179,6 +180,7 @@ export abstract class LoopRuntime {
   }
 
   protected readonly challenges = inject(ChallengeService);
+  protected readonly circuit = inject(CircuitService);
   protected readonly graphics = inject(GraphicsService);
   protected readonly vehicleFactory = inject(VehicleFactoryService);
   protected readonly city = inject(CityService);
@@ -406,8 +408,9 @@ export abstract class LoopRuntime {
       }
     }
     if (this.teleporting() && event.code !== 'Escape' && event.code !== 'KeyR') return true;
-    if (this.challenges.screen() !== 'closed') {
-      return !(this.challenges.screen() === 'drive' && ['Digit1', 'Digit2', 'Digit3'].includes(event.code));
+    const challenge = this.challenges.screen() !== 'closed' ? this.challenges : this.circuit.screen() !== 'closed' ? this.circuit : null;
+    if (challenge) {
+      return !(challenge.screen() === 'drive' && ['Digit1', 'Digit2', 'Digit3'].includes(event.code));
     }
     if (event.code === 'KeyJ' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (!event.repeat && this.streetInputAllowed() && !this.onFoot && this.player.type === 'bus') {

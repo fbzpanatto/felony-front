@@ -1,6 +1,8 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { angleDamp } from '../../models/utils';
 
+export const THIRD_PERSON_FAR = 220;
+
 export class ThirdPersonCamera extends PerspectiveCamera {
   private footYaw?: number;
   private carYaw = 0;
@@ -9,7 +11,7 @@ export class ThirdPersonCamera extends PerspectiveCamera {
   private distanceScale = 1;
 
   constructor(aspect: number) {
-    super(65, aspect, 0.25, 220);
+    super(65, aspect, 0.25, THIRD_PERSON_FAR);
   }
 
   orbit(yaw: number, pitch = 0): void {

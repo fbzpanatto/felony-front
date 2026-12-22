@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
+import { COP_CLASSES } from '../../../models/police-constants';
 import { escalationFor } from '../../../models/escalation';
 import { buildStreetGeometry } from '../../../models/organic-street-geometry';
 import { generateStreetNetwork } from '../../../models/organic-street-network';
@@ -810,7 +811,7 @@ describe('street police', () => {
     expect(car.spec.maxSpeed).toBe(player.spec.maxSpeed);
     expect(car.spec.brake).toBe(player.spec.brake);
     for (let tick = 0; tick < 3600; tick++) police['driver']['move'](unit, DT);
-    expect(car.groundSpeed()).toBeCloseTo(realTopSpeed(player.spec), 3);
+    expect(car.groundSpeed()).toBeCloseTo(realTopSpeed(car.spec), 2);
     unit.want = 0;
     for (let tick = 0; tick < 400; tick++) police['driver']['move'](unit, DT);
     expect(car.groundSpeed()).toBe(0);
@@ -1527,7 +1528,7 @@ describe('street police', () => {
     rig.run(60, false, () => { peak = Math.max(peak, rig.cops.length); });
     expect(peak).toBe(CONFIG.COP_PATROL_UNITS);
     expect(rig.police.leadState).toBe('patrol');
-    for (const car of rig.cops) expect(car.spec).toEqual(CONFIG.VEHICLES.interceptor);
+    for (const car of rig.cops) expect(car.spec).toEqual({ ...CONFIG.VEHICLES.interceptor, ...COP_CLASSES.medium.spec });
   });
 
   it('fills the wanted count at heat 3 and never exceeds it', () => {

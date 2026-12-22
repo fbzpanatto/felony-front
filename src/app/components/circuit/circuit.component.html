@@ -1,0 +1,142 @@
+@if (game.screen() === 'list') {
+  <main class="overlay">
+    <section class="panel selector">
+      <header>
+        <h1>Circuito · Volta rápida</h1>
+        <button (click)="game.close()">Menu principal</button>
+      </header>
+      <div class="layout">
+        <section class="route">
+          <small>São Paulo · SP</small>
+          <h2>Interlagos</h2>
+          <div class="pair" role="group" aria-label="Vista da pista">
+            <button [attr.aria-pressed]="!altitude()" (click)="altitude.set(false)">Traçado</button>
+            <button [attr.aria-pressed]="altitude()" (click)="altitude.set(true)">Altitude</button>
+          </div>
+          @if (profile(); as track) {
+            <figure>
+              <figcaption>{{ altitude() ? 'Perfil de altitude' : 'Volta completa' }} <strong>{{ track.km }} km</strong></figcaption>
+              @if (altitude()) {
+                <svg viewBox="0 0 320 84" preserveAspectRatio="none" aria-hidden="true">
+                  <path [attr.d]="track.elevation + 'L320 84H0Z'" fill="#ed153425"/>
+                  <path [attr.d]="track.elevation" stroke="#ff3954" stroke-width="2" fill="none"/>
+                </svg>
+                <div class="between"><span>Mínima {{ track.low }} m</span><span>Máxima {{ track.high }} m</span></div>
+              } @else {
+                <svg class="map" [attr.viewBox]="track.viewBox" role="img" aria-label="Traçado de Interlagos">
+                  <path [attr.d]="track.path" stroke="#ff3954" stroke-width="14" stroke-linejoin="round" fill="none"/>
+                  <circle [attr.cx]="track.finish.x" [attr.cy]="track.finish.y" r="20" fill="#c3ff43" stroke="#0b1019" stroke-width="7"/>
+                </svg>
+                <div class="between"><span class="finish">Linha de chegada</span><span>Anti-horário</span></div>
+              }
+            </figure>
+          } @else { <p role="status">{{ game.notice() || 'Carregando Interlagos…' }}</p> }
+          <p>{{ game.laps }} voltas com largada parada. Vence a melhor volta válida.</p>
+          <p class="note">Sair dos limites da pista anula a volta. Complete a prova em menos de 10 minutos para entrar no ranking.</p>
+        </section>
+        <section class="setup">
+          @let car = game.vehicleEntry();
+          <div class="vehicle">
+            <img [src]="carIcon()" alt="">
+            <div>
+              <select aria-label="Veículo da prova" #vehicle (change)="setup.select(vehicle.value)">
+                @for (option of cars; track option.id) {
+                  <option [value]="option.id" [selected]="option.id === car.id">{{ option.name }}</option>
+                }
+              </select>
+              <p class="metrics">{{ game.vehicleSpec().drivetrain }} · {{ dyno().speed }} km/h · 0–100 em {{ dyno().time }}</p>
+            </div>
+          </div>
+          @if (car.id === 'superbike') {
+            <div class="between"><small>Pintura de corrida</small><small>{{ skinName() }}</small></div>
+            <div class="pair paints" role="group" aria-label="Pintura de corrida">
+              @for (skin of skins; track skin.paint) {
+                <button [attr.aria-label]="skin.name" [title]="skin.name" [attr.aria-pressed]="game.racePaint() === skin.paint"
+                  (click)="game.racePaint.set(skin.paint)">
+                  <span class="pattern" [style.background-position]="skin.panel"></span>
+                  <span class="number" [style.background-position]="skin.number"></span>
+                </button>
+              }
+            </div>
+          }
+          <div class="between">
+            <strong>{{ setup.remaining() }} PF livres</strong>
+            <button class="reset" (click)="setup.stock()">Voltar ao original</button>
+          </div>
+          @for (stat of attributes; track stat[0]) {
+            @let value = setup.levels()[stat[0]];
+            <label class="level">
+              {{ stat[1] }}
+              <input type="range" min="0" [max]="setup.budget()" [value]="value" #slider
+                (input)="setup.allocate(stat[0], slider.valueAsNumber); slider.valueAsNumber = setup.levels()[stat[0]]">
+              <output>{{ value }}</output>
+            </label>
+          }
+          <p class="note">Peças de fábrica · PF válidos só no circuito.</p>
+          @if (!game.ranking.loggedIn()) { <p class="login">Entre na sua conta antes de largar para registrar recordes.</p> }
+        </section>
+        <app-circuit-leaders />
+      </div>
+      <footer>
+        <small>Autódromo José Carlos Pace · Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><br>Relevo e superfícies · LiDAR 2017 · Prefeitura de São Paulo (GeoSampa)</small>
+        <button class="primary" #primary [disabled]="!game.ready()" (click)="game.start()">Largar</button>
+      </footer>
+    </section>
+  </main>
+} @else if (game.screen() === 'drive' || game.screen() === 'paused') {
+  <div class="instruments">
+    @if (game.cameraExperiment()) { <app-camera-hint style="--camera-hint-top: calc(var(--top) + 84px)" /> }
+    <div class="road-hud">
+      <div><strong>Interlagos</strong> / Volta {{ game.lap() }} de {{ game.laps }}
+        <div class="name">{{ game.corner() || ' ' }}</div>
+      </div>
+    </div>
+    @let lap = time(game.lapMs());
+    <div class="race-clock" [class.late]="game.invalid()">
+      <strong>{{ lap.slice(0, -4) }}<small>{{ lap.slice(-4) }}</small></strong>
+      <div>{{ game.invalid() ? 'Volta anulada' : 'Volta atual' }}</div>
+      @if (game.lastLap(); as last) { <div>Última {{ time(last.ms) }}{{ last.valid ? '' : ' ✕' }}</div> }
+      <div>Melhor {{ game.bestMs() === null ? '—' : time(game.bestMs()!) }}</div>
+    </div>
+    <div class="details">
+      @if (game.screen() === 'drive') {
+        <div class="camera-controls">
+          <button type="button" class="camera-experiment" aria-label="Alternar câmera" aria-keyshortcuts="Y"
+            (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()"><kbd>Y</kbd> Câmera</button>
+        </div>
+      }
+    </div>
+    <app-speedometer [speed]="settings.speedForDisplay(game.speed())" [unit]="settings.displayUnit()"
+      [gear]="game.gear()" odometer=""
+      [boost]="game.boost()" [exhausted]="game.boostExhausted()" [integrity]="game.health.hpPercentage()"
+      [integrityColor]="game.health.hpColor()"
+      [critical]="game.health.isHpCritical()" [limiter]="false" [wrongWay]="false" [overLimit]="false" />
+    @if (game.count()) { <strong class="count" role="status">{{ game.count() }}</strong> }
+  </div>
+  @if (game.screen() === 'paused') {
+    <app-pause-menu>
+      <div class="actions">
+        <button #primary class="primary" (click)="game.resume()">Continuar</button>
+        <button (click)="game.start()">Reiniciar prova</button>
+        <button (click)="game.open()">Escolher veículo</button>
+      </div>
+    </app-pause-menu>
+  }
+} @else if (game.screen() === 'result') {
+  <main class="overlay"><section class="panel result" aria-live="polite">
+    <small>Interlagos · {{ game.vehicleEntry().name }}</small>
+    <h1>{{ game.results().length < game.laps ? 'Prova interrompida' : 'Prova concluída' }}</h1>
+    <h2>Melhor volta {{ game.bestMs() === null ? '—' : time(game.bestMs()!) }}</h2>
+    <table class="laps" aria-label="Voltas">
+      <tbody>
+        @for (lap of game.results(); track $index) {
+          <tr><th scope="row">Volta {{ $index + 1 }}</th><td>{{ time(lap.ms) }}</td><td>{{ lap.valid ? '' : 'anulada' }}</td></tr>
+        }
+      </tbody>
+    </table>
+    @if (game.ranking.message()) { <p>{{ game.ranking.message() }}</p> }
+    @if (game.ranking.retry()) { <button (click)="game.ranking.submit()">Reenviar resultado</button> }
+    <button #primary class="primary" (click)="game.start()">Tentar de novo</button>
+    <button (click)="game.open()">Escolher veículo</button>
+  </section></main>
+}

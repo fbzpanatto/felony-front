@@ -92,3 +92,10 @@ footer button { min-width: 200px; }
   .vehicle img { height: 84px; }
   .level { grid-template-columns: 100px 1fr 26px; font-size: 12px; }
 }
+
+.special svg { height: clamp(130px, 21vh, 162px); }
+.special text { font: 700 12px 'Chakra Petch', sans-serif; paint-order: stroke; stroke: #111823; stroke-width: 3px; }
+.key span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: ui.$lime; }
+.key span:nth-child(2)::before { background: ui.$ice; }
+.key span:nth-child(3)::before { background: ui.$gold; }
+.key span:last-child::before { background: white; border-radius: 0; }

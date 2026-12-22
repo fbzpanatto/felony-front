@@ -4,6 +4,10 @@ import { VehicleFactoryService } from './vehicle-factory.service';
 import { Vehicle } from '../models/vehicle';
 import { VehicleType } from '../models/types';
 import { CONFIG } from '../models/constants';
+import { RaceRider } from './vehicles/stylized/moto/race-rider';
+import { riderSuitReady } from './vehicles/stylized/moto/rider-suit';
+
+type IconView = 'iso' | 'bike';
 
 @Injectable({ providedIn: 'root' })
 export class CarIconService {
@@ -14,7 +18,7 @@ export class CarIconService {
   
   private readonly BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   public readonly iconRendered = signal<number>(0);
-  private renderQueue: { vType: VehicleType, color: number, key: string }[] = [];
+  private renderQueue: { vType: VehicleType, color: number, key: string, view: IconView }[] = [];
   private isRendering = false;
 
   constructor(private vf: VehicleFactoryService) {}
@@ -35,16 +39,14 @@ export class CarIconService {
     this.scene.add(amb, dir, fill);
     
     this.camera = new THREE.OrthographicCamera(-3, 3, 3, -3, 0.1, 100);
-    this.camera.position.set(CONFIG.CAM_ISO_OFFSET[0], CONFIG.CAM_ISO_OFFSET[1], CONFIG.CAM_ISO_OFFSET[2]); // Isometric view
-    this.camera.lookAt(0, 0, 0);
   }
 
-  getIcon(vType: VehicleType, color: number = 0xe82c2c): string {
-    const key = `${vType}_${color}`;
+  getIcon(vType: VehicleType, color: number = 0xe82c2c, view: IconView = 'iso'): string {
+    const key = `${vType}_${color}_${view}`;
     if (this.cache.has(key)) return this.cache.get(key)!;
     
     this.cache.set(key, this.BLANK);
-    this.renderQueue.push({ vType, color, key });
+    this.renderQueue.push({ vType, color, key, view });
     
     if (!this.isRendering) {
       this.isRendering = true;
@@ -68,7 +70,14 @@ export class CarIconService {
     // GLB bodies attach in a promise callback registered by createMesh; awaiting after it lets that callback run first.
     await this.vf.glbReady(task.vType);
     
-    const s = Math.max(1, v.spec.len / 4);
+    const bike = task.view === 'bike' && task.vType === 'superbike';
+    if (bike) await riderSuitReady();
+    const rider = bike ? new RaceRider(v.body, v.frontWheelPivots[0], v.color) : undefined;
+    const [x, y, z] = CONFIG.CAM_ISO_OFFSET;
+    if (bike) this.camera!.position.set(62, 25, 37);
+    else this.camera!.position.set(x, y, z);
+    this.camera!.lookAt(0, bike ? .86 : 0, 0);
+    const s = bike ? v.spec.len / 4 : Math.max(1, v.spec.len / 4);
     this.camera!.left = -2.1 * s;
     this.camera!.right = 2.1 * s;
     this.camera!.top = 2.1 * s;
@@ -82,6 +91,7 @@ export class CarIconService {
     
     // `Vehicle.dispose` descarta só o que é do veículo (o material do corpo agora é
     // compartilhado pela fábrica e não pode ser descartado por quem usou).
+    rider?.dispose();
     v.dispose(this.scene!);
     
     requestAnimationFrame(() => this.processQueue());

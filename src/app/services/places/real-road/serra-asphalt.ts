@@ -1,4 +1,4 @@
-const brushStrokes = `
+export const brushStrokes = `
     vec2 tooth = texture2D(aggregateMap, metres / vec2(4.2, 32.)).rg - .5;
     vec2 drag = texture2D(aggregateMap, metres / vec2(8.4, 145.)).rg - .5;
     // X and Y carry the broad stroke and the shorter overpaint along the same road.
@@ -19,7 +19,7 @@ const brushStrokes = `
     float flick = mark.y * smoothstep(.05, .52, seed.y);
 `;
 
-const stoneFlecks = `
+export const stoneFlecks = `
     vec2 chipUV = metres / vec2(.113, .243);
     vec2 footprint = fwidth(chipUV);
     float chipFade = 1. - smoothstep(.16, .72, max(footprint.x, footprint.y));

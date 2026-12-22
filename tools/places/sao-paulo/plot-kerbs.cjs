@@ -15,13 +15,14 @@ buildSync({
     export { RAIL_OFFSET } from './src/app/services/places/real-road/real-road';`, resolveDir: path.resolve(__dirname, '../../..') },
   bundle: true, platform: 'node', outfile, logLevel: 'error', loader: { '.glsl': 'text' },
 });
-const { TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownGrade, TownWorld, drain, RAIL_OFFSET } = require(outfile);
+const { joinLevels, TownPack, TOWN_WIDTHS, TownBarriers, townRoad, TownGrade, TownWorld, drain, RAIL_OFFSET } = require(outfile);
 const root = path.resolve(__dirname, '../../../public/assets/places', process.env.PLACE ?? 'sao-paulo', 'v1');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json')));
 const tiles = manifest.tiles.map(({ i, j }) => JSON.parse(fs.readFileSync(path.join(root, `t_${i}_${j}.json`))));
 const levels = [...new Set(Object.values(manifest.roads).map(r => r.level ?? 0))].filter(Boolean);
 const layers = levels.map(level => new TownPack(manifest, tiles.map(t => ({ ...t })), TOWN_WIDTHS, level));
 const ground = new TownPack(manifest, tiles);
+joinLevels([ground, ...layers]);
 const world = new TownWorld(ground, { x: 0, y: 0, z: 0 }, null, layers);
 const [cx, cz, R = 60] = process.argv.slice(2).map(Number);
 const S = 800 / (2 * R), px = x => ((x - cx + R) * S).toFixed(1), pz = z => ((z - cz + R) * S).toFixed(1);

@@ -3,10 +3,20 @@ import { Vehicle } from '../../models/vehicle';
 import type { VehicleSpec, VehicleType } from '../../models/types';
 import { DriveControls } from '../game/drive-controls';
 import { Attempt } from './attempt';
+import type { TyreContact } from './tyre-contact';
+import { TyrePhysics } from './tyre-physics';
+import type { FafeContact } from './mountain/fafe-contact';
+import { JumpFlight } from './jump-flight';
+import type { RunSurface } from './mountain/mountain-tracks';
 import { segment } from './course';
 import type { MountainRoute } from './mountain/campos-route';
 
 export const buttons = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+export type RunRoute = Pick<MountainRoute, 'course' | 'collide'> & {
+  support(car: Vehicle): void;
+  createContact?(car: Vehicle): TyreContact;
+  createRallyContact?(car: Vehicle): FafeContact;
+};
 export type Throttle = { linearity: number; saturation: number; steer?: number };
 
 export function encodeKeys(keys: Record<string, boolean>): string {
@@ -31,9 +41,16 @@ export class DriftRun {
   private readonly settings = { keyboardThrottle: () => this.throttle };
   ticks = 0;
   impact = 0;
+  readonly flight?: JumpFlight;
+  readonly contact?: TyreContact;
+  readonly rally?: FafeContact;
+  private readonly gravelScale: number | undefined;
 
-  constructor(private readonly route: MountainRoute, type: VehicleType, spec: VehicleSpec,
-    readonly throttle: Throttle, color = 0xeeeeee) {
+  constructor(private readonly route: RunRoute, type: VehicleType, spec: VehicleSpec,
+    readonly throttle: Throttle, color = 0xeeeeee, { offroad, jumps }: RunSurface = {},
+    private readonly tyres: TyrePhysics = new TyrePhysics()) {
+    this.flight = jumps ? new JumpFlight() : undefined;
+    this.gravelScale = offroad;
     const car = this.car = new Vehicle('player', type, color, { variant: 0, customSpec: { ...spec } });
     const leg = segment(route.course, 0);
     car.pos.set(...route.course.start);
@@ -42,11 +59,17 @@ export class DriftRun {
     this.attempt = new Attempt(route.course);
     // Headless replay has no mesh. Both sides use identical axle contacts and misfires.
     let seed = 123;
+    const { contact, rally } = tyres.mount(route, car);
+    this.contact = contact;
+    this.rally = rally;
+    const run = this;
     this.adapter = {
+      get road() { return tyres.forces(run); },
       wheels: [-1, 1].flatMap(axle => [-1, 1].map(side => ({
         x: side * spec.wid * .42, z: axle * car.wheelbase / 2, r: .33,
       }))),
       random: () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296,
+      get offroad() { return tyres.offroad(run, offroad); },
     };
   }
 
@@ -66,7 +89,10 @@ export class DriftRun {
     controls.read(dt, keys, false, this.settings, car);
     car.speedMult = controls.speedMultiplier(car);
     const oldX = car.pos.x, oldZ = car.pos.y, oldAngle = car.angle;
-    const distance = car.step(dt, controls.input, true, car.roadGrade, this.adapter);
+    const flight = this.flight;
+    this.tyres.step(this, dt, this.gravelScale);
+    const distance = flight ? car.step(dt, flight.controls(controls.input), true, flight.grade(car), this.adapter)
+      : car.step(dt, controls.input, true, this.contact?.grade ?? car.roadGrade, this.adapter);
     this.impact = route.collide(car, oldX, oldZ, oldAngle);
     car.pos.set(replayPrecision(car.pos.x), replayPrecision(car.pos.y));
     car.angle = replayPrecision(car.angle);
@@ -75,6 +101,7 @@ export class DriftRun {
     car.lateral = replayPrecision(car.lateral);
     controls.advanceBoost(dt, car);
     route.support(car);
+    flight?.settle(car, dt);
     this.attempt.tick(dt, car);
     return distance;
   }

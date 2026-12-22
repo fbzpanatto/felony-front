@@ -8,6 +8,8 @@
   @if (!carregando()) {
     @if (challenges.screen() !== 'closed') {
       <app-challenges />
+    } @else if (circuit.screen() !== 'closed') {
+      <app-circuit />
     } @else if (isStarted()) {
       <app-hud></app-hud>
     } @else {
