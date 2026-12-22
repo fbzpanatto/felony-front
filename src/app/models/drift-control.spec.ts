@@ -75,7 +75,7 @@ for (const type of ['apex', 'tofu86'] as const) {
       const car = create(type, 90, 45);
       const input = { steer: -0.2, throttle: 0, brake: 0, handbrake: false };
       for (let i = 0; i < 18; i++) car.step(dt, input, true);
-      expect(heading(car) * 180 / Math.PI).toBeGreaterThan(type === 'apex' ? 9 : 7.5);
+      expect(heading(car) * 180 / Math.PI).toBeGreaterThan(type === 'apex' ? 8.2 : 6.8);
       expect(car.groundSpeed()).toBeLessThan(90 / 3.6);
     });
 

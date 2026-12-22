@@ -55,7 +55,7 @@ Read this file directly from any agent or editor. No agent API, chat history or 
 
 ### Verify police connectivity separately
 
-Run `npm run test:street-release` for the deployment checks alone. The combined deploy and its local check run this automatically after the production build. It runs the street contract, directed atlas checks, corridor pursuits, physical world and surface checks, then sampled Campos pursuits with and without traffic. A regular Angular build does not run this suite.
+Run `npm run test:street-release` for the deployment checks alone. The combined deploy and its local check run this automatically after the production build. It runs the street contract, directed atlas checks, corridor pursuits, physical world and surface checks, then sampled Campos pursuits with and without traffic. A regular Angular build does not run this suite. Police cars feel the gutter like the player, so a pursuit may brush a wall once at or below `WALL_IMPACT_MIN`, which deals no damage. A repeated or harder contact fails. After a physics change, replay the failing pursuit on the previous revision and isolate the change before touching the test.
 
 In `tools/street-police/check-network.cjs`, check active lanes in both directions relative to the summit. Use indexed town paths and real atlas paths. Preserve internal junction exclusions and ghost handling. An outer widening can start without an incoming edge only beside a reachable parallel lane at the same level. Check the specific join before changing tolerances. Add a failing fixture for broken access and a drive case for affected intersections outside the existing sample.
 
