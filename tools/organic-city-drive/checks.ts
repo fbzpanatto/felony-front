@@ -74,7 +74,7 @@ export function makeDriveChecks(
   });
   const place = (point: DistrictPoint, angle: number, speed = 0, deltaVx = 0) => {
     const player = runtime.player;
-    player.respawn();
+    runtime.resetPlayer();
     player.pos.set(point.x, point.z);
     player.angle = angle;
     player.speed = speed;
@@ -117,6 +117,9 @@ export function makeDriveChecks(
       check(Object.isFrozen(district.descriptor) && Object.isFrozen(parcels.descriptor), 'The world descriptors are not frozen');
       const updates = firstTick();
       check(runtime.player.wheels.length === 4 && runtime.player.groundAt, 'Sedan does not use its four actual wheel contacts');
+      const rig = runtime.player.suspension;
+      check(rig?.contactDriven && rig.wheels.length === 4 && rig.wheels.every(w => w.normalForce > 0),
+        'Organic City did not start the independent suspension');
       check(!runtime.state.isGameStarted(), 'Development drive opened a normal run');
       const viewport = render();
       check(viewport && viewport.calls > 1 && viewport.triangles > 100, 'The renderer did not draw the scene');
@@ -130,12 +133,15 @@ export function makeDriveChecks(
       const startDistance = runtime.distance;
       let topSpeed = 0;
       let afterCrossing = 0;
+      let loaded = false;
       while (runtime.ticks - startTick < 300 && afterCrossing < 14) {
         update(dt);
         check(runtime.visible && runtime.status === 'ready', 'Normal road drive lost readiness or collided');
         topSpeed = Math.max(topSpeed, runtime.player.groundSpeed());
+        loaded ||= runtime.player.suspension!.wheels.some(w => Math.abs(w.travel) > .001);
         if (keyFor(position()) !== startCell) afterCrossing++;
       }
+      check(loaded, 'Organic City suspension did not respond to throttle');
       const end = position(), endCell = keyFor(end);
       check(afterCrossing === 14 && endCell !== startCell && topSpeed > 10 && runtime.distance > startDistance,
         'Native throttle did not drive the sedan through a road seam');

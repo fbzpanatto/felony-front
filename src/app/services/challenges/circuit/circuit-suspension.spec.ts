@@ -39,6 +39,7 @@ describe('Interlagos wheel contact', () => {
     car.frontWheelPivots = rig.refs.frontWheelPivots;
     car.rigSuspension();
     const suspension = new CircuitSuspension(car, pavement);
+    const contact = route.createContact(car);
     const nodes = car.wheelsRoot?.children ?? [];
     const rest = nodes.map(node => node.position.y);
     function place(index: number, lateral = 0, angle = 0) {
@@ -48,8 +49,9 @@ describe('Interlagos wheel contact', () => {
       route.support(car);
     }
     function sync() {
+      contact.step(1 / 60);
       car.syncMesh(lamp, lamp, 1 / 60);
-      suspension.update(1 / 60);
+      suspension.update();
     }
     function contacts() {
       return nodes.map((node, i) => {
@@ -67,8 +69,8 @@ describe('Interlagos wheel contact', () => {
   it('fits all four wheels to the Senna S and the climb past Junção without changing replay data', async () => {
     const { car, place, sync, contacts } = await mount();
     const { camber, y, step } = route.pack.track;
-    car.pitch = .01;
-    car.roll = .02;
+    car.suspension!.longitudinal = -4;
+    car.suspension!.lateral = 3;
     for (const i of [179, 1845]) {
       for (const sign of [1, -1]) {
         place(i, 0, sign > 0 ? 0 : Math.PI);
@@ -76,7 +78,9 @@ describe('Interlagos wheel contact', () => {
         sync();
         expect(car.mesh.rotation.z).toBeCloseTo(sign * Math.atan(camber[i]), 2);
         expect(car.mesh.rotation.x).toBeCloseTo(-sign * Math.atan((y[i + 1] - y[i - 1]) / (2 * step)), 2);
-        expect(car.chassisPivot!.rotation.x).toBeCloseTo(car.pitch, 2);
+        expect(car.pitch).toBeGreaterThan(0);
+        expect(car.roll).toBeGreaterThan(0);
+        expect(car.chassisPivot!.rotation.x).toBeCloseTo(car.pitch, 6);
         expect(car.chassisPivot!.rotation.z).toBeCloseTo(car.roll, 2);
         expect(contacts().length).toBe(4);
         for (const wheel of contacts()) expect(Math.abs(wheel.gap)).toBeLessThan(.004);

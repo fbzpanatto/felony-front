@@ -117,7 +117,7 @@ export class HudPublisher {
     ac.heliDist = heli ? Math.hypot(heli.x - px, heli.y - pz) : Infinity;
     ac.heliPan = heli ? this.graphics.screenPan(heli.x - px, heli.y - pz) : 0;
     ac.heat = playing ? this.waves.heat : 0;
-    ac.skid = !onFoot && player.drifting;
+    ac.skid = this.driving.tyreAudio(ac.driving && !this.gameState.isShopOpen() && !this.gameState.isGameOver());
     ac.boosting = this.driving.boosting;
     ac.proceduralEngine = ac.driving && !this.gameState.isShopOpen() && !this.gameState.isGameOver()
       ? this.audio.vehicleTelemetry(player, this.driving.input, this.host.elapsed) : undefined;

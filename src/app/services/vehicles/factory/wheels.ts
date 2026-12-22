@@ -1,5 +1,5 @@
-import { BUS_GLB_LENGTH_RATIO, BUS_GLB_WIDTH_RATIO, BUS_WHEELBASE_RATIO, KANJO_WHEELBASE_RATIO } from '../../../models/constants';
-import { truckFrontAxle } from '../../../models/trailer-dimensions';
+import { VEHICLE_SPECS, BUS_GLB_LENGTH_RATIO, BUS_GLB_WIDTH_RATIO, BUS_WHEELBASE_RATIO, KANJO_WHEELBASE_RATIO } from '../../../models/constants';
+import { SEMI_FRONT_AXLE, SEMI_REAR_AXLE, SEMI_TRAILER_AXLES, truckFrontAxle } from '../../../models/trailer-dimensions';
 import { VehicleSpec, VehicleType } from '../../../models/types';
 import { StylizedWheelSlot } from '../stylized/types';
 import { E30_SLOTS } from '../stylized/e30/dims';
@@ -119,7 +119,15 @@ const ESPRIT_TRACK = 1.054;
 const ESPRIT_WHEEL_R = 0.334;
 const ESPRIT_WHEEL_W = 0.25;
 
+export function semiTrailerSlots(): StylizedWheelSlot[] {
+  const rear = wheelSlotsFor('truck', VEHICLE_SPECS.truck).filter(s => !s.front);
+  return SEMI_TRAILER_AXLES.flatMap(z => rear.map(s => ({ ...s, z })));
+}
+
 export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWheelSlot[] {
+  if (type === 'semi') {
+    return wheelSlotsFor('truck', VEHICLE_SPECS.truck).map(s => ({ ...s, z: s.front ? SEMI_FRONT_AXLE : SEMI_REAR_AXLE }));
+  }
   const L = spec.len, W = spec.wid;
   const wr = spec.cls === 'heavy' ? 0.58 : (spec.cls === 'van' ? 0.46 : (spec.cls === 'bike' ? 0.30 : 0.38));
   const ww = spec.cls === 'heavy' ? 0.44 : (spec.cls === 'van' ? 0.34 : 0.30);

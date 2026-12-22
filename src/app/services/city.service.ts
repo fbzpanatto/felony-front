@@ -35,6 +35,9 @@ import { sp070ExitX } from './places/sp070/sp070-road';
 import { placeBuckets } from './places/sp070/sp070-sites-mesh';
 import { TILE_DEPTH_M, TILE_WIDTH_M, tileKind } from '../models/world-descriptor';
 
+import { walkHeight } from './places/campos-town/girardi-walk';
+import { TyreContactService } from './challenges/tyre-contact.service';
+
 export interface ServiceZone { type: 'safe' | 'repair' | 'home'; x: number; z: number; r: number }
 export interface Landmark { name: string;x: number;z: number;h: number }
 
@@ -61,7 +64,8 @@ export class CityService {
   private place: Sp070Stream | null = null;
   private sceneInitialized = false;
 
-  constructor(private graphics: GraphicsService, private readonly gameState: GameStateService) {
+  constructor(private graphics: GraphicsService, private readonly gameState: GameStateService,
+    readonly tyres: TyreContactService = new TyreContactService()) {
     this.signals = new Signals(graphics);
     this.mesh = new ChunkMesh(graphics, this.services);
     this.streaming = new ChunkStreaming(gameState, this.mesh, this.services, this.landmarks, (cx, cy, key) => {
@@ -167,6 +171,7 @@ export class CityService {
 
   reset(world: RunWorld | null = null) {
     this.world = world;
+    this.tyres.street.reset();
     this.streaming.reset();
     this.street?.signals.reset();
     this.signals.reset();
@@ -225,7 +230,10 @@ export class CityService {
     if (this.campos) {
       const road = this.roadAt(x,z);
       const paved = !!road?.onRoad(x,z);
-      return { y: road?.groundY(x,z) ?? 0, absoluteY: true, grass: !paved, finish: paved ? 'asphalt' : 'grass' };
+      const walk = !paved && road && 'origin' in road && road.pack.manifest.place === 'campos-town' &&
+        walkHeight(x - road.origin.x, z - road.origin.z) !== undefined;
+      return { y: road?.groundY(x,z) ?? 0, absoluteY: true, grass: !paved && !walk,
+        finish: paved ? 'asphalt' : walk ? 'paving' : 'grass' };
     }
     const cx = Math.round(x / CONFIG.CHUNK), cz = Math.round(z / CONFIG.CHUNK);
     const data = this.chunks.get(`${cx},${cz}`)?.group.userData;

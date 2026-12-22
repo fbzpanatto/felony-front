@@ -1,3 +1,7 @@
+import { gutterHeight } from '../../graphics/gutter-height';
+import type { SuspensionPhysics } from '../../suspension-physics';
+import { TyreContact } from '../tyre-contact';
+import { Ground } from '../tyre-grip';
 import { roadImpact } from '../../game/world-hit';
 import { TownBarriers } from '../../places/campos-town/town-walls';
 import { realRoad } from '../../places/real-road/real-road';
@@ -48,8 +52,15 @@ export function mountainRoute(track: DriftTrack, direction: SerraDirection, shor
     return (m >= stage.vila[0] && m < stage.vila[1]) || (m >= stage.confurco[0] && m < stage.confurco[1]);
   });
   const pavedAt = tarmac && ((x: number, z: number) => tarmac(road.surfaceSample(x, z).along));
-  const createRallyContact = tarmac && ((car: Vehicle) => new FafeContact(car, road, tarmac));
-  return { ...road, course, collide, horizonAt: survey.horizonAt, stage, tarmac, pavedAt, createRallyContact };
+  const createRallyContact = tarmac && ((car: Vehicle, suspension?: SuspensionPhysics) => new FafeContact(car, road, tarmac, suspension));
+  const driftSurface = (x: number, z: number) => {
+    const { height, offset, radius } = road.surfaceSample(x, z);
+    if (offset <= radius) return { height, relief: true, finish: Ground.Asphalt };
+    const y = gutterHeight(height, x, z, road.gutterProbe);
+    return { height: y, relief: true, support: y - height, finish: y < height ? Ground.Asphalt : Ground.Grass };
+  };
+  const createContact = stage ? undefined : (car: Vehicle, suspension?: SuspensionPhysics) => new TyreContact(car, driftSurface, { slope: false, suspension });
+  return { ...road, course, collide, horizonAt: survey.horizonAt, stage, tarmac, pavedAt, createRallyContact, createContact, driftSurface };
 }
 
 export type MountainRoute = ReturnType<typeof camposRoute>;

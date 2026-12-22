@@ -45,7 +45,7 @@ for (const pack of packs) {
   for (const s of spans) {
     const length = Math.hypot(s.dx, s.dz), steps = Math.max(1, Math.round(length / 5));
     for (let k = 0; k < steps; k++) {
-      const at = spot(s, (k + .5) / steps), off = Math.max(...ACROSS.map(f => Math.abs(grade.at(at.x + at.nx * f, at.z + at.nz * f) - at.y)));
+      const at = spot(s, (k + .5) / steps), off = Math.max(...ACROSS.map(f => Math.abs(grade.at(at.x + at.nx * f, at.z + at.nz * f, at.y) - at.y)));
       for (const limit of [.6, 1, 2, 3]) if (off > limit) total[limit] = (total[limit] ?? 0) + length / steps;
       if (off > 1) twisted.push({ ...at, off, level: pack.level, name: s.road.name ?? '-' });
     }
@@ -60,7 +60,7 @@ for (const pack of packs) for (const [node, others] of pack.joints) {
     if (level < pack.level) continue;
     const at = spot(s, s.a === node ? 0 : 1, o.a === node ? o.radius : o.endRadius);
     const other = grades.get(packs.find(p => p.level === level));
-    const off = Math.max(...ACROSS.map(f => Math.abs(grades.get(pack).at(at.x + at.nx * f, at.z + at.nz * f) - other.at(at.x + at.nx * f, at.z + at.nz * f))));
+    const off = Math.max(...ACROSS.map(f => Math.abs(grades.get(pack).at(at.x + at.nx * f, at.z + at.nz * f, at.y) - other.at(at.x + at.nx * f, at.z + at.nz * f, at.y))));
     steps.push({ ...at, off, level: `${pack.level}/${level}`, name: s.road.name ?? '-' });
   }
 }

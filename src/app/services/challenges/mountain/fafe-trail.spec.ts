@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, PerspectiveCamera } from 'three';
+import { InstancedMesh, PerspectiveCamera } from 'three';
 import { CONFIG } from '../../../models/constants';
 import { Vehicle } from '../../../models/vehicle';
 import { CircuitSpray } from '../circuit/circuit-spray';
@@ -18,15 +18,8 @@ describe('Fafe tyre contact', () => {
 
   function drive(type: 'delta' | 'escort') {
     const car = new Vehicle('player', type, 0xffffff);
-    car.wheelsRoot = new Group();
-    for (const x of [-1,1]) for (const z of [-1,1]) {
-      const hub = new Group();
-      hub.position.set(x,.35,z);
-      car.wheelsRoot.add(hub);
-    }
-    car.chassisPivot = new Group();
     const rally = route.createRallyContact!(car);
-    const trail = new FafeTrail(car, rally.forces, spray);
+    const trail = new FafeTrail(rally.forces, spray);
     let tick = 0;
     function at(meters: number, offset = 0, yaw = 0, speed = 24) {
       const s = route.sections.find(s => s.meters >= meters)!;
@@ -34,6 +27,7 @@ describe('Fafe tyre contact', () => {
       car.angle = Math.atan2(s.tx, s.tz) + yaw;
       car.speed = speed;
       car.vel.set(speed * Math.sin(car.angle), speed * Math.cos(car.angle));
+      route.support(car);
       return s.radius;
     }
     function advance(ticks = 1, airborne = false) {
@@ -41,7 +35,7 @@ describe('Fafe tyre contact', () => {
         rally.step(dt, ++tick, airborne);
         trail.step(car, dt, 1, airborne);
       }
-      trail.draw(car,dt,true);
+      spray.draw();
     }
     return { car, trail, at, advance, rally };
   }
@@ -58,16 +52,16 @@ describe('Fafe tyre contact', () => {
       expect(particles('Dust')).toBeGreaterThan(0);
       expect(particles('Earth chips')).toBeGreaterThan(0);
       expect(particles('Cut grass')).toBe(0);
-      expect(car.wheelsRoot!.children.some(hub => hub.position.y !== .35)).toBeTrue();
-      expect(car.chassisPivot!.position.y).not.toBe(0);
+      expect(car.suspension!.wheels.some(w => w.hub !== 0)).toBeTrue();
+      expect(car.suspension!.heave).not.toBe(0);
       const camera = new PerspectiveCamera();
       trail.vibrate(camera);
       expect(Math.abs(camera.position.y)).toBeGreaterThan(0);
       expect(Math.abs(camera.position.y)).toBeLessThanOrEqual(.04);
       emit.calls.reset();
       advance(1,true);
-      expect(trail.tyres.every(w => !w.active && !w.bounce && !w.intensity)).toBeTrue();
-      expect(car.wheelsRoot!.children.every(hub => hub.position.y === .35)).toBeTrue();
+      expect(trail.tyres.every(w => !w.active && !w.intensity)).toBeTrue();
+      expect(car.suspension!.wheels.every(w => w.normalForce === 0 && w.hub < 0)).toBeTrue();
       expect(trail.heave).toBe(0);
       expect(particles('Dust')).toBeGreaterThan(0);
       advance(100,true);
@@ -82,7 +76,7 @@ describe('Fafe tyre contact', () => {
     });
 
     it('switches each axle independently on grass and keeps both tarmac crossings quiet for ' + type, () => {
-      const { trail, at, advance } = drive(type);
+      const { trail, at, advance, car } = drive(type);
       for (const [a,b] of [route.stage!.vila, route.stage!.confurco]) {
         at((a+b)/2);
         advance(5);
@@ -100,7 +94,11 @@ describe('Fafe tyre contact', () => {
       expect(active[0].soil).toBeFalse();
       expect(particles('Cut grass')).toBeGreaterThan(0);
       expect(particles('Earth chips')).toBe(0);
-      expect(trail.roll).toBeGreaterThan(0);
+      const rig = car.suspension!;
+      expect(rig.wheels.filter(w => w.roughness !== 0)).toEqual([active[0].wheel.wheel]);
+      expect(active[0].wheel.wheel.roughness).toBeGreaterThan(0);
+      expect(trail.roll).toBe(rig.vibration.roll);
+      expect(Math.abs(trail.roll)).toBeGreaterThan(0);
       at(m,radius-.63);
       advance(3);
       expect(trail.tyres.filter(w => w.active).length).toBe(2);

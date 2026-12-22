@@ -74,18 +74,21 @@ Each level is one `TownPack`, and one pack draws one pavement. Where two roads o
 - **Share the missing clearance.** When ramps have no room, move the other street by the part that is missing, keep decks above the ground and tunnels below their cover (`side_of_ground`), and settle the structures again.
 - **Open a trunk and its ramp together.** A single node left fixed between two structures pins the tunnel to the street above it.
 - **A ramp that barely moved still carries the ground.** Leave it out of the graded surface and a street in a shallow dip looks like a trench.
+- **Price a level change by its place.** Inside a junction's corner it breaks the kerb return (`CORNER`). Above a tunnel it can close that tunnel's mouth, which no total shows: compare the open tunnel spans of `check-cuttings.cjs` place by place.
+- **Smooth in this order.** Even out the roundabout rings right after `round_bends` (`rings.py`). Bring parallel streets level before the structures are solved (`side_heights.py`). Keep side streets level across the wider street after that (`mouth_heights.py`). Choose the levels last. The reasons are in [sidewalks and low walls](../../urbanismo/references/kerbs.md#sidewalks-and-low-walls).
 - **Ease every sideways push.** A node pushed alone jogs the carriageway. `ease_in` in `carriageway_spacing.py` fades each push along its road.
 - **Score variants without a full build.** Replace a builder step with a function that pickles its inputs and stops, then run variants of that step on the pickle in seconds.
 
 ### In the client
 
-- **Join the packs.** `joinLevels` (`town-pack.ts`) tells each pack which spans of other levels meet its nodes. A road that changes level then keeps its direction and width across the seam. `openSeams` (`level-seams.ts`) hides kerbs that would cross the lanes of another level at the same height, and runs each level on a little under the other.
+- **Join the packs.** `joinLevels` (`town-pack.ts`) tells each pack which spans of other levels meet its nodes. A road that changes level then keeps its direction, width and height across the seam. Call it in `loadSaoPaulo`, so the browser and the street authority get the same roads. The height rule belongs to UNIFICAR-RUAS (one height at a point), and the kerb rule to [level changes](../../urbanismo/references/kerbs.md#level-changes). `openSeams` (`level-seams.ts`) hides kerbs that would cross the lanes of another level at the same height, and runs each level on a little under the other.
 - **End square at a seam.** The round cap of a street past a level change only fills the wedge of a bend (`endsSquare`). A full cap holds the ground over a tunnel mouth. It also hides the kerb of the next level, which leaves the deck with an open edge where a wide road meets a narrow one.
 - **A kerb that is short at a level change is not a leftover.** The corner joiner (`TownCorners`) drops kerb pieces that are too short to stand alone. Where a street runs on in another level, the piece is short only because the rest belongs to the other pack, so a corner may still use it. Pair these ends last, after the kerbs that really stop there, and drop the piece when no corner takes it. Otherwise loose bits of kerb stay on the asphalt.
 - **A wall stops only cars nearer its own height.** `SeamBarriers` cuts the height band of a wall halfway to the lanes that pass over or under it. One fixed narrow band for all walls removes invisible walls but opens road edges with nothing to stop a car. `check-walls.cjs` drives every lane centre and must stay near zero.
 - **Corner kerbs on a structure follow their own street.** The terrain knows nothing of decks and tunnels. A long corner arc that takes its height from the terrain sags to the ground, which reads as a wavy parapet. `check-walls.cjs` reports it as `sags`.
 - **A tunnel mouth needs its wall even when it is low.** The headwall has its own minimum (`HEADROOM`), lower than the headroom a street needs to count as a roof (`ROOF_MIN`). Without a headwall the hillside runs down onto the road.
 - **A cutting wall ignores its own road.** Testing it against the next stretch of the same road breaks it into dashes. Walls follow the kerb and the ground beside them, and consecutive spans share the post at a bend.
+- **A tunnel gets a roof only where a car fits under it.** The roof stays under the street drawn above, not under its centre line (`cover` in `tunnel-cuttings.ts`).
 - **Tunnels side by side share one trench and one mouth.** Where a roofed tunnel runs beside an open cutting, keep the ground its lining needs (`linedBeside`).
 - **Do not narrow the surface blend between two streets.** It made medians wavy.
 - **Paint what has no mesh.** Ground under dead ends and slivers between streets takes the asphalt colour in the ground texture. Keep its blue at or below red and green, or the shader reads it as water.
@@ -95,8 +98,16 @@ Each level is one `TownPack`, and one pack draws one pavement. Where two roads o
 
 - `scan-twist.cjs`: asphalt bent off its road's own height, and the step at each level change. Run it after every change of heights or levels. Campos scores zero.
 - `check-walls.cjs`: walls in lanes and sagging kerbs. `scan-seams.cjs`: kerbs drawn across a road that runs on in another level. `scan-mouths.cjs`: short open and covered runs along a tunnel. `why-open.cjs x z r`: why a stretch of tunnel is open.
+- `check-falls.cjs`: where a car can leave the asphalt and drop with nothing to stop it. `scan-walks.cjs`: folded or tilted sidewalks and loose bits of kerb. `scan-forks.py`: ramps that still overlap the avenue they leave.
+- `plot-kerbs.cjs x z r`: plan of what the game draws, with the pavement and the heights of every level. Start here when a tunnel or viaduct entrance looks wrong.
 - `check-paving.cjs` with `OPEN=1`: holes beside the asphalt, on every level. A count of kerbs missing beside straight edges is misleading, because wide corner arcs run far from the straight edge.
 - `check-deck-clash.cjs` rises when overlapping roads leave a shared level. Read its height gaps: over about 2.6 m it is an ordinary viaduct.
 - A probe that builds walls must use the same barriers and arguments as `sao-paulo-stream.ts`, or it reports walls the game does not have.
-- The slow probes take `SHARD=k/n`, so parts can run at the same time.
+- The slow probes take `SHARD=k/n`, so parts can run at the same time. Each part leaves its own file in `out/`. Read only the parts of the run you just made, because files of an older split stay there.
 - Work in a copy of the tree (`git archive HEAD`, linked `node_modules`, its own `ng serve` port) when other sessions share the checkout. Compare the same camera spot on both ports before porting a change.
+
+### Open issues
+
+- Some tunnel and viaduct ramps still overlap the avenue they leave (`scan-forks.py`). Move the axes apart in the builder.
+- Where a local and an express road of the same direction overlap, their traffic lanes overlap too, and two cars can drive side by side in one place. Merging the pair and pushing it apart were both tried and reverted, as described above.
+- A few loose bits of kerb remain near junctions (`scan-walks.cjs`). Hiding one must remove its wall as well, or an invisible wall stays.

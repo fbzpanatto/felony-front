@@ -28,16 +28,19 @@ describe('Fafe rally stage', () => {
     car.speed = speed;
     car.vel.set(Math.sin(car.angle) * speed, Math.cos(car.angle) * speed);
     route.support(car);
-    let air = 0, landing = 0, apex = 0, before = 0;
+    let air = 0, landing = 0, apex = 0, before = 0, supportedInAir = 0;
+    const { forces } = run.rally!;
     for (let tick = 0; tick < 240; tick++) {
       run.tick('B');
       const ground = route.surfaceSample(car.pos.x, car.pos.y).height;
-      if (run.flight!.airborne) air++;
-      else if (!landing && air) before = tick;
+      if (run.flight!.airborne) {
+        air++;
+        if (forces.driveGrip || forces.brakeGrip || forces.wheels.some(w => w.grip || w.wheel.normalForce)) supportedInAir++;
+      } else if (!landing && air) before = tick;
       apex = Math.max(apex, car.roadY - ground);
       landing = Math.max(landing, run.flight!.landing);
     }
-    return { flight: air * CONFIG.FIXED_DT, apex, landing, landed: before > 0 && !run.flight!.airborne };
+    return { flight: air * CONFIG.FIXED_DT, apex, landing, supportedInAir, landed: before > 0 && !run.flight!.airborne };
   }
 
   it('connects the surveyed approaches to both tarmac crossings and finishes after Pedra Sentada', () => {
@@ -253,6 +256,8 @@ describe('Fafe rally stage', () => {
     expect(fast.apex).toBeGreaterThan(.3);
     expect(fast.landing).toBeGreaterThan(1.5);
     expect(fast.landed).toBeTrue();
+    expect(fast.supportedInAir).toBe(0);
+    expect(slow.supportedInAir).toBe(0);
     expect(slow.flight).toBeLessThan(fast.flight);
   });
 

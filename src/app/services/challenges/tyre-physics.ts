@@ -1,12 +1,15 @@
+import { headlessSuspension, type SuspensionPhysics } from '../suspension-physics';
 import type { Vehicle } from '../../models/vehicle';
 import type { DriftRun, RunRoute } from './drift-run';
 
 type Run = Pick<DriftRun, 'contact' | 'rally' | 'flight' | 'ticks'>;
 
 export class TyrePhysics {
+  constructor(readonly suspension: SuspensionPhysics = headlessSuspension) {}
+
   mount(route: RunRoute, car: Vehicle) {
-    const rally = route.createRallyContact?.(car);
-    return { rally, contact: rally ? undefined : route.createContact?.(car) };
+    const rally = route.createRallyContact?.(car, this.suspension);
+    return { rally, contact: rally ? undefined : route.createContact?.(car, this.suspension) };
   }
 
   step(run: Run, dt: number, gravelScale?: number): void {
@@ -15,12 +18,12 @@ export class TyrePhysics {
   }
 
   forces(run: Run) {
-    if (run.flight?.airborne) return undefined;
     return run.contact ?? run.rally?.forces;
   }
 
   offroad(run: Run, scale?: number) {
     if (run.flight?.airborne) return 0;
-    return run.rally ? (scale ?? 0) * run.rally.forces.gravel : scale;
+    if (run.rally) return (scale ?? 0) * run.rally.forces.gravel;
+    return run.contact ? 0 : scale;
   }
 }

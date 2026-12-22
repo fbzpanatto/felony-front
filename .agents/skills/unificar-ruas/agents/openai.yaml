@@ -1,0 +1,4 @@
+interface:
+  display_name: "UNIFICAR-RUAS"
+  short_description: "Confira o contato dos veículos com o asfalto renderizado"
+  default_prompt: "Use $unificar-ruas para consultar o plano no Second Brain e informar o próximo checkpoint e suas validações."

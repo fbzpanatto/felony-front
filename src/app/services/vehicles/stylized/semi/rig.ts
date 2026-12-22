@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mountTruckCab, preloadTruckCab } from '../truck/glb';
 import { CONFIG } from '../../../../models/constants';
 import { VehicleType } from '../../../../models/types';
-import { wheelSlotsFor } from '../../factory/wheels';
+import { semiTrailerSlots, wheelSlotsFor } from '../../factory/wheels';
 import { AssetCache, PartBin, addBox, addWheelSet, makeMesh, mergeAll, sideShape, weatherGeometry } from '../kit';
 import { truckLiverySegmentsFor } from '../truck/livery';
 import { cabStripeGeometry } from '../truck/cab-stripe';
@@ -23,13 +23,12 @@ import {
 } from '../truck/box';
 
 import {
-  SEMI_FIFTH_Z, SEMI_FRONT_AXLE, SEMI_KINGPIN_Z, SEMI_REAR_AXLE, SEMI_TRAILER_AXLES, SEMI_TRAILER_LEN,
+  SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_LEN,
 } from '../../../../models/trailer-dimensions';
 
 export { SEMI_FIFTH_Z, SEMI_KINGPIN_Z, SEMI_TRAILER_AXLE_Z, SEMI_TRAILER_LEN } from '../../../../models/trailer-dimensions';
 
 const SEMI = CONFIG.VEHICLES.semi;
-const TRUCK = CONFIG.VEHICLES.truck;
 const LANDING_LEG_BEHIND_KINGPIN = 1.6;
 const TRAILER_PAINT = 0xeeeeee;
 const TRAILER_ROUGHNESS = 0.32;
@@ -44,13 +43,11 @@ interface Layout {
 
 function layout(): Layout {
   const tractor = dimsFor(SEMI);
-  const truckSlots = wheelSlotsFor('truck', TRUCK);
-  const tractorSlots = truckSlots.map((s) => ({ ...s, z: s.front ? SEMI_FRONT_AXLE : SEMI_REAR_AXLE }));
+  const tractorSlots = wheelSlotsFor('semi', SEMI);
 
   const base = dimsFor({ len: SEMI_TRAILER_LEN, wid: SEMI.wid, hgt: SEMI.hgt });
   const trailer: Dims = { ...base, boxFloor: base.boxFloor + CHASSIS_DROP + CHASSIS_H, boxFront: base.half - 0.02, cabRear: base.half - 0.45 };
-  const rearSlots = truckSlots.filter((s) => !s.front);
-  const trailerSlots = SEMI_TRAILER_AXLES.flatMap((z) => rearSlots.map((s) => ({ ...s, z })));
+  const trailerSlots = semiTrailerSlots();
   return { tractor, trailer, tractorSlots, trailerSlots };
 }
 

@@ -37,8 +37,9 @@ describe('Fafe recovery on the grass', () => {
           expect(run.impact).toBe(0);
         }
         const [clean,left,right,out] = runs;
-        expect(clean.rally!.forces.driveGrip).toBe(1);
-        expect(left.rally!.forces.driveGrip).toBeLessThan(1);
+        const onRoad = clean.rally!.forces;
+        expect(onRoad.wheels.every(w => w.surfaceGrip === 1)).toBeTrue();
+        expect(onRoad.driveGrip).toBeGreaterThan(left.rally!.forces.driveGrip);
         expect(left.rally!.forces.yawRate).toBeGreaterThan(0);
         expect(right.rally!.forces.yawRate).toBeLessThan(0);
         expect(left.car.speed).toBeLessThan(clean.car.speed);
@@ -53,7 +54,7 @@ describe('Fafe recovery on the grass', () => {
       const { car, rally } = drive(type,4470,2.33,.27);
       const { forces } = rally!;
       for (let i=0; i<12; i++) rally!.step(dt,i,false);
-      expect(forces.wheels.filter(w => w.grip < 1).length).toBe(1);
+      expect(forces.wheels.filter(w => w.surfaceGrip < 1).length).toBe(1);
       expect(forces.frontGrip).toBeLessThan(forces.rearGrip);
       car.pos.copy(drive(type,4470,0).car.pos);
       for (let i=12; i<40; i++) rally!.step(dt,i,false);

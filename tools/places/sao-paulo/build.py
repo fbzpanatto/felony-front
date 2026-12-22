@@ -24,6 +24,8 @@ from carriageways import consolidate  # noqa: E402
 from carriageway_spacing import separate  # noqa: E402
 from grade_separation import structures  # noqa: E402
 from level_spacing import clear_sides  # noqa: E402
+from rings import even_rings  # noqa: E402
+from mouth_heights import level_mouths  # noqa: E402
 from level_assignment import assign_levels  # noqa: E402
 from side_heights import level_sides  # noqa: E402
 from doubles import drop_doubles, drop_stubs  # noqa: E402
@@ -244,6 +246,7 @@ def main() -> None:
     edges, stubs = drop_stubs(edges, points, ways, set(PORTALS))
     print(f'{doubles} streets drawn inside a wider parallel street dropped, {stubs} dead-end stubs into a street dropped')
     rounded = round_bends(edges, points, PORTALS, PERIMETER)
+    print(f'{even_rings(rounded, points, ways)} roundabout nodes evened out')
     town.align_roundabouts(rounded, points, ways)
     sampled = town.densify(rounded, points)
     # Anchor the deck at the westbound end, at its own ground: a pinned eastbound end would ramp down to it.
@@ -256,6 +259,7 @@ def main() -> None:
     bridges, lifted, steep = structures(sampled, ways, xyz, surface)
     print(f'{len(steep)} structures need ramps beyond their own length', *steep[:8], sep='\n  ')
     print(f'{clear_sides(sampled, ways, xyz)} street samples moved off bridges and tunnels beside them')
+    print(f'{level_mouths(sampled, ways, xyz)} side streets kept level across the street they meet')
     # A ramp that barely moved still carries the ground: left out, a street in a shallow dip looked like a trench.
     kept = {n for n in lifted - decked if abs(xyz[n][1] - before[n]) < 100}
     graded = street_level(heights, dem, {n: p for n, p in xyz.items() if n not in lifted or n in kept})

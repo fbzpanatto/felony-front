@@ -33,7 +33,7 @@ function drive(direction: 'up' | 'down', carId: 'bavarian' | 'interceptor-c5' | 
   function rallySpeed(index: number): number {
     let speed = 38;
     for (let k = index, d = 0; k < limits.length && d < 150; k++) {
-      speed = Math.min(speed, Math.sqrt(limits[k] ** 2 + 12 * Math.max(0, d - 6)));
+      speed = Math.min(speed, Math.sqrt(limits[k] ** 2 + 12 * Math.max(0, d - 7)));
       d += gap(k);
     }
     return speed;

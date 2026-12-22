@@ -1,3 +1,4 @@
+import type { ChassisSuspension } from '../../models/suspension/chassis';
 import { emitImpact, type ImpactSite } from './impact-particles';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
@@ -49,8 +50,8 @@ export class ParticleFx {
 
   private marksMesh: THREE.InstancedMesh | null = null;
   private readonly markMatrix = new THREE.Matrix4();
-  private readonly _markLast = new Float32Array(8).fill(NaN);
-  private readonly markHeight = new Float32Array(4);
+  private readonly _markLast = new Float32Array(16).fill(NaN);
+  private readonly markHeight = new Float32Array(8);
   private markCursor = 0;
   private maxMarks = 0;
   private shake = 0;
@@ -344,14 +345,20 @@ export class ParticleFx {
     }
   }
 
-  wheelMarks(x: number, z: number, angle: number, wheelbase: number, track: number, surfaceAt: WheelSurfaceAt): void {
+  wheelMarks(x: number, z: number, angle: number, wheelbase: number, track: number, surfaceAt: WheelSurfaceAt, rig?: ChassisSuspension): void {
     if (!this.marksMesh || this.maxMarks === 0) return;
     const fx = Math.sin(angle), fz = Math.cos(angle);
     const rx = fz, rz = -fx;
     const last = this._markLast;
-    for (let w = 0; w < 4; w++) {
-      const along = (w < 2 ? 0.5 : -0.5) * wheelbase;
-      const side = (w % 2 === 0 ? -0.5 : 0.5) * track;
+    for (let w = 0; w < (rig?.corners.length ?? 4); w++) {
+      const corner = rig?.corners[w];
+      if (corner && !corner.wheel.normalForce) {
+        last[w * 2] = last[w * 2 + 1] = NaN;
+        continue;
+      }
+      const front = corner?.front ?? w < 2;
+      const along = corner?.z ?? (front ? .5 : -.5) * wheelbase;
+      const side = corner?.x ?? (w % 2 === 0 ? -.5 : .5) * track;
       const wx = x + fx * along + rx * side, wz = z + fz * along + rz * side;
       const lx = last[w * 2], lz = last[w * 2 + 1];
 
@@ -365,8 +372,8 @@ export class ParticleFx {
       if (Number.isNaN(lx) || d > 4) continue;
       const rise = surface.y - previousY;
       const mx = (lx + wx) / 2, mz = (lz + wz) / 2;
-      if ((!surface.grass || surface.dust) && Math.random() < (w < 2 ? .28 : .85)) {
-        this.smoke(wx, wz, (w < 2 ? .55 : .9) * (surface.dust ? 1.6 : 1), surface.y, surface.dust ? DUST : 0xffffff);
+      if ((!surface.grass || surface.dust) && Math.random() < (front ? .28 : .85)) {
+        this.smoke(wx, wz, (front ? .55 : .9) * (surface.dust ? 1.6 : 1), surface.y, surface.dust ? DUST : 0xffffff);
       }
       const i = this.markCursor;
       this.markCursor = (this.markCursor + 1) % this.maxMarks;

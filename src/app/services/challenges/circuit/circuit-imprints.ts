@@ -100,7 +100,7 @@ export class CircuitImprints {
       const { x, z, finish } = point;
       const { grass, soil } = residue;
       const amount = grass + soil;
-      if (!amount || (finish !== Ground.Asphalt && finish !== Ground.Paved)) {
+      if (!Number.isFinite(x) || !amount || (finish !== Ground.Asphalt && finish !== Ground.Paved)) {
         end.x = NaN;
         continue;
       }

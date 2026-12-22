@@ -6,6 +6,15 @@ import { StreetWallSight } from './street-wall-sight';
 describe('police obstacle prediction', () => {
   afterEach(() => setPlaceRoad(null));
 
+  it('avoids an unbounded braking horizon when the wheels lose support', () => {
+    const car = new Vehicle('police', 'interceptor', 0);
+    car.speed = 16;
+    const query = jasmine.createSpy().and.returnValue(false);
+    const walls = new StreetWallSight({ collideBuildings: query });
+    expect(walls.speedLimit(car, { x: 0, z: 20 }, 20, 0)).toBe(0);
+    expect(query).not.toHaveBeenCalled();
+  });
+
   for (const side of [-1, 1]) {
     it(`rejects a shortcut across the guardrail on side ${side} and steers back with one probe`, () => {
       const rails = new TownBarriers();

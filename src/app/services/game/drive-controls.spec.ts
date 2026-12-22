@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
-import { Group, Mesh } from 'three';
+import { StreetTyres } from './street-tyres';
+import type { WheelFinish } from '../../models/vehicle-physics';
 import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
 import { DriveControls } from './drive-controls';
@@ -89,50 +90,32 @@ describe('Shared driving and guarded motion', () => {
     expect(accepted.angle).toBe(legacy.angle);
   });
 
-  it('applies lighter terrain resistance to paving than to flat grass', () => {
-    const rig = () => {
-      const actor = driver();
-      actor.mesh = new Group();
-      actor.body = new Group();
-      actor.mesh.add(actor.body);
-      const wheel = new Mesh();
-      wheel.position.set(1, 0.38, 1.4);
-      actor.body.add(wheel);
-      actor.wheels = [wheel];
-      actor.rigSuspension();
-      actor.groundAt = () => 0;
-      return actor;
-    };
-    const legacy = rig(), asphalt = rig(), paving = rig(), grass = rig();
-    const grassAt = jasmine.createSpy('flat grass').and.returnValue('grass' as const);
+  const drive = (finish: WheelFinish, frames: number) => {
+    const car = new Vehicle('player', 'gol', 0, { variant: 0 });
+    const tyres = new StreetTyres();
+    const wheelSurface = jasmine.createSpy('surface').and.returnValue({ y: 0, absoluteY: true, grass: finish === 'grass', finish });
+    const city = { wheelSurface };
     const controls = { throttle: 1, brake: 0, steer: 0, handbrake: false };
-    for (let frame = 0; frame < 120; frame++) {
-      legacy.step(dt, controls, false);
-      asphalt.step(dt, controls, true, 0, { surfaceAt: () => 'asphalt' });
-      paving.step(dt, controls, false, 0, { surfaceAt: () => 'paving' });
-      grass.step(dt, controls, false, 0, { surfaceAt: grassAt });
-    }
-    expect(grassAt).toHaveBeenCalledTimes(120);
-    expect(asphalt.speed).toBe(legacy.speed);
-    expect(paving.speed).toBeLessThan(asphalt.speed);
-    expect(grass.speed).toBeLessThan(paving.speed);
+    for (let i = 0; i < frames; i++) car.step(dt, controls, true, 0, tyres.step(city, car, dt));
+    expect(wheelSurface).toHaveBeenCalledTimes(4 * frames);
+    return car.speed;
+  };
+
+  it('samples each tyre once and applies lighter resistance to paving than grass', () => {
+    const baseline = new Vehicle('player', 'gol', 0, { variant: 0 });
+    for (let i = 0; i < 120; i++) baseline.step(dt, { throttle: 1, brake: 0, steer: 0, handbrake: false }, true);
+    const asphalt = drive('asphalt',120), paving = drive('paving',120);
+    expect(asphalt).toBe(baseline.speed);
+    expect(paving).toBeLessThan(asphalt);
+    expect(drive('grass',120)).toBeLessThan(paving);
   });
-  it('maps every wheel finish to its CONFIG offroad fraction and keeps steady speed in band', () => {
-    const car = driver();
-    expect(car.offroadFraction(false, () => 'asphalt')).toBe(0);
-    expect(car.offroadFraction(false, () => 'paving')).toBe(CONFIG.OFFROAD_PAVING);
-    expect(car.offroadFraction(false, () => 'grass')).toBe(CONFIG.OFFROAD_GRASS);
-    const steady = (finish: 'asphalt' | 'paving' | 'grass'): number => {
-      const actor = new Vehicle('player', 'gol', 0, { variant: 0 });
-      for (let frame = 0; frame < 40 / dt; frame++) {
-        actor.step(dt, { throttle: 1, brake: 0, steer: 0, handbrake: false }, finish === 'asphalt', 0, { surfaceAt: () => finish });
-      }
-      return actor.speed;
-    };
-    const asphalt = steady('asphalt');
-    expect(steady('paving') / asphalt).toBeGreaterThan(0.75);
-    expect(steady('paving') / asphalt).toBeLessThan(0.85);
-    expect(steady('grass') / asphalt).toBeGreaterThan(0.38);
-    expect(steady('grass') / asphalt).toBeLessThan(0.55);
+
+  it('keeps the stock Gol moving on grass and faster on paving at steady throttle', () => {
+    const frames = 40 / dt;
+    const asphalt = drive('asphalt',frames);
+    const paving = drive('paving',frames) / asphalt;
+    const grass = drive('grass',frames) / asphalt;
+    expect(paving).toBeCloseTo(.85, 1);
+    expect(grass).toBeCloseTo(.11, 1);
   });
 });

@@ -122,6 +122,12 @@ def merge_pass(edges: list[Edge], points: dict, ways: dict, banned: set[int]) ->
     remap, removed, added, merged = {}, set(), [], 0
     skipped, owner, absorbed, named, snapped = Counter(), {}, set(), {}, 0
     synthetic = min([0, *ways]) - 1
+
+    def resolve(n: int) -> int:
+        while remap.get(n, n) != n:
+            n = remap[n]
+        return n
+
     degree = Counter(n for e in edges for n in (e.a, e.b))
     for nodes in groups.values():
         members = set(nodes)
@@ -160,9 +166,11 @@ def merge_pass(edges: list[Edge], points: dict, ways: dict, banned: set[int]) ->
             reps, group = [], []
             for n in ordered + [None]:
                 if group and (n is None or station(middle[n]) - station(middle[group[0]]) > MERGE_SNAP_M):
-                    rep = max(group, key=lambda m: (degree[m], -m))
+                    # The runs on both sides of a crossing share its nodes and must end on the same one.
+                    roots = {resolve(m) for m in group}
+                    rep = max(roots, key=lambda m: (degree[m], -m))
                     points[rep] = tuple(np.mean([middle[m] for m in group], axis=0))
-                    remap.update({m: rep for m in group})
+                    remap.update({m: rep for m in roots.union(group)})
                     owner.update({m: merged for m in group})
                     reps.append(rep)
                     group = []
@@ -184,10 +192,6 @@ def merge_pass(edges: list[Edge], points: dict, ways: dict, banned: set[int]) ->
                     synthetic -= 1
                 added.append(Edge(named[way, back], a, b, False))
             merged += 1
-    def resolve(n: int) -> int:
-        while remap.get(n, n) != n:
-            n = remap[n]
-        return n
 
     # Slip lanes, U-turn crossovers and lane fragments left inside the merged pavement snap onto it.
     reps = {resolve(n) for e in added for n in (e.a, e.b)}

@@ -7,6 +7,7 @@ import { sampleOrganicDistrictSurface } from '../../src/app/models/organic-distr
 import { buildStreetCity } from '../../src/app/models/organic-street-city';
 import { Sidewalks, WalkTile } from '../../src/app/services/pedestrians/sidewalks';
 import { streetSidewalks } from '../../src/app/services/pedestrians/organic-sidewalks';
+import { Ground } from '../../src/app/services/challenges/tyre-grip';
 import type { Vehicle } from '../../src/app/models/vehicle';
 import { CityService } from '../../src/app/services/city.service';
 import { OrganicDistrictChunkSource } from '../../src/app/services/city/organic-district-chunks';
@@ -128,10 +129,11 @@ export class OrganicDriveRuntime {
   private hasSpawned = false;
   private simulatedTicks = 0;
   private travel = 0;
+  wallRetention = 1;
+  onGrass = false;
   private accum = 0;
   private controls = new DriveControls();
   private readonly normal = new Vector2();
-  private readonly tireSurfaceAt = (x: number, z: number) => this.city.wheelSurface(x, z).finish;
 
   constructor(private readonly deps: Deps, options: Options = {}) {
     this.options = Object.freeze({ ...options });
@@ -306,6 +308,11 @@ export class OrganicDriveRuntime {
     if (steps === CONFIG.MAX_SUBSTEPS) this.accum %= dt;
   }
 
+  resetPlayer(): void {
+    this.city.tyres.street.forget(this.player);
+    this.player.respawn();
+  }
+
   step(keys: Keys, expectedEpoch = this.epoch): boolean {
     if (!this.active(expectedEpoch)) return false;
     this.controls.read(dt, keys, false, this.state, this.player);
@@ -333,9 +340,12 @@ export class OrganicDriveRuntime {
 
     player.speedMult = speedMult;
     this.outcome = 'ready';
+    const terrain = this.city.tyres.street.step(this.city, player, dt);
+    this.wallRetention = 1;
+    this.onGrass = terrain.road.wheels.some(w => w.point.finish === Ground.Grass);
     this.travel += player.step(dt, this.controls.input, support.isRoad, 0, {
       canMove: (x, z, angle) => this.applyMotion(from, { x, z, angle }),
-      surfaceAt: this.tireSurfaceAt,
+      ...terrain,
     });
     this.controls.advanceBoost(dt, player);
     this.simulatedTicks++;
@@ -356,7 +366,9 @@ export class OrganicDriveRuntime {
     const contact = this.collisionAlong(from, to, bounds);
     if (contact) {
       this.outcome = 'collision';
+      const before = player.groundSpeed();
       const impact = player.resolveWorldCollision(this.normal.set(contact.nx, contact.nz), dt, CONFIG.WALL_SLIDE);
+      if (before > 0) this.wallRetention *= Math.min(1, player.groundSpeed() / before);
       if (impact > 38) {
         player.hp = 0;
         player.alive = false;

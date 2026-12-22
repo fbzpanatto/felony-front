@@ -5,7 +5,7 @@ import { townRoad } from '../campos-town/town-road';
 import { TownBarriers } from '../campos-town/town-walls';
 import { SeamBarriers } from './level-seams';
 
-const level = (height: number, edge: number) => ({ clearance: () => edge, streetLevel: () => height }) as unknown as TownPack;
+const level = (height: number, edge: number) => ({ clearance: () => edge, streetLevel: () => height, drawnLevel: () => height }) as unknown as TownPack;
 
 describe('Walls of a road over or under another level', () => {
   const stops = (road: number, other: number, edge: number, car: number) => {

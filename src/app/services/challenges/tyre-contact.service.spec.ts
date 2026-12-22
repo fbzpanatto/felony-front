@@ -45,7 +45,9 @@ describe('Shared Angular tyre physics', () => {
     expect(tyres.forces(start())!.wheels[0].residue.grass).toBe(0);
     expect(mount).toHaveBeenCalledTimes(3);
     rally.flight!.airborne = true;
-    expect(tyres.forces(rally)).toBeUndefined();
+    tyres.step(rally, CONFIG.FIXED_DT);
+    expect(tyres.forces(rally)).toBe(b);
+    expect([b.frontGrip,b.rearGrip,b.driveGrip]).toEqual([0,0,0]);
     expect(tyres.offroad(rally,CONFIG.OFFROAD_GRAVEL)).toBe(0);
   });
 

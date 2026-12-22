@@ -1,22 +1,19 @@
 import { clamp } from '../../models/utils';
 import type { Vehicle } from '../../models/vehicle';
 import { terrainDrag, terrainGrip } from '../../models/vehicle-longitudinal';
-import type { RoadForces } from '../../models/vehicle-physics';
-import { wheelSlotsFor } from '../vehicles/factory/wheels';
+import { AxleTraction } from '../../models/suspension/axle-traction';
+import { headlessSuspension, type SuspensionPhysics } from '../suspension-physics';
+import type { ChassisSuspension } from '../../models/suspension/chassis';
 import { Ground, TyreResidue, tyreSurface } from './tyre-grip';
 import { kerbProfile } from './circuit/circuit-kerbs';
 
-type Sample = (x: number, z: number, patch: number) => { height: number; rise?: number; stripe?: number; finish?: Ground };
+type TyreSample = (x: number, z: number, patch: number) => { height: number; relief?: boolean; support?: number; rise?: number; stripe?: number; finish?: Ground };
 const PEAK = kerbProfile[2][1];
 
-export function tyres(car: Vehicle) {
-  const slots = wheelSlotsFor(car.type, car.spec);
-  const mid = slots.reduce((sum, s) => sum + s.z, 0) / slots.length;
-  const span = slots.reduce((sum, s) => sum + (s.z - mid) ** 2, 0);
-  const width = slots.reduce((sum, s) => sum + s.x ** 2, 0);
-  return slots.map(({ x, z, front, w }) => ({
-    x, z, front, patch: w * .39, bank: width ? x / width : 0, grade: (z - mid) / span,
-    rise: 0, stripe: -1, hit: 0, velocity: 0, bounce: 0, grip: 1, drag: 0,
+function tyres(rig: ChassisSuspension) {
+  return rig.corners.map(({ wheel, x, z, front, axleShare, patch, bank, grade }) => ({
+    wheel, x, z, front, axleShare, patch, bank, grade,
+    rise: 0, stripe: -1, hit: 0, distance: 0, grip: 1, drag: 0, grassDrag: 0,
     residue: new TyreResidue(), surfaceGrip: 1,
     point: { x: NaN, z: NaN, height: 0, finish: Ground.Asphalt },
   }));
@@ -33,54 +30,58 @@ function excite(w: Tyre, rise: number, stripe: number, speed: number, dt: number
   w.hit = Math.abs(impulse);
   w.rise = rise;
   w.stripe = joint;
-  // Damped response of this corner to the step and each joint, integrated at the replay tick.
-  w.velocity = (w.velocity - 2600 * w.bounce * dt) * Math.exp(-25 * dt) + impulse * .96;
-  w.bounce += w.velocity * dt;
+  w.wheel.joint = crossed ? impulse * .018 : 0;
 }
 
-export class TyreContact implements RoadForces {
+function loseContact(w: Tyre): void {
+  w.point.x = w.point.z = NaN;
+  w.grip = w.drag = w.grassDrag = w.hit = 0;
+  w.stripe = -1;
+}
+
+export class TyreContact extends AxleTraction {
   readonly wheels: Tyre[];
-  frontGrip = 1;
-  rearGrip = 1;
-  driveGrip = 1;
-  drag = 0;
-  lateral = 0;
-  yawRate = 0;
+  readonly suspension: ChassisSuspension;
+  private readonly physics: SuspensionPhysics;
   grade = 0;
-  heave = 0;
-  pitch = 0;
-  roll = 0;
+  get heave() { return this.suspension.vibration.heave; }
+  get pitch() { return this.suspension.vibration.pitch; }
+  get roll() { return this.suspension.vibration.roll; }
   gravel = 0;
 
-  constructor(private readonly car: Vehicle, private readonly sample: Sample, private readonly options: { slope?: boolean } = {}) {
-    this.wheels = tyres(car);
+  constructor(private readonly car: Vehicle, private readonly sample: TyreSample, private readonly options: { slope?: boolean; suspension?: SuspensionPhysics } = {}) {
+    super();
+    this.physics = options.suspension ?? headlessSuspension;
+    this.suspension = this.physics.mount(car);
+    this.suspension.reset();
+    this.suspension.contactDriven = true;
+    this.wheels = tyres(this.suspension);
   }
 
-  lift(): void {
-    for (const w of this.wheels) w.point.x = w.point.z = NaN;
-    this.gravel = 0;
+  lift(dt = 0): void {
+    this.suspension.lift(dt);
+    for (const w of this.wheels) loseContact(w);
+    this.clearGrip();
+    this.drag = this.gravel = this.lateral = this.yawRate = this.grade = 0;
   }
 
   step(dt: number, gravelScale = 0): void {
+    if (!(dt > 0)) return;
     const { car, wheels, sample } = this;
     const sin = Math.sin(car.angle), cos = Math.cos(car.angle);
     const speed = Math.hypot(car.vel.x, car.vel.y);
-    const count = wheels.length;
     const response = 1 - Math.exp(-32 * dt);
-    const transfer = clamp(car.speed ** 2 * Math.tan(car.steer) / (9.81 * car.wheelbase), -1, 1) * .35;
-    let bank = 0, grade = 0, torque = 0;
+    let bank = 0, grade = 0, torque = 0, grassDrag = 0;
     let frontGravel = 0, rearGravel = 0, gravelMoment = 0;
-    this.frontGrip = this.rearGrip = 1;
-    this.drag = this.heave = this.pitch = this.roll = this.gravel = 0;
+    this.clearGrip();
+    this.drag = this.gravel = 0;
     for (const w of wheels) {
       const x = car.pos.x + cos * w.x + sin * w.z;
       const z = car.pos.y - sin * w.x + cos * w.z;
-      const { height, rise = 0, stripe = -1, finish = Ground.Asphalt } = sample(x, z, w.patch);
+      const { height, relief, rise = 0, support = rise, stripe = -1, finish = Ground.Asphalt } = sample(x, z, w.patch);
       const { point, residue } = w;
       const surface = tyreSurface(finish);
-      if (surface.loose || residue.grass || residue.soil) {
-        residue.roll(Math.hypot(x - point.x, z - point.z), finish);
-      }
+      w.distance = surface.loose || residue.grass || residue.soil ? Math.hypot(x - point.x, z - point.z) : 0;
       point.x = x;
       point.z = z;
       point.height = height;
@@ -90,25 +91,38 @@ export class TyreContact implements RoadForces {
       grade += y * w.grade;
       bank += y * w.bank;
       excite(w, rise, stripe, speed, dt);
-      this.heave += w.bounce / count;
-      this.pitch -= w.bounce * w.grade;
-      this.roll += w.bounce * w.bank;
-
-      const load = (1 - Math.sign(w.x) * transfer) / count;
+      const residual = height - support - car.roadY - w.z * car.roadGrade;
+      w.wheel.road = support + (relief ? clamp(residual, -.12, .12) : 0);
+      w.wheel.surface(speed, dt, !surface.loose ? 0 : finish === Ground.Grass ? .005 : .008);
+    }
+    this.physics.step(car, dt);
+    for (const w of wheels) {
+      const { wheel, rise, residue, point: { finish } } = w;
+      const support = wheel.gripScale;
+      if (!support) {
+        loseContact(w);
+        this.addWheel(w, 0, 0);
+        continue;
+      }
+      const surface = tyreSurface(finish);
+      if (w.distance > 0) residue.roll(w.distance, finish);
+      const load = w.axleShare * .5 * support;
+      const shock = Math.max(w.hit, Math.min(1, Math.abs(wheel.hubSpeed) / 1.5));
+      const kerbLoss = rise > 0 ? .12 * rise / PEAK + .22 * shock : 0;
       w.surfaceGrip += (surface.grip - w.surfaceGrip) * response;
-      w.grip = surface.loose && finish !== Ground.Gravel ? w.surfaceGrip : w.surfaceGrip * residue.grip;
+      const tread = surface.loose && finish !== Ground.Gravel ? 1 : residue.grip;
+      const friction = w.surfaceGrip * tread * (1 - kerbLoss);
+      w.grip = this.addWheel(w, friction, support);
       if (finish === Ground.Gravel) {
-        this.gravel += 1 / count;
-        if (w.front) frontGravel += 2 * load * w.grip;
-        else rearGravel += 2 * load * w.grip;
-        gravelMoment += w.x / count;
+        const grip = w.grip * w.axleShare;
+        this.gravel += .5 * w.axleShare;
+        if (w.front) frontGravel += grip;
+        else rearGravel += grip;
+        gravelMoment += w.x * .5 * w.axleShare;
       }
       w.drag += (surface.drag - w.drag) * response;
-      const unload = Math.min(1, Math.abs(w.velocity) + Math.abs(w.bounce) * 16);
-      const kerbLoss = .12 * rise / PEAK + .22 * unload;
-      const loss = 2 * load * (1 - w.grip * (1 - kerbLoss));
-      if (w.front) this.frontGrip -= loss;
-      else this.rearGrip -= loss;
+      w.grassDrag += ((finish === Ground.Grass ? surface.drag : 0) - w.grassDrag) * response;
+      grassDrag += load * (w.grassDrag * Math.min(1, speed / 12));
       const drag = load * ((.38 * rise / PEAK + 1.9 * w.hit) * Math.min(1, speed / 5)
         + w.drag * Math.min(1, speed / 12));
       this.drag += drag;
@@ -120,8 +134,11 @@ export class TyreContact implements RoadForces {
       bank = (left.height - (left.rise ?? 0) - right.height + (right.rise ?? 0)) / .5;
     }
     const { drivetrain, wid, len } = car.spec;
-    this.driveGrip = drivetrain === 'awd' ? (this.frontGrip + this.rearGrip) / 2
-      : drivetrain === 'fwd' ? this.frontGrip : this.rearGrip;
+    this.selectDrive(drivetrain);
+    if (!this.frontGrip && !this.rearGrip) {
+      this.lateral = this.grade = this.yawRate = 0;
+      return;
+    }
     if (this.gravel > 0 && this.gravel < 1) {
       // VehiclePhysics applies the mean gravel penalty once. Redistribute that grip to the affected axles.
       const mean = terrainGrip(gravelScale * this.gravel);
@@ -130,9 +147,10 @@ export class TyreContact implements RoadForces {
       this.rearGrip = (this.rearGrip - loss * rearGravel) / mean;
       torque += gravelMoment * terrainDrag(gravelScale, car.spec.offroadMult ?? 1, speed);
     }
+    this.drag += grassDrag * Math.min(.5, (speed / 19) ** 2);
     const inertia = (wid ** 2 + len ** 2) / 12;
     this.yawRate += (Math.sign(car.speed) * torque / inertia - this.yawRate * 11) * dt;
-    this.grade = clamp(grade, -.35, .35);
+    this.grade = this.options.slope === false ? car.roadGrade : clamp(grade, -.35, .35);
     const cross = clamp(bank, -.25, .25);
     this.lateral = -9.81 * cross / Math.hypot(1, cross, this.grade);
   }

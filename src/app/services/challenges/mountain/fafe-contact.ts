@@ -1,5 +1,6 @@
 import type { Vehicle } from '../../../models/vehicle';
 import type { RealRoad } from '../../places/real-road/real-road';
+import type { SuspensionPhysics } from '../../suspension-physics';
 import { TyreContact } from '../tyre-contact';
 import { Ground } from '../tyre-grip';
 
@@ -16,7 +17,7 @@ type Surface = Pick<RealRoad, 'surfaceSample'> & { tarmac?: (meters: number) => 
 export function rallySurface(route: Surface, x: number, z: number, patch = 0) {
   const { offset, radius, along, height } = route.surfaceSample(x, z);
   const finish = offset + patch > radius ? Ground.Grass : route.tarmac?.(along) ? Ground.Asphalt : Ground.Gravel;
-  return { finish, height };
+  return { finish, height, relief: true };
 }
 
 export class FafeContact {
@@ -26,20 +27,19 @@ export class FafeContact {
   snapSide = 0;
   private cooldown = 0;
 
-  constructor(private readonly car: Vehicle, private readonly road: RealRoad, tarmac: Surface['tarmac']) {
+  constructor(private readonly car: Vehicle, private readonly road: RealRoad, tarmac: Surface['tarmac'], suspension?: SuspensionPhysics) {
     const surface = { surfaceSample: road.surfaceSample, tarmac };
-    this.forces = new TyreContact(car, (x, z, patch) => rallySurface(surface, x, z, patch), { slope: false });
+    this.forces = new TyreContact(car, (x, z, patch) => rallySurface(surface, x, z, patch), { slope: false, suspension });
   }
 
   step(dt: number, tick: number, airborne: boolean, gravelScale?: number): void {
     this.snap = 0;
     this.cooldown -= dt;
-    if (airborne) return this.forces.lift();
+    if (airborne) return this.forces.lift(dt);
     this.forces.step(dt, gravelScale);
     const { car, forces, broken } = this;
     const speed = car.groundSpeed();
-    forces.drag *= 1 + Math.min(3, (speed / 19) ** 2);
-    if (speed < .1 || !forces.wheels.some(w => w.point.finish === Ground.Grass)) return;
+    if (speed < .1 || !forces.wheels.some(w => w.grip > 0 && w.point.finish === Ground.Grass)) return;
     const before = broken.size;
     const half = car.spec.wid / 2, reach = car.halfLen - half;
     const sin = Math.sin(car.angle), cos = Math.cos(car.angle);

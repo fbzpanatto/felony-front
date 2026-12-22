@@ -2,6 +2,7 @@ import { clearScuffs, repairFinish } from './paint-scuffs';
 import * as THREE from 'three';
 import { clamp } from './utils';
 import type { Vehicle } from './vehicle';
+import type { WheelSuspension } from './suspension/wheel';
 import type { WheelContact } from './vehicle-physics';
 
 export interface VehicleEngineEffects {
@@ -13,7 +14,8 @@ export class VehicleVisuals {
   private chassisPivotY = 0;
   /** Folga real do chassi até o asfalto no repouso (m). */
   private chassisClearance = 0.15;
-  private wheelRest: { node: THREE.Object3D; y: number; x: number; z: number; r: number; lift: number }[] = [];
+  private wheelRest: { node: THREE.Object3D; y: number; x: number; z: number; r: number; lift: number; restY: number }[] = [];
+  private springs?: WheelSuspension[];
   private groundPitch = 0;
   private groundRoll = 0;
   private groundLift = 0;
@@ -72,7 +74,7 @@ export class VehicleVisuals {
       this.bikeBodyY = vehicle.body.position.y;
       this.wheelRest = vehicle.wheels.map((node) => {
         const hub = vehicle.mesh!.worldToLocal(node.getWorldPosition(new THREE.Vector3()));
-        return { node, y: hub.y, x: hub.x, z: hub.z, r: Math.max(0.3, hub.y), lift: 0 };
+        return { node, restY: node.position.y, y: hub.y, x: hub.x, z: hub.z, r: Math.max(0.3, hub.y), lift: 0 };
       });
       return;
     }
@@ -90,7 +92,7 @@ export class VehicleVisuals {
     }
     for (const node of movable) wheelsRoot.attach(node); // preserva a posição no mundo
     const radius = vehicle.spec.cls === 'heavy' ? 0.58 : vehicle.spec.cls === 'van' ? 0.46 : 0.38;
-    this.wheelRest = [...movable].map((node) => ({ node, y: node.position.y, x: node.position.x, z: node.position.z, r: Math.max(radius, node.position.y), lift: 0 }));
+    this.wheelRest = [...movable].map((node) => ({ node, restY: node.position.y, y: node.position.y, x: node.position.x, z: node.position.z, r: Math.max(radius, node.position.y), lift: 0 }));
     vehicle.wheelsRoot = wheelsRoot;
     // O underglow é LUZ NO CHÃO, não chassi: fica fora do balanço também.
     const glow = vehicle.body.getObjectByName('underglow');
@@ -152,6 +154,20 @@ export class VehicleVisuals {
    * meets the curb edge before its center does) and the chassis takes the plane of the four hubs.
    */
   private followGround(vehicle: Vehicle, dt: number, distant: boolean): void {
+    const rig = vehicle.suspension;
+    if (rig) {
+      const springs = this.springs ??= rig.matchHubs(this.wheelRest);
+      this.groundLift = rig.heave;
+      this.groundPitch = this.groundRoll = 0;
+      const bike = vehicle.spec.cls === 'bike';
+      for (let i = 0; i < this.wheelRest.length; i++) {
+        const w = this.wheelRest[i], spring = springs[i];
+        if (!spring) continue;
+        const y = spring.hubHeight;
+        w.node.position.y = w.restY + (bike ? y - rig.heave + rig.pitch * w.z : y);
+      }
+      return;
+    }
     const ground = vehicle.groundAt;
     if ((!ground && !vehicle.gutterProbe) || this.wheelRest.length === 0) return;
     const sin = Math.sin(vehicle.angle), cos = Math.cos(vehicle.angle);
@@ -212,11 +228,12 @@ export class VehicleVisuals {
       // pitch e roll somam (freada forte dentro de curva), o chassi sobe o
       // mínimo para nenhum canto furar o asfalto.
       this.followGround(vehicle, dt, distantSuspension);
-      vehicle.chassisPivot.rotation.x = vehicle.pitch + this.groundPitch;
-      vehicle.chassisPivot.rotation.z = vehicle.roll + this.groundRoll;
-      const dip = Math.abs(Math.sin(vehicle.pitch)) * vehicle.spec.len * 0.5
-        + Math.abs(Math.sin(vehicle.roll)) * (vehicle.spec.wid * 0.5 + 0.08);
-      vehicle.chassisPivot.position.y = this.chassisPivotY + this.groundLift + Math.max(0, dip - this.chassisClearance);
+      const { pitch, roll } = vehicle;
+      vehicle.chassisPivot.rotation.x = pitch + this.groundPitch;
+      vehicle.chassisPivot.rotation.z = roll + this.groundRoll;
+      const dip = Math.abs(Math.sin(pitch)) * vehicle.spec.len * 0.5
+        + Math.abs(Math.sin(roll)) * (vehicle.spec.wid * 0.5 + 0.08);
+      vehicle.chassisPivot.position.y = this.chassisPivotY + Math.max(this.groundLift, dip - this.chassisClearance);
     } else if (vehicle.body) {
       // Moto (inclina inteira) e veículos montados fora da fábrica.
       this.followGround(vehicle, dt, distantSuspension);

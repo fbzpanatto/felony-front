@@ -10,7 +10,7 @@ import { roadView } from '../real-road/road-view';
 import type { AsphaltAnchor } from '../campos-town/town-asphalt';
 import { TownDeck } from '../campos-town/town-deck';
 import { townGround, townGroundMaterial } from '../campos-town/town-ground';
-import { joinLevels, type TownPack } from '../campos-town/town-pack';
+import type { TownPack } from '../campos-town/town-pack';
 import { TownGrade } from '../campos-town/town-grade';
 import { deckStructure } from './sao-paulo-decks';
 import { onOtherLanes, openSeams, SeamBarriers } from './level-seams';
@@ -55,7 +55,6 @@ export class SaoPauloStream {
   constructor(readonly world: TownWorld, private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>) {
     this.portal = portalAnchor(world);
     for (const layer of world.levels) this.grades.set(layer, new TownGrade(layer));
-    joinLevels([world.pack, ...world.levels]);
   }
 
   covered(i: number, j: number) {
@@ -99,7 +98,7 @@ export class SaoPauloStream {
     yield* sinkUnderDecks(ground.mesh.geometry, ceiling);
     const walls = cuttingWalls(openCuttings(pack, this.world.levels, i, j, 0), nearby, pack, this.world.levels, ground.floor, edges, ceiling, lined);
     if (walls) group.add(walls);
-    const surfaces = yield* townPavement(group, streets, deck, this.portal, undefined, this.materials['apron'] as THREE.MeshStandardMaterial);
+    const surfaces = yield* townPavement(group, streets, deck, this.portal, { weight: () => 0, floor: ground.floor, footed: true }, this.materials['apron'] as THREE.MeshStandardMaterial);
     yield* townSidewalks(this.sidewalks, group, surfaces[0]?.geometry, this.world, deck, edges);
     this.world.decks.set(tile, deck);
     this.world.barriers.set(tile, edges);

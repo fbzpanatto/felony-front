@@ -4,7 +4,8 @@ import { CONFIG } from '../../../models/constants';
 import { StreetReturnPlanner } from './street-return-planner';
 import { stopProfile, turnSpeedFor } from '../../../models/drive-math';
 import { checkOBBCollision, clamp, lerp, wrapAngle } from '../../../models/utils';
-import { terrainGrip, terrainSpeedScale } from '../../../models/vehicle-physics';
+import { StreetTyres } from '../../game/street-tyres';
+import { axleGrip, terrainSpeedScale } from '../../../models/vehicle-physics';
 import type { Vehicle } from '../../../models/vehicle';
 import { updateVehicleSupport } from '../../game/vehicle-support';
 import { WorldHit } from '../../game/world-hit';
@@ -38,7 +39,6 @@ const STUCK_S = 1.2;
 const REVERSE_S = 1.7;
 const REVERSE_SPEED = 7;
 const REVERSE_CHECK_M = 8;
-const POLICE_OFFROAD_MULT = 0.75;
 const ESCAPE_S = 0.55;
 const REAR_YIELD_SPEED = 10;
 const RECYCLE_S = 10;
@@ -55,7 +55,7 @@ export class StreetDriver {
   private readonly probe = new THREE.Vector2();
   private readonly probeN = new THREE.Vector2();
   private readonly controls = { steer: 0, throttle: 0, brake: 0, reverseThrottle: 1, handbrake: false };
-  private readonly terrain = { offroad: 0 };
+  readonly tyres: StreetTyres;
   private readonly tacticAim: AimPoint = { x: 0, z: 0 };
 
   constructor(
@@ -68,6 +68,7 @@ export class StreetDriver {
     private readonly stats: StreetPoliceStats,
     private readonly aim: AimPoint,
   ) {
+    this.tyres = deps.city.tyres?.street ?? new StreetTyres();
     this.hitWorld = new WorldHit(deps.city, true);
     this.returns = new StreetReturnPlanner(new StreetTurnaround(deps.city), sense, containment, walls, passing.neighbors);
   }
@@ -472,9 +473,9 @@ export class StreetDriver {
   private move(sc: StreetCop, dt: number): void {
     const c = sc.car;
     c.groundAt ??= this.hitWorld.groundFor(c);
-    const onRoad = c.groundAt(c.pos.x, c.pos.y) === 0;
-    const offroad = c.offroadFraction(onRoad, (x, z) => this.hitWorld.surfaceAt(c, x, z)) * POLICE_OFFROAD_MULT;
-    const grip = terrainGrip(offroad);
+    const terrain = this.tyres.step(this.deps.city, c, dt);
+    const grip = axleGrip(terrain.road);
+    const offroad = 1 - grip;
     sc.grip = grip;
     if (sc.want < 0 || !(sc.wallScan > 0)) {
       sc.wallLimit = this.walls.speedLimit(c, this.aim, sc.want, grip, this.navigation.solo && sc.onRail && !sc.passing);
@@ -496,11 +497,11 @@ export class StreetDriver {
     const launch = sc.mode === 'chase' && target > 0
       ? 1 + 0.22 * clamp((0.85 - Math.abs(c.speed) / c.spec.maxSpeed) / 0.3, 0, 1) * (1 - offroad) : 1;
     this.controls.throttle = clamp((target - c.speed) / (c.spec.accel * dt), 0, launch * (1 - Math.abs(recovery)));
-    this.controls.brake = clamp((c.speed - target) / ((c.spec.brake || CONFIG.BRAKE_DECEL) * grip * dt), 0, 1);
+    const braking = (c.spec.brake || CONFIG.BRAKE_DECEL) * terrain.road.brakeGrip * dt;
+    this.controls.brake = braking > 0 ? clamp((c.speed - target) / braking, 0, 1) : 0;
     sc.trace?.finish(target, sc.wallLimit, this.controls);
-    this.terrain.offroad = offroad;
-    c.step(dt, this.controls, onRoad, c.roadGrade, this.terrain);
-    if (target === 0 && Math.abs(c.speed) < 0.4 && c.groundSpeed() < 0.4) {
+    c.step(dt, this.controls, true, c.roadGrade, terrain);
+    if (grip > 0 && target === 0 && Math.abs(c.speed) < 0.4 && c.groundSpeed() < 0.4) {
       c.speed = 0;
       c.vel.set(0, 0);
     }

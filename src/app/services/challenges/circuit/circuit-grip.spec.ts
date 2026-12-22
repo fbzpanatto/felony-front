@@ -63,6 +63,29 @@ describe('Interlagos runoff', () => {
     }
   });
 
+  it('unloads only the tyre leaving a raised kerb and recovers after touchdown', () => {
+    const { track } = route;
+    const car = new Vehicle('player', 'bavarian', 0);
+    const road = route.createContact(car);
+    const i = 190;
+    car.angle = Math.atan2(-track.nz[i], track.nx[i]) + .36;
+    car.pos.set(...track.point(i, track.left[i] - .68));
+    route.support(car);
+    for (let tick = 0; tick < 50; tick++) road.step(dt);
+    const raised = road.wheels.filter(w => w.rise > .035);
+    expect(raised.length).toBe(1);
+    car.pos.set(...track.point(i, 0));
+    route.support(car);
+    road.step(dt);
+    expect(raised[0].wheel.normalForce).toBe(0);
+    expect(raised[0].grip).toBe(0);
+    expect(road.wheels.filter(w => w.grip > 0).length).toBe(3);
+    expect(road.frontGrip).toBeCloseTo(.5, 5);
+    expect(road.rearGrip).toBe(1);
+    for (let tick = 0; tick < 65; tick++) road.step(dt);
+    expect(raised[0].grip).toBeCloseTo(1, 5);
+  });
+
   it('pulls towards the soft side, with less traction even while the centre stays on asphalt', () => {
     const throttle = { ...coast, throttle: 1 };
     const clean = drive(() => Ground.Asphalt, throttle);
@@ -73,8 +96,12 @@ describe('Interlagos runoff', () => {
       expect(car.angle * side).toBeGreaterThan(.01);
       expect(car.speed).toBeLessThan(clean.car.speed);
       expect(car.speed).toBeGreaterThan(lawn.car.speed);
-      expect(road.frontGrip).toBeCloseTo(.67, 2);
-      expect(road.rearGrip).toBeCloseTo(.67, 2);
+      for (const front of [true, false]) {
+        const axle = road.wheels.filter(w => w.front === front);
+        expect(axle.reduce((sum, w) => sum + w.surfaceGrip / 2, 0)).toBeCloseTo(.67, 2);
+        const expected = axle.reduce((sum, w) => sum + w.surfaceGrip * w.wheel.gripScale / 2, 0);
+        expect(front ? road.frontGrip : road.rearGrip).toBeCloseTo(expected, 6);
+      }
     }
   });
 

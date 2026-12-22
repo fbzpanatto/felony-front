@@ -1,3 +1,4 @@
+import { SuspensionService } from './suspension.service';
 import { DamagePrewarm } from './vehicles/damage-prewarm';
 import { BavarianPrewarm } from './vehicles/bavarian-prewarm';
 import { prepareDamage, supportsPanelDamage } from '../models/paint-scuffs';
@@ -35,7 +36,7 @@ export class VehicleFactoryService implements OnDestroy {
   public lampMatBlinker!: THREE.MeshBasicMaterial;
   public sirenBMat!: THREE.MeshBasicMaterial;
 
-  constructor(private graphics: GraphicsService) {}
+  constructor(private graphics: GraphicsService, private readonly suspension: SuspensionService = new SuspensionService()) {}
 
   init() {
     const base = createBaseMaterials();
@@ -200,6 +201,7 @@ export class VehicleFactoryService implements OnDestroy {
 
     scene.add(v.mesh);
     // Chassi passa a balançar sobre as rodas (ver `Vehicle.rigSuspension`).
+    this.suspension.mount(v);
     v.rigSuspension();
     if (v.role === 'player' && supportsPanelDamage(v)) {
       const mesh = v.mesh;
@@ -231,6 +233,8 @@ export class VehicleFactoryService implements OnDestroy {
     this.sharedFunction(v);
     attachDecals(v, this.geoCache);
     scene.add(v.mesh);
+    this.suspension.mount(v);
+    v.rigSuspension();
     this.prepareRigTrafficLod(v);
   }
 

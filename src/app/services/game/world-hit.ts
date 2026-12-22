@@ -53,10 +53,6 @@ export class WorldHit {
     return (x, z) => v.onViaduct || this.city.isOnRoad(x, z, 0) || onRampApron(x, z) ? 0 : CONFIG.SIDEWALK_H;
   }
 
-  surfaceAt(v: Vehicle, x: number, z: number): ReturnType<CityService['wheelSurface']>['finish'] {
-    return v.onViaduct || onRampApron(x, z) ? 'asphalt' : this.city.wheelSurface(x, z).finish;
-  }
-
   /** Curb crossing impact; returns the speed excess over the curb limit (0 when nothing was hit). */
   curb(v: Vehicle): number {
     if (!v.groundAt) return 0;

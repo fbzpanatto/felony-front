@@ -1,6 +1,7 @@
 import { drain, pacer } from '../../city/street-pacer';
 import { MathUtils } from 'three';
 import type { EdgePaint } from '../real-road/road-border';
+import { railCellKey } from '../real-road/road-rails';
 import { EDGE_INSET, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { ENTRANCE_SPLIT, type TownPack, type TownSpan } from './town-pack';
 
@@ -24,6 +25,7 @@ interface PaintJoint extends KerbPoint {
 
 export class TownEdgePaint {
   private readonly joints = new Map<number, PaintJoint>();
+  private readonly cells = new Map<number, PaintJoint[]>();
 
   private joint(tip: KerbPoint): PaintJoint {
     const known = this.joints.get(tip.key);
@@ -61,6 +63,23 @@ export class TownEdgePaint {
         }
       }
     }
+  }
+
+  /** How far a walk can reach from the kerb before it is nearer to another kerb, up to `limit`. */
+  room(x: number, z: number, nx: number, nz: number, limit: number): number {
+    if (!this.cells.size) for (const joint of this.joints.values()) {
+      const id = railCellKey(Math.floor(joint.x / 3), Math.floor(joint.z / 3)), cell = this.cells.get(id);
+      if (cell) cell.push(joint); else this.cells.set(id, [joint]);
+    }
+    let free = limit;
+    for (let i = Math.floor((x - 2*limit) / 3); i <= (x + 2*limit) / 3; i++) for (let j = Math.floor((z - 2*limit) / 3); j <= (z + 2*limit) / 3; j++) {
+      for (const p of this.cells.get(railCellKey(i, j)) ?? []) {
+        const dx = p.x - x, dz = p.z - z, apart = dx*dx + dz*dz, ahead = dx*nx + dz*nz;
+        // The next samples of this kerb say more about the noise in its normal than about its shape.
+        if (ahead > .01 && apart > .25) free = Math.min(free, apart / (2*ahead));
+      }
+    }
+    return free;
   }
 
   private along(start: PaintJoint, dir: 'previous' | 'next') {

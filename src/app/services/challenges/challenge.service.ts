@@ -2,7 +2,7 @@ import { loadCheers } from './mountain/fafe-cheers';
 import { FafeTrail } from './mountain/fafe-trail';
 import { rallySurface } from './mountain/fafe-contact';
 import { updateTape } from './mountain/fafe-tape';
-import { CircuitSpray } from './circuit/circuit-spray';
+import { TyreEffects } from './tyre-effects';
 import { TyreContactService } from './tyre-contact.service';
 import { RallySpectators } from './mountain/fafe-spectators';
 import { rallyCars } from './drift-build';
@@ -12,7 +12,6 @@ import { SerraFog } from '../graphics/campos-atmosphere';
 import { sceneInk } from '../graphics/anime-light';
 import { updateTownHeadlights } from '../places/campos-town/town-headlights';
 import { DriftGhost } from './drift-ghost';
-import { gutterHeight } from '../graphics/gutter-height';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
 import { DriftRun, encodeKeys } from './drift-run';
 import { DriftRanking } from './drift-ranking';
@@ -63,13 +62,8 @@ export class ChallengeService {
   private forest?: ForestAssets;
   private readonly wheelSurface = (x: number, z: number) => {
     const route = this.stage!.route;
-    if (route.tarmac) {
-      const { height, finish } = rallySurface(route, x, z);
-      return this.tyres.surface(finish, height);
-    }
-    const road = route.surfaceSample(x, z);
-    const y = road.offset > road.radius ? gutterHeight(road.height, x, z, route.gutterProbe) : road.height;
-    return { y, grass: road.offset > road.radius && y === road.height };
+    const { height, finish } = route.tarmac ? rallySurface(route, x, z) : route.driftSurface(x, z);
+    return this.tyres.surface(finish, height);
   };
   private stage?: ReturnType<typeof mountainStage>;
   readonly rules = driftRules;
@@ -125,8 +119,8 @@ export class ChallengeService {
 
   readonly notice = signal('');
   private spectators?: RallySpectators;
-  private spray?: CircuitSpray;
-  private trail?: FafeTrail;
+  private readonly effects = new TyreEffects();
+  private readonly pavement = { height: (x: number, z: number) => this.wheelSurface(x,z).y };
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private markers?: THREE.Group;
   private readonly keys: Record<string, boolean> = {};
@@ -221,11 +215,8 @@ export class ChallengeService {
     this.timeMs.set(0);
     this.roadHud.set(this.stage.route.telemetry(...route.start));
     this.factory.createMesh(car, this.graphics.scene);
-    if (this.run.rally) {
-      this.spray ??= new CircuitSpray('rally');
-      this.trail = new FafeTrail(car, this.run.rally.forces, this.spray);
-      scene.add(this.spray.group);
-    }
+    const road = this.tyres.forces(this.run);
+    if (road) this.effects.attach(scene, car, road, this.pavement, this.run.rally ? 'rally' : 'street');
     this.ghost.attach(scene);
     this.graphics.resetCamera();
     this.graphics.updateCamera(1, car.pos.x, car.pos.y, 0, 0, false, car.angle, car.roadY, car.roadY);
@@ -252,7 +243,7 @@ export class ChallengeService {
     this.gate = 0;
     this.result.set(null);
     this.audio.init();
-    if (this.trail) this.audio.prepareCrowd();
+    if (this.run.rally) this.audio.prepareCrowd();
     this.audio.resume();
     this.audio.aplicarPausa(false);
     this.screen.set('drive');
@@ -271,12 +262,8 @@ export class ChallengeService {
   private clearCar(): void {
     this.ghost.detach();
     this.spectators?.detach();
-    if (this.trail) {
-      this.audio.stopRoadSounds();
-      this.trail.spray.reset();
-      this.trail.spray.group.removeFromParent();
-      this.trail = undefined;
-    }
+    if (this.effects.trail) this.audio.stopRoadSounds();
+    this.effects.reset();
     this.run?.car.dispose(this.graphics.scene);
     if (this.markers) this.graphics.scene.remove(this.markers);
     if (this.stage) {
@@ -347,7 +334,6 @@ export class ChallengeService {
     const { car, attempt, controls } = run;
     if (this.screen() === 'drive' && !document.hidden) {
       const quality = this.settings.quality();
-      const density = (quality === 'LOW' ? CONFIG.QUALITY.low : quality === 'MEDIUM' ? CONFIG.QUALITY.medium : CONFIG.QUALITY.high).particles;
       this.accum += dt;
       while (this.accum >= CONFIG.FIXED_DT && !attempt.result) {
         this.accum -= CONFIG.FIXED_DT;
@@ -362,7 +348,7 @@ export class ChallengeService {
           this.audio.tapeSnap(run.rally.snap, run.rally.snapSide);
           if (!this.reducedMotion.matches) this.graphics.addShake(.06 * run.rally.snap);
         }
-        this.trail?.step(car, CONFIG.FIXED_DT, density, run.flight?.airborne);
+        this.effects.step(CONFIG.FIXED_DT, quality, run.flight?.airborne);
         this.ranking.record(key, run);
         const landing = run.flight?.landing ?? 0;
         if (landing > 1.5) {
@@ -374,7 +360,7 @@ export class ChallengeService {
           this.graphics.addShake(.08 * car.gutter.impact);
         }
         this.graphics.fxY = car.roadY;
-        if (!run.flight?.airborne) this.graphics.driftMarks(car, this.wheelSurface);
+        this.graphics.driftMarks(car, this.wheelSurface);
         car.drawEffects(this.graphics);
         playerWallEffects(car, run.impact, this.graphics, this.audio);
       }
@@ -418,7 +404,8 @@ export class ChallengeService {
     }
     const driving = this.screen() === 'drive' && !document.hidden;
     car.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, dt);
-    this.trail?.draw(car, dt, driving);
+    this.effects.draw(dt, driving);
+    this.effects.sound(this.audio, driving);
     if (headlamps !== undefined) {
       updateTownHeadlights(car, null, headlamps);
       const { fog, background } = this.graphics.scene;
@@ -435,14 +422,13 @@ export class ChallengeService {
     this.graphics.updateFx(dt);
     if (controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
     this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, car.roadY);
-    if (this.trail && this.spectators) {
+    const trail = this.effects.trail;
+    if (trail instanceof FafeTrail && this.spectators) {
       const camera = this.graphics.activeCamera;
-      if (driving && !this.reducedMotion.matches) this.trail.vibrate(camera);
+      if (driving && !this.reducedMotion.matches) trail.vibrate(camera);
       this.spectators.update(dt, car.pos.x, car.pos.y, camera, run.flight?.airborne, car.angle);
-      if (driving) {
-        this.audio.tyreNoise(this.trail.tyres, this.trail.speed);
-        this.audio.rallyCrowd(this.spectators.sound);
-      } else this.audio.stopRoadSounds();
+      if (driving) this.audio.rallyCrowd(this.spectators.sound);
+      else this.audio.stopRoadSounds();
     }
     this.graphics.updatePlayerMarker(dt, true, car.pos.x, car.roadY + car.spec.hgt, car.pos.y);
     this.graphics.render(dt, car);

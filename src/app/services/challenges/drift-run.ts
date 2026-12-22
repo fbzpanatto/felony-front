@@ -3,6 +3,7 @@ import { Vehicle } from '../../models/vehicle';
 import type { VehicleSpec, VehicleType } from '../../models/types';
 import { DriveControls } from '../game/drive-controls';
 import { Attempt } from './attempt';
+import type { SuspensionPhysics } from '../suspension-physics';
 import type { TyreContact } from './tyre-contact';
 import { TyrePhysics } from './tyre-physics';
 import type { FafeContact } from './mountain/fafe-contact';
@@ -14,8 +15,8 @@ import type { MountainRoute } from './mountain/campos-route';
 export const buttons = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 export type RunRoute = Pick<MountainRoute, 'course' | 'collide'> & {
   support(car: Vehicle): void;
-  createContact?(car: Vehicle): TyreContact;
-  createRallyContact?(car: Vehicle): FafeContact;
+  createContact?(car: Vehicle, suspension?: SuspensionPhysics): TyreContact;
+  createRallyContact?(car: Vehicle, suspension?: SuspensionPhysics): FafeContact;
 };
 export type Throttle = { linearity: number; saturation: number; steer?: number };
 
@@ -65,9 +66,7 @@ export class DriftRun {
     const run = this;
     this.adapter = {
       get road() { return tyres.forces(run); },
-      wheels: [-1, 1].flatMap(axle => [-1, 1].map(side => ({
-        x: side * spec.wid * .42, z: axle * car.wheelbase / 2, r: .33,
-      }))),
+      wheels: car.suspension?.corners,
       random: () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296,
       get offroad() { return tyres.offroad(run, offroad); },
     };
@@ -101,7 +100,10 @@ export class DriftRun {
     car.lateral = replayPrecision(car.lateral);
     controls.advanceBoost(dt, car);
     route.support(car);
+    const wasFlying = flight?.airborne;
     flight?.settle(car, dt);
+    if (flight?.airborne && !wasFlying) this.rally?.forces.lift();
+    if (flight?.landing) car.suspension?.touchDown(flight.landing);
     this.attempt.tick(dt, car);
     return distance;
   }

@@ -1,5 +1,5 @@
+import type { WheelSuspension } from '../../../models/suspension/wheel';
 import type { Vehicle } from '../../../models/vehicle';
-import type { TyreContact } from '../tyre-contact';
 import type { CircuitStage } from './circuit-stage';
 
 type Pavement = Pick<CircuitStage['pavement'], 'base' | 'height'>;
@@ -17,7 +17,7 @@ function wheelPatches(car: Vehicle) {
     const width = Math.min(r * .35, wheel.scale.x * .39);
     const reach = r * .26;
     return {
-      x, z, node, rest: node?.position.y ?? 0, width, reach, sag: r - Math.sqrt(r * r - reach * reach),
+      x, z, node, index: i, rest: node?.position.y ?? 0, width, reach, sag: r - Math.sqrt(r * r - reach * reach),
       bankWeight: xx ? x / xx : 0, gradeWeight: (z - mid) / zz,
       heightWeight: 1 / contacts.length - mid * (z - mid) / zz,
     };
@@ -25,17 +25,13 @@ function wheelPatches(car: Vehicle) {
 }
 
 export class CircuitSuspension {
+  private springs?: WheelSuspension[];
   private readonly wheels: ReturnType<typeof wheelPatches>;
-  private lift = 0;
-  private pitch = 0;
-  private roll = 0;
-  private settled = false;
-
   constructor(private readonly car: Vehicle, private readonly pavement: Pavement) {
     this.wheels = wheelPatches(car);
   }
 
-  update(dt: number, impact?: Pick<TyreContact, 'heave' | 'pitch' | 'roll'>): void {
+  update(): void {
     const { wheels, car, pavement } = this;
     if (wheels.length < 2) return;
     const sin = Math.sin(car.angle), cos = Math.cos(car.angle);
@@ -45,7 +41,7 @@ export class CircuitSuspension {
     for (const w of wheels) {
       const x = car.pos.x + cos * w.x + sin * w.z;
       const z = car.pos.y - sin * w.x + cos * w.z;
-      const y = (bike ? pavement.height(x, z) : pavement.base(x, z)) - car.roadY;
+      const y = pavement.base(x, z) - car.roadY;
       base += y * w.heightWeight;
       grade += y * w.gradeWeight;
       if (bike) {
@@ -65,7 +61,8 @@ export class CircuitSuspension {
     if (!chassis) return;
 
     const turn = Math.sin(car.steer), straight = Math.cos(car.steer);
-    let heave = 0, nose = 0, side = 0;
+    this.springs ??= car.suspension?.matchHubs(wheels);
+    const moving = car.groundSpeed() > .1;
     for (const w of wheels) {
       if (!w.node) continue;
       const steer = w.z > 0 ? turn : 0, forward = w.z > 0 ? straight : 1;
@@ -82,18 +79,9 @@ export class CircuitSuspension {
           travel = Math.max(travel, (pavement.height(x, z) - road) * cp * cr - (j ? w.sag : 0));
         }
       }
-      w.node.position.y = w.rest + travel;
-      heave += travel * w.heightWeight;
-      nose -= travel * w.gradeWeight;
-      side += travel * w.bankWeight;
+      const spring = this.springs?.[w.index];
+      const extra = spring && moving ? spring.hubHeight - spring.road : 0;
+      w.node.position.y = w.rest + travel + Math.max(-.002, extra);
     }
-    const follow = this.settled ? 1 - Math.exp(-22 * dt) : 1;
-    this.settled = true;
-    this.lift += (heave - this.lift) * follow;
-    this.pitch += (Math.atan(nose) - this.pitch) * follow;
-    this.roll += (Math.atan(side) - this.roll) * follow;
-    chassis.position.y += this.lift + (impact?.heave ?? 0);
-    chassis.rotation.x += this.pitch + (impact?.pitch ?? 0);
-    chassis.rotation.z += this.roll + (impact?.roll ?? 0);
   }
 }

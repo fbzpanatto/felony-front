@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
+import { Ground, tyreSurface } from '../../challenges/tyre-grip';
 import { COP_CLASSES } from '../../../models/police-constants';
 import { escalationFor } from '../../../models/escalation';
 import { buildStreetGeometry } from '../../../models/organic-street-geometry';
@@ -234,7 +235,7 @@ describe('street police', () => {
       if (car.braking && firstBrake === Infinity) firstBrake = car.pos.y - 1000;
       maxImpact = Math.max(maxImpact, police['driver']['hitWorld'].resolve(car, DT));
     }
-    return { car, firstBrake, maxImpact, offroad: step.calls.mostRecent().args[4]?.offroad };
+    return { car, firstBrake, maxImpact, terrain: step.calls.mostRecent().args[4] };
   }
 
   function escapeRig(count = 1) {
@@ -1083,13 +1084,15 @@ describe('street police', () => {
     expect(run.car.pos.y).toBeGreaterThan(1035);
   });
 
-  it('gives police a terrain advantage on paving and grass without removing their speed loss', () => {
+  it('uses the same tyre grip as the player without a second offroad penalty', () => {
     const asphalt = approach('gap');
     const paving = approach('paving');
     const grass = approach('grass');
-    expect(asphalt.offroad).toBe(0);
-    expect(paving.offroad).toBeCloseTo(CONFIG.OFFROAD_PAVING * 0.75);
-    expect(grass.offroad).toBeCloseTo(CONFIG.OFFROAD_GRASS * 0.75);
+    for (const [run, ground] of [[asphalt, Ground.Asphalt], [paving, Ground.Paved], [grass, Ground.Grass]] as const) {
+      expect(run.terrain?.offroad).toBe(0);
+      expect(run.terrain?.road?.frontGrip).toBeCloseTo(tyreSurface(ground).grip);
+      expect(run.terrain?.road?.rearGrip).toBeCloseTo(tyreSurface(ground).grip);
+    }
     expect(paving.car.speed).toBeLessThan(asphalt.car.speed);
     expect(grass.car.speed).toBeLessThan(paving.car.speed);
     expect(grass.maxImpact).toBe(0);

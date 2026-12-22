@@ -5,9 +5,9 @@ import { Ground, tyreSurface } from '../tyre-grip';
 import type { CircuitSpray } from './circuit-spray';
 
 function tread(contact: TyreContact) {
-  return contact.wheels.map((wheel, i) => ({
+  return contact.wheels.map(wheel => ({
     wheel, side: Math.sign(wheel.x), soil: false, intensity: 0,
-    phase: i * 2.39, travel: 0, bounce: 0, active: false,
+    travel: 0, active: false,
   }));
 }
 
@@ -28,9 +28,9 @@ export class CircuitTrail {
     const speed = this.speed = car.groundSpeed();
     const power = clamp((speed - .55) / 23, 0, 1);
     const slip = clamp(Math.abs(car.lateral) / 8, 0, 1);
-    this.heave = contact.heave;
-    this.pitch = contact.pitch;
-    this.roll = contact.roll;
+    this.heave = airborne ? 0 : contact.heave;
+    this.pitch = airborne ? 0 : contact.pitch;
+    this.roll = airborne ? 0 : contact.roll;
     spray.advance(dt);
     for (const t of tyres) {
       const w = t.wheel;
@@ -42,11 +42,9 @@ export class CircuitTrail {
       t.soil = soil;
       t.intensity = 0;
       if (loose) {
-        t.phase += dt * Math.min(99, speed * (soil ? 4.9 : 3.6));
-        const rough = Math.sin(t.phase) + .55 * Math.sin(t.phase * .57 + w.z) + .32 * Math.sin(t.phase * 1.51);
+        const rough = clamp(w.wheel.hubSpeed, -1, 1);
         const strength = Math.min(1, Math.sqrt(power) * (1 + .35 * slip));
         t.intensity = strength * (.78 + .12 * rough);
-        t.bounce = strength * ((soil ? .014 : .01) * rough + (entry ? .022 : 0));
         t.travel += speed * dt * density * (1 + slip * .6);
         if (entry || t.travel >= .74) {
           t.travel %= .74;
@@ -55,11 +53,7 @@ export class CircuitTrail {
         }
       } else {
         t.travel = 0;
-        t.bounce = airborne ? 0 : t.bounce * Math.exp(-34 * dt);
       }
-      this.heave += t.bounce / tyres.length;
-      this.pitch -= t.bounce * w.grade;
-      this.roll += t.bounce * w.bank;
     }
   }
 }

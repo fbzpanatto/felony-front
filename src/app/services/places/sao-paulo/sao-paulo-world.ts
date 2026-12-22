@@ -2,7 +2,7 @@ import { SAO_PAULO_ORIGIN } from '../../../models/world-descriptor';
 import type { StreetTileLanes } from '../../traffic/street/lane-graph';
 import { loadPackData } from '../campos-town/town-loader';
 import { townNetwork } from '../campos-town/town-network';
-import { TOWN_WIDTHS, TownPack } from '../campos-town/town-pack';
+import { joinLevels, TOWN_WIDTHS, TownPack } from '../campos-town/town-pack';
 import { pursuitSteps } from '../campos-town/town-pursuit';
 import { TownWorld } from '../campos-town/town-world';
 import { checkPortal, SAO_PAULO_PORTAL_IN } from './sao-paulo-portal';
@@ -17,6 +17,7 @@ export async function loadSaoPaulo(): Promise<TownWorld> {
   // Each layer owns its tile objects: decks and barriers are keyed by tile.
   const layers = levels.map(level => new TownPack(manifest, tiles.map(tile => ({ ...tile })), TOWN_WIDTHS, level));
   const world = new TownWorld(new TownPack(manifest, tiles), SAO_PAULO_ORIGIN, null, layers);
+  joinLevels([world.pack, ...layers]);
   checkPortal(world.pack);
   return world;
 }

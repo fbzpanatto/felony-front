@@ -24,10 +24,12 @@ const ROOF_MIN = 2.6;
 // A mouth this low still takes a car, and without its wall the hillside would run down onto the road.
 const HEADROOM = 1.5;
 const SLAB = .4;
+const WALK_EDGE = 3;
+const ACROSS_ROOF = [-.75, -.5, -.25, .25, .5, .75];
 const LANE_INSIDE = .5;
 const HEADWALL_STEP = 2;
 const UNDER_STREET = ROAD_BED_M + .3;
-// Spans on each side of a street's middle that it still roofs when it crosses at a slant.
+// Spans on each side of a street's middle that it still roofs when it crosses at a slant, where a roof has room.
 const SKEW = 2;
 // Tunnels side by side within this height share one trench and one mouth.
 const STOREY = 3;
@@ -77,7 +79,7 @@ export function openCuttings(ground: TownPack, layers: readonly TownPack[], i: n
   const spans = near(margin + BUNDLE), over = new Map(spans.map(s => [s, streetOver(s)]));
   const roofed = new Set(spans.filter(s => over.get(s) === 2));
   for (let k = 0; k < SKEW; k++) for (const s of [...roofed]) for (const layer of layers) for (const node of [s.a, s.b]) {
-    for (const o of layer.connections.get(node) ?? []) if (over.get(o)) roofed.add(o);
+    for (const o of layer.connections.get(node) ?? []) if (over.get(o) && cover(o)) roofed.add(o);
   }
   const free = spans.filter(s => cover(s) < PORTAL_COVER + STOREY && !roofed.has(s));
   const open = new Set(free.filter(s => cover(s) < PORTAL_COVER));
@@ -280,23 +282,27 @@ export function* carveTerrain(geometry: THREE.BufferGeometry, cuts: readonly Tow
 export function tunnelLiner(spans: Iterable<TownSpan>, opened: ReadonlySet<TownSpan>, ground: TownPack,
   ceiling: (x: number, z: number) => number = () => Infinity): THREE.Mesh | null {
   const out: number[] = [];
-  const surface = (x: number, z: number) => {
+  const surface = (x: number, z: number, y: number) => {
     const owner = ground.tile(Math.round(x/W), Math.round(z/D));
-    return owner ? Math.min(ceiling(x, z), ground.height(owner, MathUtils.clamp(x, owner.minX, owner.minX + W), MathUtils.clamp(z, owner.minZ, owner.minZ + D))) : -Infinity;
+    if (!owner) return -Infinity;
+    const street = ground.clearance(x, z, WALK_EDGE) < WALK_EDGE ? ground.drawnLevel(x, z, y) : Infinity;
+    return Math.min(ceiling(x, z), street, ground.height(owner, MathUtils.clamp(x, owner.minX, owner.minX + W), MathUtils.clamp(z, owner.minZ, owner.minZ + D)));
   };
   for (const s of spans) {
     if (opened.has(s)) continue;
     const length = Math.hypot(s.dx, s.dz), nx = s.dz / length, nz = -s.dx / length;
     // The roof stays under the ground and the streets above it, or the liner would show through.
     const above = (t: number, side: number) => {
-      const r = side * reach(s, t);
-      return surface(s.x + t * s.dx + nx * r, s.z + t * s.dz + nz * r) - s.y - t * s.dy - SLAB;
+      const r = side * reach(s, t), y = s.y + t * s.dy;
+      return surface(s.x + t * s.dx + nx * r, s.z + t * s.dz + nz * r, y) - y - SLAB;
     };
     if (Math.min(above(0, 0), above(.5, 0), above(1, 0)) < ROOF_MIN) continue;
     // On a hillside the roof comes down to the ground on the low side.
+    const top = (t: number, side: number) => Math.min(above(t, side), above(.5, side), above(t, 0), MOUTH);
+    const lower = [0, 1].map(t => Math.max(0, ...ACROSS_ROOF.map(f => MathUtils.lerp(top(t, -1), top(t, 1), (f + 1) / 2) - above(t, f))));
     const corner = (t: number, side: number) => {
       const r = side * reach(s, t), y = s.y + t * s.dy;
-      const roof = MathUtils.clamp(Math.min(above(t, side), above(.5, side), above(t, 0)), .1, MOUTH);
+      const roof = Math.max(.1, top(t, side) - lower[t]);
       return [y - .4, y + roof].map(h => new THREE.Vector3(s.x + t * s.dx + nx * r, h, s.z + t * s.dz + nz * r));
     };
     const [left, right] = [-1, 1].map(side => [corner(0, side), corner(1, side)]);

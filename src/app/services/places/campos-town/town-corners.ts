@@ -18,6 +18,11 @@ const NOSE_TRIM = 12;
 const HAIRPIN_TRIM = 40;
 const HAIRPIN_WIDTH = 6;
 const HAIRPIN_REACH = 20;
+// Decks further apart in height than this keep their own walls, and a plain wall closes the nose between them.
+const DECK_STEP = 1;
+const PLAIN_NOSE = 4.5;
+const LANE_INSET = .5;
+const HEADROOM = 2.6;
 const FIT = [0, 0, .82, .48, .3, .18] as const;
 const TRIMS = [[6,6], [4.8,4.8], [3.2,3.2], [2,2], [1,1], [7,7], [0,0],
   [2,4.8], [4.8,2], [1,3.2], [3.2,1], [0,1], [1,0], [6,3.2], [3.2,6],
@@ -188,6 +193,12 @@ function bend(pack: TownPack, a: End, b: End, incoming: Segment, outgoing: Segme
   return arc;
 }
 
+function plainWall(a: End, b: End): RoadSection[] {
+  const meters = Math.hypot(b.x - a.x, b.z - a.z), tx = (b.x - a.x) / meters, tz = (b.z - a.z) / meters, radius = .1;
+  return [a, b].map(({ x, z, section }, i) => ({ ...section, radius, meters: i * meters, tx, tz,
+    p: new Vector3(x - tz * (radius + RAIL_OFFSET), section.p.y, z + tx * (radius + RAIL_OFFSET)), layout: { ...section.layout, lanes: 1, radius } }));
+}
+
 export class TownCorners {
   private readonly starts = new Map<number, Segment>();
   private readonly ends = new Map<number, Segment>();
@@ -198,7 +209,7 @@ export class TownCorners {
   add(a: RoadSection, b: RoadSection, side: Side, local: boolean, median: boolean, boulevard: boolean) {
     // Orient both edges with the pavement on the same side.
     const start = tip(side === 1 ? a : b, side), end = tip(side === 1 ? b : a, side);
-    if (a.layout.structure === 'bridge' && this.pack.clearance(start.x + side*a.tz*1.4, start.z - side*a.tx*1.4) < .85) median = true;
+    if (a.layout.structure === 'bridge' && this.shared(start.x + side*a.tz*1.4, start.z - side*a.tx*1.4, a.p.y)) median = true;
     if (median || (b.p.x - a.p.x) ** 2 + (b.p.z - a.p.z) ** 2 < 1e-12 ||
         ((end.x - start.x) * a.tx + (end.z - start.z) * a.tz) * side <= 0 ||
         this.pack.clearance(start.x,start.z) < .05 || this.pack.clearance(end.x,end.z) < .05 ||
@@ -210,6 +221,11 @@ export class TownCorners {
     const segment = { start, end, owner: a, side, local, boulevard };
     this.starts.set(start.key, segment);
     this.ends.set(end.key, segment);
+  }
+
+  /** Another deck runs right beside this one, near its height: a paved median joins them. */
+  private shared(x: number, z: number, y: number) {
+    return this.pack.clearance(x,z) < .85 && Math.abs(this.pack.lowestStreet(x,z,.85) - y) < DECK_STEP;
   }
 
   private join(incoming: Segment, outgoing: Segment, arc: RoadSection[], trim: Segment[], joined: Set<Segment>,
@@ -234,6 +250,22 @@ export class TownCorners {
 
   private seam({ section: { p } }: End) {
     return this.pack.seams.has(seamKey(p.x, p.z));
+  }
+
+  /** A road of another level runs here with no room for a car under this height: a kerb or a strip would close it off. */
+  blocks(x: number, y: number, z: number) {
+    return this.pack.siblings.some(other => {
+      if (other.clearance(x, z, 1, false, 'any') > -LANE_INSET) return false;
+      const drop = y - other.drawnLevel(x, z, y);
+      return drop > -LANE_INSET && drop < HEADROOM;
+    });
+  }
+
+  private crosses(arc: RoadSection[]) {
+    return arc.some(s => {
+      const { x, z } = tip(s, 1);
+      return this.blocks(x, s.p.y, z);
+    });
   }
 
   private hide(s: RoadSection, side: Side) {
@@ -318,7 +350,7 @@ export class TownCorners {
           if (attempt < trims.length && before > 3.2 && !incoming.boulevard && !outgoing.boulevard &&
               (!retreat(incoming, this.ends, true, before * 1.8) || !retreat(outgoing, this.starts, false, after * 1.8))) continue;
           const arc = bend(this.pack, a.point, b.point, a.segment, b.segment, attempt >= trims.length, FIT[Math.floor(attempt / trims.length)]);
-          if (!arc) continue;
+          if (!arc || this.crosses(arc)) continue;
           const trim = [...a.trim, ...b.trim];
           // A nose on a narrow fork comes out as a needle; keep looking for a cut where the island is wide enough to round.
           if (pointed && attempt < trims.length) {
@@ -339,7 +371,7 @@ export class TownCorners {
           if (tangent(a.point, a.segment).dot(tangent(b.point, b.segment)) >= -.78) continue;
           const arc = bend(this.pack, a.point, b.point, a.segment, b.segment, false, 0, HAIRPIN_REACH);
           const turn = arc ? sharpest(arc) : Infinity;
-          if (!arc || turn >= narrow.turn) continue;
+          if (!arc || turn >= narrow.turn || this.crosses(arc)) continue;
           narrow = { arc, trim: [...a.trim, ...b.trim], turn };
           if (Math.hypot(b.point.x - a.point.x, b.point.z - a.point.z) >= HAIRPIN_WIDTH) break;
         }
@@ -348,6 +380,13 @@ export class TownCorners {
           break;
         }
       }
+    }
+    if (this.pack.level > 0) for (const incoming of tips) {
+      if (joined.has(incoming) || removed.has(incoming)) continue;
+      const far = (s: Segment) => Math.hypot(s.start.x - incoming.end.x, s.start.z - incoming.end.z);
+      const outgoing = [...openings.values()].flat().filter(s => !joined.has(s) && !removed.has(s) && far(s) < PLAIN_NOSE)
+        .sort((a,b) => far(a) - far(b)).find(s => !this.crosses(plainWall(incoming.end, s.start)));
+      if (outgoing) this.join(incoming, outgoing, plainWall(incoming.end, outgoing.start), [], joined, removed, sections, spans, barriers);
     }
     for (const chain of fragments) {
       if (chain.some(s => joined.has(s) || removed.has(s))) continue;

@@ -9,6 +9,8 @@ from osm_tags import layer
 
 LEVELS, CELL_M, SWEEPS, MOVED_ID = (0, 1, -1, 2, -2), 24., 20, 10 ** 12
 SEAM, SEAM_DEPTH, JUNCTION, OFF_TAG = 8., 1.5, 24., .3
+# No level sees both kerbs of a corner that a level change cuts, so the change keeps this far from the street it meets.
+CORNER, CORNER_M = 10., 8.
 LEVEL_M, STACKED_M, OVERLAP_M, BESIDE_M, WALL_M, SAMPLE_M = 1.2, 2.5, .8, 4., 4., 8.
 
 
@@ -46,7 +48,8 @@ def assign_levels(edges: list[Edge], ways: dict, xyz: dict, lifted: set[int], gr
     for e in loose:
         level[e] = min(LEVELS, key=lambda v: alone[e][v])
     # The terrain follows the ground streets: leaving them deep in the air or in a pit shows as a cliff.
-    change = lambda n, a, b: 0 if a == b else SEAM + SEAM_DEPTH * (abs(off[n]) if a * b <= 0 else 0)
+    corner = corners(at, half, xyz)
+    change = lambda n, a, b: 0 if a == b else SEAM + CORNER * (n in corner) + SEAM_DEPTH * (abs(off[n]) if a * b <= 0 else 0)
 
     def cost(e: Edge, v: int) -> float:
         return alone[e][v] + sum(share * pair_cost(dy, gap, v, level[f]) for f, dy, gap, share in near[e])
@@ -75,6 +78,25 @@ def assign_levels(edges: list[Edge], ways: dict, xyz: dict, lifted: set[int], gr
     result = [e if level[e] == tagged[e] else relabel(e, level[e], ways) for e in edges]
     seams = sum(len({level[e] for e in es}) > 1 for es in at.values())
     return result, sum(a != b for a, b in zip(edges, result)), seams
+
+
+def corners(at: dict, half: dict, xyz: dict) -> set[int]:
+    """The samples of each road that lie within the pavement or the kerb returns of a junction ahead."""
+    found = set()
+    for hub, arms in at.items():
+        if len(arms) < 3:
+            continue
+        for first in arms:
+            reach = max(half[e] for e in arms if e != first) + CORNER_M
+            edge, node, run = first, hub, 0.
+            while True:
+                node = edge.b if node == edge.a else edge.a
+                run += math.dist(xyz[edge.a][::2], xyz[edge.b][::2]) / 100
+                if run >= reach or len(at[node]) != 2:
+                    break
+                found.add(node)
+                edge = at[node][0] if at[node][1] == edge else at[node][1]
+    return found
 
 
 def side_costs(e: Edge, tag: int, off: dict, clear: dict, xyz: dict, street: float) -> dict[int, float]:

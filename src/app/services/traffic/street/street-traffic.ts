@@ -11,6 +11,7 @@ import { TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-descriptor';
 import { clamp, lerp, wrapAngle } from '../../../models/utils';
 import type { Vehicle } from '../../../models/vehicle';
 import type { AudioService } from '../../audio.service';
+import { StreetTyres } from '../../game/street-tyres';
 import type { CityService } from '../../city.service';
 import type { GraphicsService } from '../../graphics.service';
 import type { VehicleFactoryService } from '../../vehicle-factory.service';
@@ -52,7 +53,7 @@ export interface StreetTrafficDeps {
   readonly sensors: TrafficSensors;
   readonly graphics: GraphicsService;
   readonly vehicleFactory: VehicleFactoryService;
-  readonly city: Pick<CityService, 'collideBuildings'> & Partial<Pick<CityService, 'isOnRoad'>>;
+  readonly city: Pick<CityService, 'collideBuildings'> & Partial<Pick<CityService, 'isOnRoad' | 'wheelSurface' | 'tyres'>>;
   readonly audio: Pick<AudioService, 'explosion' | 'horn'>;
   readonly scene: THREE.Scene;
   readonly inView: (x: number, z: number) => boolean;
@@ -219,15 +220,14 @@ export class StreetTraffic {
   private readonly normal = new THREE.Vector2();
   private readonly probe = new THREE.Vector2();
   private readonly controls = { throttle: 0, brake: 0, reverseThrottle: 0, steer: 0, handbrake: false };
-  private readonly terrain = {
-    surfaceAt: (x: number, z: number) => this.deps.city.isOnRoad?.(x,z) === false ? 'grass' as const : 'asphalt' as const,
-  };
+  private readonly tyres: StreetTyres;
   private readonly aim: AimPoint = { x: 0, z: 0 };
   private readonly probeNormal = new THREE.Vector2();
   private readonly police = new PoliceYield();
   private readonly scan: FrontScan = { gap: Infinity, blocker: null, reach: 0 };
 
   constructor(private readonly deps: StreetTrafficDeps) {
+    this.tyres = deps.city?.tyres?.street ?? new StreetTyres();
     this.paths = deps.graph.paths;
     const atlas = deps.graph;
     this.population = new StreetPopulation(this.paths, atlas instanceof LaneAtlas && deps.seed ? {
@@ -283,6 +283,7 @@ export class StreetTraffic {
     if (last !== state) { this.list[state.slot] = last; last.slot = state.slot; }
     this.leavePath(state);
     this.states.delete(car);
+    if (!taken) this.tyres.forget(car);
     state.frontBlocker = null;
     state.passing = null;
     if (reuse) this.free.push(state);
@@ -417,6 +418,7 @@ export class StreetTraffic {
       t.speed = 0;
       t.vel.set(0, 0);
       t.braking = true;
+      this.tyres.follow(this.deps.city, t, dt);
       syncVisuals(t, dt, ctx.time, false, t.dir, 0, 0, this.deps.graphics, this.deps.vehicleFactory);
       return false;
     }
@@ -438,14 +440,15 @@ export class StreetTraffic {
     if (state.forceT > 0) state.forceT -= dt;
     if (t.honkCd > 0) t.honkCd -= dt;
     const physical = this.paths[state.path]!.turnRadius !== undefined;
-    const oldX = t.pos.x, oldZ = t.pos.y, oldAngle = t.angle;
+    const oldX = t.pos.x, oldZ = t.pos.y, oldAngle = t.angle, oldSpeed = t.speed;
     const target = this.accelerate(t, state, dt, ctx, physical);
     if (physical) {
       const path = this.paths[state.path]!;
-      const backing = state.recovery.step(t, path.fx[state.seg]!, path.fz[state.seg]!, dt, this.deps.sensors, ctx, this.terrain);
+      const terrain = this.tyres.step(this.deps.city, t, dt);
+      const backing = state.recovery.step(t, path.fx[state.seg]!, path.fz[state.seg]!, dt, this.deps.sensors, ctx, terrain);
       if (!backing) {
         this.aimAt(path, state, steeringLook(t), t.spec.len > CONFIG.TRAFFIC_LONG_VEHICLE);
-        driveTo(t, this.aim, target, dt, this.controls, this.terrain);
+        driveTo(t, this.aim, target, dt, this.controls, terrain);
       }
       if (this.advance(t, state, routeProgress(t, path, state.seg, state.s, dt))) return true;
       const lane = this.paths[state.path]!;
@@ -471,15 +474,17 @@ export class StreetTraffic {
     const toward = state.detourGoal > 0 ? nearestDir(-fz, fx) : nearestDir(fz, -fx);
     t.deckLevel = path.level;
     rideStreetDeck(t);
+    if (!physical) this.tyres.follow(this.deps.city, t, dt, oldSpeed, oldAngle);
     syncVisuals(t, dt, ctx.time, signal, toward, 0, 0, this.deps.graphics, this.deps.vehicleFactory);
     return false;
   }
 
   private tumble(t: Vehicle, state: CarState, dt: number, ctx: StreetTrafficContext): boolean {
-    const oldX = t.pos.x, oldZ = t.pos.y, oldAngle = t.angle;
+    const oldX = t.pos.x, oldZ = t.pos.y, oldAngle = t.angle, oldSpeed = t.speed;
     stepImpactSlide(t, dt);
     this.collide(t, state, dt, oldX, oldZ, oldAngle);
     rideStreetDeck(t);
+    this.tyres.follow(this.deps.city, t, dt, oldSpeed, oldAngle);
     syncVisuals(t, dt, ctx.time, false, t.dir, 0, 0, this.deps.graphics, this.deps.vehicleFactory);
     return false;
   }
@@ -495,6 +500,7 @@ export class StreetTraffic {
       return true;
     }
     rideStreetDeck(t);
+    this.tyres.follow(this.deps.city, t, dt);
     syncVisuals(t, dt, ctx.time, false, t.dir, 0, 0, this.deps.graphics, this.deps.vehicleFactory);
     return false;
   }

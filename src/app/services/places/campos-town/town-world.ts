@@ -107,7 +107,7 @@ export class TownWorld implements PlaceRoad {
   private deckHeight(x: number, z: number, shoulder: number, hit?: GutterHit) {
     this.contact.asphalt = false;
     const ceiling = Number.isNaN(this.reference) ? Infinity : this.reference + CLIMB;
-    let y = -Infinity, verge = false;
+    let y = -Infinity, verge = -Infinity;
     for (const pack of this.packs) {
       for (let u = Math.round((x-REACH)/W); u <= Math.round((x+REACH)/W); u++) {
         for (let v = Math.round((z-REACH)/D); v <= Math.round((z+REACH)/D); v++) {
@@ -123,11 +123,11 @@ export class TownWorld implements PlaceRoad {
           y = Math.max(y,deck.pavementY(x,z,ceiling));
           // A deck has no verge to fall back on: its shoulder stays at deck height up to the rail.
           if (pack.level) y = Math.max(y,deck.height(x,z,shoulder,undefined,undefined,ceiling));
-          else if (!Number.isFinite(y) && !verge) verge = Number.isFinite(deck.height(x,z,shoulder,undefined,undefined,ceiling));
+          else if (!Number.isFinite(y)) verge = Math.max(verge,deck.height(x,z,shoulder,undefined,undefined,ceiling));
         }
       }
     }
-    return !Number.isFinite(y) && verge ? this.grade.at(x,z) : y;
+    return !Number.isFinite(y) && Number.isFinite(verge) ? this.grade.at(x,z,verge) : y;
   }
 
   private pastSummit(x: number, z: number) {

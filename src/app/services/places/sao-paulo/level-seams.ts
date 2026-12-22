@@ -9,13 +9,13 @@ const SAME_HEIGHT = .8;
 const OVERLAP = 2;
 const UNDER = .03;
 
-export type OpenAt = (x: number, z: number) => boolean;
+export type OpenAt = (x: number, z: number, y: number) => boolean;
 
 const crossing = (others: readonly TownPack[], x: number, z: number) => others.filter(o => o.clearance(x, z, 1, false, 'any') < -INSIDE);
 
-/** Tells whether a point on this level's street lies on the lanes of a road at the same height on another level. */
+/** Tells whether a point beside this level's street at height y lies on the lanes of a road drawn at the same height on another level. */
 export function onOtherLanes(pack: TownPack, others: readonly TownPack[]): OpenAt {
-  return (x, z) => crossing(others, x, z).some(o => Math.abs(o.streetLevel(x, z) - pack.streetLevel(x, z)) < SAME_HEIGHT);
+  return (x, z, y) => crossing(others, x, z).some(o => Math.abs(o.drawnLevel(x, z, y) - pack.streetLevel(x, z, y)) < SAME_HEIGHT);
 }
 
 /**
@@ -27,8 +27,9 @@ export class SeamBarriers extends TownBarriers {
 
   override add(...edge: Parameters<TownBarriers['add']>) {
     const [x, z, u, w, walkable, top = NaN, endTop = top] = edge, mx = (x + u) / 2, mz = (z + w) / 2;
-    if (onOtherLanes(this.pack, this.others)(mx, mz)) return;
-    const own = (top + endTop) / 2, reach = crossing(this.others, mx, mz).map(o => (o.streetLevel(mx, mz) + own) / 2);
+    const own = (top + endTop) / 2;
+    if (onOtherLanes(this.pack, this.others)(mx, mz, own)) return;
+    const reach = crossing(this.others, mx, mz).map(o => (o.drawnLevel(mx, mz, own) + own) / 2);
     super.add(x, z, u, w, walkable, top, endTop,
       Math.max(own - LEVEL_BAND, ...reach.filter(y => y < own)), Math.min(own + LEVEL_BAND, ...reach.filter(y => y > own)));
   }
@@ -40,7 +41,7 @@ export function openSeams(pack: TownPack, tile: TownTile, road: TownRoad, open: 
     const a = road.sections[i], b = road.sections[i + 1];
     for (const side of [-1, 1] as const) {
       const kerb = (s: RoadSection, axis: 'x' | 'z') => s.p[axis] + (axis === 'x' ? s.tz : -s.tx) * side * (s.radius + RAIL_OFFSET);
-      if (!road.skipEdge(a, side) && open((kerb(a, 'x') + kerb(b, 'x')) / 2, (kerb(a, 'z') + kerb(b, 'z')) / 2)) hidden[side].add(a);
+      if (!road.skipEdge(a, side) && open((kerb(a, 'x') + kerb(b, 'x')) / 2, (kerb(a, 'z') + kerb(b, 'z')) / 2, (a.p.y + b.p.y) / 2)) hidden[side].add(a);
     }
   }
   const strips = overlaps(pack, tile, road), sections = [...road.sections], spans = [...road.spans];

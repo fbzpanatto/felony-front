@@ -5,6 +5,8 @@ description: Audit, measure, or optimize Felony Grid browser rendering and strea
 
 # OTIMIZAR
 
+For visual comparisons, use [ARTE](../arte/SKILL.md) to identify the Anime details to preserve alongside the measured baseline.
+
 Remove wasted work first. Preserve every visible detail, including distant silhouettes, outlines, lighting, vegetation, paint and reflections. Target at least 55 FPS, ideally 60, at a 1920×1080 viewport. Prioritize Intel UHD and protect the GTX 1650. Treat both GPUs independently.
 
 ## Choose the scope

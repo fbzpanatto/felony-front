@@ -147,6 +147,7 @@ export abstract class LoopRuntime {
     this.player.speed = 0;
     this.player.vel.set(0, 0);
     this.player.clearSupport();
+    this.city.tyres?.street.forget(this.player);
     if (roadY !== undefined) this.player.roadY = roadY;
     // Physics runs before the next city streaming update.
     setPlaceRoad(this.city);

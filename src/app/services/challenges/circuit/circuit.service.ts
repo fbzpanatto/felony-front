@@ -25,10 +25,7 @@ import { loadCircuit } from './circuit-pack';
 import { circuitVehicles } from './circuit-vehicles';
 import { circuitStage, type CircuitStage } from './circuit-stage';
 import { CircuitSuspension } from './circuit-suspension';
-import { CircuitSpray } from './circuit-spray';
-import { CircuitTrail } from './circuit-trail';
-import { CircuitImprints } from './circuit-imprints';
-import { CircuitTread } from './circuit-tread';
+import { TyreEffects } from '../tyre-effects';
 import { LAPS, LapTimer, circuitTick, type LapRecord } from './lap-timer';
 
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
@@ -78,10 +75,7 @@ export class CircuitService {
   private run?: DriftRun;
   private rider?: RaceRider;
   private suspension?: CircuitSuspension;
-  private spray?: CircuitSpray;
-  private trail?: CircuitTrail;
-  private imprints?: CircuitImprints;
-  private readonly tread = new CircuitTread();
+  private readonly effects = new TyreEffects();
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private timer?: LapTimer;
   private readonly keys: Record<string, boolean> = {};
@@ -137,12 +131,7 @@ export class CircuitService {
     this.ranking.start({ track: 'interlagos', direction: 'down', carId: id }, this.setup.levels(), run);
     this.factory.createMesh(run.car, scene);
     this.suspension = new CircuitSuspension(run.car, stage.pavement);
-    if (run.contact) {
-      this.spray ??= new CircuitSpray();
-      this.imprints ??= new CircuitImprints();
-      this.trail = new CircuitTrail(run.contact, this.spray, stage.pavement);
-      scene.add(this.spray.group, this.imprints.mesh);
-    }
+    if (run.contact) this.effects.attach(scene, run.car, run.contact, stage.pavement, 'circuit');
     if (id === 'superbike') {
       void riderSuitReady().then(() => {
         if (this.run === run) this.rider = new RaceRider(run.car.body, run.car.frontWheelPivots[0], run.car.color);
@@ -209,7 +198,6 @@ export class CircuitService {
     const { car, controls } = run;
     if (this.screen() === 'drive' && !document.hidden) {
       const quality = this.settings.quality();
-      const density = (quality === 'LOW' ? CONFIG.QUALITY.low : quality === 'MEDIUM' ? CONFIG.QUALITY.medium : CONFIG.QUALITY.high).particles;
       this.accum += dt;
       while (this.accum >= CONFIG.FIXED_DT && !timer.done) {
         this.accum -= CONFIG.FIXED_DT;
@@ -221,9 +209,8 @@ export class CircuitService {
         const laps = timer.laps.length;
         const key = encodeKeys(this.keys);
         circuitTick(stage.route, run, timer, key);
-        this.trail?.step(car, CONFIG.FIXED_DT, density);
+        this.effects.step(CONFIG.FIXED_DT, quality);
         if (run.contact) {
-          this.imprints?.step(CONFIG.FIXED_DT, run.contact.wheels, stage.pavement);
           for (const w of run.contact.wheels) {
             if (w.hit > .08) this.audio.kerb(w.hit, w.x, w.front);
           }
@@ -264,14 +251,13 @@ export class CircuitService {
       state.skid = this.tyres.skid(run);
       state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.input, timer.elapsed / 1000);
       this.audio.update(dt, state);
-      if (this.trail && !document.hidden) this.audio.tyreNoise(this.trail.tyres, this.trail.speed);
+      this.effects.sound(this.audio, !document.hidden);
     }
     car.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, dt);
-    const contact = this.screen() === 'drive' ? this.trail : undefined;
-    if (!contact) this.spray?.advance(dt);
-    this.spray?.draw();
-    this.suspension?.update(dt, contact);
-    if (run.contact) this.tread.draw(car, run.contact);
+    const driving = this.screen() === 'drive';
+    this.effects.draw(dt, driving);
+    const contact = driving ? this.effects.trail : undefined;
+    this.suspension?.update();
     this.rider?.update(car.roll, car.speed, car.braking, dt);
     if (headlamps !== undefined) updateTownHeadlights(car, null, headlamps);
     updateNeon(car, dt, this.wheelSurface);
@@ -294,15 +280,8 @@ export class CircuitService {
   }
 
   private clear(): void {
-    this.tread.reset();
-    this.imprints?.reset();
-    this.imprints?.mesh.removeFromParent();
-    if (this.trail) {
-      this.audio.tyreNoise([], 0);
-      this.trail.spray.reset();
-      this.trail.spray.group.removeFromParent();
-      this.trail = undefined;
-    }
+    this.effects.sound(this.audio, false);
+    this.effects.reset();
     this.rider?.dispose();
     this.rider = undefined;
     this.suspension = undefined;

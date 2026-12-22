@@ -344,6 +344,7 @@ describe('StreetTraffic population admission', () => {
     const traffic = new StreetTraffic({
       graph, cars, scene, inView: (x: number, z: number): boolean => inView(x, z, 12),
       graphics: { spawnCamera, inView },
+      city: { collideBuildings: () => null, isOnRoad: () => true },
       vehicleFactory: { randomTrafficType: () => type },
       sensors: { neighbors: cops, fillNeighbors: () => undefined },
       spawner: {
@@ -402,6 +403,7 @@ describe('StreetTraffic population admission', () => {
     expect(cars[0]).toBe(parked);
     expect(parked.mesh.visible).toBeTrue();
     expect(parked.syncMesh).toHaveBeenCalled();
+    expect(parked.suspension?.wheels.every(wheel => wheel.normalForce > 0)).toBeTrue();
   });
 
   it('prepares one extra offscreen car for a drive camera turn when slots are free', () => {

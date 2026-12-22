@@ -8,6 +8,8 @@ description: >-
 
 # Lugar real
 
+Read [ARTE](../arte/SKILL.md) before designing a place. Use local evidence for the skyline, vegetation and architecture. Apply the shared Anime finish across the route and its transitions.
+
 Every real place uses the same technique. The owner chooses the place; the data comes from open sources; the game draws it with the shared systems. Plan: second-brain `1-projects/felony-grid/architecture/blockchain-plan-v4.1-final/20-real-places.md`. When a new place teaches a lesson, add it here in the same task.
 
 For edits to existing roads as well as new imports, follow [street synchronization](../urbanismo/SKILL.md#synchronize-the-street-network-in-felony-grid). Check the regenerated place packs, physical barrier positions, lane connections and heights at tile seams against the server worker. Keep decorative data out of shared packs when it has no gameplay effect.

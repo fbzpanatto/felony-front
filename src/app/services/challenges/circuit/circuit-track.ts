@@ -7,6 +7,7 @@ import { railCellKey } from '../../places/real-road/road-rails';
 import type { Course, Point } from '../course';
 import { mountainOrigin } from '../mountain/campos-data';
 import { Ground, surfaceAt, terrainHeight, type CircuitPack } from './circuit-pack';
+import type { SuspensionPhysics } from '../../suspension-physics';
 import { TyreContact } from '../tyre-contact';
 import { apronWidths, edgeDistances, kerbHeight, kerbProfile, kerbSections, STRIPE_LENGTH } from './circuit-kerbs';
 
@@ -197,7 +198,7 @@ export function circuitRoute(pack: CircuitPack) {
     return { km: road.along / 1000, altitude: altitude(road.height), grade: road.grade * 100 };
   }
 
-  const createContact = (car: Vehicle) => new TyreContact(car, surfaceSample);
+  const createContact = (car: Vehicle, suspension?: SuspensionPhysics) => new TyreContact(car, surfaceSample, { suspension });
   return { pack, track, pit, kerbs, rails, course, heights, surfaceSample, support, createContact, collide, telemetry, terrain, gutterProbe: undefined };
 }
 

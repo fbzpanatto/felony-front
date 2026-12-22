@@ -55,15 +55,18 @@
 .claude/*
 !.claude/skills/
 .claude/skills/*
+!.claude/skills/arte
 !.claude/skills/rodar-deploy/
 !.claude/skills/car-rig/
 !.claude/skills/building-rig/
 !.claude/skills/lugar-real
 !.claude/skills/urbanismo
 !.claude/skills/otimizar
+!.claude/skills/unificar-ruas
 .agents/*
 !.agents/skills/
 .agents/skills/*
+!.agents/skills/arte/
 !.agents/skills/rodar-deploy/
 !.agents/skills/car-rig/
 !.agents/skills/instalar-glb/
@@ -72,6 +75,7 @@
 !.agents/skills/lugar-real/
 !.agents/skills/urbanismo/
 !.agents/skills/otimizar/
+!.agents/skills/unificar-ruas/
 
 # Historical composite includes an external photograph without redistribution permission.
 /docs/vehicle-production/evidence/compact89/2026-11-11/reference-before-after.png

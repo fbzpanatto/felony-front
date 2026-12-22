@@ -227,6 +227,7 @@ export class GameLoopService extends GameSession {
     this.graphics.mat['beam'].opacity = .27 * level;
     const pose = this.player.mesh?.position;
     updateTownHeadlights(this.player, pose && this.city.town?.at(pose.x, pose.z), level);
+    this.driving.drawTyres(dt);
     updateNeon(this.player, dt, this.driving.wheelSurface);
     this.graphics.updateFx(dt);
 

@@ -1,5 +1,5 @@
 import { townAsphalt, type AsphaltAnchor } from './town-asphalt';
-import type { TownAccess } from './town-access';
+import type { WalkAccess } from '../real-road/road-border';
 import { roadView } from '../real-road/road-view';
 import { forkMarkings } from './town-fork';
 import * as THREE from 'three';
@@ -9,7 +9,7 @@ import type { TownRoad } from './town-road';
 
 const { asphalt } = pavementTones;
 
-export function* townPavement(group: THREE.Group, road: TownRoad, support: TownDeck, summit: AsphaltAnchor, access?: TownAccess, paving?: THREE.MeshStandardMaterial) {
+export function* townPavement(group: THREE.Group, road: TownRoad, support: TownDeck, summit: AsphaltAnchor, access?: WalkAccess, paving?: THREE.MeshStandardMaterial) {
   if (!road.spans.length) return [];
   const meshes = yield* townPavementMeshes(road,support,access);
   const material = townAsphalt(meshes[0].material, summit, paving);
@@ -33,7 +33,7 @@ function clipped(road: TownRoad, p: { x: number; z: number }, cx: number, cz: nu
   return inside;
 }
 
-export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: TownAccess) {
+export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: WalkAccess) {
   const meshes = [yield* pavementSteps(road, road.spans, road.skipEdge, { ...road, access })];
   yield;
   const fork = forkMarkings(road.forks, road.level);
@@ -41,7 +41,7 @@ export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: 
   const vertices: number[] = [], indices: number[] = [], colors: number[] = [];
   for (const { p, radius } of road.caps.values()) {
     const base = vertices.length / 3;
-    vertices.push(p.x, road.level(p.x,p.z), p.z);
+    vertices.push(p.x, road.level(p.x,p.z,p.y), p.z);
     asphalt.toArray(colors, colors.length);
     const rings = Math.ceil(radius / 1.25);
     for (let ring = 1; ring <= rings; ring++) {
@@ -51,7 +51,7 @@ export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: 
         const reach = clipped(road, p, Math.cos(angle), Math.sin(angle), radius * ring/rings);
         const x = p.x + reach * Math.cos(angle);
         const z = p.z + reach * Math.sin(angle);
-        vertices.push(x,road.level(x,z),z);
+        vertices.push(x,road.level(x,z,p.y),z);
         asphalt.toArray(colors, colors.length);
         const a = start+i, b = start+(i+1)%32;
         if (ring === 1) indices.push(base,b,a);

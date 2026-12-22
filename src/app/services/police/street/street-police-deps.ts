@@ -4,6 +4,7 @@ import type { Vehicle } from '../../../models/vehicle';
 import type { VehicleEngineEffects } from '../../../models/vehicle-visuals';
 import type { AudioService } from '../../audio.service';
 import type { StreetSignalsApi } from '../../city/street-signals';
+import type { CityService } from '../../city.service';
 import type { WorldHitCity } from '../../game/world-hit';
 import type { GraphicsService } from '../../graphics.service';
 import type { StreetLaneGraph } from '../../traffic/street/lane-graph';
@@ -19,7 +20,7 @@ export interface StreetPoliceDeps {
   readonly signals?: StreetSignalsApi;
   readonly cops: Vehicle[];
   readonly pool: Vehicle[];
-  readonly city: WorldHitCity;
+  readonly city: WorldHitCity & Partial<Pick<CityService, 'tyres'>>;
   readonly graphics: Partial<Pick<GraphicsService, 'debris'>> & VehicleEngineEffects & Pick<GraphicsService, 'sparks' | 'explosion'>;
   readonly audio: Pick<AudioService, 'explosion'> & Partial<Pick<AudioService, 'horn'>>;
   readonly vehicleFactory: Pick<VehicleFactoryService, 'createMesh' | 'attachCivilianSiren' | 'lampMatTail' | 'lampMatBrake'>;

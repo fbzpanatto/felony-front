@@ -39,6 +39,36 @@ export function widenTurns(connections: ReadonlyMap<number, Approach[]>, edge: n
   }
 }
 
+const widthAt = (s: Approach, node: number) => s.a === node ? s.radius : s.endRadius;
+
+/** Eases a street that starts at `node` out of a road `reach` wide, down to its own width. */
+export function easeFrom(connections: ReadonlyMap<number, Approach[]>, node: number, first: Approach, reach: number) {
+  const own = widthAt(first, node), extra = reach - own, run = Math.min(8 * extra, 60);
+  if (extra < .05) return;
+  // Past its own width it keeps falling, for a street that narrows again on the way.
+  const width = (d: number) => own + extra * (1 - MathUtils.smoothstep(d, 0, run)) - Math.max(0, d - run) / 8;
+  let span = first, from = node, distance = 0;
+  while (width(distance) > Math.min(span.radius, span.endRadius)) {
+    const forward = span.a === from, start = distance;
+    distance += 1 / Math.sqrt(span.invLengthSq);
+    span.radius = Math.max(span.radius, width(forward ? start : distance));
+    span.endRadius = Math.max(span.endRadius, width(forward ? distance : start));
+    from = forward ? span.b : span.a;
+    const links = connections.get(from)!;
+    if (links.length !== 2) break;
+    span = links[0] === span ? links[1] : links[0];
+  }
+}
+
+/** A sudden change of width folds the kerb, and past the end of a wide avenue leaves none. */
+export function easeWidths(connections: ReadonlyMap<number, Approach[]>) {
+  const steps = [...connections].filter(([, arms]) => arms.length === 2).flatMap(([node, [a, b]]) => {
+    const gap = widthAt(a, node) - widthAt(b, node);
+    return Math.abs(gap) < .2 ? [] : [{ node, arm: gap < 0 ? a : b, reach: Math.max(widthAt(a, node), widthAt(b, node)) }];
+  });
+  for (const { node, arm, reach } of steps) easeFrom(connections, node, arm, reach);
+}
+
 // Keep the paired approaches together until there is room for a rounded median.
 export function taperSplits(connections: ReadonlyMap<number, Approach[]>, roads: TownManifest['roads']) {
   for (const [node, arms] of connections) {

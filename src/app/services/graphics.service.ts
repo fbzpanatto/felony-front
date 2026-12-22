@@ -465,7 +465,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
 
   driftMarks(car: Vehicle, surfaceAt: WheelSurfaceAt, shown?: THREE.Group): void {
     if (!car.drifting) return this.fx.endWheelMarks();
-    this.fx.wheelMarks(shown?.position.x ?? car.pos.x, shown?.position.z ?? car.pos.y, shown ? renderedYaw(shown) : car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt);
+    this.fx.wheelMarks(shown?.position.x ?? car.pos.x, shown?.position.z ?? car.pos.y, shown ? renderedYaw(shown) : car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt, car.suspension);
   }
 
   addShake(v: number) {
