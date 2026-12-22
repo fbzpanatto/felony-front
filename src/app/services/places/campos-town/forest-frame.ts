@@ -13,6 +13,7 @@ import { facingTriangles } from './lod-facing';
 import { terrainBlockSteps, type TerrainBlocks } from './lod-terrain';
 import { transitionPlanner } from './lod-transition';
 
+const INK_HOLD = 30;
 const frames = new WeakMap<T.Scene, ForestFrame>();
 const bySize = (a: Plant, b: Plant) => a.distance / a.size - b.distance / b.size;
 
@@ -59,6 +60,8 @@ class ForestFrame {
   private ground?: ForestInstances;
   private cards?: ForestInstances;
   private readonly printed: Plant[] = [];
+  private inked = new Map<string, { ink: boolean; age: number }>();
+  private nextInked = new Map<string, { ink: boolean; age: number }>();
   allowance = 0;
   private budget = 0;
   private highwayOnly = true;
@@ -193,6 +196,8 @@ class ForestFrame {
     const result = this.plan(plants, this.costs, Math.max(0, Math.min(budget, TREE_BUDGET)), true,
       (plant, level) => this.facing(plant, camera, this.offset, level), keepsVisibleDetail(camera), camera instanceof MountainCamera);
     let spare = result.budget;
+    // Outlined trees claim the spare first and every tree holds its form for INK_HOLD frames, or budget swings make edge trees blink.
+    plants.sort((a, b) => Number(this.inked.get(b.key)?.ink ?? false) - Number(this.inked.get(a.key)?.ink ?? false));
     for (const list of [plants, result.transitions]) {
       for (const plant of list) {
         if (plant.level < 0) continue;
@@ -208,7 +213,10 @@ class ForestFrame {
         const faces = plant.facing?.[plant.level];
         const original = faces ? faces.length / 3 : this.costs[plant.model][plant.level];
         const extra = this.ink.costs[plant.model][plant.level] - original;
-        if (extra > spare) {
+        const held = this.inked.get(plant.key);
+        const ink = held && held.age < INK_HOLD ? held.ink : extra <= spare;
+        if (list === plants) this.nextInked.set(plant.key, { ink, age: held?.ink === ink ? held.age + 1 : 0 });
+        if (!ink) {
           this.printed.push(plant);
           spare += original - 2;
           continue;
@@ -217,6 +225,8 @@ class ForestFrame {
         this.ink.add(plant);
       }
     }
+    [this.inked, this.nextInked] = [this.nextInked, this.inked];
+    this.nextInked.clear();
     this.groundCover();
     this.ink?.finish();
     this.draw(this.solid, reuse);
