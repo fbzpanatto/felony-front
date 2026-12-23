@@ -209,7 +209,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.shadowViewMoved = false;
     const drawStart = perfBegin();
     const pixelArt = this.post.enabled && this.post.pixelArt();
-    this.chunkViewCull.hide(this.scene, this.activeCamera, this.activeCamera === this.camThirdPerson ? undefined : this.camFocus, pixelArt, anime);
+    this.chunkViewCull.hide(this.scene, this.activeCamera, this.chaseView ? undefined : this.camFocus, pixelArt, anime);
     try {
       const focus = vehicle?.mesh.position ?? this.camFocus;
       const distance = !vehicle && subject ? subject.mesh.position.distanceToSquared(focus) : 0;
@@ -305,18 +305,18 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   }
 
   updatePlayerMarker(dt: number, visible: boolean, x: number, topY: number, z: number): void {
-    const third = this.activeCamera === this.camThirdPerson;
+    const third = this.chaseView;
     const show = visible && (!third || this.gameState.thirdPersonMarker());
     this.playerMarker.update(this.scene, dt, show, x, topY, z, third ? 7 : this.camD * this.userZoomMult);
   }
 
-  updateCamera(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle = 0, py = 0, shadowGroundY = 0, menu = false) {
+  updateCamera(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle = 0, py = 0, shadowGroundY = 0, menu = false, car?: Vehicle) {
     if (this.floatingOrigin && followOrigin(renderOrigin, px, pz)) this.rebase();
-    this.followPlayer(dt, px, pz, vx, vz, onFoot, angle, py, shadowGroundY, menu);
+    this.followPlayer(dt, px, pz, vx, vz, onFoot, angle, py, shadowGroundY, menu, car);
 
     const mode = shadowMode();
     const shadowView = this.activeCamera === this.camIso ||
-      (mode === 'fixed' && this.activeCamera !== this.camThirdPerson) ? this.camIso : undefined;
+      (mode === 'fixed' && !this.chaseView) ? this.camIso : undefined;
     const direction = mode === 'dynamic' || mode === 'hybrid' ? this._sunDir : PILOT_SUN_DIR;
     if (this.sunShadow.update(this.sun, this.renderer, direction, px, pz, shadowView, shadowGroundY, mode === 'dynamic')) {
       this.shadowViewMoved = true;
