@@ -1,17 +1,17 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
-import { CONFIG, VEHICLE_SPECS } from '../models/constants';
+import { CONFIG } from '../models/constants';
 import { GameStateService } from './game-state.service';
 import { clamp } from '../models/utils';
 import type { Vehicle } from '../models/vehicle';
-import type { VehicleControls } from '../models/vehicle-physics';
 import type { VehicleType } from '../models/types';
 import { loadMusicSamples, musicStepSeconds, playMusicStep } from './audio/music';
-import { EngineInstruments } from './audio/engine-instruments';
 import { ProceduralEngine, supportsProceduralEngine, type ProceduralEngineTelemetry } from './audio/procedural-engine';
 import { PursuitAmbience } from './audio/pursuit-ambience';
 import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playKerb, playExplosion, playNitroBurst, playTapeSnap, playWhoosh } from './audio/sfx';
 import { playTrafficHorn, playVehicleHorn } from './audio/vehicle-horn';
 import { RallyCrowd, type CrowdSound } from './audio/rally-crowd';
+import type { Powertrain } from './powertrain-physics';
+import { PowertrainService } from './powertrain.service';
 import { TyreNoise, type TyreSound } from './audio/tyre-noise';
 
 export interface AudioState {
@@ -316,26 +316,24 @@ export class AudioService {
     playExplosion(this.ctx!, this.master!, this.noiseBuf);
   }
 
-  private readonly instruments = inject(EngineInstruments);
+  private readonly instruments = inject(PowertrainService);
   private readonly engineTelemetry: ProceduralEngineTelemetry = {
-    id: '', vehicle: 'charger69', speed: 0, rpm: 0, load: 0, forwardSpeedScale: 1, simulationSeconds: 0, throttle: 0, brake: 0, braking: false,
+    id: '', vehicle: 'charger69', rpm: 0, load: 0, simulationSeconds: 0,
   };
 
-  vehicleTelemetry(player: Vehicle, input: VehicleControls, elapsed: number): ProceduralEngineTelemetry | undefined {
+  vehicleTelemetry(player: Vehicle, powertrain: Powertrain, elapsed: number): ProceduralEngineTelemetry | undefined {
     if (!player.alive || !supportsProceduralEngine(player.type)) {
-      this.instruments.reset();
+      this.instruments.show();
       return undefined;
     }
     const sample = this.engineTelemetry;
     sample.id = player.id;
     sample.vehicle = player.type;
-    sample.speed = player.speed;
-    sample.forwardSpeedScale = player.spec.maxSpeed / VEHICLE_SPECS[player.type].maxSpeed;
     sample.simulationSeconds = elapsed;
-    sample.throttle = input.throttle;
-    sample.brake = input.brake;
-    sample.braking = player.braking;
-    this.instruments.update(sample);
+    const transmission = powertrain.mount(player);
+    sample.rpm = transmission.rpm;
+    sample.load = transmission.load;
+    this.instruments.show(transmission);
     return sample;
   }
 

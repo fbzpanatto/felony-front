@@ -120,7 +120,7 @@ export class HudPublisher {
     ac.skid = this.driving.tyreAudio(ac.driving && !this.gameState.isShopOpen() && !this.gameState.isGameOver());
     ac.boosting = this.driving.boosting;
     ac.proceduralEngine = ac.driving && !this.gameState.isShopOpen() && !this.gameState.isGameOver()
-      ? this.audio.vehicleTelemetry(player, this.driving.input, this.host.elapsed) : undefined;
+      ? this.audio.vehicleTelemetry(player, this.driving.powertrain, this.host.elapsed) : undefined;
     this.audio.update(dt, ac);
   }
 
@@ -172,9 +172,7 @@ export class HudPublisher {
       : speed;
     this.dialVehicle = dialVehicle;
     hs.speed = speed;
-    hs.gear = onFoot
-      ? 'PÉ'
-      : (this.driving.boosting ? 'N2O' : (player.drifting ? 'DRIFT' : (player.speed < -0.5 ? 'R' : (stealthMode ? 'LIM' : 'D'))));
+    hs.gear = onFoot ? 'PÉ' : this.driving.boosting ? 'N2O' : 'D';
     hs.heat = this.waves.heat;
     hs.copState = this.police.leadState;
     hs.driftState = onFoot ? 'off' : player.driftSpinT > 0 ? 'spin' : player.drifting ? 'on' : 'off';

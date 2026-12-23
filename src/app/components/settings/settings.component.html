@@ -88,12 +88,42 @@
 
       </div>
       } @else {
-        <section id="controls-panel" role="tabpanel" aria-labelledby="controls-tab">
-          <dl class="controls-list">
-            @for (control of controls; track control.action) {
-              <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
-            }
-          </dl>
+        <section id="controls-panel" role="tabpanel" aria-labelledby="controls-tab" class="preferences-panel">
+          <div class="settings-section">
+            <h2 class="section-title">CÂMBIO</h2>
+            <button type="button" class="setting-row"
+                    [class.on]="gameState.manualGearbox()"
+                    [attr.aria-pressed]="gameState.manualGearbox()"
+                    (click)="gameState.setManualGearbox(!gameState.manualGearbox())">
+              <span class="row-text">
+                <span class="row-name">CÂMBIO MANUAL</span>
+                <span class="row-desc">Você troca as marchas: {{ keyLabel(controls.bindings().gearUp) }} sobe, {{ keyLabel(controls.bindings().gearDown) }} reduz. Reduzir segura o carro com o freio motor; marcha alta demais perde força.</span>
+              </span>
+              <span class="toggle" [class.on]="gameState.manualGearbox()"><span class="knob"></span></span>
+            </button>
+          </div>
+          <div class="settings-section">
+            <h2 class="section-title">TECLAS</h2>
+            <p class="row-desc">Clique numa tecla e aperte a nova. Esc cancela.</p>
+            <dl class="controls-list">
+              @for (action of actions; track action) {
+                <div>
+                  <dt>
+                    <button type="button" class="rebind" [class.waiting]="waiting() === action"
+                            [attr.aria-label]="'Trocar tecla: ' + labels[action]"
+                            (click)="waiting.set(waiting() === action ? null : action)">
+                      <kbd>{{ waiting() === action ? '…' : keyLabel(controls.bindings()[action]) }}</kbd>
+                    </button>
+                  </dt>
+                  <dd>{{ labels[action] }}</dd>
+                </div>
+              }
+              @for (control of fixedControls; track control.action) {
+                <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
+              }
+            </dl>
+            <button type="button" class="reset-btn" (click)="controls.resetDefaults(); waiting.set(null)">REDEFINIR CONTROLES PADRÃO</button>
+          </div>
         </section>
       }
     </div>

@@ -140,8 +140,6 @@ Scripts live in subfolders of `tools/perf/`: `benchmarks/` (session, drive, prof
 | `city.cjs` | Inventory of the scenario by material (batches/instances/vertices per chunk), instances per chunk with the quadrant builders, facade height, **the layer-overlap invariant** (building×tree, building×reserved surface, prop×facade, with the offending pieces named) and **occlusion of the player by real facade boxes** (camera→car ray against world-space AABBs, extracted vertex by vertex), frame cost (with `buildChunk` p95), and screenshots into `tools/perf/out/` |
 | `ab-city-batches.cjs` | A/B of the cost per city batch and per instance: hides batches (or instances) at runtime with the car parked, so only visibility changes — that is the ceiling for consolidating material lots |
 | `test-probe-*.cjs` | Headless tests for the probe itself |
-| `test-engine-audio.cjs` | A/B of the player engine sound: runs the new model (`models/engine-audio.ts`) against the old engine transcribed from 533e9c6 over the same driving trace — per-frame note jumps, shift depth, frozen-state frames, throttle response, idle, determinism, allocation |
-| `ab-engine-sound.cjs` | Same A/B but in the real game (headless Chrome): re-injects the old engine into the live audio graph, samples the automation that reaches the AudioParams, measures the real output RMS and the per-frame CPU cost, and records the audio of both phases into `tools/perf/out/` |
 
 The probe tests need a CommonJS bundle of the probe:
 
@@ -151,14 +149,6 @@ node tools/perf/probes/test-probe-json.cjs
 node tools/perf/probes/test-probe-gap-work.cjs
 node tools/perf/probes/test-probe-phases.cjs
 node tools/perf/probes/test-probe-basic.cjs
-```
-
-The engine-sound test needs a CommonJS bundle of the engine model (the browser A/B does not — it drives the real game):
-
-```bash
-npx esbuild src/app/models/engine-audio.ts --bundle --format=cjs --platform=node --outfile=tools/perf/audio/engine-audio.cjs
-node --expose-gc tools/perf/audio/test-engine-audio.cjs     # pure model, 19 checks
-node tools/perf/audio/ab-engine-sound.cjs [seconds]         # real game + recording in tools/perf/out/
 ```
 
 Caveats: the scripts assume Chrome at `google-chrome` on Linux and set `__NV_PRIME_RENDER_OFFLOAD` / `__VK_LAYER_NV_optimus` so measurements land on the discrete GPU — adjust or drop those on other setups. They are diagnostic only; nothing in the game imports them. Each of them kills its own Chrome tree at the end (`pkill -f` on the profile directory): orphaned renderer/GPU Chromes keep burning CPU and once turned into a 4.4 to 8.2 ms variance on the same scene.

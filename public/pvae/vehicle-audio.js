@@ -1,12 +1,11 @@
 // @ts-check
-/** @typedef {import('../../src/app/models/engine-audio').EngineVoiceId} EngineVoiceId */
 /** @typedef {import('../../src/app/services/audio/virtual-transmission').VirtualTransmissionProfile} Transmission */
 /** @typedef {readonly [number, number]} Pair */
 /** @typedef {{ softWidth: number, hardWidth: number, events: readonly (readonly [number, 0 | 1, number])[],
  * response: readonly [intakeRpm: number, intakeGain: number, decayMs: number],
  * delays: Pair, pipes: readonly [number, number, number], intake: Pair, pulseBalance: number, exhaustBalance: number,
  * turbo: number, boostRpm?: Pair, turbine?: readonly [peakHz: number, ventGain: number, flutterHz: number], bass?: number, supercharger: number, blowerCycles: number, gearMeshCycles?: number, overrunPop?: { gain: number, tail: readonly Pair[] }, maxRpm?: number }} Timbre */
-/** @typedef {{ voice: EngineVoiceId } & ({ transmission: Transmission, timbre: Timbre } | { transmission?: never, timbre?: never })} VehicleAudio */
+/** @typedef {{ voice: string } & ({ transmission: Transmission, timbre: Timbre } | { transmission?: never, timbre?: never })} VehicleAudio */
 
 const crossplaneEvents = /** @type {const} */ ([
   [0, 0, 1], [90, 1, 0.91], [180, 1, 1.04], [270, 0, 0.95],

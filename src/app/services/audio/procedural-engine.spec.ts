@@ -2,8 +2,7 @@ import { ProceduralEngine, type ProceduralEngineTelemetry } from './procedural-e
 
 describe('ProceduralEngine recovery', () => {
   const sample: ProceduralEngineTelemetry = {
-    id: 'player', vehicle: 'ronin', rpm: 2400, load: 0.6, speed: 15, simulationSeconds: 1,
-    forwardSpeedScale: 1, throttle: 0.6, brake: 0, braking: false,
+    id: 'player', vehicle: 'ronin', rpm: 2400, load: 0.6, simulationSeconds: 1,
   };
 
   function setup() {

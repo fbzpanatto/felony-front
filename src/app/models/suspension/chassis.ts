@@ -6,6 +6,9 @@ import type { WheelDynamics } from './wheel-dynamics';
 import { AxleTraction } from './axle-traction';
 import { WheelSuspension } from './wheel';
 
+/** Share of the pitch load the springs carry; the anti-dive links take the rest straight to the tyres. */
+const SPRUNG_PITCH = .55;
+
 export interface MountPoint { x: number; z: number; r: number; front: boolean; w: number }
 
 export class ChassisSuspension {
@@ -99,8 +102,9 @@ export class ChassisSuspension {
     const steps = Math.ceil(duration * 480);
     const h = duration / steps;
     const height = spec.hgt * .38 * (spec.suspensionTuning?.heightScale ?? 1);
-    const pitchLoad = clamp(this.longitudinal, -17, 17) * height * spec.mass * 1000 * .55 / car.wheelbase;
+    const pitchLoad = clamp(this.longitudinal, -17, 17) * height * spec.mass * 1000 / car.wheelbase;
     const lateral = spec.cls === 'bike' ? 0 : clamp(this.lateral, -17, 17);
+    const links = car.role === 'player' && !car.drifting ? 1 - SPRUNG_PITCH : 0;
     let heave = 0, pitch = 0, roll = 0;
     vibration.heave = vibration.pitch = vibration.roll = 0;
     for (const c of corners) {
@@ -108,8 +112,11 @@ export class ChassisSuspension {
       if (this.spec !== spec) wheel.setup = cornerSetup(car.type, spec, front, count);
       if (this.airborne || this.landing) wheel.land(this.landing);
       const sideLoad = lateral * height * wheel.setup.sprung / Math.max(.8, 2 * Math.abs(c.x));
-      const load = (front ? -1 : 1) * pitchLoad / count - Math.sign(c.x) * sideLoad;
-      this.dynamics.advance(wheel, steps, h, clamp(load, -.8 * wheel.setup.staticLoad, .8 * wheel.setup.staticLoad));
+      const pitching = (front ? -1 : 1) * pitchLoad / count;
+      const limit = .8 * wheel.setup.staticLoad;
+      const load = clamp(SPRUNG_PITCH * pitching - Math.sign(c.x) * sideLoad, -limit, limit);
+      const linked = clamp(links * pitching, -limit - load, limit - load);
+      this.dynamics.advance(wheel, steps, h, load, linked);
       heave += wheel.body * c.height;
       pitch -= wheel.body * c.grade;
       roll += wheel.body * c.bank;

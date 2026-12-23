@@ -90,8 +90,6 @@ yarn-error.log
 # Artefatos de medição (gerados localmente; ver README §Performance)
 /tools/perf/probe.cjs
 /tools/perf/probes/probe.cjs
-/tools/perf/engine-audio.cjs
-/tools/perf/audio/engine-audio.cjs
 /tools/perf/out/
 
 # IDEs and editors

@@ -19,6 +19,10 @@ export interface VehicleControls {
   throttle: number;
   brake: number;
   reverseThrottle?: number;
+  /** Share of the drive a hand-picked gear delivers (limiter, tall gear); absent = automatic. */
+  gearDrive?: number;
+  /** Deceleration of the engine turned by the driven wheels, m/s². */
+  engineBrake?: number;
   steer: number;
   handbrake: boolean;
   selfAlign?: boolean;
@@ -92,6 +96,15 @@ export class VehiclePhysics {
   private driftChar(vehicle: Vehicle): { spinSlip: number; angle: number; kick: number } {
     return driftCharacter(vehicle.spec.driftGrip || CONFIG.GRIP_DRIFT, CONFIG.VEHICLES[vehicle.type]?.driftGrip ?? vehicle.spec.driftGrip);
   }
+  /** One tyre has one grip budget: braking and cornering split it instead of each taking all of it. */
+  private shareTyre(vehicle: Vehicle, ctl: VehicleControls, surfaceGrip: number): number {
+    this.longitudinal.brakeShare = 1;
+    if (vehicle.role !== 'player' || vehicle.drifting || vehicle.speed <= 2 || !ctl.brake) return 1;
+    const lateral = vehicle.speed ** 2 / vehicle.wheelbase * Math.abs(Math.tan(vehicle.steer));
+    const corner = clamp(lateral / Math.max(.001, (vehicle.spec.maxLateralG || 0.8) * surfaceGrip * 9.81), 0, 1);
+    return this.longitudinal.brakeShare = 1 / Math.max(1, Math.hypot(clamp(ctl.brake, 0, 1), corner));
+  }
+
   public resetDrift(): void {
     this.load.reset();
     this.steeringYawRate = 0;
@@ -225,9 +238,11 @@ export class VehiclePhysics {
     this.driftContact.step(dt);
     const driftHb = ctl.handbrake && road?.rearGrip !== 0 && vehicle.usesDriftBrake && !this.driftContact.blocked;
     const before = vehicle.speed;
+    const tyreShare = this.shareTyre(vehicle, ctl, surfaceGrip);
     const accelReal = this.longitudinal.step(vehicle, dt, ctl, grade, offroad, surfaceGrip, driftHb, adapter?.random ?? Math.random, road);
 
-    vehicle.driftThrottle += clamp(ctl.throttle - vehicle.driftThrottle, -dt / CONFIG.DRIFT_THROTTLE_RAMP, dt / CONFIG.DRIFT_THROTTLE_RAMP);
+    const pull = ctl.throttle * (ctl.gearDrive ?? 1);
+    vehicle.driftThrottle += clamp(pull - vehicle.driftThrottle, -dt / CONFIG.DRIFT_THROTTLE_RAMP, dt / CONFIG.DRIFT_THROTTLE_RAMP);
 
     const transfer = S.cls === 'car'
       && vehicle.driftSpinT <= 0 && vehicle.traumaTimer <= 0 && vehicle.speed > 2 && dt > 0;
@@ -244,7 +259,7 @@ export class VehiclePhysics {
     if (vAbs > 2.0) {
       // O pneu já está DENTRO do spec (é uma peça como motor/freio). Misturar
       // um multiplicador extra aqui aplicaria o pneu duas vezes.
-      const maxG = (S.maxLateralG || 0.80) * surfaceGrip;
+      const maxG = (S.maxLateralG || 0.80) * surfaceGrip * tyreShare;
       const support = Math.sign(rawYaw * vehicle.speed) * bankForce;
       const lateralLimit = Math.max(.001, maxG * 9.81 + support);
       const maxYaw = lateralLimit * frontBalance / vAbs;
@@ -326,7 +341,7 @@ export class VehiclePhysics {
     const driftThrottle = vehicle.driftThrottle;
     const poweredRear = vehicle.role === 'player' && S.cls === 'car' && S.drivetrain !== 'fwd'
       && !driftHb && vehicle.driftKickT <= 0 && wasDrifting;
-    const pedal = poweredRear ? 0.65 * driftThrottle + 0.35 * ctl.throttle : ctl.throttle;
+    const pedal = poweredRear ? 0.65 * driftThrottle + 0.35 * pull : pull;
     const driveShare = S.drivetrain === 'awd' ? 0.5 : 1;
     const throttleCarry = poweredRear ? 1 - (1 - pedal) ** differentialCarry(lock, driveShare) : wasDrifting ? pedal : 0;
     const regain = poweredRear ? clamp(1 + CONFIG.DRIFT_REGAIN_LOAD * (0.2 - 4 * Math.max(0, frontShift)), 0.5, 1.5) : 1;

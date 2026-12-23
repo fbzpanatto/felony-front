@@ -309,21 +309,21 @@ export class ChallengeService {
     this.graphics.mountainCameraFollow.update(enabled => !enabled);
   }
 
-  key(event: KeyboardEvent, pressed: boolean): void {
+  key(event: KeyboardEvent, pressed: boolean, code = event.code): void {
     if (this.screen() !== 'drive') return;
-    if (event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (pressed && !event.repeat) this.toggleCameraExperiment();
       return;
     }
-    if (event.code === 'KeyN' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (code === 'KeyN' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (pressed && !event.repeat && this.run) cycleNeon(this.run.car);
       return;
     }
-    const nitro = event.code === 'ShiftLeft' || event.code === 'ShiftRight';
-    if (nitro || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space'].includes(event.code)) {
-      if (event.target instanceof HTMLButtonElement && event.code === 'Space') return;
+    const nitro = code === 'ShiftLeft' || code === 'ShiftRight';
+    if (nitro || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'KeyX', 'KeyZ'].includes(code)) {
+      if (event.target instanceof HTMLButtonElement && code === 'Space') return;
       event.preventDefault();
-      this.keys[event.code] = pressed;
+      this.keys[code] = pressed;
     }
   }
 
@@ -341,7 +341,7 @@ export class ChallengeService {
           this.count.set(Math.max(0, Math.ceil(this.countdown)));
           continue;
         }
-        const key = encodeKeys(this.keys);
+        const key = encodeKeys(this.keys, run.throttle.manual);
         run.tick(key);
         if (run.rally?.snap) {
           this.audio.tapeSnap(run.rally.snap, run.rally.snapSide);
@@ -366,7 +366,7 @@ export class ChallengeService {
       this.remaining.set(attempt.remaining);
       this.hp.set(car.hp);
       this.speed.set(car.groundSpeed());
-      this.gear.set(controls.boosting ? 'N2O' : car.drifting ? 'DRIFT' : car.speed < -0.5 ? 'R' : 'D');
+      this.gear.set(controls.boosting ? 'N2O' : 'D');
       this.driftState.set(car.driftSpinT > 0 ? 'spin' : car.drifting ? 'on' : 'off');
       this.driftRatio.set(Math.max(-1, Math.min(1, car.slipAngle / car.driftSpinSlip)));
       this.degrees.set(Math.round(Math.abs(car.slipAngle) * 180 / Math.PI));
@@ -394,7 +394,7 @@ export class ChallengeService {
       state.boosting = controls.boosting;
       state.speed = car.speed;
       state.skid = this.tyres.skid(run);
-      state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.input, attempt.time);
+      state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.powertrain, attempt.time);
       this.audio.update(dt, state);
     }
     const driving = this.screen() === 'drive' && !document.hidden;

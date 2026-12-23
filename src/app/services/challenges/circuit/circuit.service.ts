@@ -28,7 +28,7 @@ import { CircuitSuspension } from './circuit-suspension';
 import { LAPS, LapTimer, circuitTick, type LapRecord } from './lap-timer';
 
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
-const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'];
+const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ'];
 
 @Injectable({ providedIn: 'root' })
 export class CircuitService {
@@ -175,20 +175,20 @@ export class CircuitService {
     this.graphics.setDriveCamera(iso ? 2 : this.cameraExperiment() ? 0 : 1);
   }
 
-  key(event: KeyboardEvent, pressed: boolean): void {
+  key(event: KeyboardEvent, pressed: boolean, code = event.code): void {
     if (this.screen() !== 'drive') return;
-    if (event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (pressed && !event.repeat) this.toggleCameraExperiment();
       return;
     }
-    if (event.code === 'KeyN' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (code === 'KeyN' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (pressed && !event.repeat && this.run) cycleNeon(this.run.car);
       return;
     }
-    if (!DRIVE_KEYS.includes(event.code)) return;
-    if (event.target instanceof HTMLButtonElement && event.code === 'Space') return;
+    if (!DRIVE_KEYS.includes(code)) return;
+    if (event.target instanceof HTMLButtonElement && code === 'Space') return;
     event.preventDefault();
-    this.keys[event.code] = pressed;
+    this.keys[code] = pressed;
   }
 
   frame(dt: number, headlamps?: number): void {
@@ -206,7 +206,7 @@ export class CircuitService {
           continue;
         }
         const laps = timer.laps.length;
-        const key = encodeKeys(this.keys);
+        const key = encodeKeys(this.keys, run.throttle.manual);
         circuitTick(stage.route, run, timer, key);
         this.effects.step(CONFIG.FIXED_DT, quality, run.flight.airborne);
         this.tyres.effects.landing(run.flight.landing, this.audio, this.graphics);
@@ -234,7 +234,7 @@ export class CircuitService {
       this.graphics.setNitro(controls.boosting);
       this.hp.set(car.hp);
       this.speed.set(car.groundSpeed());
-      this.gear.set(controls.boosting ? 'N2O' : car.drifting ? 'DRIFT' : car.speed < -0.5 ? 'R' : 'D');
+      this.gear.set(controls.boosting ? 'N2O' : 'D');
       if (timer.done || !car.alive) {
         this.results.set([...timer.laps]);
         if (timer.done && timer.best !== null) this.ranking.finish(run);
@@ -249,7 +249,7 @@ export class CircuitService {
       state.boosting = controls.boosting;
       state.speed = car.speed;
       state.skid = this.tyres.skid(run);
-      state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.input, timer.elapsed / 1000);
+      state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.powertrain, timer.elapsed / 1000);
       this.audio.update(dt, state);
       this.effects.sound(this.audio, !document.hidden);
     }

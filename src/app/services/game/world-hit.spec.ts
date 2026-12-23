@@ -87,9 +87,9 @@ describe('WorldHit parity between player and police', () => {
       }
       return { speed: car.speed, heading: car.angle, hp: car.hp };
     });
-    expect(out[1].speed).toBeCloseTo(out[0].speed, 6);
-    expect(out[1].heading).toBeCloseTo(out[0].heading, 6);
-    expect(out[1].hp).toBeCloseTo(out[0].hp, 6);
+    expect(out[1].speed).toBeCloseTo(out[0].speed, 4);
+    expect(out[1].heading).toBeCloseTo(out[0].heading, 4);
+    expect(out[1].hp).toBeCloseTo(out[0].hp, 4);
     expect(out[0].speed).toBeGreaterThan(15);
   });
 

@@ -66,6 +66,7 @@ export class PlayerDriving extends DriveControls {
     const oldX = player.pos.x, oldZ = player.pos.y, oldAngle = player.angle;
     const steer = this.input.steer;
     if (player.flatTires) this.input.steer = Math.max(-1, Math.min(1, steer + player.tirePull));
+    this.engage(dt, player);
     const distance = player.step(dt, this.input, true, player.roadGrade, terrain);
     this.input.steer = steer;
     if (player.gutter?.impact) {

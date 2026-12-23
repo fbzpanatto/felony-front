@@ -3,6 +3,7 @@ import { AudioService } from '../../services/audio.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
 import { QualityLevel } from '../../models/types';
+import { CONTROL_DEFAULTS, CONTROL_LABELS, ControlAction, ControlsService, keyLabel } from '../../services/game/controls.service';
 
 interface QualityOption {
   level: QualityLevel;
@@ -26,18 +27,16 @@ interface QualityOption {
 })
 export class SettingsComponent {
   readonly tab = signal<'preferences' | 'controls'>('preferences');
-  readonly controls = [
-    { keys: ['W', 'A', 'S', 'D'], action: 'Dirigir / andar' },
+  readonly controls = inject(ControlsService);
+  readonly actions = Object.keys(CONTROL_DEFAULTS) as ControlAction[];
+  readonly labels = CONTROL_LABELS;
+  readonly keyLabel = keyLabel;
+  readonly waiting = signal<ControlAction | null>(null);
+  readonly fixedControls = [
+    { keys: ['↑', '↓', '←', '→'], action: 'Dirigir / andar (sempre ativas)' },
     { keys: ['J'], action: 'Pausar ou retomar a linha de ônibus em Capivari' },
-    { keys: ['Espaço'], action: 'Drift em carros, freio traseiro na moto, freio em ônibus e caminhões' },
-    { keys: ['Shift'], action: 'Nitro' },
-    { keys: ['E'], action: 'Entrar / sair do veículo' },
-    { keys: ['P'], action: 'Pausar' },
-    { keys: ['C'], action: 'Celular e missões' },
-    { keys: ['L'], action: 'Limitador de velocidade' },
     { keys: ['Arrastar com o botão esquerdo'], action: 'Girar a câmera' },
     { keys: ['1', '2', '3'], action: 'Câmera isométrica, em perspectiva e em terceira pessoa' },
-    { keys: ['H'], action: 'Buzina' },
   ];
   public readonly audio = inject(AudioService);
   public readonly gameState = inject(GameStateService);
@@ -64,7 +63,19 @@ export class SettingsComponent {
     this.audio.toggleMusic();
   }
 
-  @HostListener('window:keydown.escape')
+  @HostListener('window:keydown', ['$event'])
+  public onKey(event: KeyboardEvent): void {
+    const action = this.waiting();
+    if (!action) {
+      if (event.code === 'Escape') this.close();
+      return;
+    }
+    event.preventDefault();
+    if (event.code !== 'Escape' && !this.controls.canBind(event.code)) return;
+    if (event.code !== 'Escape') this.controls.rebind(action, event.code);
+    this.waiting.set(null);
+  }
+
   public close(): void {
     this.gameState.isSettingsOpen.set(false);
   }

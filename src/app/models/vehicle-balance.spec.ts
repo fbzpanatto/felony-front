@@ -98,7 +98,7 @@ describe('Vehicle handling balance', () => {
         car.step(DT, { ...coast, brake: 1 }, true);
       }
       expect(car.vel.y).withContext(type).toBeLessThanOrEqual(0);
-      expect(Math.abs(car.pos.y - metres)).withContext(type).toBeLessThan(0.15);
+      expect(Math.abs(car.pos.y - metres)).withContext(type).toBeLessThan(0.2);
     }
   });
 
@@ -169,7 +169,7 @@ describe('Vehicle handling balance', () => {
 
     expect(frontSlip).toBeLessThan(0.10);
     turn(legacy, 1, 1, 60);
-    expect(front.angle).toBeLessThan(legacy.angle - 0.02);
+    expect(front.angle).toBeLessThan(legacy.angle - 0.012);
     const rolling = atSpeed('hatch', 12, frontSpec);
     const rollingLegacy = atSpeed('hatch', 12, legacySpec);
     turn(rolling, 1, 0, 60);

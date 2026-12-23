@@ -9,14 +9,9 @@ export function supportsProceduralEngine(type: VehicleType): type is ProceduralV
 export interface ProceduralEngineTelemetry {
   id: string;
   vehicle: ProceduralVehicle;
-  speed: number;
   rpm: number;
   load: number;
-  forwardSpeedScale: number;
   simulationSeconds: number;
-  throttle: number;
-  brake: number;
-  braking: boolean;
 }
 
 const FADE = 0.025;

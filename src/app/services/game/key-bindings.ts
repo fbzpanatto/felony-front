@@ -1,3 +1,4 @@
+import { inject } from '@angular/core';
 import { CONFIG } from '../../models/constants';
 import { AudioService } from '../audio.service';
 import { GameStateService } from '../game-state.service';
@@ -10,6 +11,7 @@ import { OnFoot } from './on-foot';
 import { RoadRage } from './road-rage';
 import { WaveHeat } from './wave-heat';
 import { cycleNeon, NeonMode } from '../vehicles/neon';
+import { ControlsService } from './controls.service';
 
 declare const FELONY_DEV_SERVE: boolean;
 const SHOW_KEYS = typeof FELONY_DEV_SERVE !== 'undefined' && FELONY_DEV_SERVE;
@@ -34,6 +36,7 @@ export class KeyBindings {
   readonly keys: { [key: string]: boolean } = {};
   private once: { [key: string]: boolean } = {};
   private audioStarted = false;
+  private readonly controls = inject(ControlsService);
 
   constructor(
     private readonly doc: Document,
@@ -70,8 +73,9 @@ export class KeyBindings {
     const win = this.doc.defaultView;
     win?.addEventListener('keydown', (e) => this.onKeyDown(e));
     win?.addEventListener('keyup', (e) => {
-      this.keys[e.code] = false;
-      this.once[e.code] = false;
+      const code = this.controls.translate(e.code);
+      this.keys[code] = false;
+      this.once[code] = false;
       if (SHOW_KEYS) this.showKeys();
     });
 
@@ -93,16 +97,17 @@ export class KeyBindings {
     if (this.clock.telemetryPrompt()) return;
     if (!this.gameState.loadingDone() || this.gameState.isSettingsOpen()) return;
     if (this.actions.handleMenuKeys(e)) return;
-    this.keys[e.code] = true;
+    const code = this.controls.translate(e.code);
+    this.keys[code] = true;
     if (SHOW_KEYS && !e.repeat) this.showKeys();
     if (!this.audioStarted) {
       this.audioStarted = true;
       this.audio.init();
       this.audio.resume();
     }
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0 || code === 'Space') e.preventDefault();
     const live = this.host.state === 'PLAYING' && !this.gameState.isGameOver();
-    switch (e.code) {
+    switch (code) {
       case 'KeyE': if (this.host.onFoot || this.host.player.deckLevel === 0) this.foot.toggleFoot(); break;
       case 'KeyC': if (live) this.mission.togglePhone(); break;
       case 'KeyM': if (live && !e.repeat) this.gameState.isMapOpen.update(v => !v); break;

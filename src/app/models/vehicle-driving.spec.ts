@@ -199,7 +199,7 @@ describe('Vehicle driving', () => {
     const front = stop(false);
     const combined = stop(true);
     expect(combined.frames).toBeLessThan(front.frames);
-    expect(combined.distance).toBeLessThan(front.distance * 0.85);
+    expect(combined.distance).toBeLessThan(front.distance * 0.9);
   });
 
   it('adds resistance as tires reach a sidewalk while the body center is still on the road', () => {

@@ -1,8 +1,10 @@
 import { integrity } from './game/integrity';
 import { Injectable, signal, computed } from '@angular/core';
 import { PoliceState } from '../models/types';
+import type { Throttle } from './challenges/drift-run';
 
 const KEYBOARD_THROTTLE = { linearity: 0, saturation: 100, steer: 0 } as const;
+const MANUAL_THROTTLE = { ...KEYBOARD_THROTTLE, manual: true } as const;
 
 export type GpsTarget = 'oficina' | 'cofre' | 'casa' | 'destino';
 export const GPS_ICONS: Record<GpsTarget, string> = {
@@ -45,7 +47,7 @@ export class GameStateService {
   public isShopOpen = signal(false);
   /** Modal de Configurações aberto pela tela inicial. */
   public isSettingsOpen = signal(false);
-  public readonly keyboardThrottle = () => KEYBOARD_THROTTLE;
+  public readonly keyboardThrottle = (): Throttle => this.manualGearbox() ? MANUAL_THROTTLE : KEYBOARD_THROTTLE;
 
   public webglError = signal(false);
 
@@ -178,8 +180,14 @@ export class GameStateService {
   public fps = signal(60);
   readonly thirdPersonMarker = signal(false);
   readonly gMeter = signal(localStorage.getItem('game_g_meter') !== '0');
+  readonly manualGearbox = signal(localStorage.getItem('game_manual_gearbox') === '1');
   readonly gX = signal(0);
   readonly gY = signal(0);
+
+  public setManualGearbox(on: boolean): void {
+    this.manualGearbox.set(on);
+    try { localStorage.setItem('game_manual_gearbox', on ? '1' : '0'); } catch {}
+  }
 
   public setGMeter(on: boolean): void {
     this.gMeter.set(on);

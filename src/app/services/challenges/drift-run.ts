@@ -11,20 +11,23 @@ import type { RunSurface } from './mountain/mountain-tracks';
 import { segment } from './course';
 import type { MountainRoute } from './mountain/campos-route';
 
-export const buttons = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+// One character per tick: base64 for the pedals, U+0100 to U+01BF once the shifter bits are set.
+export const buttons = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  + String.fromCharCode(...Array.from({ length: 192 }, (_, i) => 0x100 + i));
 export type RunRoute = Pick<MountainRoute, 'course' | 'collide'> & {
   support(car: Vehicle): void;
   createContact?(car: Vehicle, tyres?: TyrePhysics): TyreContact;
   createRallyContact?(car: Vehicle, tyres?: TyrePhysics): FafeContact;
 };
-export type Throttle = { linearity: number; saturation: number; steer?: number };
+export type Throttle = { linearity: number; saturation: number; steer?: number; manual?: boolean };
 
-export function encodeKeys(keys: Record<string, boolean>): string {
+export function encodeKeys(keys: Record<string, boolean>, manual = false): string {
   return buttons[(keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) |
     (keys['KeyS'] || keys['ArrowDown'] ? 2 : 0) |
     (keys['KeyA'] || keys['ArrowLeft'] ? 4 : 0) |
     (keys['KeyD'] || keys['ArrowRight'] ? 8 : 0) |
-    (keys['Space'] ? 16 : 0) | (keys['ShiftLeft'] || keys['ShiftRight'] ? 32 : 0)];
+    (keys['Space'] ? 16 : 0) | (keys['ShiftLeft'] || keys['ShiftRight'] ? 32 : 0) |
+    (manual && keys['KeyX'] ? 64 : 0) | (manual && keys['KeyZ'] ? 128 : 0)];
 }
 
 // Keep sub-micrometre differences between browser and worker from accumulating over long replays.
@@ -82,6 +85,8 @@ export class DriftRun {
     keys['KeyD'] = !!(mask & 8);
     keys['Space'] = !!(mask & 16);
     keys['ShiftLeft'] = !!(mask & 32);
+    keys['KeyX'] = !!(mask & 64);
+    keys['KeyZ'] = !!(mask & 128);
     const dt = CONFIG.FIXED_DT;
     this.ticks++;
     controls.read(dt, keys, false, this.settings, car);
@@ -89,6 +94,7 @@ export class DriftRun {
     const oldX = car.pos.x, oldZ = car.pos.y, oldAngle = car.angle;
     const flight = this.flight;
     this.tyres.step(this, dt, this.gravelScale);
+    controls.engage(dt, car);
     const distance = car.step(dt, flight.controls(controls.input), true, flight.airborne ? 0 : this.contact?.grade ?? car.roadGrade, this.adapter);
     this.impact = route.collide(car, oldX, oldZ, oldAngle);
     car.pos.set(replayPrecision(car.pos.x), replayPrecision(car.pos.y));
