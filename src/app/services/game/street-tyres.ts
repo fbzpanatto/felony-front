@@ -71,7 +71,7 @@ export class StreetTyres {
 
   transfer(car: Vehicle, dt: number, speed: number, angle: number): void {
     if (car.suspension?.inFlight || !(dt > 0)) return;
-    updatePitch(car, (car.speed - speed) / dt, 0);
+    updatePitch(car, (car.speed - speed) / dt);
     updateRoll(car, wrapAngle(car.angle - angle) / dt, car.spec.cls === 'bike', dt);
   }
 

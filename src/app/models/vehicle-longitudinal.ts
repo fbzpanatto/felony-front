@@ -180,7 +180,7 @@ export class VehicleLongitudinal {
     if ((spaceBrake || brakeOnly) && before * vehicle.speed <= 0) vehicle.speed = 0;
 
     const accelReal = (vehicle.speed - before) / dt;
-    updatePitch(vehicle, accelReal, ctl.throttle);
+    updatePitch(vehicle, accelReal);
     if (!ctl.throttle && !ctl.brake && before * vehicle.speed < 0) vehicle.speed = 0;
     const revMax = isBike ? CONFIG.REVERSE_BIKE_SPEED : vmax * CONFIG.REVERSE_MAX;
     const forwardCap = this.carryingBoostSpeed && !vehicle.limiter ? Math.max(vmax, before) : vmax;
