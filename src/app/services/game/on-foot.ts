@@ -1,3 +1,4 @@
+import { gamepad } from './gamepad';
 import { prepareDamage } from '../../models/paint-scuffs';
 import { ViaductSupport, pilotViaduct } from '../../models/viaduct';
 import * as THREE from 'three';
@@ -202,6 +203,9 @@ export class OnFoot {
     if (this.host.keys['ArrowLeft'] || this.host.keys['KeyA']) mx -= 1;
     if (this.host.keys['ArrowRight'] || this.host.keys['KeyD']) mx += 1;
 
+    mx += gamepad.move.x;
+    mz -= gamepad.move.y;
+
     this.graphics.getFootMoveForward(this._camF);
     this._camF.y = 0;
     if (this._camF.lengthSq() < 1e-6) this._camF.set(0, 0, 1);
@@ -211,7 +215,7 @@ export class OnFoot {
     let wx = this._camF.x * mz + rx * mx;
     let wz = this._camF.z * mz + rz * mx;
     const len = Math.hypot(wx, wz);
-    if (len > 0.001) {
+    if (len > 1) {
       wx /= len;
       wz /= len;
     }
@@ -223,7 +227,7 @@ export class OnFoot {
     if (space && !this.spaceHeld && !this.vault && !this.enteringVehicle && this.viaS < 0) {
       const yaw = this.person.rotation.y;
       this.vault = FootVault.plan(this.city, this.person.position,
-        len ? wx : Math.sin(yaw), len ? wz : Math.cos(yaw), this.footVel.length());
+        len ? wx / Math.min(1, len) : Math.sin(yaw), len ? wz / Math.min(1, len) : Math.cos(yaw), this.footVel.length());
     }
     this.spaceHeld = space;
     if (this.vault) {

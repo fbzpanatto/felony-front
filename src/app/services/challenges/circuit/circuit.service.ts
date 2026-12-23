@@ -1,3 +1,4 @@
+import { gamepad } from '../../game/gamepad';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
@@ -206,7 +207,7 @@ export class CircuitService {
           continue;
         }
         const laps = timer.laps.length;
-        const key = encodeKeys(this.keys, run.throttle.manual);
+        const key = encodeKeys(this.keys, run.throttle.manual, gamepad.drive);
         circuitTick(stage.route, run, timer, key);
         this.effects.step(CONFIG.FIXED_DT, quality, run.flight.airborne);
         this.tyres.effects.landing(run.flight.landing, this.audio, this.graphics);

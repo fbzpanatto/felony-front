@@ -11,6 +11,11 @@ body {
   font-family: "Chakra Petch", "Segoe UI", Roboto, system-ui, sans-serif;
 }
 
+html.gamepad :focus {
+  outline: 3px solid #a5d4e7 !important;
+  outline-offset: 2px;
+}
+
 @keyframes menu-in {
   from { opacity: 0; transform: translateY(8px); }
 }

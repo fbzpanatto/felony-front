@@ -1,3 +1,4 @@
+import { gamepad } from '../game/gamepad';
 import { loadCheers } from './mountain/fafe-cheers';
 import { FafeTrail } from './mountain/fafe-trail';
 import { rallySurface } from './mountain/fafe-contact';
@@ -341,7 +342,7 @@ export class ChallengeService {
           this.count.set(Math.max(0, Math.ceil(this.countdown)));
           continue;
         }
-        const key = encodeKeys(this.keys, run.throttle.manual);
+        const key = encodeKeys(this.keys, run.throttle.manual, gamepad.drive);
         run.tick(key);
         if (run.rally?.snap) {
           this.audio.tapeSnap(run.rally.snap, run.rally.snapSide);

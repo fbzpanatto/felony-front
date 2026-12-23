@@ -1,4 +1,4 @@
-import type { DriftRun } from '../../src/app/services/challenges/drift-run';
+import { splitInputs, type DriftRun } from '../../src/app/services/challenges/drift-run';
 import { ghostHeader, ghostStep, ghostStride } from '../../src/app/services/challenges/ghost-track';
 
 type Pose = readonly number[];
@@ -17,7 +17,7 @@ function pose({ car }: DriftRun): Pose {
 /** The car pose before the first input and after each one; null when `step` refuses an input. */
 export function replayPoses(run: DriftRun, inputs: string, step = attemptStep(run)): Pose[] | null {
   const poses = [pose(run)];
-  for (const input of inputs) {
+  for (const input of splitInputs(inputs)) {
     if (!step(input)) return null;
     poses.push(pose(run));
   }
@@ -49,5 +49,5 @@ export function encodeGhost(poses: readonly Pose[], from: number, to: number): U
 
 export function trajectory(run: DriftRun, inputs: string): Uint8Array | null {
   const poses = replayPoses(run, inputs);
-  return poses && encodeGhost(poses, 0, inputs.length);
+  return poses && encodeGhost(poses, 0, poses.length - 1);
 }

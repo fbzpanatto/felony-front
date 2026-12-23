@@ -191,17 +191,7 @@ export abstract class CameraRig {
     };
     const lockLook = () => this.requestMouseLook();
     canvas.addEventListener('click', lockLook);
-    canvas.addEventListener('dblclick', () => {
-      if (this.activeCamera === this.camThirdPerson) {
-        this.camThirdPerson?.resetOrbit();
-        return;
-      }
-      if (this.mountainYaw !== undefined) {
-        this.mountainCameraFollow.set(true);
-        this.setMountainCamera(this.showcasePose.angle);
-      } else this.isoYaw = 0;
-      this.spawnViewReady = false;
-    });
+    canvas.addEventListener('dblclick', () => this.recenterCamera());
     window.addEventListener('keydown', lockLook);
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas || (!e.movementX && !e.movementY)) return;
@@ -267,7 +257,19 @@ export abstract class CameraRig {
     this.post.setCamera(camera);
   }
 
-  private rotateCamera(yaw: number, pitch = 0): void {
+  recenterCamera(): void {
+    if (this.activeCamera === this.camThirdPerson) {
+      this.camThirdPerson?.resetOrbit();
+      return;
+    }
+    if (this.mountainYaw !== undefined) {
+      this.mountainCameraFollow.set(true);
+      this.setMountainCamera(this.showcasePose.angle);
+    } else this.isoYaw = 0;
+    this.spawnViewReady = false;
+  }
+
+  rotateCamera(yaw: number, pitch = 0): void {
     if (this.activeCamera !== this.camThirdPerson && this.mountainYaw !== undefined) {
       this.mountainYaw += yaw;
       this.mountainCameraFollow.set(false);

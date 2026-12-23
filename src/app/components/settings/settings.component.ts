@@ -38,6 +38,21 @@ export class SettingsComponent {
     { keys: ['Arrastar com o botão esquerdo'], action: 'Girar a câmera' },
     { keys: ['1', '2', '3'], action: 'Câmera isométrica, em perspectiva e em terceira pessoa' },
   ];
+  readonly padControls = [
+    { keys: ['Analógico esquerdo'], action: 'Virar / andar / escolher nos menus' },
+    { keys: ['R2', 'L2'], action: 'Acelerar / frear e ré, conforme a força' },
+    { keys: ['Analógico direito ↑', '↓'], action: 'Switch Pro, no carro: acelerar / frear conforme a força' },
+    { keys: ['R', 'L'], action: 'Switch Pro: nitro / freio de mão' },
+    { keys: ['ZR', 'ZL'], action: 'Switch Pro: subir / reduzir marcha (câmbio manual)' },
+    { keys: ['Analógico direito', 'R3'], action: 'Girar / centralizar a câmera (no Switch Pro, girar só a pé)' },
+    { keys: ['✕'], action: 'Freio de mão / confirmar' },
+    { keys: ['□'], action: 'Nitro / correr a pé' },
+    { keys: ['△'], action: 'Entrar / sair do veículo' },
+    { keys: ['○'], action: 'Buzina / voltar' },
+    { keys: ['R1', 'L1'], action: 'PlayStation e Xbox: subir / reduzir marcha (câmbio manual)' },
+    { keys: ['Direcional ↑', '↓'], action: 'Celular / mapa' },
+    { keys: ['Options'], action: 'Pausar' },
+  ];
   public readonly audio = inject(AudioService);
   public readonly gameState = inject(GameStateService);
   private readonly gameLoop = inject(GameLoopService);

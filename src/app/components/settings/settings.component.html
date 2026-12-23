@@ -103,6 +103,15 @@
             </button>
           </div>
           <div class="settings-section">
+            <h2 class="section-title">CONTROLE</h2>
+            <p class="row-desc">Aperte um botão do controle para o jogo reconhecê-lo. Em Xbox e Switch vale a posição do botão.</p>
+            <dl class="controls-list">
+              @for (control of padControls; track control.action) {
+                <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
+              }
+            </dl>
+          </div>
+          <div class="settings-section">
             <h2 class="section-title">TECLAS</h2>
             <p class="row-desc">Clique numa tecla e aperte a nova. Esc cancela.</p>
             <dl class="controls-list">

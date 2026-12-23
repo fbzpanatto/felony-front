@@ -12,6 +12,7 @@ import { RoadRage } from './road-rage';
 import { WaveHeat } from './wave-heat';
 import { cycleNeon, NeonMode } from '../vehicles/neon';
 import { ControlsService } from './controls.service';
+import { gamepad } from './gamepad';
 
 declare const FELONY_DEV_SERVE: boolean;
 const SHOW_KEYS = typeof FELONY_DEV_SERVE !== 'undefined' && FELONY_DEV_SERVE;
@@ -94,6 +95,7 @@ export class KeyBindings {
   }
 
   private onKeyDown(e: KeyboardEvent): void {
+    if (e.isTrusted) gamepad.keyboardUsed();
     if (this.clock.telemetryPrompt()) return;
     if (!this.gameState.loadingDone() || this.gameState.isSettingsOpen()) return;
     if (this.actions.handleMenuKeys(e)) return;
