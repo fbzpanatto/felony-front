@@ -5,7 +5,7 @@ import { farForest, townRelief } from './town-relief';
 import { decodeFarTrees, FAR_TREES_URL, type FarTree } from './far-trees';
 import { bankCoverSteps } from '../real-road/understory';
 import { squareAt, squarePoint } from './neighborhood-squares';
-import { COURTYARD_REACH, type Lot } from './town-lots';
+import type { Lot } from './town-lots';
 import { creekTrees, girardiTrees, parkTrees } from './park-gardens';
 import { chavesTile, capivariTile, gazeboTile } from './park-surfaces';
 import { TownPassengers } from './town-passengers';
@@ -184,7 +184,7 @@ export class TownStream {
           if (plants && this.assets) {
             plants.thicken(rect,canPlant,floor);
             for (const site of tile?.terraces ?? []) {
-              if (site[6] !== COURTYARD_REACH) continue;
+              if (!site[6]) continue;
               const x = site[0]/100-site[4]*.016, z = site[2]/100-site[5]*.016;
               if (Math.floor(x/rect.sizeX) !== ix || Math.floor(z/rect.sizeZ) !== iz || !canPlant(x,z,10)) continue;
               if (Math.abs(floor(x+1,z)-floor(x-1,z))+Math.abs(floor(x,z+1)-floor(x,z-1)) > 1.3) continue;

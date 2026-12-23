@@ -6,7 +6,7 @@ describe('Mount Haruna', () => {
   beforeAll(() => loadTrack('haruna'));
 
   it('reverses the same road and keeps both lanes and guardrails clear through every hairpin', () => {
-    const laneWidth = 3.6;
+    const laneWidth = 4.68;
     const down = mountainRoute('haruna', 'down'), up = mountainRoute('haruna', 'up');
     expect(down.course.length).toBeCloseTo(7240, 0);
     expect(up.course.length).toBeCloseTo(down.course.length, 3);

@@ -5,7 +5,7 @@ import { TownBarriers } from './town-walls';
 
 describe('Campos gardens', () => {
   const lots: Lot[] = [0,24,48].map(x => ({
-    x, z: 0, fx: 0, fz: 1, yaw: 0, size: 11, base: 0, corners: [], type: 'casa-serrana'
+    x, z: 0, fx: 0, fz: 1, yaw: 0, size: 11, base: 0, corners: [], type: 'casa-serrana', interior: false
   }));
 
   function garden(clearance: number) {

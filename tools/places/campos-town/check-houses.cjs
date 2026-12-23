@@ -56,7 +56,8 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
       assert(streets.parapet(4246.4,-3602) > .8, 'Missing bridge protection');
     }
     const local = townHouses(root, pack, tile, models, walls, floor, undefined, access);
-    lots.push(...local);
+    lots.push(...local.filter(lot => !lot.interior));
+    const interior = new Set(local.filter(lot => lot.interior).map(({x,z}) => Math.round(x*100) + ',' + Math.round(z*100)));
     for (const i of streets.spans) for (const side of [-1,1]) {
       if (streets.skipEdge(streets.sections[i], side)) continue;
       for (const s of [streets.sections[i], streets.sections[i+1]]) {
@@ -114,8 +115,9 @@ module.exports = function houseChecks({ THREE: T, TownAccess, TownBarriers, town
         assert(sites.delete(Math.round(center.x*100) + ',' + Math.round(center.z*100)));
         if (type in urbanBuildings) urban.push({ type, center: center.clone() });
         const axis = new T.Vector3().setFromMatrixColumn(matrix, 2).normalize();
+        const inner = interior.has(Math.round(center.x*100) + ',' + Math.round(center.z*100));
         const street = center.addScaledVector(axis, 23);
-        assert(pack.clearance(street.x, street.z) <= 0, 'Facade must face the street');
+        assert(inner || pack.clearance(street.x, street.z) <= 0, 'Facade must face the street');
         for (const [u,v] of [[0,front],[0,-back],[half,0],[-half,0]]) {
           const p = point(u,v);
           assert(walls.push(p.x,p.z,1,new T.Vector2()) > 0);

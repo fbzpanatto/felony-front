@@ -110,7 +110,7 @@ export function* townHouseSteps(root: T.Group, pack: TownPack, tile: TownTile, m
       if (pause()) yield;
       const lot = planLot(pack, owner, site, floor);
       if (!models.has(lot.type)) continue;
-      access?.add(lot);
+      if (!lot.interior) access?.add(lot);
       if (ctx) paintAccess(ctx, tile, lot, pack);
       if (owner !== tile) continue;
       lot.corners.forEach(([a,b], k) => {

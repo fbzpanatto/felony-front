@@ -12,7 +12,7 @@ describe('Campos night lights', () => {
     camera.position.set(0,3,20);
     const root = new T.Group();
     root.userData[STATIC_SHADOW] = true;
-    const lot = { x:0, z:0, base:0, fx:0, fz:1, size:12, yaw:0, corners:[], type:'loja-com-arcadas' as const };
+    const lot = { x:0, z:0, base:0, fx:0, fz:1, size:12, yaw:0, corners:[],interior:false, type:'loja-com-arcadas' as const };
     townNight(root,[lot,{ ...lot,x:18 },{ ...lot,x:-18,type:'casa-serrana' }],
       (x,z) => x > 12 ? .4 * (z-5) : 0, [[0,0,0,0]]);
     scene.add(root);

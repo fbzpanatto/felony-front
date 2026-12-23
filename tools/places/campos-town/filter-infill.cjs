@@ -20,17 +20,29 @@ buildSync({
 const { TownPack, TownWorld, townGround, planLot, drain } = require(outfile);
 fs.unlinkSync(outfile);
 fs.rmdirSync(dir);
-const { manifest, tiles, original, review } = JSON.parse(fs.readFileSync(0,'utf8'));
-const pack = new TownPack({ ...manifest, tiles },tiles);
-const world = new TownWorld(pack);
-const floors = new Map();
-function floor(tile) {
-  if (!floors.has(tile)) floors.set(tile,drain(townGround(world,tile)).floor);
-  return floors.get(tile);
+const { manifest, tiles, original, review, keep } = JSON.parse(fs.readFileSync(0,'utf8'));
+function survey(tiles) {
+  const pack = new TownPack({ ...manifest, tiles },tiles);
+  const world = new TownWorld(pack);
+  const floors = new Map();
+  function floor(tile) {
+    if (!floors.has(tile)) floors.set(tile,drain(townGround(world,tile)).floor);
+    return floors.get(tile);
+  }
+  return { pack, floor };
+}
+const { pack, floor } = survey(tiles);
+const before = keep && survey(tiles.map((tile,i) => ({ ...tile, terraces: tile.terraces?.slice(0,original[i]) })));
+
+// A new bank can tilt the ground of a finished lot and shrink its building.
+function altered(lot,i,site) {
+  if (!before) return false;
+  const tile = tiles[i], old = planLot(before.pack,before.pack.tile(tile.i,tile.j),site,before.floor(before.pack.tile(tile.i,tile.j)));
+  return old.type !== lot.type || Math.abs(old.size-lot.size) > .01;
 }
 
-function fits({corners,base,x,z,fx,fz}) {
-  if (pack.clearance(x,z) <= 14.1 || pack.clearance(x+23*fx,z+23*fz)>0) return false;
+function fits({corners,base,x,z,fx,fz,interior}) {
+  if (pack.clearance(x,z) <= 14.1 || !interior && pack.clearance(x+23*fx,z+23*fz)>0) return false;
   for (const [i,[a,b]] of corners.entries()) {
     const [c,d] = corners[(i+1)%4];
     for (let j=0; j<80; j++) {
@@ -77,7 +89,7 @@ for (const [i,tile] of tiles.entries()) {
     const lot = planLot(pack,tile,site,floor(tile));
     if (j < original[i]) {
       fixed.push(lot);
-      if (review && (!levelSite(tile,site) || !fits(lot))) protect.push(lot);
+      if (review && (!levelSite(tile,site) || !fits(lot) || altered(lot,i,site))) protect.push(lot);
     } else if (review && !levelSite(tile,site)) rejected.push([i,j]);
     else infill.push({lot,i,j});
   }
