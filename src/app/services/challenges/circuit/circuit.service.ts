@@ -9,6 +9,7 @@ import { AudioService, type AudioState } from '../../audio.service';
 import { CatalogService } from '../../catalog.service';
 import { GameStateService } from '../../game-state.service';
 import { GraphicsService } from '../../graphics.service';
+import { HoodCamera } from '../../graphics/hood-camera';
 import { VehicleFactoryService } from '../../vehicle-factory.service';
 import { fireNitroExhaust } from '../../game/nitro-exhaust';
 import { integrity } from '../../game/integrity';
@@ -189,6 +190,7 @@ export class CircuitService {
     if (!DRIVE_KEYS.includes(code)) return;
     if (event.target instanceof HTMLButtonElement && code === 'Space') return;
     event.preventDefault();
+    if (code === 'Space' && this.run?.car.usesDriftBrake) return;
     this.keys[code] = pressed;
   }
 
@@ -265,9 +267,9 @@ export class CircuitService {
     this.graphics.updateFx(dt);
     if (controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
     const level = car.mesh.position.y;
-    this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, level, level);
-    if (contact && !this.reducedMotion.matches) {
-      const camera = this.graphics.activeCamera;
+    this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, level, level, false, car);
+    const camera = this.graphics.activeCamera;
+    if (contact && !this.reducedMotion.matches && !(camera instanceof HoodCamera)) {
       camera.translateY(THREE.MathUtils.clamp(contact.heave * 4, -.05, .05));
       camera.rotateX(THREE.MathUtils.clamp(-contact.pitch * .55, -.006, .006));
       camera.rotateZ(THREE.MathUtils.clamp(contact.roll * .48, -.006, .006));

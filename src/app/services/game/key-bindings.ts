@@ -129,6 +129,8 @@ export class KeyBindings {
       case 'Digit1': if (!e.repeat) this.graphics.setDriveCamera(0); break;
       case 'Digit2': if (!e.repeat) this.graphics.setDriveCamera(1); break;
       case 'Digit3': if (!e.repeat) this.graphics.setDriveCamera(2); break;
+      case 'Digit4': if (!e.repeat) this.graphics.setDriveCamera(3); break;
+      case 'Digit5': if (!e.repeat) this.graphics.setDriveCamera(4); break;
     }
   }
 

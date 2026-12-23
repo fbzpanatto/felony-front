@@ -18,7 +18,7 @@ export const CONTROL_LABELS: Readonly<Record<ControlAction, string>> = {
 };
 
 // Keys owned by features that read the raw key and cannot be remapped.
-const RESERVED = new Set(['Escape', 'Tab', 'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Minus', 'Equal', 'KeyB', 'KeyF', 'KeyJ',
+const RESERVED = new Set(['Escape', 'Tab', 'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Minus', 'Equal', 'KeyB', 'KeyF', 'KeyJ',
   'KeyO', 'KeyT', 'KeyY', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftRight']);
 const ACTIONS = Object.keys(CONTROL_DEFAULTS) as ControlAction[];
 const DEFAULT_CODES = new Set(Object.values(CONTROL_DEFAULTS));

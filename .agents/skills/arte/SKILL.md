@@ -50,6 +50,7 @@ Choose species by region, altitude, moisture, exposure and land use. Change the 
 - Follow [DriveSky](../../../src/app/services/graphics/drive-sky.ts) and [sceneInk](../../../src/app/services/graphics/anime-light.ts). Use warm direct light, cool sky fill and colored shadows with visible detail. Deepen blue shadows at night. Let headlights, windows and street lamps create distinct pools of light. Preserve dark areas between sources.
 - Share [cloud projection and visibility](../../../src/app/services/graphics/anime-reflection.ts) across sky, paint, glazing and water. Match the time, source direction, cover and occlusion. Interrupt reflections where terrain, buildings or canopy block the sky.
 - Shape [bodywork and glass](../../../src/app/services/graphics/anime-coat.ts) with narrow horizon bands and restrained glints. Keep paint color and graphics readable. Break [water reflections](../../../src/app/services/graphics/water-surface.ts) into ripples, shoreline colors and short light streaks. Keep dry pavement, plaster and bark matte.
+- In the hood view, the paint fills the bottom of the screen. Reflections tied only to the sky sit still on a straight and slide sideways in a turn, which misleads the driver. Anchor soft shapes to the world (`overheadInk`) so they stream back along the travel direction, and weaken them on dark paint.
 
 ## Carry the look across the game
 

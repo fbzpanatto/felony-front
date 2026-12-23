@@ -36,7 +36,7 @@ export class SettingsComponent {
     { keys: ['↑', '↓', '←', '→'], action: 'Dirigir / andar (sempre ativas)' },
     { keys: ['J'], action: 'Pausar ou retomar a linha de ônibus em Capivari' },
     { keys: ['Arrastar com o botão esquerdo'], action: 'Girar a câmera' },
-    { keys: ['1', '2', '3'], action: 'Câmera isométrica, em perspectiva e em terceira pessoa' },
+    { keys: ['1', '2', '3', '4', '5'], action: 'Câmera isométrica, em perspectiva, em terceira pessoa, no capô e dentro do carro' },
   ];
   readonly padControls = [
     { keys: ['Analógico esquerdo'], action: 'Virar / andar / escolher nos menus' },

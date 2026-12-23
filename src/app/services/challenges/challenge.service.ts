@@ -24,6 +24,7 @@ import { CONFIG } from '../../models/constants';
 import { AudioService, type AudioState } from '../audio.service';
 import { GameStateService } from '../game-state.service';
 import { GraphicsService } from '../graphics.service';
+import { HoodCamera } from '../graphics/hood-camera';
 import { VehicleFactoryService } from '../vehicle-factory.service';
 import { fireNitroExhaust } from '../game/nitro-exhaust';
 import { CatalogService } from '../catalog.service';
@@ -417,11 +418,11 @@ export class ChallengeService {
     this.stage.advanceWind?.(dt);
     this.graphics.updateFx(dt);
     if (controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
-    this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, car.roadY);
+    this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, car.roadY, false, car);
     const trail = this.effects.trail;
     if (trail instanceof FafeTrail && this.spectators) {
       const camera = this.graphics.activeCamera;
-      if (driving && !this.reducedMotion.matches) trail.vibrate(camera);
+      if (driving && !this.reducedMotion.matches && !(camera instanceof HoodCamera)) trail.vibrate(camera);
       this.spectators.update(dt, car.pos.x, car.pos.y, camera, run.flight.airborne, car.angle);
       if (driving) this.audio.rallyCrowd(this.spectators.sound);
       else this.audio.stopRoadSounds();

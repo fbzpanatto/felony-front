@@ -285,7 +285,7 @@ export class GameLoopService extends GameSession {
       this.onFoot,
       angle,
       y,
-      this.city.town?.at(x, z) ? y : 0, this.state === 'MENU');
+      this.city.town?.at(x, z) ? y : 0, this.state === 'MENU', this.player);
     this.traffic.updateVisualLod(px, py, pz, this.damageFrame);
     if (level > 0) {
       this.trafficHeadlights.update(this.scene, this.graphics.tex['beam'], x, y, z,

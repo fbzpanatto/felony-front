@@ -76,6 +76,18 @@ A car body is never a set of flat sheets. The hood, the doors and the flanks hav
 - Check it in `around` views and with silver paint: highlights must bend across the hood creases and break along the door character line. A body that shades as one flat tone per side is still a shoebox.
 
 
+## Interior for the driver view (key 5)
+
+Each car has its own interior in `src/app/services/vehicles/cockpit/<type>.ts`, listed in `cockpit/cabins.ts`. Use `cockpit/bavarian.ts` as the example and `cabin-kit.ts` and `dials.ts` for shared parts. A type that is not listed keeps the hood view on key 5. `graphics/cockpit-camera.ts` mounts the cabin on the car the player drives and gives the car back on every way out.
+
+- Measure the inside of the body first by casting rays against the loaded GLB: windscreen base and top, side glass, belt, pillars, roof and rear glass. Imported bodies can be closed by a flat deck at belt height. `openDeck` clears its depth without changing the shared geometry.
+- Copy the real car's dash layout, dial positions, seat shape and colors. Keep brand marks off the wheel, dials and seats.
+- Attach the cabin to `chassisPivot`. A new child of `car.body` rebuilds the shadow proxy. Hide the glass with `layers`, since `visible` changes the proxy too. Keep `castShadow` off.
+- Draw order is car, opened deck, cabin, world (`SHELL_ORDER`, `CABIN_ORDER`), so the world skips the pixels the cabin covers. Set `renderOrder` on meshes only: the order of a `Group` outranks every mesh outside it, and the deck then hides the floor and seats.
+- `cabinMaterial` lets the sun in through the glass only. Give it the car's own roof plate.
+- Check the front view, both side glances and a look down, by day, at night and at low sun. Then drive in the open world and in a challenge, switch through keys 1 to 5, leave the car and return.
+- Compare the frame cost with the hood view on the same spot by timing repeated `post.render` calls that end in `readPixels`. Frame intervals are capped by the display and hide the difference.
+
 ## What to skip unless the user asks
 
 - Reference research beyond one quick lookup of the real car's length, wheelbase and tire size (see **Which source decides**).

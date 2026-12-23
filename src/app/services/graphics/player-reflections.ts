@@ -2,7 +2,7 @@ import { ServiceLight, serviceReflection } from './service-light';
 import { SirenLight, sirenReflection } from './siren-light';
 import { Searchlight, searchlightReflection } from './searchlight';
 import { panelTag, pixelCoat, pixelFinish } from './pixel-coat';
-import { animeCoat, animeFinish } from './anime-coat';
+import { animeCoat, animeFinish, playerShine } from './anime-coat';
 import { bindSkyReflection } from './anime-reflection';
 import { bindHorizon } from './coat-horizon';
 import { bindSceneInk } from './anime-light';
@@ -34,8 +34,15 @@ uniform vec3 coatHorizon;
 uniform vec3 coatSun;
 uniform vec3 coatTint;
 uniform float coatNight;
+uniform float coatShine;
 float coatVisibility = 0.;
 vec3 coatSpecular = vec3(0.);
+float overheadInk(vec2 p) {
+  vec2 cell = floor(p), f = p - cell;
+  f *= f * (3. - 2. * f);
+  vec4 h = fract(sin(vec4(0., 127.1, 311.7, 438.8) + dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+  return smoothstep(.1, 1., mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y));
+}
 `;
 
 // The first directional light is the sun. Reuse Three's filtered shadow, including the range fade.
@@ -93,6 +100,8 @@ const reflection = `
   #ifdef VILLAGE_GLASS
     float glassReflection = animeCoat ? .7 : 1.;
     amount *= glassReflection;
+  #else
+    if (!animeCoat) amount *= coatShine;
   #endif
   outgoingLight = mix(outgoingLight, reflected * (1.0 - 0.45 * coatNight), amount);
   #ifdef VILLAGE_GLASS
@@ -308,7 +317,7 @@ export class PlayerReflections {
         ...this.service, ...this.siren.uniforms, ...this.searchlight,
         pixelCoat, animeCoat, coatOrigin: worldOriginUniform, coatFocus: { value: this.focus },
         coatZenith: u['topColor'], coatHorizon: u['bottomColor'], coatSun: u['sunDir'],
-        coatTint: u['sunColor'], coatNight: u['night'],
+        coatTint: u['sunColor'], coatNight: u['night'], coatShine: player ? playerShine : { value: 1 },
       });
       if (glass) {
         shader.uniforms['villageLights'] = windows.sources;
