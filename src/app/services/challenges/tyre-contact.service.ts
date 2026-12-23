@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { sliding } from '../../models/drift-wheelspin';
 import { FlightService } from '../flight.service';
 import { TerrainService } from '../terrain.service';
 import { TyreEffectsService } from '../tyre-effects.service';
@@ -24,11 +25,11 @@ export class TyreContactService extends TyrePhysics {
   }
 
   skid(run: DriftRun): boolean {
-    return !run.flight.airborne && this.skidOn(run.car.drifting, this.forces(run));
+    return !run.flight.airborne && this.skidOn(sliding(run.car), this.forces(run));
   }
 
-  skidOn(drifting: boolean, contact?: TyreContact): boolean {
-    if (!drifting) return false;
+  skidOn(slides: boolean, contact?: TyreContact): boolean {
+    if (!slides) return false;
     return !contact || contact.wheels.some(w => Number.isFinite(w.point.x) && !this.terrain.material(w.point.finish).loose);
   }
 }

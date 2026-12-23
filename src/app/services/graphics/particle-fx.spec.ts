@@ -48,6 +48,19 @@ describe('drift marks', () => {
     expect(smoke).toHaveBeenCalledTimes(10);
   });
 
+  it('smokes only the driven tyres of a launch, even before the car moves', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { quad: new THREE.PlaneGeometry() }, mat: { tireMark: tireMarkMaterial() } });
+    fx.setMarkCount(16);
+    const smoke = spyOn(fx, 'smoke');
+    const spin = () => fx.wheelMarks(0, 0, 0, 2, 2, () => ({ y: 0, grass: false }), undefined, front => !front);
+    fx.update(.05);
+    spin();
+    spin();
+    expect(smoke).toHaveBeenCalledTimes(2);
+    expect(smoke.calls.allArgs().every(([, z]) => z === -1)).toBeTrue();
+  });
+
   it('aligns marks and smoke with the slope under each wheel in Campos', () => {
     const scene = new THREE.Scene();
     const fx = new ParticleFx({ scene: () => scene, geo: { quad: new THREE.PlaneGeometry() }, mat: { tireMark: tireMarkMaterial() } });

@@ -1,4 +1,5 @@
 import { CONFIG } from './constants';
+import { launchWheelspin } from './drift-wheelspin';
 import { driveAcceleration, roadLoad, specificPower, terminalSpeed } from './drive-power';
 import type { VehicleRole, VehicleSpec } from './types';
 import { clamp } from './utils';
@@ -114,6 +115,9 @@ export class VehicleLongitudinal {
       }
     }
 
+    if (vehicle.role === 'player' && !vehicle.drifting && !vehicle.braking && !ctl.handbrake && speedSign >= 0) {
+      vehicle.wheelspin = launchWheelspin(vehicle, this.drive, ctl.throttle, driveGrip * terrainGrip(offroad));
+    }
     vehicle.driveForce = vehicle.braking || ctl.handbrake ? 0 : a * vehicle.mass;
     const drag = vehicle.braking ? accel / (terrainSpeed * terrainSpeed) : roadLoad(accel, terrainSpeed, power);
     a -= drag * vehicle.speed * vAbs;

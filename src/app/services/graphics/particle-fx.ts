@@ -36,6 +36,8 @@ export interface ParticleFxContext {
   scene: () => THREE.Scene;
 }
 
+const PUFF_EVERY = .045;
+
 export class ParticleFx {
   quality = 1.0;
 
@@ -345,22 +347,28 @@ export class ParticleFx {
     }
   }
 
-  wheelMarks(x: number, z: number, angle: number, wheelbase: number, track: number, surfaceAt: WheelSurfaceAt, rig?: ChassisSuspension): void {
+  wheelMarks(x: number, z: number, angle: number, wheelbase: number, track: number, surfaceAt: WheelSurfaceAt, rig?: ChassisSuspension, lit?: (front: boolean) => boolean): void {
     if (!this.marksMesh || this.maxMarks === 0) return;
     const fx = Math.sin(angle), fz = Math.cos(angle);
     const rx = fz, rz = -fx;
     const last = this._markLast;
+    const puff = !!lit && this.sincePuff >= PUFF_EVERY;
+    if (puff) this.sincePuff = 0;
     for (let w = 0; w < (rig?.corners.length ?? 4); w++) {
       const corner = rig?.corners[w];
-      if (corner && !corner.wheel.normalForce) {
+      const front = corner?.front ?? w < 2;
+      if ((corner && !corner.wheel.normalForce) || (lit && !lit(front))) {
         last[w * 2] = last[w * 2 + 1] = NaN;
         continue;
       }
-      const front = corner?.front ?? w < 2;
       const along = corner?.z ?? (front ? .5 : -.5) * wheelbase;
       const side = corner?.x ?? (w % 2 === 0 ? -.5 : .5) * track;
       const wx = x + fx * along + rx * side, wz = z + fz * along + rz * side;
       const lx = last[w * 2], lz = last[w * 2 + 1];
+      if (puff) {
+        const { y, grass, dust } = surfaceAt(wx, wz);
+        if (!grass || dust) this.smoke(wx, wz, dust ? 1.6 : 1, y, dust ? DUST : 0xffffff);
+      }
 
       const dx = wx - lx, dz = wz - lz;
       const d = Math.hypot(dx, dz);
@@ -393,6 +401,9 @@ export class ParticleFx {
     this.marksMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** Seconds since a tyre spinning in place last puffed; distance alone would leave a launch without smoke. */
+  private sincePuff = 0;
+
   endWheelMarks(): void {
     this._markLast.fill(NaN);
   }
@@ -402,6 +413,7 @@ export class ParticleFx {
   }
 
   update(dt: number): void {
+    this.sincePuff += dt;
     for (const f of this.flames) f.update(dt);
     this.shake = Math.max(0, this.shake - CONFIG.CAM_SHAKE_DECAY * dt * (0.5 + this.shake));
     const exhaustDrag = Math.exp(-4 * dt);

@@ -2,7 +2,7 @@ import type { Vector2 } from 'three';
 import { driftAssist, terrainGrip, VehicleLongitudinal } from './vehicle-longitudinal';
 import { WeightTransfer } from './weight-transfer';
 import { rearWheelspin } from './drift-wheelspin';
-import { driftExitWeight, driftLateralSpeed } from './drift-axles';
+import { driftBrakeShare, driftExitWeight, driftLateralSpeed } from './drift-axles';
 import { differentialCarry, differentialFwdUndersteer, differentialPowerSlip, differentialSpin, differentialTurn } from './differential';
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
@@ -99,10 +99,15 @@ export class VehiclePhysics {
   /** One tyre has one grip budget: braking and cornering split it instead of each taking all of it. */
   private shareTyre(vehicle: Vehicle, ctl: VehicleControls, surfaceGrip: number): number {
     this.longitudinal.brakeShare = 1;
-    if (vehicle.role !== 'player' || vehicle.drifting || vehicle.speed <= 2 || !ctl.brake) return 1;
+    if (vehicle.role !== 'player' || vehicle.speed <= 2 || !ctl.brake) return 1;
+    const pedal = clamp(ctl.brake, 0, 1);
+    if (vehicle.drifting) {
+      const share = this.longitudinal.brakeShare = driftBrakeShare(pedal, vehicle.slipAngle);
+      return (1 + share) / 2;
+    }
     const lateral = vehicle.speed ** 2 / vehicle.wheelbase * Math.abs(Math.tan(vehicle.steer));
     const corner = clamp(lateral / Math.max(.001, (vehicle.spec.maxLateralG || 0.8) * surfaceGrip * 9.81), 0, 1);
-    return this.longitudinal.brakeShare = 1 / Math.max(1, Math.hypot(clamp(ctl.brake, 0, 1), corner));
+    return this.longitudinal.brakeShare = 1 / Math.max(1, Math.hypot(pedal, corner));
   }
 
   public resetDrift(): void {
@@ -408,7 +413,7 @@ export class VehiclePhysics {
     }
     if (axleWeight > 0) {
       const bodyRate = (vehicle.angle - startAngle) / dt + this.driftYawRate * vehicle.driftCarry * yawScale;
-      const limit = (S.maxLateralG || 0.8) * surfaceGrip * 9.81 * this.load.cornerGrip;
+      const limit = (S.maxLateralG || 0.8) * surfaceGrip * tyreShare * 9.81 * this.load.cornerGrip;
       const axleSpeed = driftLateralSpeed(vf, lateral, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip * frontBalance, grip * rearBalance, limit, dt, frontShift);
       vl = axleWeight === 1 ? axleSpeed : vl + (axleSpeed - vl) * axleWeight;
       if (vehicle.drifting && poweredRear && vehicle.driveForce > 0) {
