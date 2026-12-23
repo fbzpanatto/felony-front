@@ -1,3 +1,4 @@
+import { clamp } from '../../models/utils';
 import type { ControlAction } from './controls.service';
 
 export interface PadDrive { steer: number; throttle: number; brake: number }
@@ -9,6 +10,8 @@ export interface PadPort {
   look(yaw: number, pitch: number): void;
   recenter(): void;
   inCar(): boolean;
+  /** 0 = the wheel follows the stick at once, 100 = one second from centre to full lock. */
+  steerLinearity(): number;
   navigate(dx: number, dy: number): void;
   confirm(): void;
   back(): void;
@@ -99,8 +102,10 @@ export class GamepadInput {
     const left = stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
     const stickPedals = digital && port.inCar();
     const pedals = stickPedals ? stick(0, pad.axes[3] ?? 0).y : 0;
+    const wheel = steering(pad.axes[0] ?? 0), from = this.drive?.steer ?? 0, linearity = port.steerLinearity();
+    const turn = 100 * dt / linearity;
     this.drive = {
-      steer: steering(pad.axes[0] ?? 0),
+      steer: linearity ? from + clamp(wheel - from, -turn, turn) : wheel,
       throttle: digital ? Math.max(0, -pedals) : trigger(pad.buttons[R2]?.value ?? 0),
       brake: digital ? Math.max(0, pedals) : trigger(pad.buttons[L2]?.value ?? 0),
     };

@@ -13,7 +13,7 @@ function pad(down: Readonly<Record<number, number>> = {}, axes = [0, 0, 0, 0], i
 }
 
 function port() {
-  return jasmine.createSpyObj<PadPort>('port', { key: undefined, bindings: CONTROL_DEFAULTS, look: undefined, recenter: undefined, inCar: true,
+  return jasmine.createSpyObj<PadPort>('port', { key: undefined, bindings: CONTROL_DEFAULTS, look: undefined, recenter: undefined, inCar: true, steerLinearity: 0,
     navigate: undefined, confirm: undefined, back: undefined, unsupported: undefined });
 }
 
@@ -35,6 +35,21 @@ describe('Gamepad', () => {
     input.keyboardUsed();
     input.poll([pad()], 'play', true, FRAME, p);
     expect(input.drive).toBeUndefined();
+  });
+
+  it('turns the wheel over time with steering linearity, both ways, and stops at the stick', () => {
+    const input = new GamepadInput(), p = port();
+    p.steerLinearity.and.returnValue(50);
+    const frames = (axis: number, goal: number) => {
+      let n = 0;
+      do input.poll([pad({ 7: 1 }, [axis, 0, 0, 0])], 'play', true, FRAME, p); while (++n < 200 && Math.abs(input.drive!.steer - goal) > 1e-6);
+      return n * FRAME;
+    };
+    expect(frames(-1, 1)).toBeCloseTo(.5, 1);
+    expect(input.drive!.throttle).toBe(1);
+    expect(frames(1, -1)).toBeCloseTo(1, 1);
+    p.steerLinearity.and.returnValue(0);
+    expect(frames(-1, 1)).toBe(FRAME);
   });
 
   it('holds and releases mapped keys, and never leaks a held button into a menu', () => {

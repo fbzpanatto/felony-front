@@ -38,6 +38,7 @@ export class GameLoopService extends GameSession {
     look: (yaw, pitch) => this.graphics.rotateCamera(yaw, pitch),
     recenter: () => this.graphics.recenterCamera(),
     inCar: () => this.challenges.screen() !== 'closed' || this.circuit.screen() !== 'closed' || !this.onFoot,
+    steerLinearity: () => this.gameState.padSteerLinearity(),
     navigate: moveFocus,
     confirm: confirmFocus,
     back: () => this.padBack(),

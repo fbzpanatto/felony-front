@@ -31,23 +31,7 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .q-desc { font-size: 11px; color: #a3adbd; line-height: 1.4; }
 .settings-footer { padding: 16px 28px; border-top: 1px solid #343d4c; }
 .footer-hint { font-size: 9px; letter-spacing: .07em; color: #a3adbd; line-height: 1.5; }
-.throttle-settings { margin-bottom: 20px; }
-.throttle-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
-
-  strong { color: ui.$ice; font-size: 14px; font-variant-numeric: tabular-nums; }
-  .row-desc { grid-column: 1 / -1; margin: 0; }
-  input {
-    grid-column: 1 / -1;
-    width: 100%;
-    min-height: 44px;
-    margin: 0;
-    accent-color: ui.$ice;
-    &:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-  }
-}
+.steer-linearity { display: flex; flex-direction: column; gap: 5px; padding: 14px 4px; .quality-options { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 8px; } .quality-option { padding-inline: 0; } }
 .controls-list { margin: 0; > div { display: grid; grid-template-columns: minmax(120px, 1fr) 1.4fr; gap: 20px; align-items: center; padding: 10px 0; border-bottom: 1px solid #343d4c; } dt { display: flex; gap: 4px; flex-wrap: wrap; } dd { margin: 0; color: #d0d5df; font-size: 13px; } kbd { display: inline-block; min-width: 26px; padding: 4px 7px; text-align: center; border: 1px solid #596170; border-bottom-width: 2px; color: #f4f5f7; font: 600 12px 'Chakra Petch', sans-serif; } }
 .rebind { padding: 0; border: 0; background: transparent; &:hover kbd { border-color: #fff; } &.waiting kbd { border-color: ui.$lime; color: ui.$lime; } }
 .reset-btn { align-self: flex-start; margin-top: 8px; padding: 10px 16px; border: 1px solid #596170; background: transparent; font-size: 11px; font-weight: 700; letter-spacing: .1em; &:hover { border-color: #ed1534; background: #ed1534; } }

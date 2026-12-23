@@ -182,12 +182,18 @@ export class GameStateService {
   readonly gMeter = signal(localStorage.getItem('game_g_meter') !== '0');
   readonly speedBlur = signal(localStorage.getItem('game_speed_blur') !== '0');
   readonly manualGearbox = signal(localStorage.getItem('game_manual_gearbox') === '1');
+  readonly padSteerLinearity = signal(Number(localStorage.getItem('game_pad_steer_linearity')) || 0);
   readonly gX = signal(0);
   readonly gY = signal(0);
 
   public setManualGearbox(on: boolean): void {
     this.manualGearbox.set(on);
     try { localStorage.setItem('game_manual_gearbox', on ? '1' : '0'); } catch {}
+  }
+
+  public setPadSteerLinearity(percent: number): void {
+    this.padSteerLinearity.set(percent);
+    try { localStorage.setItem('game_pad_steer_linearity', String(percent)); } catch {}
   }
 
   public setGMeter(on: boolean): void {

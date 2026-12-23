@@ -115,6 +115,20 @@
           <div class="settings-section">
             <h2 class="section-title">CONTROLE</h2>
             <p class="row-desc">Aperte um botão do controle para o jogo reconhecê-lo. Em Xbox e Switch vale a posição do botão.</p>
+            <div class="steer-linearity" role="group" aria-labelledby="steer-linearity-name" aria-describedby="steer-linearity-help">
+              <span class="row-name" id="steer-linearity-name">LINEARIDADE DA DIREÇÃO</span>
+              <span class="row-desc" id="steer-linearity-help">Tempo que o volante leva para seguir o analógico. 0% segue na hora; 50% leva meio segundo do centro até o fim. Só vale para o controle.</span>
+              <div class="quality-options">
+                @for (percent of steerLinearities; track percent) {
+                  <button type="button" class="quality-option"
+                          [class.active]="gameState.padSteerLinearity() === percent"
+                          [attr.aria-pressed]="gameState.padSteerLinearity() === percent"
+                          (click)="gameState.setPadSteerLinearity(percent)">
+                    <span class="q-name">{{ percent }}%</span>
+                  </button>
+                }
+              </div>
+            </div>
             <dl class="controls-list">
               @for (control of padControls; track control.action) {
                 <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>

@@ -38,6 +38,7 @@ export class SettingsComponent {
     { keys: ['Arrastar com o botão esquerdo'], action: 'Girar a câmera' },
     { keys: ['1', '2', '3', '4', '5'], action: 'Câmera isométrica, em perspectiva, em terceira pessoa, no capô e dentro do carro' },
   ];
+  readonly steerLinearities = [0, 25, 50, 75, 100];
   readonly padControls = [
     { keys: ['Analógico esquerdo'], action: 'Virar / andar / escolher nos menus' },
     { keys: ['R2', 'L2'], action: 'Acelerar / frear e ré, conforme a força' },
