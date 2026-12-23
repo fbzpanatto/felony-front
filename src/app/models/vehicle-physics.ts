@@ -2,7 +2,7 @@ import type { Vector2 } from 'three';
 import { driftAssist, terrainGrip, VehicleLongitudinal } from './vehicle-longitudinal';
 import { WeightTransfer } from './weight-transfer';
 import { rearWheelspin } from './drift-wheelspin';
-import { driftBrakeShare, driftExitWeight, driftLateralSpeed } from './drift-axles';
+import { driftBrakeShare, driftExitWeight, driftLateralSpeed, driftShape } from './drift-axles';
 import { differentialCarry, differentialFwdUndersteer, differentialPowerSlip, differentialSpin, differentialTurn } from './differential';
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
@@ -303,7 +303,7 @@ export class VehiclePhysics {
     if (road && vAbs > .05) yaw += road.yawRate;
     vehicle.angle += yaw * dt;
 
-    const yawScale = Math.max(CONFIG.DRIFT_YAW_FLOOR, Math.min(1, vAbs / CONFIG.DRIFT_FULL_SPEED));
+    const yawScale = Math.max(CONFIG.DRIFT_YAW_FLOOR, Math.min(1, vAbs / CONFIG.DRIFT_FULL_SPEED, CONFIG.DRIFT_HEAVY_SPEED / Math.max(1, vAbs)));
     const wasDrifting = vehicle.drifting;
     const driftSpeedOk = vAbs >= (wasDrifting ? CONFIG.DRIFT_SUSTAIN_SPEED : CONFIG.DRIFT_MIN_SPEED);
     const hbEdge = driftHb && !this.prevHandbrake;
@@ -436,11 +436,9 @@ export class VehiclePhysics {
 
     const pitching = !driftHb && vehicle.driftKickT <= 0;
     if (character && vehicle.driftSide !== 0) {
-      const shape = into >= 0 ? CONFIG.DRIFT_NEUTRAL + 0.45 * into : CONFIG.DRIFT_NEUTRAL + (CONFIG.DRIFT_NEUTRAL - CONFIG.DRIFT_COUNTER) * into;
-      const target = vehicle.driftSide * CONFIG.DRIFT_ANGLE * character.angle * (0.6 + 0.6 * driftThrottle) * shape;
+      const target = vehicle.driftSide * CONFIG.DRIFT_ANGLE * character.angle * (0.6 + 0.6 * driftThrottle) * driftShape(into, vehicle.driftSide * (slipSigned + CONFIG.DRIFT_HOOK_LOOKAHEAD * this.driftYawRate));
       // Mola + amortecedor no giro da carroceria: o embalo do contra-esterço passa a traseira para o outro lado.
-      const counter = Math.max(0, -into - 0.5);
-      const pull = CONFIG.DRIFT_STIFFNESS * (1 + counter) * clamp(target - slipSigned, -CONFIG.DRIFT_ANGLE, CONFIG.DRIFT_ANGLE);
+      const pull = CONFIG.DRIFT_STIFFNESS * clamp(target - slipSigned, -CONFIG.DRIFT_ANGLE, CONFIG.DRIFT_ANGLE);
       this.driftYawRate += (pull - CONFIG.DRIFT_DAMPING * this.driftYawRate) * dt + (pitching ? vehicle.driftSide * CONFIG.DRIFT_LIFT_KICK * Math.max(0, frontShift - this.lastFrontShift) : 0);
       vehicle.angle += this.driftYawRate * vehicle.driftCarry * yawScale * dt;
     }

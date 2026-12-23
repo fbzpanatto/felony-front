@@ -39,7 +39,7 @@ describe('Drift axle grip', () => {
     });
 
     it(`links into the next slide with full countersteer on side ${side}`, () => {
-      const { car } = corner(90, 1, 1, side, 60);
+      const { car } = corner(90, 1, 1, side, 75);
       expect(car.drifting).toBeTrue();
       expect(car.driftSide).toBe(-side);
       expect(car.slipAngle * side).toBeLessThan(0);

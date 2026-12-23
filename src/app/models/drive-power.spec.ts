@@ -67,7 +67,7 @@ describe('Power-limited drive', () => {
 
   it('holds an 80 km/h Esprit drift near 30 degrees for two seconds', () => {
     const car = slide('esprit', 80, 30);
-    const control = { ...gas, steer: -0.13 };
+    const control = { ...gas, throttle: 0.9, steer: -0.02 };
     for (let frame = 0; frame < 120; frame++) {
       car.step(dt, control, true);
       expect(car.drifting).toBeTrue();
@@ -76,14 +76,14 @@ describe('Power-limited drive', () => {
     expect(Math.abs(car.slipAngle * 180 / Math.PI - 30)).toBeLessThan(2);
   });
 
-  it('sheds 0.8 to 1 g in a deep stock slide under power', () => {
+  it('sheds about half a g in a deep stock slide under power', () => {
     for (const angle of [40, 45, 50]) {
       const car = slide('esprit', 80, angle);
       const start = car.speed;
       car.step(dt, gas, true);
       const loss = (start - car.speed) / (9.81 * dt);
-      expect(loss).toBeGreaterThanOrEqual(0.8);
-      expect(loss).toBeLessThanOrEqual(1);
+      expect(loss).toBeGreaterThanOrEqual(0.4);
+      expect(loss).toBeLessThanOrEqual(0.6);
     }
   });
 

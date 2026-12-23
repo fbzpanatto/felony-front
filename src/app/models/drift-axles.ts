@@ -24,6 +24,13 @@ export function driftLateralSpeed(
   return coupled + (separate - coupled) * blend;
 }
 
+/** Slide angle the wheel asks for, as a share of the car's drift angle. A slide closing on straight grips again unless the wheel turns in. */
+export function driftShape(turnIn: number, opening: number): number {
+  const slide = clamp((opening - CONFIG.DRIFT_HOOK_SLIP) / CONFIG.DRIFT_HOOK_RANGE, 0, 1);
+  const neutral = CONFIG.DRIFT_NEUTRAL * Math.max(slide, clamp(turnIn / CONFIG.DRIFT_HOOK_STEER, 0, 1));
+  return neutral + turnIn * (turnIn >= 0 ? CONFIG.DRIFT_TURN_IN - neutral : neutral - CONFIG.DRIFT_COUNTER);
+}
+
 /** Brake force left to tyres already sliding sideways; it is smallest from about 30 degrees of slide. */
 export function driftBrakeShare(pedal: number, slipAngle: number): number {
   return 1 / Math.max(1, Math.hypot(pedal, clamp(Math.abs(slipAngle) / 0.5, 0, 1)));

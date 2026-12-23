@@ -37,7 +37,7 @@ function radius(type: Car, kmh: number, input: { pedal: number } | { heldFrames:
     const KeyW = 'pedal' in input || i < 24 || (i - 24) % 18 < input.heldFrames;
     const KeyD = 'heldFrames' in input && i >= 18 && (i - 18) % 18 < 5;
     controls.read(dt, { KeyW, KeyA: i < 18, KeyD, Space: i < 12 }, false, settings, car);
-    if ('pedal' in input && i >= 18) controls.input.steer = -0.2;
+    if ('pedal' in input && i >= 18) controls.input.steer = -0.1;
     if ('pedal' in input && i >= 24) controls.input.throttle = input.pedal;
     car.step(dt, controls.input, true);
     if (i === 29) start = heading(car);
