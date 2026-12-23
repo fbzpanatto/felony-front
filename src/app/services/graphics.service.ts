@@ -66,7 +66,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   private readonly assets = inject(AssetsService);
   private readonly trafficTexturePrewarm = new TrafficTexturePrewarm();
   readonly post = inject(PostProcessingService);
-  private readonly gameState = inject(GameStateService);
+  protected readonly gameState = inject(GameStateService);
   public skyDome!: THREE.Mesh;
   public skyMat!: THREE.ShaderMaterial;
 

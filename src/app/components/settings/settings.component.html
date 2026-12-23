@@ -84,6 +84,16 @@
           </span>
           <span class="toggle" [class.on]="gameState.gMeter()"><span class="knob"></span></span>
         </button>
+        <button type="button" class="setting-row"
+                [class.on]="gameState.speedBlur()"
+                [attr.aria-pressed]="gameState.speedBlur()"
+                (click)="gameState.setSpeedBlur(!gameState.speedBlur())">
+          <span class="row-text">
+            <span class="row-name">BLUR DE VELOCIDADE</span>
+            <span class="row-desc">Borrar a tela e deixar rastro nas lanternas em alta velocidade (qualidade média ou alta)</span>
+          </span>
+          <span class="toggle" [class.on]="gameState.speedBlur()"><span class="knob"></span></span>
+        </button>
       </section>
 
       </div>

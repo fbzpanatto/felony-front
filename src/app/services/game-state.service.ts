@@ -180,6 +180,7 @@ export class GameStateService {
   public fps = signal(60);
   readonly thirdPersonMarker = signal(false);
   readonly gMeter = signal(localStorage.getItem('game_g_meter') !== '0');
+  readonly speedBlur = signal(localStorage.getItem('game_speed_blur') !== '0');
   readonly manualGearbox = signal(localStorage.getItem('game_manual_gearbox') === '1');
   readonly gX = signal(0);
   readonly gY = signal(0);
@@ -192,6 +193,11 @@ export class GameStateService {
   public setGMeter(on: boolean): void {
     this.gMeter.set(on);
     try { localStorage.setItem('game_g_meter', on ? '1' : '0'); } catch {}
+  }
+
+  public setSpeedBlur(on: boolean): void {
+    this.speedBlur.set(on);
+    try { localStorage.setItem('game_speed_blur', on ? '1' : '0'); } catch {}
   }
   public quality = signal('HIGH');
   
