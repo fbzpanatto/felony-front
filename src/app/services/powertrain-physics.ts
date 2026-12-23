@@ -92,11 +92,12 @@ export class Powertrain {
     input.engineBrake = Math.max(0, applied - (CONFIG.ROLLING_RESIST - TYRE_ROLL));
   }
 
-  /** Driven wheels spinning in a slide outrun the road. Only the dial and the engine voice read this rpm; drive and shifts follow road speed. */
+  /** Driven wheels spinning in a slide or a launch outrun the road. Only the dial and the engine voice read this rpm; drive and shifts follow road speed. */
   private spinWheels(dt: number, car: Vehicle, pull: number): void {
     const { transmission } = this;
     const sliding = car.drifting && car.spec.drivetrain !== 'fwd' && transmission.gear !== -1;
-    const target = sliding ? pull * transmission.engagement * Math.min(1, Math.abs(car.slipAngle) / SPIN_SLIP) : 0;
+    const slide = sliding ? pull * Math.min(1, Math.abs(car.slipAngle) / SPIN_SLIP) : 0;
+    const target = transmission.engagement * Math.max(slide, car.wheelspin);
     this.spin += (target - this.spin) * (1 - Math.exp(-dt / (target > this.spin ? SPIN_RISE : SPIN_FALL)));
     transmission.rpm += Math.max(0, SPIN_CEILING * transmission.profile.redlineRpm - transmission.rpm) * this.spin;
   }

@@ -34,8 +34,9 @@ export function paintAccess(ctx: CanvasRenderingContext2D, tile: TownTile, lot: 
   const { half, front, back, frontage } = buildings[type];
   const shop = frontage === 'public';
   const face = size * front, width = size * half, gate = entry(lot);
+  const limit = lot.interior ? face + 5 : 23;
   let end = face;
-  while (end < 23 && pack.clearance(x+fx*end,z+fz*end,2) > 1.4) end += .5;
+  while (end < limit && pack.clearance(x+fx*end,z+fz*end,2) > 1.4) end += .5;
   const court = shop ? width + (platformSide ? 1 : .65) : frontage === 'chapel' ? width : gate;
   const apron = platformSide ? platformEnd : Math.min(face + (shop ? 3.5 : 2), end - 3);
   ctx.save();

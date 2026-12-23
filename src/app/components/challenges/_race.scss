@@ -38,6 +38,10 @@ app-speedometer { position: absolute; right: var(--right); bottom: var(--bottom)
 .camera-controls button:hover, .camera-controls button[aria-pressed=true] { color: var(--lime); box-shadow: none; background: transparent; border: 0; }
 .camera-controls kbd { border: 1px solid #fffb; padding: .1em .45em; font: inherit; margin-right: .5em; }
 .instruments .count { position: absolute; top: 35%; left: 50%; transform: translateX(-50%) skew(-10deg); font: 400 68px var(--display); color: var(--lime); }
+.split { margin-top: .7em; }
+.split b { margin-left: .4em; font-size: 1.35em; color: white; }
+.split.ahead b { color: var(--lime); }
+.split.behind b { color: var(--danger); }
 @media (prefers-reduced-motion: no-preference) {
   .drift-score strong { animation: score-bump .34s ease-out; }
   @keyframes score-bump { from { transform: skew(-10deg) scale(1.13); color: var(--lime); } }

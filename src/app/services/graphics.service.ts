@@ -49,6 +49,7 @@ import { VehicleContact, visibleParkedCar } from './graphics/vehicle-contact';
 import { PlayerMarker } from './graphics/player-marker';
 import { SightLines } from './graphics/sight-lines';
 import { TrafficTexturePrewarm } from './graphics/traffic-texture-prewarm';
+import { drivenAxle, sliding } from '../models/drift-wheelspin';
 import type { Vehicle } from '../models/vehicle';
 import { CameraRig } from './graphics/camera-rig';
 
@@ -65,7 +66,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   private readonly assets = inject(AssetsService);
   private readonly trafficTexturePrewarm = new TrafficTexturePrewarm();
   readonly post = inject(PostProcessingService);
-  private readonly gameState = inject(GameStateService);
+  protected readonly gameState = inject(GameStateService);
   public skyDome!: THREE.Mesh;
   public skyMat!: THREE.ShaderMaterial;
 
@@ -464,8 +465,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   }
 
   driftMarks(car: Vehicle, surfaceAt: WheelSurfaceAt, shown?: THREE.Group): void {
-    if (!car.drifting) return this.fx.endWheelMarks();
-    this.fx.wheelMarks(shown?.position.x ?? car.pos.x, shown?.position.z ?? car.pos.y, shown ? renderedYaw(shown) : car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt, car.suspension);
+    if (!sliding(car)) return this.fx.endWheelMarks();
+    this.fx.wheelMarks(shown?.position.x ?? car.pos.x, shown?.position.z ?? car.pos.y, shown ? renderedYaw(shown) : car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt, car.suspension, car.drifting ? undefined : front => drivenAxle(car.spec.drivetrain, front));
   }
 
   addShake(v: number) {
@@ -473,7 +474,6 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   }
 
   readonly fallingProps = new FallingProps(() => this.scene);
-
   updateFx(dt: number) {
     this.fx.update(dt);
     this.fallingProps.update(dt);

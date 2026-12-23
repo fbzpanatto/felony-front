@@ -201,7 +201,7 @@ export class Vehicle {
   public shakenT: number = 0;
   public signalT: number = 0;
   public braking: boolean = false;
-  
+  public wheelspin = 0;
   public suspension?: import('./suspension/chassis').ChassisSuspension;
   public pitch: number = 0;
   public roll: number = 0;
@@ -352,7 +352,7 @@ export class Vehicle {
   }
 
   public step(dt: number, ctl: VehicleControls, isOnRoad: boolean, grade: number = 0, adapter?: VehicleDriveAdapter): number {
-    this.driveForce = 0;
+    this.driveForce = this.wheelspin = 0;
     if (!this.suspension?.contactDriven) adapter = headlessSuspension.standaloneStep(this, dt, adapter);
     if (this.impactSliding) {
       this.reverseTurn.reset();
@@ -418,7 +418,7 @@ export class Vehicle {
     this.nearMissed = false;
     this.panic = 0;
     this.impactRollingSpeed = null;
-    this.driveForce = 0;
+    this.driveForce = this.wheelspin = 0;
     this.spinRate = 0;
     this.shakenT = 0;
     this.lane = 0;

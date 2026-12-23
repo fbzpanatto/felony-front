@@ -137,6 +137,11 @@
         <i [style.width.%]="game.progress() * 100"></i>
       </div>
       <div>Faltam {{ game.remainingKm() }}</div>
+      @if (rally() && game.sectors.split(); as split) {
+        <div class="split" role="status" [class.ahead]="split.delta !== null && split.delta < 0" [class.behind]="split.delta !== null && split.delta > 0">
+          Setor {{ split.sector }} <b>{{ split.delta === null ? time(split.timeMs) : deltaTime(split.delta) }}</b>
+        </div>
+      }
     </div>
     @if (!rally()) {
     <div class="drift-score">
@@ -192,6 +197,9 @@
     @if (rally()) {
     <h1>{{ result.reason ? 'Especial interrompida' : 'Especial concluída' }}</h1>
     <h2>{{ time(game.timeMs()) }}</h2>
+    @if (game.sectors.split(); as split) {
+      @if (!result.reason && split.delta !== null) { <p>{{ deltaTime(split.delta) }} · {{ split.rival }}</p> }
+    }
     <p>{{ result.reason || game.ranking.message() }}</p>
     @if (game.ranking.retry()) { <button (click)="game.ranking.submit()">Reenviar resultado</button> }
     } @else {

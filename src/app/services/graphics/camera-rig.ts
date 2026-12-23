@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { PostProcessingService } from '../post-processing.service';
+import type { GameStateService } from '../game-state.service';
 import { BatchCuller } from '../city/batch-cull';
 import { renderOrigin } from './render-origin';
 import { applyIsoFrustum } from './scene-rig';
@@ -26,6 +27,7 @@ const CAM_ZOOM_SMOOTH = 1.3;
 export abstract class CameraRig {
   abstract readonly post: PostProcessingService;
   abstract readonly batchCull: BatchCuller;
+  protected abstract readonly gameState: Pick<GameStateService, 'speedBlur'>;
   protected abstract pixelRatio(): number;
   private readonly threatIndicator = new ThreatIndicator();
   private readonly bustMeter = new BustMeter();
@@ -489,7 +491,7 @@ export abstract class CameraRig {
 
   private updateSpeedBlur(dt: number, px: number, py: number, pz: number, spd: number, nitro: boolean): void {
     const fast = THREE.MathUtils.clamp((spd - SPEED_BLUR_FROM) / SPEED_BLUR_RANGE, 0, 1);
-    const target = fast * (nitro ? 1 : 0.75);
+    const target = this.gameState.speedBlur() ? fast * (nitro ? 1 : 0.75) : 0;
     this.activeCamera.updateMatrixWorld();
     const c = this._blurCenter.set(px - renderOrigin.x, py, pz - renderOrigin.z).project(this.activeCamera);
     if (this.activeCamera === this.camHood) c.set(0, 0, 0);

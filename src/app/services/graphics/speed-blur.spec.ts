@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { BatchCuller } from '../city/batch-cull';
@@ -8,6 +9,7 @@ import { SpeedBlurShader } from './post-shaders';
 class DriveCamera extends CameraRig {
   readonly post = new PostProcessingService();
   readonly batchCull = new BatchCuller();
+  readonly gameState = { speedBlur: signal(true) };
   protected pixelRatio(): number { return 1; }
 
   constructor() {
@@ -45,7 +47,8 @@ describe('Speed blur', () => {
     const quad = new FullScreenQuad(material);
     try {
       material.uniforms['tDiffuse'].value = texture;
-      material.uniforms['amount'].value = .75;
+      // Four times the top level without nitro: the real streak is too short to measure.
+      material.uniforms['amount'].value = 3;
       material.uniforms['aspect'].value = width / 1000;
       renderer.setRenderTarget(target);
       quad.render(renderer);
@@ -67,7 +70,7 @@ describe('Speed blur', () => {
     }
   });
 
-  it('ramps above 70 km/h, reserves extra intensity for nitro and skips low quality', () => {
+  it('ramps above 70 km/h, reserves extra intensity for nitro and skips low quality or a disabled setting', () => {
     const camera = new DriveCamera();
     try {
       expect(camera.drive(70)).toBe(0);
@@ -79,6 +82,10 @@ describe('Speed blur', () => {
       camera.setNitro(true);
       expect(camera.drive(180)).toBeGreaterThan(full);
       expect(camera.drive(180, true)).toBe(0);
+      camera.gameState.speedBlur.set(false);
+      expect(camera.drive(180)).toBe(0);
+      camera.gameState.speedBlur.set(true);
+      expect(camera.drive(180)).toBeGreaterThan(full);
       camera.post.setQuality('low');
       expect(camera.drive(180)).toBe(0);
     } finally {

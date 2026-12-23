@@ -15,6 +15,7 @@ import { DriftGhost } from './drift-ghost';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
 import { DriftRun, encodeKeys } from './drift-run';
 import { DriftRanking } from './drift-ranking';
+import { RallySectors } from './rally-sectors';
 import { integrity } from '../game/integrity';
 import { playerWallEffects } from '../game/player-wall-effects';
 import { forestAssets, mountainAssets, type ForestAssets } from '../places/campos-town/forest-assets';
@@ -56,7 +57,7 @@ export class ChallengeService {
     const survey = this.survey();
     if (!survey) return { startKm: 0, endKm: 0, length: 0 };
     const { startKm, endKm } = survey.properties;
-    return { startKm, endKm, length: roadBends(survey.bendAxis, mountainOrigin, survey.bendNodes).length };
+    return { startKm, endKm, length: roadBends(survey.bendAxis, mountainOrigin, survey.bendNodes, survey.bendRadius).length };
   });
   private previousFar = 0;
   private mountainSky?: Pick<THREE.Scene, 'background' | 'fog'>;
@@ -72,6 +73,7 @@ export class ChallengeService {
   private readonly tyres = inject(TyreContactService);
   readonly ghost = inject(DriftGhost);
   readonly ranking = inject(DriftRanking);
+  readonly sectors = inject(RallySectors);
   private readonly budget = () => this.catalog.rules?.garage.maxPfPerVehicle ?? 100;
   private readonly driftSetup = new DriftSetup(this.budget);
   private readonly rallySetup = new DriftSetup(this.budget, rallyCars);
@@ -213,6 +215,7 @@ export class ChallengeService {
     this.run = new DriftRun(this.stage.route, id, this.vehicleSpec(), this.settings.keyboardThrottle(), livery, runSurface(this.track()), this.tyres);
     const { car } = this.run;
     this.ranking.start({ track: this.track(), direction: this.direction(), carId: id }, this.setup.levels(), this.run);
+    if (this.run.rally) this.sectors.start(route);
     this.timeMs.set(0);
     this.roadHud.set(this.stage.route.telemetry(...route.start));
     this.factory.createMesh(car, this.graphics.scene);
@@ -344,7 +347,9 @@ export class ChallengeService {
           continue;
         }
         const key = encodeKeys(this.keys, run.throttle.manual, gamepad.drive);
+        const gate = attempt.gate;
         run.tick(key);
+        if (run.rally) this.sectors.tick(run, gate);
         if (run.rally?.snap) {
           this.audio.tapeSnap(run.rally.snap, run.rally.snapSide);
           if (!this.reducedMotion.matches) this.graphics.addShake(.06 * run.rally.snap);

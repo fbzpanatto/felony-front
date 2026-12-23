@@ -34,7 +34,8 @@ export function mountainRoute(track: DriftTrack, direction: SerraDirection, shor
     : i === points.length - 1 ? surveyInfo.axisMeters : i * survey.properties.stepMeters);
   const road = realRoad({
     vergeWidth: survey.stage ? FAFE_VERGE : undefined,
-    firstPavedSpan: 0, gutters: !rallyTracks.has(track), points, heights, stations, sections: surveyInfo.sections, bendAxis, bendNodes, laneWidth, origin: mountainOrigin,
+    firstPavedSpan: 0, gutters: !rallyTracks.has(track), points, heights, stations, sections: surveyInfo.sections,
+    bendAxis, bendNodes, bendRadius: survey.bendRadius, laneWidth, origin: mountainOrigin,
     heightAt, kilometerMarks: surveyInfo.kilometerMarks, altitude: y => anchor[2] + (y - mountainOrigin.y),
   });
   const spine = road.sections.slice(1, -1).map(({ p }) => p);

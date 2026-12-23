@@ -1,3 +1,4 @@
+import { factorySpec } from '../services/api/vehicle-spec';
 import { ChassisSuspension } from './suspension/chassis';
 import { WheelDynamics } from './suspension/wheel-dynamics';
 import { CONFIG } from './constants';
@@ -55,5 +56,38 @@ describe('Tyre grip budget', () => {
     for (let i = 0; i < 240; i++) rig.step(dt);
     const moved = rig.corners.reduce((sum, { wheel, front }) => sum + (front ? wheel.normalForce - wheel.setup.staticLoad : 0), 0);
     expect(moved / (8 * car.spec.hgt * 0.38 * car.spec.mass * 1000 / car.wheelbase)).toBeCloseTo(1, 1);
+  });
+
+  it('keeps a braked drift alive: the brake bites less than on the straight and does not snap into a spin', () => {
+    const slide = (brake: number) => {
+      const car = rolling('interceptor-c5', 25);
+      run(car, { throttle: 1, steer: 1, handbrake: true }, 20);
+      run(car, { throttle: 1, steer: 1 }, 30);
+      expect(car.drifting).toBeTrue();
+      const speed = car.groundSpeed();
+      let widest = 0;
+      for (let i = 0; i < 30; i++) {
+        run(car, { steer: 1, brake }, 1);
+        widest = Math.max(widest, Math.abs(car.slipAngle));
+      }
+      return { widest, lost: speed - car.groundSpeed() };
+    };
+    const straight = rolling('interceptor-c5', 25);
+    run(straight, { brake: 1 }, 30);
+    const coasting = slide(0), braked = slide(1);
+    expect(braked.widest).toBeLessThan(1.1);
+    expect(braked.lost).toBeGreaterThan(coasting.lost);
+    expect(braked.lost - coasting.lost).toBeLessThan(.8 * (25 - straight.speed));
+  });
+
+  it('lights up only the tyres the launch overwhelms, until they catch the road', () => {
+    const factory = (type: VehicleType) => new Vehicle('player', type, 0, { customSpec: factorySpec(type, CONFIG.VEHICLES[type]) });
+    const launch = (type: VehicleType, throttle = 1, ticks = 20) => run(factory(type), { throttle }, ticks).wheelspin;
+    expect(launch('muscle')).toBeGreaterThan(.6);
+    expect(launch('muscle', .5)).toBe(0);
+    expect(launch('ttrs')).toBe(0);
+    expect(launch('truck')).toBe(0);
+    expect(launch('muscle', 1, 200)).toBe(0);
+    expect(run(new Vehicle('traffic', 'muscle', 0), { throttle: 1 }, 20).wheelspin).toBe(0);
   });
 });

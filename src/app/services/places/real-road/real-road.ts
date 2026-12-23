@@ -6,6 +6,7 @@ import type { Vehicle } from '../../../models/vehicle';
 import { railCellKey } from './road-rails';
 import { supportAxles } from './axle-support';
 import { stripHeight } from './road-strip';
+import { bendGeometry, clearInnerRail } from './bend-clearance';
 import { laneTapers } from './road-taper';
 
 export const RAIL_OFFSET: number = GUTTER.width;
@@ -43,6 +44,7 @@ export interface RealRoadInput {
   openEnd?: 'start' | 'end' | 'both';
   /** Axis indices the bend fit must pass through, such as the end of a straight run into a portal. */
   bendNodes?: readonly number[];
+  bendRadius?: number;
 }
 
 export function bankSoilWeight(x: number, z: number, clearance: number, fill: number, interpolate = false): number {
@@ -54,7 +56,7 @@ export function bankSoilWeight(x: number, z: number, clearance: number, fill: nu
   return 1 - t * t * (3 - 2 * t);
 }
 
-export function roadBends(axis: readonly (readonly number[])[], origin: { x: number; z: number }, keep: readonly number[] = []) {
+export function roadBends(axis: readonly (readonly number[])[], origin: { x: number; z: number }, keep: readonly number[] = [], bendRadius = 0) {
   const surveyed = axis.map(([east, north]) => ({ x: east * 100, z: north * 100 }));
   let station = 0;
   const measured = surveyed.map((p, i) => {
@@ -82,6 +84,7 @@ export function roadBends(axis: readonly (readonly number[])[], origin: { x: num
     from = node;
   }
   simplify(from, measured.length - 1);
+  if (bendRadius) clearInnerRail(nodes, bendRadius);
   const pieces: { curve: Piece; start: number; end: number }[] = [];
   let previous: Piece['a'] = nodes[0];
   function append(b: Piece['b'], end: number, s = 0) {
@@ -91,13 +94,8 @@ export function roadBends(axis: readonly (readonly number[])[], origin: { x: num
   }
   for (let i = 1; i < nodes.length - 1; i++) {
     const a = nodes[i - 1], b = nodes[i], c = nodes[i + 1];
-    const incoming = Math.hypot(b.x - a.x, b.z - a.z), outgoing = Math.hypot(c.x - b.x, c.z - b.z);
-    const ux = (b.x - a.x) / incoming, uz = (b.z - a.z) / incoming;
-    const vx = (c.x - b.x) / outgoing, vz = (c.z - b.z) / outgoing;
-    const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz);
+    const { incoming, outgoing, ux, uz, vx, vz, turn, trim } = bendGeometry(a, b, c);
     if (Math.abs(turn) < 0.00001) continue;
-    // Keep each tangent arc within 1.5 m of its surveyed corner and clear of adjacent bends.
-    const trim = Math.min(incoming / 2, outgoing / 2, 150 / Math.tan(Math.abs(turn) / 4));
     const enter = { x: b.x - ux * trim, z: b.z - uz * trim };
     const exit = { x: b.x + vx * trim, z: b.z + vz * trim };
     const sagitta = -Math.hypot(exit.x - enter.x, exit.z - enter.z) / 2 * Math.tan(turn / 4);
@@ -154,7 +152,7 @@ function* build(input: RealRoadInput) {
     const i = Math.min(Math.floor(position), points.length - 2);
     return MathUtils.lerp(input.stations[i], input.stations[i + 1], position - i);
   }
-  const bends = roadBends(input.bendAxis, input.origin, input.bendNodes);
+  const bends = roadBends(input.bendAxis, input.origin, input.bendNodes, input.bendRadius);
   const tangents: { x: number; z: number }[] = [];
   function addSection(station: number) {
     const { x, z, tangent } = bends.at(metersAt(station));

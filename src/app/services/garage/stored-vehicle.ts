@@ -61,11 +61,18 @@ const PF_MAX = 100;
 const PF_SCALE = 14;
 const EXPO_MAX = 1 - Math.exp(-PF_MAX / PF_SCALE);
 
-export function ganhoPf(n: number, teto = 0.12): number {
+function progressoPf(n: number, pesoExponencial: number): number {
   const pontos = Math.min(PF_MAX, Math.max(0, n));
   const exponencial = (1 - Math.exp(-pontos / PF_SCALE)) / EXPO_MAX;
-  const progresso = 0.6 * exponencial + 0.4 * (pontos / PF_MAX);
-  return teto * progresso;
+  return pesoExponencial * exponencial + (1 - pesoExponencial) * (pontos / PF_MAX);
+}
+
+export function ganhoPf(n: number, teto = 0.18): number {
+  return teto * progressoPf(n, 0.5);
+}
+
+function ganhoControle(niveis: number): number {
+  return 0.12 * progressoPf(niveis * 2, 0.6);
 }
 
 export function aplicarPontosPf(spec: SpecEditavel, ups: UpgradeLevels, type: VehicleType): void {
@@ -73,13 +80,13 @@ export function aplicarPontosPf(spec: SpecEditavel, ups: UpgradeLevels, type: Ve
   // Controle alterna entre grip e G, então cada nível equivale a dois PF.
   const controle = civil ? 1.20 : 1;
   const longitudinal = civil ? 1.15 : 1;
-  const pfMass = spec.mass * (1 - ganhoPf(ups.mass, 0.06));
+  const pfMass = spec.mass * (1 - ganhoPf(ups.mass, 0.08));
   const inercia = spec.mass / pfMass;
-  spec.accel *= (1 + ganhoPf(ups.accel, 0.22)) * longitudinal * inercia;
-  spec.brake *= (1 + ganhoPf(ups.brake, 0.22)) * longitudinal * inercia;
+  spec.accel *= (1 + ganhoPf(ups.accel, 0.28)) * longitudinal * inercia;
+  spec.brake *= (1 + ganhoPf(ups.brake, 0.26)) * longitudinal * inercia;
   spec.maxSpeed *= 1 + ganhoPf(ups.maxSpeed);
-  spec.grip *= (1 + ganhoPf(ups.grip * 2, 0.12)) * controle;
-  spec.maxLateralG *= (1 + ganhoPf(ups.maxLateralG * 2, 0.12)) * controle;
-  spec.hp *= 1 + ganhoPf(ups.hp, 0.20);
+  spec.grip *= (1 + ganhoControle(ups.grip)) * controle;
+  spec.maxLateralG *= (1 + ganhoControle(ups.maxLateralG)) * controle;
+  spec.hp *= 1 + ganhoPf(ups.hp, 0.25);
   spec.mass = pfMass;
 }

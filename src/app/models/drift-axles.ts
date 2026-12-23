@@ -23,3 +23,8 @@ export function driftLateralSpeed(
   const separate = lateral - (front * (0.35 + frontShift) + rear * (0.65 - frontShift)) * dt;
   return coupled + (separate - coupled) * blend;
 }
+
+/** Brake force left to tyres already sliding sideways; it is smallest from about 30 degrees of slide. */
+export function driftBrakeShare(pedal: number, slipAngle: number): number {
+  return 1 / Math.max(1, Math.hypot(pedal, clamp(Math.abs(slipAngle) / 0.5, 0, 1)));
+}

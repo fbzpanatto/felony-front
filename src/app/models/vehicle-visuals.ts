@@ -1,9 +1,13 @@
 import { clearScuffs, repairFinish } from './paint-scuffs';
 import * as THREE from 'three';
 import { clamp } from './utils';
+import { drivenAxle } from './drift-wheelspin';
 import type { Vehicle } from './vehicle';
 import type { WheelSuspension } from './suspension/wheel';
 import type { WheelContact } from './vehicle-physics';
+
+/** Extra turn of a fully lit driven wheel, rad/s. */
+const WHEELSPIN_RATE = 40;
 
 export interface VehicleEngineEffects {
   fxY: number;
@@ -22,6 +26,7 @@ export class VehicleVisuals {
   private bikeBodyY = 0;
   /** Material do corpo próprio, criado só quando o veículo sofre avaria (copy-on-write). */
   private bodyMatOwn: THREE.MeshStandardMaterial | null = null;
+  private spinAngle = 0;
   private prevAngle?: number;
 
   public get wheelContacts(): readonly WheelContact[] {
@@ -268,8 +273,9 @@ export class VehicleVisuals {
       const deltaRot = (vehicle.speed * dt) / Math.max(0.1, wr);
       vehicle.wheelAngle += deltaRot;
 
+      this.spinAngle += vehicle.wheelspin * WHEELSPIN_RATE * dt;
       for (let i = 0; i < vehicle.wheels.length; i++) {
-        vehicle.wheels[i].rotation.x = vehicle.wheelAngle;
+        vehicle.wheels[i].rotation.x = vehicle.wheelAngle + (drivenAxle(vehicle.spec.drivetrain, vehicle.suspension?.corners[i]?.front ?? false) ? this.spinAngle : 0);
       }
       if (vehicle.frontWheelPivots && vehicle.frontWheelPivots.length > 0) {
         for (let i = 0; i < vehicle.frontWheelPivots.length; i++) {

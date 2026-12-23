@@ -31,7 +31,7 @@ def girardi_frontage(tiles, tile_at):
         raise ValueError('Recheck Girardi frontage against the street survey')
 
 
-def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, infill=False, compact=False, courtyard=False):
+def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, infill=False, compact=False, courtyard=False, cut=False, interior=False):
     """Store one survey anchor per buildable bench. No extra terrain grid."""
     blocked, reserves = defaultdict(list), defaultdict(list)
 
@@ -71,9 +71,11 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
             exclude((x,n), (x,n), 32)
 
     banks = defaultdict(list)
+    paved = {(round(x/1500), round(-z/1500)) for t in tiles.values() for r in t['roads'] for x, z in ((r[3], r[5]), (r[6], r[8]))}
     candidates = []
+    last = None
     for tile in tiles.values():
-        for x, y, z, _, fx, fz in tile.get('terraces', []):
+        for x, y, z, _, fx, fz, *_ in tile.get('terraces', []):
             reserve((x/100,-z/100), y/100, -fx/1000, fz/1000)
         for way, _, _, x, y, z, u, v, w in tile['roads']:
             road = streets[way]
@@ -88,7 +90,7 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
             for cell in cells(a, b, setback + 26):
                 banks[cell].append((a, b, y/100, v/100, setback))
             run = dist(a, b)
-            if not local and not (infill and avenue and not road['oneWay']):
+            if not local and not (infill and avenue and (cut or not road['oneWay'])):
                 continue
             if road.get('bridge') or road.get('tunnel') or road.get('connector'):
                 continue
@@ -97,19 +99,27 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
             reach = 29.5 if wide and not local else 23
             for side in (-1, 1):
                 dx, dy = (b[1]-a[1])*side/run, (a[0]-b[0])*side/run
-                steps = ceil(run/3) if compact else 1
+                steps = 1 if interior or not compact else ceil(run/3)
                 for k in range(steps):
                     t = (k+.5)/steps
                     x, n = a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
                     offsets = (23,21,25) if compact and local and not wide else (reach,)
                     if courtyard:
                         offsets = (24,27,22,28.5,21) if local and not wide else (reach,reach+2)
+                    if interior:
+                        offsets = range(40, 100, 3)
                     for offset in offsets:
                         p = x+offset*dx, n+offset*dy
+                        # Homes behind the first row belong to blocks. Open hillsides keep their woodland.
+                        if interior and not any((round((p[0]+d*dx)/15), round((p[1]+d*dy)/15)) in paved for d in range(15, 105, 7)):
+                            continue
                         if hypot(*p) < 190 or not inside(p):
                             continue
                         cell = next(cells(p,p,0))
-                        if any(dist(p,project(p,start,end)) < r for start,end,r in blocked[cell]):
+                        if last and dist(p,project(p,last[0],last[1])) < last[2]:
+                            continue
+                        last = next((s for s in blocked[cell] if dist(p,project(p,s[0],s[1])) < s[2]), None)
+                        if last:
                             continue
                         if any(inside(p,polygon) for polygon in reserves[cell]):
                             continue
@@ -134,9 +144,15 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
     limit, outer = (3.6, 5.8) if infill else (2, 4)
     if compact:
         limit, outer = (6, 8) if courtyard else (4.5, 7)
+    if cut:
+        limit, outer = 9, 14
     planned = []
     for ((x,n), level, way, dx, dy), samples in zip(candidates, heights):
         p = x,n
+        if interior:
+            if samples[0] > 75:
+                continue
+            level = samples[0]
         if not (abs(samples[0]-level) <= limit and abs(samples-level).max() <= outer):
             continue
         cell = next(cells(p,p,0))
@@ -146,7 +162,9 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
             spacing = 17 if streets[way]['highway'] == 'residential' else 20
             if courtyard:
                 spacing = 13.5
-            if any(dist(p, q) < (min(32, spacing + abs(level-h)) if dx*u+dy*v > .92 else (20 if courtyard else 26))
+            if interior:
+                spacing = 15.5
+            if any(dist(p, q) < (min(32, spacing + abs(level-h)) if interior or dx*u+dy*v > .92 else (20 if courtyard else 26))
                    for q, h, u, v in neighbors[cell]):
                 continue
         owner = tiles.get(tile_at(x,-n))
@@ -157,11 +175,11 @@ def place_terraces(tiles, streets, ways, points, barriers, tile_at, terrain, *, 
             continue
         site = [round(x*100), round(height*100), round(-n*100), way, round(-dx*1000), round(dy*1000)]
         if courtyard:
-            site.append(15)
+            site.append(14 if interior else 15)
         planned.append((owner, site))
         reserve(p, height, dx, dy)
     valid = [True] * len(planned)
-    if infill:
+    if infill and not interior:
         payload = dict(roads=streets, capivariAxis=CAPIVARI, tiles=list(tiles.values()), sites=[s for _, s in planned])
         check = Path(__file__).with_name('filter-frontages.cjs')
         valid = json.loads(subprocess.check_output(['node', str(check)], input=json.dumps(payload).encode()))

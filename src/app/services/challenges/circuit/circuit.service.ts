@@ -19,6 +19,7 @@ import { cycleNeon, updateNeon } from '../../vehicles/neon';
 import { RaceRider } from '../../vehicles/stylized/moto/race-rider';
 import { riderSuitReady } from '../../vehicles/stylized/moto/rider-suit';
 import { challengeVehicleSpec } from '../challenge-vehicle';
+import { DriftGhost } from '../drift-ghost';
 import { DriftRanking } from '../drift-ranking';
 import { DriftRun, encodeKeys } from '../drift-run';
 import { DriftSetup } from '../drift-setup';
@@ -46,6 +47,7 @@ export class CircuitService {
   private readonly settings = inject(GameStateService);
   readonly setup = new DriftSetup(() => this.catalog.rules?.garage.maxPfPerVehicle ?? 100, circuitVehicles);
   readonly ranking = new DriftRanking();
+  readonly ghost = inject(DriftGhost);
   readonly racePaint = signal<typeof SUPERBIKE_RACE_PAINTS[number]>(SUPERBIKE_RACE_PAINTS[0]);
   readonly vehicleEntry = computed(() => {
     const entry = circuitVehicles.find(vehicle => vehicle.id === this.setup.car())!;
@@ -82,6 +84,7 @@ export class CircuitService {
   private readonly keys: Record<string, boolean> = {};
   private countdown = 3;
   private accum = 0;
+  private lapTick = 0;
   private sky?: Pick<THREE.Scene, 'background' | 'fog'>;
   private previousFar = this.graphics.chaseFar;
   private readonly audioState: AudioState = {
@@ -107,6 +110,7 @@ export class CircuitService {
   }
 
   close(): void {
+    this.ghost.clear();
     this.clear();
     this.audio.aplicarPausa(this.settings.isPaused());
     this.setup.stock();
@@ -114,7 +118,7 @@ export class CircuitService {
   }
 
   start(): void {
-    if (!this.ready()) return;
+    if (!this.ready() || this.ghost.loading()) return;
     this.clear();
     const stage = this.stage = circuitStage(this.graphics.mat, this.forest);
     const scene = this.graphics.scene;
@@ -131,6 +135,7 @@ export class CircuitService {
     this.timer = new LapTimer(track.length, track.start);
     this.ranking.start({ track: 'interlagos', direction: 'down', carId: id }, this.setup.levels(), run);
     this.factory.createMesh(run.car, scene);
+    this.ghost.attach(scene);
     this.suspension = new CircuitSuspension(run.car, stage.pavement);
     if (run.contact) this.effects.attach(scene, run.car, run.contact, stage.pavement, 'circuit');
     if (id === 'superbike') {
@@ -141,6 +146,7 @@ export class CircuitService {
     this.graphics.resetCamera();
     this.graphics.updateCamera(60, run.car.pos.x, run.car.pos.y, 0, 0, false, run.car.angle, run.car.roadY, run.car.roadY);
     this.accum = 0;
+    this.lapTick = 0;
     this.countdown = 3;
     this.count.set(3);
     this.lap.set(1);
@@ -219,7 +225,10 @@ export class CircuitService {
           }
         }
         this.ranking.append(key, run);
-        if (timer.laps.length > laps) this.lastLap.set(timer.laps.at(-1)!);
+        if (timer.laps.length > laps) {
+          this.lastLap.set(timer.laps.at(-1)!);
+          this.lapTick = run.ticks;
+        }
         this.graphics.fxY = car.roadY;
         this.graphics.driftMarks(car, this.wheelSurface);
         car.drawEffects(this.graphics);
@@ -262,6 +271,7 @@ export class CircuitService {
     const contact = driving ? this.effects.trail : undefined;
     this.suspension?.update();
     this.rider?.update(car.roll, car.speed, car.braking, dt);
+    this.ghost.draw(run.ticks - this.lapTick, car);
     if (headlamps !== undefined) updateTownHeadlights(car, null, headlamps);
     updateNeon(car, dt, this.wheelSurface);
     this.graphics.updateFx(dt);
@@ -283,6 +293,7 @@ export class CircuitService {
   }
 
   private clear(): void {
+    this.ghost.detach();
     this.effects.sound(this.audio, false);
     this.effects.reset();
     this.rider?.dispose();

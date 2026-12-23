@@ -275,16 +275,20 @@ def main() -> None:
     graded = grade_blocks(tiles, streets, features, STEP, geo.GRID_ROWS, geo.GRID_COLS)
     place_terraces(tiles, streets, ways, points, barriers, tile, graded)
     place_terraces(tiles, streets, ways, points, barriers, tile, graded, infill=True)
-    for courtyard in (False, True):
+    for courtyard, options in ((False, {}), (True, {}), (True, dict(cut=True)), (True, dict(interior=True))):
         original = [len(t.get("terraces", [])) for t in tiles.values()]
-        place_terraces(tiles, streets, ways, points, barriers, tile, graded, infill=True, compact=True, courtyard=courtyard)
+        place_terraces(tiles, streets, ways, points, barriers, tile, graded, infill=True, compact=True, courtyard=courtyard, **options)
         manifest = dict(version=1, place="campos-town", roads=streets, features=features, capivariAxis=CAPIVARI, transform=dict(altitudeOffsetM=ALT))
         rows = list(tiles.values())
-        for review in ([False, True] if courtyard else [False]):
-            payload = json.dumps(dict(manifest=manifest, tiles=rows, original=original, review=review)).encode()
+        reviews = [False, True] if courtyard else [False]
+        for review in reviews:
+            payload = json.dumps(dict(manifest=manifest, tiles=rows, original=original, review=review, keep=bool(options))).encode()
             rejected = json.loads(subprocess.check_output(["node", str(Path(__file__).with_name("filter-infill.cjs"))], input=payload))
             for i, j in sorted(rejected, reverse=True):
                 rows[i]["terraces"].pop(j)
+            # Dropping a lot reshapes the ground of its neighbors.
+            if options and review and rejected:
+                reviews.append(True)
     files = {f't_{i}_{j}.json': geo.dump(t) for (i, j), t in tiles.items()}
     sizes = {name: len(gzip.compress(body, mtime=0)) for name, body in files.items()}
     samples = len({n for e in sampled for n in (e.a,e.b) if n < 0})

@@ -29,4 +29,32 @@ describe('Camera settings', () => {
       expect(toggle.getAttribute('aria-pressed')).toBe(String(enabled));
     }
   });
+
+  it('turns the speed blur off and remembers the choice', () => {
+    const saved = localStorage.getItem('game_speed_blur');
+    localStorage.removeItem('game_speed_blur');
+    try {
+      TestBed.configureTestingModule({
+        imports: [SettingsComponent],
+        providers: [
+          provideExperimentalZonelessChangeDetection(),
+          GameStateService,
+          { provide: AudioService, useValue: { soundEnabled: signal(true), musicEnabled: signal(false) } },
+          { provide: GameLoopService, useValue: {} },
+        ],
+      });
+      const fixture = TestBed.createComponent(SettingsComponent);
+      fixture.detectChanges();
+      const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button');
+      const toggle = Array.from(buttons).find(button => button.textContent?.includes('BLUR DE VELOCIDADE'))!;
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      toggle.click();
+      fixture.detectChanges();
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(new GameStateService().speedBlur()).toBeFalse();
+    } finally {
+      if (saved === null) localStorage.removeItem('game_speed_blur');
+      else localStorage.setItem('game_speed_blur', saved);
+    }
+  });
 });

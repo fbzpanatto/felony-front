@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { Vector3 } from 'three';
 import { BatchCuller } from '../city/batch-cull';
 import { PostProcessingService } from '../post-processing.service';
@@ -28,6 +29,7 @@ describe('Drive camera ground coverage', () => {
 class TestRig extends CameraRig {
   readonly post = jasmine.createSpyObj<PostProcessingService>('post', ['setCamera', 'setSpeedBlur']);
   readonly batchCull = jasmine.createSpyObj<BatchCuller>('batch', ['releaseView']);
+  protected readonly gameState = { speedBlur: signal(true) };
   protected pixelRatio(): number { return 1; }
 
   start(): void {

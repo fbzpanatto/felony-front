@@ -1,4 +1,5 @@
 import { CONFIG } from '../../../models/constants';
+import { EDGE_INSET, RAIL_OFFSET } from '../../places/real-road/real-road';
 import type pack from '../../../../../public/assets/places/haruna/v1/survey.json';
 import { camposSurvey, groundHeight, loadCampos, localAxis, roadMeters, terrainGrid, type SerraDirection } from './campos-data';
 import { horizonHeight, loadHorizon } from './mountain-horizon';
@@ -29,10 +30,10 @@ export interface RallyStage {
 }
 export type MountainPack = typeof pack & { stage?: RallyStage };
 
-// Down-order axis nodes kept as bend breaks so the inner guardrail cannot fold back (Haruna: OSM node 915594871, Rastro: second hairpin).
+// Keep the downhill survey breaks at the tight hairpins when fitting the axis.
 const packs: Record<PackTrack, { path: string; laneWidth: number; bendNodes: readonly number[] }> = {
-  haruna: { path: '/assets/places/haruna/v1/survey.json', laneWidth: 3.6, bendNodes: [332] },
-  rastro: { path: '/assets/places/rastro/v1/survey.json', laneWidth: 3.2, bendNodes: [169] },
+  haruna: { path: '/assets/places/haruna/v1/survey.json', laneWidth: 4.68, bendNodes: [332] },
+  rastro: { path: '/assets/places/rastro/v1/survey.json', laneWidth: 4.16, bendNodes: [169, 259] },
   fafe: { path: '/assets/places/fafe/v1/survey.json', laneWidth: 3, bendNodes: [] },
 };
 
@@ -82,5 +83,7 @@ export function mountainSurvey(track: DriftTrack, direction: SerraDirection, sho
     ...camposSurvey(direction, short), anchor: roadMeters[0], stage: undefined, heightAt: groundHeight, laneWidth: undefined, bendNodes: undefined,
   } : installed[track]![direction];
   const detail = track === 'sp123' ? terrainGrid : installed[track]!.terrain;
-  return { ...survey, bendAxis: localAxis(survey.properties.axisXY, survey.anchor), horizonAt: horizonHeight(track, survey.anchor, detail, survey.heightAt) };
+  // Leave 15 cm inside the rail so successive sections cannot turn back on themselves.
+  const bendRadius = survey.laneWidth && !survey.stage ? survey.laneWidth + EDGE_INSET + RAIL_OFFSET + .15 : undefined;
+  return { ...survey, bendRadius, bendAxis: localAxis(survey.properties.axisXY, survey.anchor), horizonAt: horizonHeight(track, survey.anchor, detail, survey.heightAt) };
 }

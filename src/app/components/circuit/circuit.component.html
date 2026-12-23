@@ -79,7 +79,7 @@
       </div>
       <footer>
         <small>Autódromo José Carlos Pace · Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><br>Relevo e superfícies · LiDAR 2017 · Prefeitura de São Paulo (GeoSampa)</small>
-        <button class="primary" #primary [disabled]="!game.ready()" (click)="game.start()">Largar</button>
+        <button class="primary" #primary [disabled]="!game.ready() || game.ghost.loading()" (click)="game.start()">Largar</button>
       </footer>
     </section>
   </main>

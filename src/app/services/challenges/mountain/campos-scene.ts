@@ -6,6 +6,7 @@ import { reliefMaterial, RELIEF_RANGE } from '../../places/campos-town/valley-ha
 import * as THREE from 'three';
 import { mountainOrigin, type SerraDirection } from './campos-data';
 import { mountainRoute } from './campos-route';
+import { switchbackTerrain } from './switchback-terrain';
 import { STATIC_SHADOW, markStaticShadowDirty } from '../../graphics/shadow-cache';
 import { roadChunks } from '../../places/real-road/real-road';
 import { disposeRoadTile, roadTileSteps } from '../../places/real-road/road-mesh';
@@ -42,6 +43,7 @@ const RING = (() => {
 
 function build(track: DriftTrack, direction: SerraDirection, short: boolean, materials: Record<string, THREE.Material>, assets?: ForestAssets) {
   const route = mountainRoute(track, direction, short), mesh = new THREE.Group();
+  const terrain = track === 'rastro' ? switchbackTerrain(route) : route;
   mesh.userData[STATIC_SHADOW] = true;
   if (route.stage) buildJumpBanks(route);
   const wind = route.stage ? windFarm(route) : undefined;
@@ -105,7 +107,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   let lastX = Infinity, lastZ = Infinity;
 
   function* tileSteps(i: number, j: number, key: string) {
-    const tile = yield* roadTileSteps(route, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials,
+    const tile = yield* roadTileSteps(terrain, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials,
       tracks[track].label, undefined, assets ? { assets, origin: mountainOrigin } : undefined, undefined, mountainOrigin);
     const spans = chunks.spans.get(key);
     if (route.stage && spans?.length) {
@@ -124,7 +126,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
       const localX = heights.getX(k), localZ = heights.getZ(k);
       const x = localX + ox, z = localZ + oz;
       const seam = Math.max(Math.abs(localX), Math.abs(localZ)) === TILE * 1.5;
-      heights.setY(k, seam ? route.terrainHeight(x, z) : route.horizonAt(x, z));
+      heights.setY(k, seam ? terrain.terrainHeight(x, z) : route.horizonAt(x, z));
     }
     if (surface === hills) heights.needsUpdate = true;
     if (surface === hills && (track === 'sp123' || hills.hasAttribute('normal'))) {

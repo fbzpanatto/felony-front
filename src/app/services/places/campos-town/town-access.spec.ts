@@ -17,7 +17,7 @@ describe('Campos paving', () => {
     for (const order of [[10,0],[0,10]]) {
       const access = new TownAccess(tile, () => 0);
       for (const z of order) access.add({ x: 23, z, fx: -1, fz: 0, yaw: -Math.PI/2,
-        base: 0, type: 'chale-alpino', size: 11, corners: [] });
+        base: 0, type: 'chale-alpino', size: 11, corners:[],interior:false });
       const surface = new THREE.Color();
       expect(access.weight(section, 1, surface)).toBe(1);
       expect(surface.b).toBeGreaterThan(.5);
@@ -30,7 +30,7 @@ describe('Campos paving', () => {
     for (const side of [-1,1]) {
       const mask = townTexture(pack,tile,1,undefined,true);
       const ctx = (mask.image as HTMLCanvasElement).getContext('2d')!;
-      const lot = { x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'estacao-da-vila' as const,size:20,corners:[] };
+      const lot = { x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'estacao-da-vila' as const,size:20,corners:[],interior:false };
       paintAccess(ctx,tile,lot,pack);
       const paving = (x: number,z: number) => ctx.getImageData(x-tile.minX+TOWN_TEXTURE_PAD,z-tile.minZ+TOWN_TEXTURE_PAD,1,1).data;
       const opposite = paving(-side*8,13);
@@ -47,7 +47,7 @@ describe('Campos paving', () => {
   it('covers the newsstand corners while retaining the grass beyond the stall', () => {
     const tile: TownTile = { i: 0, j: 0, minX: -240, minZ: -180, roads: [], h: [] };
     const pack = { campos: true, manifest: { features: [] }, clearance: (_x: number,z: number) => 18-z } as unknown as TownPack;
-    const lot = { x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'edificio-comercial' as const,size:18,corners:[] };
+    const lot = { x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'edificio-comercial' as const,size:18,corners:[],interior:false };
     const mask = townTexture(pack,tile,1,undefined,true);
     const ctx = (mask.image as HTMLCanvasElement).getContext('2d')!;
     paintAccess(ctx,tile,lot,pack);
@@ -64,7 +64,7 @@ describe('Campos paving', () => {
     const access = new TownAccess(tile, () => -.32);
     for (const side of [-1,1]) {
       access.add({ x: side*23, z: 0, fx: -side, fz: 0, yaw: -side*Math.PI/2,
-        base: 0, type: 'chale-alpino', size: 11, corners: [] });
+        base: 0, type: 'chale-alpino', size: 11, corners:[],interior:false });
     }
     const radius = 6.24;
     const sections = [-3,-2,-1,0,1,2,3].map((z): RoadSection => ({
@@ -126,7 +126,7 @@ describe('Campos paving', () => {
     try {
       const lawn = render();
       paintAccess((mask.image as HTMLCanvasElement).getContext('2d')!,tile,{
-        x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'chale-alpino',size:11,corners:[],
+        x:0,z:0,base:0,fx:0,fz:1,yaw:0,type:'chale-alpino',size:11,corners:[],interior:false,
       },pack);
       mask.needsUpdate = true;
       const provisional = render();

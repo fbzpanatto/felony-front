@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export const SPEED_BLUR_SAMPLES = 10;
-const SPEED_BLUR_REACH = 0.06;
+const SPEED_BLUR_REACH = 0.015;
 
 export const speedBlurKernel = `
   vec2 speedBlurStep(vec2 dir, float aspectRatio, float intensity) {

@@ -6,6 +6,8 @@ import { hillside } from './hillside-houses';
 import { grove } from './town-habitat';
 import type { TownPack, TownTile } from './town-pack';
 export const COURTYARD_REACH = 15;
+/** Homes behind the first row. They have no gate on the street. */
+export const INTERIOR_REACH = 14;
 
 export const urbanBuildings = {
   [hillside]: { frontage: 'wood', half: .506, back: .431, front: .478, size: 8, min: 7.5 },
@@ -75,12 +77,17 @@ function district(pack: TownPack, tile: TownTile, site: Terrace, x: number, z: n
   let neighbors = 0;
   for (let i = tile.i-1; i <= tile.i+1; i++) for (let j = tile.j-1; j <= tile.j+1; j++) {
     for (const other of pack.tile(i,j)?.terraces ?? []) {
-      if (other[6] !== COURTYARD_REACH && other !== site && (other[0]-site[0])**2 + (other[2]-site[2])**2 < 15000**2) neighbors++;
+      if (other[6] === undefined && other !== site && (other[0]-site[0])**2 + (other[2]-site[2])**2 < 15000**2) neighbors++;
     }
   }
   const variant = hash2(site[0] + 17, site[2]);
   const urban = hash2(site[0], site[2] + 93);
   const tourist = capivari < 1100 || /Jaguaribe|Adhemar|Ademar|Emílio Ribas|Engenheiro Gustavo Kaiser/.test(street);
+  if (site[6] === INTERIOR_REACH) {
+    if (Math.abs(pack.naturalHeight(tile,x+8*site[4]/1000,z+8*site[5]/1000)-site[1]/100) > 1.5) return hillside;
+    if (neighbors >= 8 && variant < .3) return variant < .08 ? 'torre-residencial' : 'bloco-residencial';
+    return urban < .36 ? 'sobrado-estreito' : urban < .7 ? 'casa-terrea-urbana' : 'sobrado-geminado';
+  }
   if (site[6] === COURTYARD_REACH) {
     if (shopping || capivari < 450) return variant < .55 ? 'loja-com-arcadas' : 'chocolateria';
     if (Math.abs(pack.naturalHeight(tile,x,z)-site[1]/100) > 2) return hillside;
@@ -202,7 +209,7 @@ export function planLot(pack: TownPack, tile: TownTile, site: Terrace, floor: Fl
     }
     pad = foundation(x,y,z,fx,fz,type,size,floor);
   }
-  return { x, z, yaw, fx, fz, type, size, base: pad.base - .065, corners: pad.corners };
+  return { x, z, yaw, fx, fz, type, size, base: pad.base - .065, corners: pad.corners, interior: site[6] === INTERIOR_REACH };
 }
 
 export type Lot = ReturnType<typeof planLot>;

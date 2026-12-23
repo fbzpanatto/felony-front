@@ -13,6 +13,7 @@ import { playerWallEffects } from './player-wall-effects';
 import { WorldHit } from './world-hit';
 import { WaveHeat } from './wave-heat';
 import { DriveControls } from './drive-controls';
+import { sliding } from '../../models/drift-wheelspin';
 import { gamepad } from './gamepad';
 
 export type { VehicleControls as DriveInput } from '../../models/vehicle-physics';
@@ -158,7 +159,7 @@ export class PlayerDriving extends DriveControls {
   tyreAudio(driving: boolean): boolean {
     driving &&= this.host.player.groundSpeed() > 0;
     this.effects.sound(this.audio, driving);
-    return driving && this.city.tyres.skidOn(this.host.player.drifting, this.effects.contact);
+    return driving && this.city.tyres.skidOn(sliding(this.host.player), this.effects.contact);
   }
 
   private fluxPending = false;
