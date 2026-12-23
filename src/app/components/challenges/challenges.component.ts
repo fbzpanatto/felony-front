@@ -1,3 +1,4 @@
+import { deltaTime } from '../../services/challenges/rally-sectors';
 import { ControlsService } from '../../services/game/controls.service';
 import { rallyProfile } from './rally-profile';
 import { CameraHintComponent } from '../hud/camera-hint.component';
@@ -29,6 +30,7 @@ import { MEDALS, RANK_LIMIT_MS } from '../../services/challenges/course';
 export class ChallengesComponent {
   readonly game = inject(ChallengeService);
   readonly time = raceTime;
+  readonly deltaTime = deltaTime;
   readonly formatPoints = new Intl.NumberFormat('pt-BR').format;
   readonly weights = scoreWeights;
   readonly breakdown = computed(() => driftBreakdown(this.game.driftCredit(), this.game.speedCredit(), this.game.timeCredit()));

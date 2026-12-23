@@ -3,18 +3,19 @@ import { firstValueFrom } from 'rxjs';
 import * as THREE from 'three';
 import { VEHICLE_SPECS } from '../../models/constants';
 import type { Vehicle } from '../../models/vehicle';
-import { DriftApiService, type DriftEntry } from '../api/drift-api.service';
+import { DriftApiService, type BoardTrack, type DriftEntry } from '../api/drift-api.service';
 import { wheelSlotsFor } from '../vehicles/factory/wheels';
 import { getStylizedRigModule } from '../vehicles/stylized/registry';
-import { driftCars, rallyCars } from './drift-build';
+import { rallyCars } from './drift-build';
+import { circuitVehicles } from './circuit/circuit-vehicles';
 import { GhostTrack } from './ghost-track';
 
-export function eligibleGhost(row: DriftEntry): boolean {
+export function eligibleGhost(row: DriftEntry<BoardTrack>): boolean {
   return row.track !== 'fafe' || (row.direction === 'down' && rallyCars.some(car => car.id === row.carId));
 }
 
-async function createGhost(row: DriftEntry, track: GhostTrack) {
-  const car = driftCars.find(c => c.id === row.carId);
+async function createGhost(row: DriftEntry<BoardTrack>, track: GhostTrack) {
+  const car = circuitVehicles.find(c => c.id === row.carId);
   if (!car) throw Error('Unknown ghost car');
   const module = getStylizedRigModule(car.id);
   if (!module) throw Error('Missing ghost rig');
@@ -89,13 +90,14 @@ async function createGhost(row: DriftEntry, track: GhostTrack) {
 @Injectable({ providedIn: 'root' })
 export class DriftGhost {
   private readonly api = inject(DriftApiService);
-  readonly active = signal<DriftEntry | null>(null);
+  readonly active = signal<DriftEntry<BoardTrack> | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
+  track?: GhostTrack;
   private generation = 0;
   private model?: Awaited<ReturnType<typeof createGhost>>;
 
-  async select(row: DriftEntry): Promise<void> {
+  async select(row: DriftEntry<BoardTrack>): Promise<void> {
     if (!row.ghostId || !eligibleGhost(row)) return;
     this.clear();
     const request = this.generation;
@@ -103,9 +105,11 @@ export class DriftGhost {
     try {
       const data = await firstValueFrom(this.api.ghost(row.ghostId));
       if (request !== this.generation) return;
-      const model = await createGhost(row, new GhostTrack(data, row.timeMs));
+      const track = new GhostTrack(data, row.timeMs);
+      const model = await createGhost(row, track);
       if (request !== this.generation) return model.dispose();
       this.model = model;
+      this.track = track;
       this.active.set(row);
     } catch {
       if (request === this.generation) this.error.set('Ghost indisponível. Atualize o ranking e tente novamente.');
@@ -127,6 +131,7 @@ export class DriftGhost {
     this.generation++;
     this.model?.dispose();
     this.model = undefined;
+    this.track = undefined;
     this.active.set(null);
     this.loading.set(false);
     this.error.set('');

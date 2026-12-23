@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of, startWith, switchMap } from 'rxjs';
-import { DriftApiService } from '../../services/api/drift-api.service';
+import { DriftApiService, type DriftEntry } from '../../services/api/drift-api.service';
 import { CircuitService } from '../../services/challenges/circuit/circuit.service';
 import { raceTime } from '../../services/challenges/drift-ranking';
 import { circuitVehicles } from '../../services/challenges/circuit/circuit-vehicles';
@@ -17,6 +17,8 @@ export class CircuitLeadersComponent {
   readonly game = inject(CircuitService);
   private readonly api = inject(DriftApiService);
   readonly mode = signal<'course' | 'car'>('course');
+  readonly ghost = this.game.ghost;
+  readonly selected = signal<DriftEntry<'interlagos'> | null>(null);
   readonly time = raceTime;
   readonly refresh = (n: number) => n + 1;
   readonly names = new Map<string, string>(circuitVehicles.map(c => [c.id, c.name]));

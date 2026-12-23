@@ -4,6 +4,14 @@
   <button [attr.aria-pressed]="mode() === 'car'" (click)="mode.set('car')">Por veículo</button>
 </div>
 <p>{{ mode() === 'car' ? game.vehicleEntry().name : 'Top 100' }} · Interlagos · Melhor volta</p>
+@if (ghost.active(); as rival) {
+  <button class="active" (click)="ghost.clear()">Ghost · {{ rival.username }} × Desativar</button>
+} @else if (ghost.loading()) {
+  <button (click)="ghost.clear()">Carregando ghost · Cancelar</button>
+} @else if (ghost.error()) {
+  <p role="status">{{ ghost.error() }}</p>
+  <button (click)="ghost.clear(); game.ranking.revision.update(refresh)">Atualizar ranking</button>
+}
 @let entries = rows();
 @if (entries === null) {
   <p role="status">Ranking indisponível.</p>
@@ -20,7 +28,20 @@
         <span>{{ row.username }}
           @if (mode() !== 'car') { <small>{{ names.get(row.carId) || row.carId }}</small> }
         </span>
-        <b>{{ time(row.timeMs) }}</b>
+        <b>
+          <button class="time" [attr.aria-expanded]="selected() === row"
+            [attr.aria-label]="'Ghost de ' + row.username + ' em ' + time(row.timeMs)"
+            (click)="selected.set(selected() === row ? null : row)">{{ time(row.timeMs) }}</button>
+        </b>
+        @if (selected() === row) {
+          @if (!row.ghostId) {
+            <small class="option" role="status">Ghost não disponível</small>
+          } @else if (ghost.active()?.ghostId === row.ghostId) {
+            <button class="option" (click)="ghost.clear(); selected.set(null)">Desativar ghost</button>
+          } @else {
+            <button class="option" (click)="selected.set(null); ghost.select(row)">Ativar ghost</button>
+          }
+        }
       </li>
     }
   </ol>

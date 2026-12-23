@@ -95,6 +95,22 @@ describe('Circuit menu', () => {
     expect(game.vehicleEntry().id).toBe('bavarian');
   });
 
+  it('blocks the handbrake of cars on any bound key and keeps the motorcycle rear brake', () => {
+    const { game } = menu();
+    game.screen.set('drive');
+    const press = (usesDriftBrake: boolean, physical: string) => {
+      game['run'] = { car: { usesDriftBrake } } as never;
+      const event = new KeyboardEvent('keydown', { code: physical, cancelable: true });
+      game.key(event, true, 'Space');
+      expect(event.defaultPrevented).toBeTrue();
+      return !!game['keys']['Space'];
+    };
+    expect(press(true, 'Space')).toBeFalse();
+    expect(press(true, 'KeyB')).toBeFalse();
+    expect(press(false, 'Space')).toBeTrue();
+    game['run'] = undefined;
+  });
+
   it('keeps Superbike out of drift and rally', () => {
     const setup = new DriftSetup(() => 100);
     setup.select('superbike');
