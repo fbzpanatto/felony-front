@@ -8,8 +8,10 @@ import { applyIsoFrustum } from './scene-rig';
 import { angleDamp, clamp } from '../../models/utils';
 import { ThreatIndicator, ThreatPoint } from './threat-indicator';
 import { BustMeter } from './bust-meter';
-import { MOUNTAIN_FAR, MountainCamera, minimumDriveElevation } from './mountain-camera';
+import { MIN_PERSPECTIVE_ZOOM, MOUNTAIN_FAR, MountainCamera, minimumDriveElevation } from './mountain-camera';
 import { THIRD_PERSON_FAR, ThirdPersonCamera } from './third-person-camera';
+import { CockpitCamera, CockpitCar } from './cockpit-camera';
+import { HOOD_SHINE, playerShine } from './anime-coat';
 
 const MIN_CAMERA_ZOOM = 0.30;
 const THREAT_SHIFT_MAX = 7;
@@ -25,7 +27,6 @@ export abstract class CameraRig {
   abstract readonly post: PostProcessingService;
   abstract readonly batchCull: BatchCuller;
   protected abstract pixelRatio(): number;
-
   private readonly threatIndicator = new ThreatIndicator();
   private readonly bustMeter = new BustMeter();
   private readonly copIndicator = new ThreatIndicator({ variant: 'cop' });
@@ -60,7 +61,7 @@ export abstract class CameraRig {
     }
   }
 
-  setDriveCamera(view: 0 | 1 | 2): void {
+  setDriveCamera(view: 0 | 1 | 2 | 3 | 4): void {
     if (view === 0) return this.resetCamera();
     if (view === 1) {
       if (this.thirdPersonWanted) this.resetCamera();
@@ -68,6 +69,7 @@ export abstract class CameraRig {
       return;
     }
     this.setMountainCamera();
+    this.seatWanted = view === 3 ? 'hood' : view === 4 ? 'cabin' : undefined;
     if (!this.thirdPersonWanted) this.toggleCamera();
   }
 
@@ -100,9 +102,15 @@ export abstract class CameraRig {
   protected camIso!: THREE.OrthographicCamera;
   protected camThirdPerson?: ThirdPersonCamera;
   private thirdPersonWanted = false;
+  private camHood?: CockpitCamera;
+  private seatWanted?: 'hood' | 'cabin';
+  protected get chaseView(): boolean {
+    return this.activeCamera === this.camThirdPerson || this.activeCamera === this.camHood;
+  }
   protected camD = CONFIG.CAM_ISO_D;
   public userZoomMult = 1.0;
   private userZoomTarget = 1.0;
+  private get minZoom(): number { return this.mountainYaw === undefined ? MIN_CAMERA_ZOOM : MIN_PERSPECTIVE_ZOOM; }
   protected camFocus = new THREE.Vector3();
   private pursuitHeat01 = 0;
   private threatX = 0;
@@ -133,24 +141,24 @@ export abstract class CameraRig {
       const w = window.innerWidth, h = window.innerHeight;
       const asp = w / h;
       applyIsoFrustum(this.camIso, this.camD, asp);
-      if (this.camThirdPerson) {
-        this.camThirdPerson.aspect = asp;
-        this.camThirdPerson.updateProjectionMatrix();
+      for (const camera of [this.camThirdPerson, this.camHood]) {
+        if (!camera) continue;
+        camera.aspect = asp;
+        camera.updateProjectionMatrix();
       }
-
       this.renderer.setDrawingBufferSize(w, h, this.pixelRatio());
       this.post.setSize(w, h, this.renderer.getPixelRatio());
     });
 
     canvas.addEventListener('wheel', (e: WheelEvent) => {
       e.preventDefault();
+      if (this.activeCamera === this.camHood) return;
       if (this.activeCamera === this.camThirdPerson) {
         this.camThirdPerson?.zoomBy(Math.exp(e.deltaY * 0.0012));
         return;
       }
-      const zoomSensitivity = 0.0012;
-      const zoom = Math.max(MIN_CAMERA_ZOOM, this.userZoomTarget) + e.deltaY * zoomSensitivity;
-      this.userZoomTarget = THREE.MathUtils.clamp(zoom, MIN_CAMERA_ZOOM, CONFIG.CAM_ISO_ZOOM_MAX);
+      const zoom = Math.max(this.minZoom, this.userZoomTarget) + e.deltaY * 0.0012;
+      this.userZoomTarget = THREE.MathUtils.clamp(zoom, this.minZoom, CONFIG.CAM_ISO_ZOOM_MAX);
       this.spawnViewReady = false;
     }, { passive: false });
 
@@ -191,17 +199,7 @@ export abstract class CameraRig {
     };
     const lockLook = () => this.requestMouseLook();
     canvas.addEventListener('click', lockLook);
-    canvas.addEventListener('dblclick', () => {
-      if (this.activeCamera === this.camThirdPerson) {
-        this.camThirdPerson?.resetOrbit();
-        return;
-      }
-      if (this.mountainYaw !== undefined) {
-        this.mountainCameraFollow.set(true);
-        this.setMountainCamera(this.showcasePose.angle);
-      } else this.isoYaw = 0;
-      this.spawnViewReady = false;
-    });
+    canvas.addEventListener('dblclick', () => this.recenterCamera());
     window.addEventListener('keydown', lockLook);
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas || (!e.movementX && !e.movementY)) return;
@@ -255,6 +253,7 @@ export abstract class CameraRig {
     this.driveTarget.value.w = 0;
     this.setMountainCamera();
     this.thirdPersonWanted = false;
+    this.seatWanted = undefined;
     this.camThirdPerson?.resetOrbit();
     this.setActiveCamera(this.camIso);
   }
@@ -262,13 +261,29 @@ export abstract class CameraRig {
   private setActiveCamera(camera: THREE.Camera): void {
     if (this.activeCamera === camera) return;
     this.activeCamera = camera;
+    if (camera !== this.camHood) this.camHood?.leave();
+    playerShine.value = camera === this.camHood ? HOOD_SHINE : 1;
     this.spawnViewReady = false;
     this.batchCull.releaseView();
     this.post.setCamera(camera);
   }
 
-  private rotateCamera(yaw: number, pitch = 0): void {
-    if (this.activeCamera !== this.camThirdPerson && this.mountainYaw !== undefined) {
+  recenterCamera(): void {
+    if (this.chaseView) {
+      this.camThirdPerson?.resetOrbit();
+      this.camHood?.resetOrbit();
+      return;
+    }
+    if (this.mountainYaw !== undefined) {
+      this.mountainCameraFollow.set(true);
+      this.setMountainCamera(this.showcasePose.angle);
+    } else this.isoYaw = 0;
+    this.spawnViewReady = false;
+  }
+
+  rotateCamera(yaw: number, pitch = 0): void {
+    if (this.activeCamera === this.camHood) this.camHood?.orbit(yaw, pitch);
+    else if (this.activeCamera !== this.camThirdPerson && this.mountainYaw !== undefined) {
       this.mountainYaw += yaw;
       this.mountainCameraFollow.set(false);
       this.mountainPitch = clamp(this.mountainPitch + pitch, -0.90, 0.72);
@@ -298,6 +313,12 @@ export abstract class CameraRig {
   }
 
   updateBustMeter(px: number, py: number, pz: number, active: boolean, capture: number, escape: number): void {
+    if (this.activeCamera === this.camHood) {
+      const spot = this.activeCamera.localToWorld(this._blurCenter.set(0, -1.6, -5));
+      px = spot.x + renderOrigin.x;
+      py = spot.y;
+      pz = spot.z + renderOrigin.z;
+    }
     this.bustMeter.update(this.renderer?.domElement, this.activeCamera, px, py, pz, active, capture, escape);
   }
 
@@ -314,7 +335,7 @@ export abstract class CameraRig {
     this.gpsIndicator.update(this.renderer?.domElement, this.activeCamera, target, px, py, pz, active, fmt);
   }
 
-  protected followPlayer(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle: number, py: number, shadowGroundY: number, menu = false): void {
+  protected followPlayer(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle: number, py: number, shadowGroundY: number, menu = false, car?: CockpitCar): void {
     this.showcasePose.x = px;
     this.showcasePose.z = pz;
     this.showcasePose.angle = angle;
@@ -368,7 +389,7 @@ export abstract class CameraRig {
     this.camFocus.y += (py - this.camFocus.y) * focusFactor;
     const fy = this.camFocus.y;
 
-    this.userZoomMult += (this.userZoomTarget - this.userZoomMult) * (1 - Math.exp(-8.0 * dt));
+    this.userZoomMult += (Math.max(this.minZoom, this.userZoomTarget) - this.userZoomMult) * (1 - Math.exp(-8.0 * dt));
 
     const speedD = CONFIG.CAM_ISO_D * (1 - lead) + CONFIG.CAM_ISO_D_FAST * lead;
     const heatD = CONFIG.CAM_ISO_D + (CONFIG.CAM_ISO_D_FAST - CONFIG.CAM_ISO_D) * this.pursuitHeat01;
@@ -427,14 +448,20 @@ export abstract class CameraRig {
     );
     this.camIso.lookAt(this.camFocus.x - renderOrigin.x, fy, this.camFocus.z - renderOrigin.z);
     if (this.thirdPersonWanted && !menu) {
-      this.camThirdPerson ??= new ThirdPersonCamera(aspect);
+      const hood = this.seatWanted && !onFoot && car?.mesh ? this.camHood ??= new CockpitCamera(aspect) : undefined;
+      const camera = hood ?? (this.camThirdPerson ??= new ThirdPersonCamera(aspect));
       const far = driftYaw === undefined ? this.chaseFar : MOUNTAIN_FAR;
-      if (this.camThirdPerson.far !== far) {
-        this.camThirdPerson.far = far;
-        this.camThirdPerson.updateProjectionMatrix();
+      if (camera.far !== far) {
+        camera.far = far;
+        camera.updateProjectionMatrix();
       }
-      this.camThirdPerson.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset, dt, vx, vz);
-      this.setActiveCamera(this.camThirdPerson);
+      if (hood) {
+        if (this.activeCamera !== hood) hood.settle();
+        hood.sit(this.seatWanted === 'cabin');
+        hood.follow(car!, vx, vz, dt, this.nitroOn);
+        this.camThirdPerson?.resetOrbit();
+      } else this.camThirdPerson!.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset, dt, vx, vz);
+      this.setActiveCamera(camera);
     } else if (driftYaw !== undefined) {
       const camera = this.mountainView;
       const height = this.camIso.position.y - fy;
@@ -465,7 +492,7 @@ export abstract class CameraRig {
     const target = fast * (nitro ? 1 : 0.75);
     this.activeCamera.updateMatrixWorld();
     const c = this._blurCenter.set(px - renderOrigin.x, py, pz - renderOrigin.z).project(this.activeCamera);
+    if (this.activeCamera === this.camHood) c.set(0, 0, 0);
     this.post.setSpeedBlur(target, dt, c.x * 0.5 + 0.5, c.y * 0.5 + 0.5);
   }
-
 }

@@ -1,5 +1,9 @@
 export const animeCoat = { value: false };
 
+/** Share of sky, cloud and horizon reflection left on the player's paint; the hood view lowers it. */
+export const playerShine = { value: 1 };
+export const HOOD_SHINE = 0.15;
+
 export const animeFinish = `
   if (animeCoat) {
     float edge = smoothstep(.28, .78, facing);
@@ -39,7 +43,14 @@ export const animeFinish = `
       float satin = (1. - edge) * (1. - smoothstep(.15, .65, metalnessFactor));
       float peak = max(0., max3(shine) - .055);
       shine *= mix(1., .65 / (1. + 4.5 * peak), satin);
-      outgoingLight = pigment + shine + gloss * (lacquer * (1. - coatNight) + gold * .24 * rim);
+      if (coatShine < 1.) {
+        // Reflected in a ceiling 7 m up, so the shapes stream back over the hood at the car's own pace.
+        float overhead = overheadInk((point + ray.xz * 7. / max(ray.y, .2)) / 14.) * smoothstep(.02, .16, ray.y);
+        // Dark paint shows every reflection harder, so it takes less of it.
+        float depth = mix(.3, 1., smoothstep(0., .25, max3(diffuseColor.rgb)));
+        shine = shine * coatShine * depth + skyInk * overhead * depth * (.05 + .13 * edge);
+      }
+      outgoingLight = pigment + shine + gloss * (lacquer * (1. - coatNight) + gold * .24 * rim * coatShine);
     #endif
   }
 `;

@@ -1,3 +1,4 @@
+import { ControlsService } from '../../services/game/controls.service';
 import { rallyProfile } from './rally-profile';
 import { CameraHintComponent } from '../hud/camera-hint.component';
 import { driftBreakdown } from './drift-breakdown';
@@ -81,6 +82,7 @@ export class ChallengesComponent {
     return { start: Math.round(start), end: Math.round(end), path };
   });
   readonly settings = inject(GameStateService);
+  private readonly controls = inject(ControlsService);
   private readonly action = viewChild<ElementRef<HTMLButtonElement>>('primary');
   constructor() {
     let focused: HTMLButtonElement | undefined;
@@ -95,22 +97,23 @@ export class ChallengesComponent {
   blur(): void { this.game.pause(); }
 
   @HostListener('window:keyup', ['$event'])
-  up(event: KeyboardEvent): void { this.game.key(event, false); }
+  up(event: KeyboardEvent): void { this.game.key(event, false, this.controls.translate(event.code)); }
 
   @HostListener('window:keydown', ['$event'])
   down(event: KeyboardEvent): void {
-    if (event.repeat && ['Escape', 'KeyR', 'KeyP'].includes(event.code)) return;
-    if (event.code === 'KeyP' || (event.code === 'Escape' && ['drive', 'paused'].includes(this.game.screen()))) {
+    const code = this.controls.translate(event.code);
+    if (event.repeat && ['Escape', 'KeyR', 'KeyP'].includes(code)) return;
+    if (code === 'KeyP' || (code === 'Escape' && ['drive', 'paused'].includes(this.game.screen()))) {
       if (this.game.screen() === 'paused') this.game.resume();
       else this.game.pause();
       return;
     }
-    if (event.code === 'Escape') {
+    if (code === 'Escape') {
       if (this.game.screen() === 'list') this.game.close();
       else this.game.open();
       return;
     }
-    if (event.code === 'KeyR' && this.game.screen() !== 'list') this.game.start();
-    else this.game.key(event, true);
+    if (code === 'KeyR' && this.game.screen() !== 'list') this.game.start();
+    else this.game.key(event, true, code);
   }
 }

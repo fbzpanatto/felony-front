@@ -1,7 +1,7 @@
 import { TrafficDamageFrame } from '../models/paint-scuffs';
 import { RenderInterpolator } from './graphics/render-interpolator';
 import { updateTownHeadlights } from './places/campos-town/town-headlights';
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import * as THREE from 'three';
 import { streetServiceGpsArrived } from './game/street-gps';
 import { pickTrafficVehicle } from './game/pick-traffic-vehicle';
@@ -19,6 +19,9 @@ import { followTrailer, stopAtHitchLimit } from './traffic/trailer';
 import { updateNeon } from './vehicles/neon';
 import { updateHydraulics } from './vehicles/hydraulics';
 import { GameSession } from './game/game-session';
+import { gamepad, type PadPort } from './game/gamepad';
+import { confirmFocus, moveFocus, sendKey } from './game/gamepad-menu';
+import { ControlsService } from './game/controls.service';
 
 const NEAREST_COP_RANGE = 70;
 
@@ -28,6 +31,18 @@ const NEAREST_COP_RANGE = 70;
 export class GameLoopService extends GameSession {
   private readonly damageFrame = new TrafficDamageFrame();
   private readonly interp = new RenderInterpolator();
+  private readonly controls = inject(ControlsService);
+  private readonly padPort: PadPort = {
+    key: sendKey,
+    bindings: () => this.controls.bindings(),
+    look: (yaw, pitch) => this.graphics.rotateCamera(yaw, pitch),
+    recenter: () => this.graphics.recenterCamera(),
+    inCar: () => this.challenges.screen() !== 'closed' || this.circuit.screen() !== 'closed' || !this.onFoot,
+    navigate: moveFocus,
+    confirm: confirmFocus,
+    back: () => this.padBack(),
+    unsupported: () => this.gameState.toast('CONTROLE NÃO RECONHECIDO POR ESTE NAVEGADOR. TENTE CHROME OU EDGE.', '#ff8a3d'),
+  };
   private hiddenChallengeVehicles: THREE.Object3D[] | null = null;
   private readonly copMarks: Vehicle[] = [];
 
@@ -106,6 +121,28 @@ export class GameLoopService extends GameSession {
     }
   }
 
+  private pollGamepad(dt: number, challenge: { screen(): string } | null): void {
+    const focused = document.hasFocus() && !document.hidden && !this.clock.telemetryPrompt();
+    const driving = challenge ? challenge.screen() === 'drive' : this.state === 'PLAYING' && !this.clock.paused;
+    const play = challenge ? driving : this.streetInputAllowed();
+    gamepad.poll(navigator.getGamepads?.() ?? [], !focused ? 'off' : play ? 'play' : 'menu', driving, dt, this.padPort);
+    document.documentElement.classList.toggle('gamepad', gamepad.active);
+  }
+
+  /** Closes the top screen directly: Escape would also leave the run behind it. */
+  private padBack(): void {
+    const inChallenge = this.challenges.screen() !== 'closed' || this.circuit.screen() !== 'closed';
+    if (this.gameState.isSettingsOpen()) this.gameState.isSettingsOpen.set(false);
+    else if (this.garage.isCardexOpen()) this.garage.closeCardex();
+    else if (this.gameState.isShopOpen()) this.gameState.isShopOpen.set(false);
+    else if (this.garage.isGarageAppOpen()) this.garage.closeGarageApp();
+    else if (this.garage.isGarageManagerModalOpen()) this.garage.isGarageManagerModalOpen.set(false);
+    else if (inChallenge || this.state !== 'PLAYING') sendKey('Escape', true);
+    else if (this.mission.isPhoneOpen()) this.mission.closePhone();
+    else if (this.gameState.isMapOpen()) this.gameState.isMapOpen.set(false);
+    else if (this.clock.paused) this.clock.toggle();
+  }
+
   protected loop(now: number) {
     if (!this.running || this.teleporting()) return;
     perfFrameStart();
@@ -114,6 +151,7 @@ export class GameLoopService extends GameSession {
     if (!isFinite(dt) || dt < 0) dt = 0;
     dt = Math.min(dt, 0.25);
     const challenge = this.challenges.screen() !== 'closed' ? this.challenges : this.circuit.screen() !== 'closed' ? this.circuit : null;
+    this.pollGamepad(dt, challenge);
     if (challenge) {
       if (!this.hiddenChallengeVehicles) {
         this.hiddenChallengeVehicles = [this.player, ...this.traffic.list(), ...this.police.list()]
@@ -247,7 +285,7 @@ export class GameLoopService extends GameSession {
       this.onFoot,
       angle,
       y,
-      this.city.town?.at(x, z) ? y : 0, this.state === 'MENU');
+      this.city.town?.at(x, z) ? y : 0, this.state === 'MENU', this.player);
     this.traffic.updateVisualLod(px, py, pz, this.damageFrame);
     if (level > 0) {
       this.trafficHeadlights.update(this.scene, this.graphics.tex['beam'], x, y, z,

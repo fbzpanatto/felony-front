@@ -16,6 +16,7 @@ export interface VirtualTransmissionProfile {
 
 export class VirtualTransmission {
   gear: number | null = null;
+  manualGear: number | null = null;
   rpm: number;
   load = 0;
   private shiftRemaining = 0;
@@ -40,7 +41,14 @@ export class VirtualTransmission {
     const upshift = lerp(profile.upshiftRpm[0], profile.upshiftRpm[1], throttle);
     const topGear = profile.gearRedlineSpeedsMps.length - 1;
     let gear = this.gear ?? -1;
-    if (gear < 0) {
+    if (this.manualGear !== null) {
+      this.shiftRemaining = Math.max(0, this.shiftRemaining - dt);
+      if (gear >= 0 && this.manualGear !== gear) {
+        this.downshifting = this.manualGear < gear;
+        this.shiftRemaining = profile.shiftSeconds;
+      }
+      gear = Math.min(this.manualGear, topGear);
+    } else if (gear < 0) {
       gear = 0;
       while (gear < topGear && this.coupledRpm(forwardSpeed, gear) + RPM_EPSILON >= upshift) gear++;
     } else {
@@ -73,6 +81,11 @@ export class VirtualTransmission {
       const blip = 0.40 * Math.min(1, coupled / profile.downshiftRpm);
       this.load = Math.max(this.load, blip * shiftFraction);
     }
+  }
+
+  /** 0 with the clutch open at the start of a shift, 1 once the gear is fully engaged. */
+  get engagement(): number {
+    return 1 - this.shiftRemaining / this.profile.shiftSeconds;
   }
 
   private coupledRpm(speed: number, gear: number): number {

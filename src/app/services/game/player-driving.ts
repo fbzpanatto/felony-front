@@ -13,6 +13,7 @@ import { playerWallEffects } from './player-wall-effects';
 import { WorldHit } from './world-hit';
 import { WaveHeat } from './wave-heat';
 import { DriveControls } from './drive-controls';
+import { gamepad } from './gamepad';
 
 export type { VehicleControls as DriveInput } from '../../models/vehicle-physics';
 
@@ -45,7 +46,7 @@ export class PlayerDriving extends DriveControls {
       this.host.player.vel.set(0, 0);
       return;
     }
-    this.read(dt, this.host.keys, this.host.onFoot, this.gameState, this.host.player);
+    this.read(dt, this.host.keys, this.host.onFoot, this.gameState, this.host.player, gamepad.drive);
   }
 
   private zeroInput(): void {
@@ -66,6 +67,7 @@ export class PlayerDriving extends DriveControls {
     const oldX = player.pos.x, oldZ = player.pos.y, oldAngle = player.angle;
     const steer = this.input.steer;
     if (player.flatTires) this.input.steer = Math.max(-1, Math.min(1, steer + player.tirePull));
+    this.engage(dt, player);
     const distance = player.step(dt, this.input, true, player.roadGrade, terrain);
     this.input.steer = steer;
     if (player.gutter?.impact) {

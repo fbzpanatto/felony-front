@@ -46,6 +46,24 @@ class TestRig extends CameraRig {
 }
 
 describe('Manual drive camera in Capivari', () => {
+  it('limits how close the wheel gets in perspective, even after zooming in on the isometric view', () => {
+    const rig = new TestRig(), canvas = document.createElement('canvas');
+    rig['bindCameraControls'](canvas);
+    rig.start();
+    rig.toggleDriveCamera();
+    rig.toggleDriveCamera();
+    const wheelIn = () => canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -5000 }));
+    wheelIn();
+    rig.topRay();
+    expect(rig.userZoomMult).toBeCloseTo(0.3);
+    rig.toggleDriveCamera();
+    rig.topRay();
+    expect(rig.userZoomMult).toBeCloseTo(0.6);
+    wheelIn();
+    rig.topRay();
+    expect(rig.userZoomMult).toBeCloseTo(0.6);
+  });
+
   it('cycles through perspective and third person back to the original isometric view', () => {
     const rig = new TestRig();
     rig.isoYaw = .7;

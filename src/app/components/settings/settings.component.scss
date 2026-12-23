@@ -49,5 +49,7 @@ button:disabled { opacity: .4; cursor: not-allowed; }
   }
 }
 .controls-list { margin: 0; > div { display: grid; grid-template-columns: minmax(120px, 1fr) 1.4fr; gap: 20px; align-items: center; padding: 10px 0; border-bottom: 1px solid #343d4c; } dt { display: flex; gap: 4px; flex-wrap: wrap; } dd { margin: 0; color: #d0d5df; font-size: 13px; } kbd { display: inline-block; min-width: 26px; padding: 4px 7px; text-align: center; border: 1px solid #596170; border-bottom-width: 2px; color: #f4f5f7; font: 600 12px 'Chakra Petch', sans-serif; } }
+.rebind { padding: 0; border: 0; background: transparent; &:hover kbd { border-color: #fff; } &.waiting kbd { border-color: ui.$lime; color: ui.$lime; } }
+.reset-btn { align-self: flex-start; margin-top: 8px; padding: 10px 16px; border: 1px solid #596170; background: transparent; font-size: 11px; font-weight: 700; letter-spacing: .1em; &:hover { border-color: #ed1534; background: #ed1534; } }
 @media (max-width: 500px) { .settings-backdrop { padding: 12px; } .settings-header { padding: 18px; } .settings-body { padding: 20px 18px; } .settings-tabs { padding: 0 18px; gap: 18px; } .quality-options { gap: 6px; } .q-desc { font-size: 10px; } .controls-list > div { gap: 12px; } }
 @media (prefers-reduced-motion: reduce) { button, .knob { transition: none; } }

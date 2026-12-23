@@ -9,16 +9,16 @@ description: Create or tune Felony Grid player vehicle engine audio (sonoriza√ß√
 
 Use the vehicle ID and stock top speed from src/app/models/constants.ts. Edit its single entry in public/pvae/vehicle-audio.js. Angular and the AudioWorklet read this same native JavaScript module. The catalog type checks every vehicle ID.
 
-- Choose the fallback engine family with voice. Shared fallback presets live in src/app/models/engine-audio.ts. A voice-only entry uses the original synthesizer until a dedicated profile is ready.
-- For a dedicated sound, include transmission and timbre together. Their presence enables the procedural path automatically. Set idle and redline RPM once in transmission. Both the gearbox and DSP consume them, and the worklet derives its RPM parameter ceiling from the catalog. The Charger retains its historical timbre.maxRpm override because its synthesis ceiling differs from its shift envelope.
+- Include transmission and timbre together. The transmission also drives the car: src/app/services/powertrain-physics.ts reads its ratios, idle and redline for engine braking and the manual gearbox, so changing them changes handling and invalidates the drift recordings (npm run record:drift).
+- voice only labels the engine family. Set idle and redline RPM once in transmission. Both the gearbox and DSP consume them, and the worklet derives its RPM parameter ceiling from the catalog. The Charger retains its historical timbre.maxRpm override because its synthesis ceiling differs from its shift envelope.
 - Set forward redline speeds in m/s, reverse speed, light/full upshift RPM, downshift RPM and shift duration/load cut. At full throttle, a forward upshift occurs near gear redline speed times full upshift RPM divided by redline RPM, scaled by the tuned-to-stock speed ratio. Make every intended gear reachable at stock speed.
 - Shape timbre with firing angles over 720 degrees, collector groups, pulse strength and width, manifold delays, exhaust resonances, intake bands and induction. Reuse shared firing patterns where appropriate. For example, compare the Ronin turbo, the Bavarian mechanical gear whine and the naturally aspirated Tofu. Keep aerodynamic wind in its speed-driven audio layer.
 
 ## Trace a change
 
-src/app/services/game/hud-publisher.ts sends ground speed magnitude to the speedometer and signed longitudinal speed, accelerator, brake and tuning ratio to audio. The two speeds can diverge during slides. Multiply m/s by 3.6 for a straight-line check in km/h.
+src/app/services/game/hud-publisher.ts sends ground speed magnitude to the speedometer and the simulated powertrain to audio. The two speeds can diverge during slides. Multiply m/s by 3.6 for a straight-line check in km/h.
 
-src/app/services/audio/procedural-engine.ts dispatches pedal demand and the catalog transmission profile. VirtualTransmission owns upshifts, kickdown, coasting, reverse and load cuts for every dedicated vehicle. public/pvae/charger-engine.js passes the vehicle ID to the shared DSP in public/pvae/charger-dsp.js. The audio service crossfades from the fallback when ready. Keep car-specific values in the catalog and change these consumers only for a new shared behavior.
+src/app/services/audio/procedural-engine.ts sends rpm and load to the worklet. Powertrain steps the one VirtualTransmission of the car at the fixed tick; the physics, the dial (PowertrainService) and the engine voice only read it. VirtualTransmission owns upshifts, kickdown, coasting, reverse and load cuts for every vehicle. public/pvae/charger-engine.js passes the vehicle ID to the shared DSP in public/pvae/charger-dsp.js. Keep car-specific values in the catalog and change these consumers only for a new shared behavior.
 
 ## Verify
 

@@ -1,3 +1,4 @@
+import { ControlsService } from '../../services/game/controls.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterRender, computed, inject, signal, viewChild } from '@angular/core';
 import { SUPERBIKE_RACE_PAINTS } from '../../models/vehicle-paints';
 import { CarIconService } from '../../services/car-icon.service';
@@ -25,6 +26,7 @@ import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
 export class CircuitComponent {
   readonly game = inject(CircuitService);
   readonly settings = inject(GameStateService);
+  private readonly controls = inject(ControlsService);
   readonly time = raceTime;
   readonly cars = circuitVehicles;
   readonly attributes = driftStats;
@@ -64,22 +66,23 @@ export class CircuitComponent {
   blur(): void { this.game.pause(); }
 
   @HostListener('window:keyup', ['$event'])
-  up(event: KeyboardEvent): void { this.game.key(event, false); }
+  up(event: KeyboardEvent): void { this.game.key(event, false, this.controls.translate(event.code)); }
 
   @HostListener('window:keydown', ['$event'])
   down(event: KeyboardEvent): void {
-    if (event.repeat && ['Escape', 'KeyR', 'KeyP'].includes(event.code)) return;
-    if (event.code === 'KeyP' || (event.code === 'Escape' && ['drive', 'paused'].includes(this.game.screen()))) {
+    const code = this.controls.translate(event.code);
+    if (event.repeat && ['Escape', 'KeyR', 'KeyP'].includes(code)) return;
+    if (code === 'KeyP' || (code === 'Escape' && ['drive', 'paused'].includes(this.game.screen()))) {
       if (this.game.screen() === 'paused') this.game.resume();
       else this.game.pause();
       return;
     }
-    if (event.code === 'Escape') {
+    if (code === 'Escape') {
       if (this.game.screen() === 'list') this.game.close();
       else this.game.open();
       return;
     }
-    if (event.code === 'KeyR' && this.game.screen() !== 'list') this.game.start();
-    else this.game.key(event, true);
+    if (code === 'KeyR' && this.game.screen() !== 'list') this.game.start();
+    else this.game.key(event, true, code);
   }
 }

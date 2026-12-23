@@ -1,3 +1,4 @@
+import { gamepad } from '../../game/gamepad';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
@@ -8,6 +9,7 @@ import { AudioService, type AudioState } from '../../audio.service';
 import { CatalogService } from '../../catalog.service';
 import { GameStateService } from '../../game-state.service';
 import { GraphicsService } from '../../graphics.service';
+import { HoodCamera } from '../../graphics/hood-camera';
 import { VehicleFactoryService } from '../../vehicle-factory.service';
 import { fireNitroExhaust } from '../../game/nitro-exhaust';
 import { integrity } from '../../game/integrity';
@@ -28,7 +30,7 @@ import { CircuitSuspension } from './circuit-suspension';
 import { LAPS, LapTimer, circuitTick, type LapRecord } from './lap-timer';
 
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
-const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'];
+const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ'];
 
 @Injectable({ providedIn: 'root' })
 export class CircuitService {
@@ -175,20 +177,21 @@ export class CircuitService {
     this.graphics.setDriveCamera(iso ? 2 : this.cameraExperiment() ? 0 : 1);
   }
 
-  key(event: KeyboardEvent, pressed: boolean): void {
+  key(event: KeyboardEvent, pressed: boolean, code = event.code): void {
     if (this.screen() !== 'drive') return;
-    if (event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (pressed && !event.repeat) this.toggleCameraExperiment();
       return;
     }
-    if (event.code === 'KeyN' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (code === 'KeyN' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (pressed && !event.repeat && this.run) cycleNeon(this.run.car);
       return;
     }
-    if (!DRIVE_KEYS.includes(event.code)) return;
-    if (event.target instanceof HTMLButtonElement && event.code === 'Space') return;
+    if (!DRIVE_KEYS.includes(code)) return;
+    if (event.target instanceof HTMLButtonElement && code === 'Space') return;
     event.preventDefault();
-    this.keys[event.code] = pressed;
+    if (code === 'Space' && this.run?.car.usesDriftBrake) return;
+    this.keys[code] = pressed;
   }
 
   frame(dt: number, headlamps?: number): void {
@@ -206,7 +209,7 @@ export class CircuitService {
           continue;
         }
         const laps = timer.laps.length;
-        const key = encodeKeys(this.keys);
+        const key = encodeKeys(this.keys, run.throttle.manual, gamepad.drive);
         circuitTick(stage.route, run, timer, key);
         this.effects.step(CONFIG.FIXED_DT, quality, run.flight.airborne);
         this.tyres.effects.landing(run.flight.landing, this.audio, this.graphics);
@@ -234,7 +237,7 @@ export class CircuitService {
       this.graphics.setNitro(controls.boosting);
       this.hp.set(car.hp);
       this.speed.set(car.groundSpeed());
-      this.gear.set(controls.boosting ? 'N2O' : car.drifting ? 'DRIFT' : car.speed < -0.5 ? 'R' : 'D');
+      this.gear.set(controls.boosting ? 'N2O' : 'D');
       if (timer.done || !car.alive) {
         this.results.set([...timer.laps]);
         if (timer.done && timer.best !== null) this.ranking.finish(run);
@@ -249,7 +252,7 @@ export class CircuitService {
       state.boosting = controls.boosting;
       state.speed = car.speed;
       state.skid = this.tyres.skid(run);
-      state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.input, timer.elapsed / 1000);
+      state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.powertrain, timer.elapsed / 1000);
       this.audio.update(dt, state);
       this.effects.sound(this.audio, !document.hidden);
     }
@@ -264,9 +267,9 @@ export class CircuitService {
     this.graphics.updateFx(dt);
     if (controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
     const level = car.mesh.position.y;
-    this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, level, level);
-    if (contact && !this.reducedMotion.matches) {
-      const camera = this.graphics.activeCamera;
+    this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, level, level, false, car);
+    const camera = this.graphics.activeCamera;
+    if (contact && !this.reducedMotion.matches && !(camera instanceof HoodCamera)) {
       camera.translateY(THREE.MathUtils.clamp(contact.heave * 4, -.05, .05));
       camera.rotateX(THREE.MathUtils.clamp(-contact.pitch * .55, -.006, .006));
       camera.rotateZ(THREE.MathUtils.clamp(contact.roll * .48, -.006, .006));

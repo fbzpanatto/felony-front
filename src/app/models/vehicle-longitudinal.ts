@@ -38,6 +38,8 @@ export function driftAssist(speed: number): number {
 
 export class VehicleLongitudinal {
   drive = 0;
+  /** Share of the braking grip left while the tyres also corner. */
+  brakeShare = 1;
   private baseAccel = 0;
   private baseSpeed = 0;
   private power = 0;
@@ -84,11 +86,12 @@ export class VehicleLongitudinal {
       this.power = specificPower(S.accel, S.maxSpeed, S.cls);
     }
     const power = S.accel > 0 ? this.power * (accel / S.accel) * vehicle.speedMult : 0;
-    this.drive = driveAcceleration(accel * driveLaunchFactor(S, vAbs, vehicle.role), power, vAbs);
+    const gearDrive = ctl.gearDrive ?? 1;
+    this.drive = driveAcceleration(accel * driveLaunchFactor(S, vAbs, vehicle.role), power * gearDrive, vAbs);
     const brakeLoad = (1 + towMassRatio * CONFIG.TRAILER_BRAKE_EFFICIENCY) / (1 + towMassRatio);
     const baseBrake = (S.brake || CONFIG.BRAKE_DECEL) * brakeLoad;
     const grip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1);
-    const brake = baseBrake * (road?.brakeGrip === undefined ? surfaceGrip : grip * road.brakeGrip);
+    const brake = this.brakeShare * baseBrake * (road?.brakeGrip === undefined ? surfaceGrip : grip * road.brakeGrip);
     const speedSign = Math.sign(vehicle.speed);
     const spaceBrake = ctl.handbrake && road?.rearGrip !== 0 && !vehicle.usesDriftBrake;
     const driveGrip = (road?.driveGrip ?? 1) * (vehicle.gutter?.grip ?? 1);
@@ -119,8 +122,12 @@ export class VehicleLongitudinal {
     if (grade !== 0 && (vAbs > 0.05 || ctl.throttle || ctl.brake)) a -= 9.81 * grade;
 
     a -= speedSign * rollingResistance(vAbs);
+    if (ctl.engineBrake) a -= speedSign * ctl.engineBrake * driveGrip / (1 + towMassRatio);
+    // A braked tyre already spends its grip: soft ground drags only by what exceeds that.
+    const braked = vehicle.role === 'player' && vehicle.braking && !spaceBrake ? brake * clamp(ctl.brake, 0, 1) : 0;
+    const groundDrag = Math.max(0, terrainDrag(offroad, S.offroadMult, vAbs) + (road?.drag ?? 0) - braked);
     if (vAbs > 0.05) {
-      a -= speedSign * terrainDrag(offroad, S.offroadMult, vAbs);
+      a -= speedSign * groundDrag;
       if (driftHb) {
         const relief = clamp((CONFIG.DRIFT_HB_DRAG_END - vAbs) / (CONFIG.DRIFT_HB_DRAG_END - CONFIG.DRIFT_HB_DRAG_START), 0, 1);
         const brakeDrag = CONFIG.DRIFT_HB_DRAG - ctl.throttle * relief * (CONFIG.DRIFT_HB_DRAG - CONFIG.DRIFT_HB_POWERED_DRAG);
@@ -156,7 +163,7 @@ export class VehicleLongitudinal {
         // a already holds -9.81*grade, so adding it back isolates the drive/drag part.
         const fwd = speedSign * (a + 9.81 * grade);
         if (fwd < -CONFIG.DRIFT_ASSIST_BLEED && !ctl.brake) {
-          a += speedSign * driftAssist(vAbs) * Math.min(driftLoss, -CONFIG.DRIFT_ASSIST_BLEED - fwd);
+          a += speedSign * driftAssist(vAbs) * gearDrive * Math.min(driftLoss, -CONFIG.DRIFT_ASSIST_BLEED - fwd);
         }
       }
     }
@@ -164,7 +171,6 @@ export class VehicleLongitudinal {
     if (vehicle.contact > 0) vehicle.contact = Math.max(0, vehicle.contact - dt);
 
     if (vehicle.gutter && vAbs > .05) a += vehicle.gutter.longitudinal;
-    if (road && vAbs > .05) a -= speedSign * road.drag;
     const before = vehicle.speed;
     vehicle.speed += a * dt;
     if ((spaceBrake || brakeOnly) && before * vehicle.speed <= 0) vehicle.speed = 0;

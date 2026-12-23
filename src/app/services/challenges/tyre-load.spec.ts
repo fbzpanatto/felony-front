@@ -75,7 +75,7 @@ describe('Normal force per tyre', () => {
       const road = new TyreContact(car, (_,z) => ({ height: 0, support: z < 0 ? -.1 : 0 }));
       road.step(dt);
       expect(road.rearGrip).toBe(0);
-      expect(road.driveGrip).toBe(drive === 'fwd' ? 1 : drive === 'awd' ? .5 : 0);
+      expect(road.driveGrip).toBeCloseTo(drive === 'fwd' ? 1 : drive === 'awd' ? .5 : 0, 1);
       car.step(dt, full, true, 0, { road });
       expect(car.driveForce > 0).toBe(drive !== 'rwd');
       expect(Number.isFinite(car.speed + car.angle)).toBeTrue();

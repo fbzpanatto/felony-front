@@ -2,6 +2,8 @@ import { CONFIG } from '../../models/constants';
 import type { VehicleControls } from '../../models/vehicle-physics';
 import type { Vehicle } from '../../models/vehicle';
 import type { Throttle } from '../challenges/drift-run';
+import { Powertrain } from '../powertrain-physics';
+import type { PadDrive } from './gamepad';
 
 function pedalTime(base: number, linearity: number): number {
   return (base + linearity * (100 - base) / 100) / 100;
@@ -12,6 +14,8 @@ export class DriveControls {
   boostExhausted = false;
   boosting = false;
   readonly input: VehicleControls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  readonly powertrain = new Powertrain();
+  private lever?: number;
   private throttleHeldFor = 0;
   private throttleTime = 0;
   private brakeHeldFor = 0;
@@ -24,8 +28,9 @@ export class DriveControls {
   }
 
   read(dt: number, keys: Readonly<Record<string, boolean>>, onFoot: boolean,
-    settings: { keyboardThrottle(): Throttle }, player: Pick<Vehicle, 'usesDriftBrake' | 'drifting'>): void {
-    const { linearity, saturation, steer = 0 } = settings.keyboardThrottle();
+    settings: { keyboardThrottle(): Throttle }, player: Pick<Vehicle, 'usesDriftBrake' | 'drifting'>, pad?: PadDrive): void {
+    const { linearity, saturation, steer = 0, manual } = settings.keyboardThrottle();
+    this.lever = manual ? (keys['KeyX'] ? 1 : 0) - (keys['KeyZ'] ? 1 : 0) : undefined;
     const wheel = (keys['ArrowLeft'] || keys['KeyA'] ? 1 : 0) - (keys['ArrowRight'] || keys['KeyD'] ? 1 : 0);
     const drifting = !!player?.drifting;
     const steerBase = drifting && wheel !== 0 ? CONFIG.DRIFT_STEER_LINEARITY : CONFIG.STEER_BASE_LINEARITY;
@@ -46,9 +51,20 @@ export class DriveControls {
     }
     this.brakeHeldFor = keys['ArrowDown'] || keys['KeyS'] ? Math.min(1, this.brakeHeldFor + dt) : 0;
     this.input.brake = this.brakeHeldFor > 0 ? Math.min(1, this.brakeHeldFor / pedalTime(CONFIG.THROTTLE_BASE_LINEARITY, linearity)) : 0;
+    // A pad is already analog: no ramps. Any key held still wins over it.
+    if (pad) {
+      if (!wheel) this.input.steer = pad.steer;
+      if (!onFoot && this.throttleHeldFor === 0) this.input.throttle = pad.throttle;
+      if (this.brakeHeldFor === 0) this.input.brake = pad.brake;
+    }
     this.input.handbrake = !!keys['Space'];
     this.boosting = !!(keys['ShiftLeft'] || keys['ShiftRight']) && this.boost > 0 && !this.boostExhausted && !onFoot
       && this.input.throttle > 0 && (!this.input.handbrake || player.usesDriftBrake);
+  }
+
+  /** Turns this tick's pedals and shifter into drive and engine braking, before the car steps. */
+  engage(dt: number, player: Vehicle): void {
+    this.powertrain.step(dt, player, this.input, this.lever);
   }
 
   protected clearInput(): void {

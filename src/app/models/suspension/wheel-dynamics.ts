@@ -8,12 +8,12 @@ function tyreForce(wheel: WheelSuspension, offset: number, speed: number): numbe
 }
 
 export class WheelDynamics {
-  advance(wheel: WheelSuspension, steps: number, h: number, load: number): void {
+  advance(wheel: WheelSuspension, steps: number, h: number, load: number, linked = 0): void {
     const s = wheel.setup;
     const ground = wheel.road + wheel.roughness + wheel.joint;
     wheel.joint = 0;
     let u = wheel.hub, v = wheel.hubSpeed, y = wheel.body, dy = wheel.bodySpeed;
-    if (!(u || v || y || dy || ground || load)) {
+    if (!(u || v || y || dy || ground || load || linked)) {
       wheel.normalForce = s.staticLoad;
       return;
     }
@@ -23,7 +23,7 @@ export class WheelDynamics {
       const stop = stroke - clamp(stroke, -.85 * s.droop, .85 * s.bump);
       const spring = s.spring * (stroke + 6 * stop) + rate * (rate >= 0 ? s.compression : s.rebound);
       const tyre = tyreForce(wheel, ground - u, v) - s.staticLoad;
-      v += h * (tyre - spring) / s.unsprung;
+      v += h * (tyre - spring - linked) / s.unsprung;
       dy += h * (spring - load) / s.sprung;
       u += h * v;
       y += h * dy;

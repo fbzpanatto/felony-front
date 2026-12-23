@@ -33,8 +33,7 @@ describe('Shared tyre contact', () => {
     }
     expect(gravel.contact.gravel).toBe(1);
     expect(gravel.contact.wheels.every(w => w.surfaceGrip === 1)).toBeTrue();
-    const support = gravel.contact.wheels.reduce((sum, w) => sum + w.wheel.gripScale, 0);
-    expect(gravel.contact.driveGrip).toBeCloseTo(support / 4, 8);
+    expect(gravel.contact.driveGrip).toBeCloseTo(1, 3);
     expect(gravel.contact.drag).toBe(0);
     expect(gravel.contact.wheels.every(w => w.residue.soil === 0)).toBeTrue();
     expect(soil.contact.gravel).toBe(0);

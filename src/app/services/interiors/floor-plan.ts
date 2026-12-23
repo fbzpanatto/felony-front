@@ -1,3 +1,4 @@
+import { gamepad } from '../game/gamepad';
 import { CONFIG } from '../../models/constants';
 export interface Rect { x: number; z: number; w: number; d: number }
 export interface Fixture extends Rect { model: string; turn?: number; lightBounds?: readonly [number,number,number,number] }
@@ -32,11 +33,11 @@ export function walk(plan: FloorPlan, pos: { x: number; z: number }, dx: number,
 
 export function walkIndoors(plan: FloorPlan, pos: { x: number; z: number }, dt: number, keys: Record<string,boolean>): number {
   if (dt <= 0) return 0;
-  const dx = Number(!!(keys['KeyD'] || keys['ArrowRight'])) - Number(!!(keys['KeyA'] || keys['ArrowLeft']));
-  const dz = Number(!!(keys['KeyS'] || keys['ArrowDown'])) - Number(!!(keys['KeyW'] || keys['ArrowUp']));
+  const dx = Number(!!(keys['KeyD'] || keys['ArrowRight'])) - Number(!!(keys['KeyA'] || keys['ArrowLeft'])) + gamepad.move.x;
+  const dz = Number(!!(keys['KeyS'] || keys['ArrowDown'])) - Number(!!(keys['KeyW'] || keys['ArrowUp'])) + gamepad.move.y;
   if (!dx && !dz) return 0;
   const { x,z } = pos;
-  const step = dt * CONFIG.FOOT_SPEED / Math.hypot(dx,dz);
+  const step = dt * CONFIG.FOOT_SPEED / Math.max(1, Math.hypot(dx,dz));
   walk(plan,pos,dx*step,dz*step);
   return Math.min(CONFIG.FOOT_SPEED, Math.hypot(pos.x-x,pos.z-z)/dt);
 }

@@ -18,6 +18,8 @@ import { circuitVehicles } from '../../src/app/services/challenges/circuit/circu
 import { LapTimer, circuitTick } from '../../src/app/services/challenges/circuit/lap-timer';
 import { interlagos } from './circuit-fixture';
 
+const pedals = (body: DriftBody) => ({ linearity: 0, saturation: 100, manual: body.throttle.manual });
+
 function replay({ body, vehicle }: { body: DriftBody; vehicle: ApiVehicleSpec }): (DriftResult & { trajectory: Uint8Array }) | null {
   const circuit = body.track === 'interlagos';
   const rally = body.track === 'fafe';
@@ -28,7 +30,7 @@ function replay({ body, vehicle }: { body: DriftBody; vehicle: ApiVehicleSpec })
   Object.assign(CONFIG.VEHICLES, { [type]: base });
   const spec = challengeVehicleSpec(base, driftBuild(type, body.levels));
   if (circuit) return circuitReplay(body, type, spec);
-  const run = new DriftRun(mountainRoute(body.track, body.direction), type, spec, { linearity: 0, saturation: 100 }, undefined, runSurface(body.track));
+  const run = new DriftRun(mountainRoute(body.track, body.direction), type, spec, pedals(body), undefined, runSurface(body.track));
   const track = trajectory(run, body.inputs);
   if (!track) return null;
   if (!run.attempt.result || run.attempt.result.reason || run.timeMs >= RANK_LIMIT_MS) return null;
@@ -39,7 +41,7 @@ function replay({ body, vehicle }: { body: DriftBody; vehicle: ApiVehicleSpec })
 // Circuit boards rank the best valid lap of a finished race by time alone (score 0); the ghost is that lap.
 function circuitReplay(body: DriftBody, type: VehicleType, spec: VehicleSpec): (DriftResult & { trajectory: Uint8Array }) | null {
   const route = circuitRoute(interlagos);
-  const run = new DriftRun(route, type, spec, { linearity: 0, saturation: 100 });
+  const run = new DriftRun(route, type, spec, pedals(body));
   const timer = new LapTimer(interlagos.track.length, interlagos.track.start);
   const ends = [0];
   const poses = replayPoses(run, body.inputs, input => {

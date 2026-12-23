@@ -29,7 +29,7 @@ export class AxleTraction implements RoadForces {
     const grip = support * friction;
     if (front) this.frontGrip += grip * axleShare;
     else this.rearGrip += grip * axleShare;
-    // Service brakes can use weight transferred from the rear axle to the front.
+    // Service brakes and four driven wheels can use weight transferred from the rear axle to the front.
     this.weight += wheel.setup.staticLoad;
     this.brakeForce += wheel.normalForce * friction;
     return grip;
@@ -37,7 +37,7 @@ export class AxleTraction implements RoadForces {
 
   selectDrive(drivetrain: VehicleSpec['drivetrain']): void {
     this.brakeGrip = this.weight ? Math.min(1, this.brakeForce / this.weight) : 0;
-    this.driveGrip = drivetrain === 'awd' ? (this.frontGrip + this.rearGrip) / 2
+    this.driveGrip = drivetrain === 'awd' ? this.brakeGrip
       : drivetrain === 'fwd' ? this.frontGrip : this.rearGrip;
   }
 }

@@ -2,6 +2,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { angleDamp } from '../../models/utils';
 
 export const THIRD_PERSON_FAR = 220;
+const MIN_DISTANCE_SCALE = 0.8;
 
 export class ThirdPersonCamera extends PerspectiveCamera {
   private footYaw?: number;
@@ -21,7 +22,7 @@ export class ThirdPersonCamera extends PerspectiveCamera {
   }
 
   zoomBy(factor: number): void {
-    this.distanceScale = MathUtils.clamp(this.distanceScale * factor, 0.4, 3);
+    this.distanceScale = MathUtils.clamp(this.distanceScale * factor, MIN_DISTANCE_SCALE, 3);
   }
 
   resetOrbit(): void {
