@@ -63,7 +63,7 @@ describe('ThirdPersonCamera', () => {
 
     camera.zoomBy(0.5);
     camera.follow(0, 0, 0, 0, false, shake);
-    expect(camera.position.length()).toBeLessThan(base);
+    expect(camera.position.length()).toBeCloseTo(base * 0.8);
 
     camera.zoomBy(100);
     camera.follow(0, 0, 0, 0, false, shake);

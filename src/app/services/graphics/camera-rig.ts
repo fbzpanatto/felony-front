@@ -8,7 +8,7 @@ import { applyIsoFrustum } from './scene-rig';
 import { angleDamp, clamp } from '../../models/utils';
 import { ThreatIndicator, ThreatPoint } from './threat-indicator';
 import { BustMeter } from './bust-meter';
-import { MOUNTAIN_FAR, MountainCamera, minimumDriveElevation } from './mountain-camera';
+import { MIN_PERSPECTIVE_ZOOM, MOUNTAIN_FAR, MountainCamera, minimumDriveElevation } from './mountain-camera';
 import { THIRD_PERSON_FAR, ThirdPersonCamera } from './third-person-camera';
 
 const MIN_CAMERA_ZOOM = 0.30;
@@ -103,6 +103,7 @@ export abstract class CameraRig {
   protected camD = CONFIG.CAM_ISO_D;
   public userZoomMult = 1.0;
   private userZoomTarget = 1.0;
+  private get minZoom(): number { return this.mountainYaw === undefined ? MIN_CAMERA_ZOOM : MIN_PERSPECTIVE_ZOOM; }
   protected camFocus = new THREE.Vector3();
   private pursuitHeat01 = 0;
   private threatX = 0;
@@ -148,9 +149,8 @@ export abstract class CameraRig {
         this.camThirdPerson?.zoomBy(Math.exp(e.deltaY * 0.0012));
         return;
       }
-      const zoomSensitivity = 0.0012;
-      const zoom = Math.max(MIN_CAMERA_ZOOM, this.userZoomTarget) + e.deltaY * zoomSensitivity;
-      this.userZoomTarget = THREE.MathUtils.clamp(zoom, MIN_CAMERA_ZOOM, CONFIG.CAM_ISO_ZOOM_MAX);
+      const zoom = Math.max(this.minZoom, this.userZoomTarget) + e.deltaY * 0.0012;
+      this.userZoomTarget = THREE.MathUtils.clamp(zoom, this.minZoom, CONFIG.CAM_ISO_ZOOM_MAX);
       this.spawnViewReady = false;
     }, { passive: false });
 
@@ -370,7 +370,7 @@ export abstract class CameraRig {
     this.camFocus.y += (py - this.camFocus.y) * focusFactor;
     const fy = this.camFocus.y;
 
-    this.userZoomMult += (this.userZoomTarget - this.userZoomMult) * (1 - Math.exp(-8.0 * dt));
+    this.userZoomMult += (Math.max(this.minZoom, this.userZoomTarget) - this.userZoomMult) * (1 - Math.exp(-8.0 * dt));
 
     const speedD = CONFIG.CAM_ISO_D * (1 - lead) + CONFIG.CAM_ISO_D_FAST * lead;
     const heatD = CONFIG.CAM_ISO_D + (CONFIG.CAM_ISO_D_FAST - CONFIG.CAM_ISO_D) * this.pursuitHeat01;

@@ -2,6 +2,7 @@ import { Camera, OrthographicCamera, PerspectiveCamera } from 'three';
 
 // Drift challenges only carry the player, so their cameras see the relief out to the horizon skirt.
 export const MOUNTAIN_FAR = 200_000;
+export const MIN_PERSPECTIVE_ZOOM = 0.6;
 
 export class MountainCamera extends PerspectiveCamera {}
 
