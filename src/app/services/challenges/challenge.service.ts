@@ -1,4 +1,5 @@
 import { gamepad } from '../game/gamepad';
+import { mouseSteering } from '../game/mouse-steering';
 import { loadCheers } from './mountain/fafe-cheers';
 import { FafeTrail } from './mountain/fafe-trail';
 import { rallySurface } from './mountain/fafe-contact';
@@ -346,7 +347,7 @@ export class ChallengeService {
           this.count.set(Math.max(0, Math.ceil(this.countdown)));
           continue;
         }
-        const key = encodeKeys(this.keys, run.throttle.manual, gamepad.drive);
+        const key = encodeKeys(this.keys, run.throttle.manual, mouseSteering.drive(gamepad.drive));
         const gate = attempt.gate;
         run.tick(key);
         if (run.rally) this.sectors.tick(run, gate);

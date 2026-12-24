@@ -13,6 +13,7 @@ import { MIN_PERSPECTIVE_ZOOM, MOUNTAIN_FAR, MountainCamera, minimumDriveElevati
 import { THIRD_PERSON_FAR, ThirdPersonCamera } from './third-person-camera';
 import { CockpitCamera, CockpitCar } from './cockpit-camera';
 import { HOOD_SHINE, playerShine } from './anime-coat';
+import { mouseSteering, type MouseRange } from '../game/mouse-steering';
 
 const MIN_CAMERA_ZOOM = 0.30;
 const THREAT_SHIFT_MAX = 7;
@@ -151,7 +152,6 @@ export abstract class CameraRig {
       this.renderer.setDrawingBufferSize(w, h, this.pixelRatio());
       this.post.setSize(w, h, this.renderer.getPixelRatio());
     });
-
     canvas.addEventListener('wheel', (e: WheelEvent) => {
       e.preventDefault();
       if (this.activeCamera === this.camHood) return;
@@ -163,14 +163,13 @@ export abstract class CameraRig {
       this.userZoomTarget = THREE.MathUtils.clamp(zoom, this.minZoom, CONFIG.CAM_ISO_ZOOM_MAX);
       this.spawnViewReady = false;
     }, { passive: false });
-
     let dragPointer: number | undefined;
-    let dragX = 0;
-    let dragY = 0;
+    let dragX = 0, dragY = 0;
     const dragStart = new THREE.Vector2();
     let dragged = false;
     canvas.addEventListener('pointerdown', (e) => {
       if (!e.isPrimary || e.button !== 0) return;
+      if (mouseSteering.range()) return mouseSteering.center();
       dragPointer = e.pointerId;
       this.draggingOrbit = this.mountainYaw !== undefined;
       dragX = e.clientX;
@@ -184,7 +183,7 @@ export abstract class CameraRig {
       }
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== dragPointer || !(e.buttons & 1)) return;
+      if (mouseSteering.range() || e.pointerId !== dragPointer || !(e.buttons & 1)) return;
       dragged ||= Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 5;
       const yaw = (e.clientX - dragX) * 0.006;
       const pitch = (e.clientY - dragY) * 0.006;
@@ -201,10 +200,12 @@ export abstract class CameraRig {
     };
     const lockLook = () => this.requestMouseLook();
     canvas.addEventListener('click', lockLook);
-    canvas.addEventListener('dblclick', () => this.recenterCamera());
+    canvas.addEventListener('dblclick', () => { if (!mouseSteering.range()) this.recenterCamera(); });
     window.addEventListener('keydown', lockLook);
+    document.addEventListener('pointerlockchange', () => mouseSteering.configure(mouseSteering.range(), document.pointerLockElement === canvas));
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas || (!e.movementX && !e.movementY)) return;
+      if (mouseSteering.range()) return mouseSteering.move(e.movementX);
       this.rotateCamera(e.movementX * 0.003, e.movementY * 0.003);
     });
     canvas.addEventListener('pointerup', (e) => {
@@ -221,23 +222,22 @@ export abstract class CameraRig {
     canvas.addEventListener('lostpointercapture', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('pointerleave', endDrag);
-
     window.addEventListener('auxclick', (e: MouseEvent) => {
-      if (e.button === 1) {
-        this.userZoomTarget = 1.0;
-        this.spawnViewReady = false;
-      }
+      if (e.button !== 1) return;
+      this.userZoomTarget = 1.0;
+      this.spawnViewReady = false;
     });
   }
 
-  setMouseLook(wanted: boolean): void {
+  setMouseLook(wanted: boolean, range: MouseRange = 0): void {
     this.mouseLookWanted = wanted;
-    if (!wanted && document.pointerLockElement === this.renderer.domElement) document.exitPointerLock();
+    const locked = document.pointerLockElement === this.renderer.domElement;
+    mouseSteering.configure(wanted ? range : 0, locked);
+    if (!wanted && locked) document.exitPointerLock();
   }
-
   private requestMouseLook(): void {
     const canvas = this.renderer.domElement;
-    if (!this.mouseLookWanted || document.pointerLockElement === canvas) return;
+    if (!this.mouseLookWanted || !canvas.requestPointerLock || document.pointerLockElement === canvas) return;
     Promise.resolve(canvas.requestPointerLock()).catch(() => undefined);
   }
 

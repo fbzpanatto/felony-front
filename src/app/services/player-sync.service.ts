@@ -1,6 +1,9 @@
 import { camposRespawn } from './places/campos-town/town-services';
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom, timeout } from 'rxjs';
+import { concatMap, firstValueFrom, map, timeout } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ControlsService } from './game/controls.service';
+import { MOUSE_RANGES, type MouseRange } from './game/mouse-steering';
 import { PlayerApiService } from './api/player-api.service';
 import { AuthService } from './auth.service';
 import { GarageService } from './garage.service';
@@ -28,6 +31,33 @@ export class PlayerSyncService {
   private readonly gameState = inject(GameStateService);
   private readonly missions = inject(MissionService);
   private readonly collectibles = inject(CollectiblesService);
+  private readonly controls = inject(ControlsService);
+  private mouseSession = -1;
+
+  constructor() {
+    this.controls.mouseChanges.pipe(
+      map(range => {
+        this.mouseSession = this.auth.sessaoAtual;
+        const save = this.auth.autenticado();
+        this.controls.mouseSave.set(save ? 'saving' : 'session');
+        return { range, session: this.mouseSession, save };
+      }),
+      concatMap(({ range, session, save }) => this.saveMouseRange(range, session, save)),
+      takeUntilDestroyed(),
+    ).subscribe();
+  }
+
+  private async saveMouseRange(range: MouseRange, session: number, save: boolean): Promise<void> {
+    if (!save || session !== this.auth.sessaoAtual) return;
+    let saved = false;
+    try {
+      await firstValueFrom(this.api.setMouseRange(range).pipe(timeout(12000)));
+      saved = true;
+    } catch {}
+    if (session === this.auth.sessaoAtual && range === this.controls.mouseRange()) {
+      this.controls.mouseSave.set(saved ? 'saved' : 'failed');
+    }
+  }
 
   public async hidratar(stillCurrent?: () => boolean): Promise<number | undefined> {
     const accountId = this.auth.usuario()?.id;
@@ -40,6 +70,11 @@ export class PlayerSyncService {
           (stillCurrent && !stillCurrent())) return undefined;
 
       this.auth.isTester.set(state.isTester === true);
+      if (this.mouseSession !== session) {
+        this.mouseSession = session;
+        this.controls.mouseRange.set(MOUSE_RANGES.find(range => range === state.garage.mouseRange) ?? 0);
+        this.controls.mouseSave.set('saved');
+      }
       // Carteira (servidor é a fonte da verdade do dinheiro).
       this.gameState.cash.set(state.wallet.cash);
       this.gameState.banked.set(state.wallet.banked);

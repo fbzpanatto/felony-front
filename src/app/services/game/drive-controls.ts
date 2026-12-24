@@ -18,12 +18,14 @@ export class DriveControls {
   private lever?: number;
   private throttleHeldFor = 0;
   private throttleTime = 0;
+  private keyboardPedal = false;
   private brakeHeldFor = 0;
 
   reset(): void {
     this.boost = 100;
     this.boostExhausted = false;
     this.throttleHeldFor = 0;
+    this.keyboardPedal = false;
     this.brakeHeldFor = 0;
   }
 
@@ -37,6 +39,7 @@ export class DriveControls {
     const turn = dt / ((steerBase + steer * (100 - steerBase) / 100) / 100);
     this.input.steer += Math.max(-turn, Math.min(turn, wheel - this.input.steer));
     if (!onFoot && (keys['ArrowUp'] || keys['KeyW'])) {
+      this.keyboardPedal = true;
       if (this.throttleHeldFor === 0) this.throttleTime = pedalTime(CONFIG.THROTTLE_BASE_LINEARITY, linearity);
       this.throttleHeldFor = Math.min(1, this.throttleHeldFor + dt);
       const progress = this.throttleTime === 0 ? 1 : Math.min(1, this.throttleHeldFor / this.throttleTime);
@@ -48,13 +51,17 @@ export class DriveControls {
       this.throttleHeldFor = 0;
       // Keyboard feathering in a slide: releasing W eases the pedal off so tap rhythm becomes a partial throttle.
       this.input.throttle = drifting ? Math.max(0, this.input.throttle - dt / CONFIG.DRIFT_THROTTLE_FALL) : 0;
+      if (!this.input.throttle) this.keyboardPedal = false;
     }
     this.brakeHeldFor = keys['ArrowDown'] || keys['KeyS'] ? Math.min(1, this.brakeHeldFor + dt) : 0;
     this.input.brake = this.brakeHeldFor > 0 ? Math.min(1, this.brakeHeldFor / pedalTime(CONFIG.THROTTLE_BASE_LINEARITY, linearity)) : 0;
     // A pad is already analog: no ramps. Any key held still wins over it.
     if (pad) {
       if (!wheel) this.input.steer = pad.steer;
-      if (!onFoot && this.throttleHeldFor === 0) this.input.throttle = pad.throttle;
+      if (!onFoot && this.throttleHeldFor === 0 && (!this.keyboardPedal || pad.throttle > 0)) {
+        this.keyboardPedal = false;
+        this.input.throttle = pad.throttle;
+      }
       if (this.brakeHeldFor === 0) this.input.brake = pad.brake;
     }
     this.input.handbrake = !!keys['Space'];
@@ -71,6 +78,7 @@ export class DriveControls {
     this.input.steer = 0;
     this.input.throttle = 0;
     this.throttleHeldFor = 0;
+    this.keyboardPedal = false;
     this.brakeHeldFor = 0;
     this.input.brake = 0;
     this.input.handbrake = false;

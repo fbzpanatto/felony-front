@@ -41,6 +41,10 @@ export class PlayerApiService {
     return this.http.get<ApiPlayerState>(`${this.base}/player/state`);
   }
 
+  setMouseRange(mouseRange: import('../game/mouse-steering').MouseRange): Observable<void> {
+    return this.http.put<void>(`${this.base}/player/mouse-steering`, { mouseRange });
+  }
+
   setStreetRespawn(chunk: ApiStreetRespawn | null): Observable<{ streetRespawn: ApiStreetRespawn | null }> {
     return this.http.put<{ streetRespawn: ApiStreetRespawn | null }>(`${this.base}/player/respawn`, { chunk });
   }

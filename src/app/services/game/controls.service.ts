@@ -1,4 +1,6 @@
 import { Injectable, signal } from '@angular/core';
+import { Subject } from 'rxjs';
+import type { MouseRange } from './mouse-steering';
 
 export type ControlAction = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro' | 'gearUp' | 'gearDown'
   | 'foot' | 'horn' | 'limiter' | 'phone' | 'map' | 'neon' | 'pause' | 'restart' | 'respawn';
@@ -71,11 +73,20 @@ function loadBindings(): Record<ControlAction, string> {
 
 @Injectable({ providedIn: 'root' })
 export class ControlsService {
+  readonly mouseRange = signal<MouseRange>(0);
+  readonly mouseChanges = new Subject<MouseRange>();
+  readonly mouseSave = signal<'session' | 'saving' | 'saved' | 'failed'>('session');
   readonly bindings = signal<Readonly<Record<ControlAction, string>>>(loadBindings());
   private physical = this.lookup();
   readonly padLayouts = signal(loadPad());
   /** Kind of the pad in use, so settings show and remap the right layout. */
   readonly padKind = signal<PadKind>('standard');
+
+  setMouseRange(range: MouseRange): void {
+    if (this.mouseRange() === range && this.mouseSave() !== 'failed') return;
+    this.mouseRange.set(range);
+    this.mouseChanges.next(range);
+  }
 
   rebindPad(action: ControlAction, button: number, kind: PadKind): void {
     const next: Partial<Record<number, ControlAction>> = { ...this.padLayouts()[kind] };
@@ -106,6 +117,7 @@ export class ControlsService {
   }
 
   resetDefaults(): void {
+    this.setMouseRange(0);
     this.save({ ...CONTROL_DEFAULTS });
     this.savePad({ ...PAD_DEFAULTS });
   }

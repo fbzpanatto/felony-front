@@ -105,6 +105,7 @@ export abstract class GameSession extends LoopRuntime {
 
   stop() {
     this.audio.silencePursuit();
+    if (this.running) this.graphics.setMouseLook(false);
     this.running = false;
     this.stickerHighlights.hide();
     this.graphics.setAnimationLoop(null);

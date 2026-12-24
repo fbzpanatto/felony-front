@@ -37,6 +37,22 @@
   <div class="alerts">
     <span id="hud-limiter" [class.visible]="limiter()">LIMITADOR</span>
     <span class="health-alert" [class.visible]="critical()">INTEGRIDADE CRÍTICA</span>
+    @if (wheel.range(); as range) {
+      <div class="steering">
+        <svg viewBox="-12 -12 24 24" aria-hidden="true" [style.transform]="'rotate(' + wheel.angle() + 'deg)'">
+          <circle r="10" /><path d="M-10 -2 Q0 -5 10 -2 M0 -3 V10"/><path class="index" d="M-2 -10 H2"/>
+        </svg>
+        @if (wheel.captured()) {
+          <div role="meter" aria-label="Volante" [attr.aria-valuemin]="-range / 2" [attr.aria-valuemax]="range / 2"
+               [attr.aria-valuenow]="wheel.angle()">
+            <i [style.left.%]="50 + 50 * wheel.position()"></i>
+          </div>
+          <b>{{ wheel.angle() | number:'1.0-0' }}°</b>
+        } @else {
+          CLIQUE PARA DIRIGIR
+        }
+      </div>
+    }
   </div>
 </section>
 <span id="hud-wrong-way" [class.visible]="wrongWay()">CONTRAMÃO</span>

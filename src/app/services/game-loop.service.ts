@@ -126,12 +126,16 @@ export class GameLoopService extends GameSession {
     }
   }
 
-  private pollGamepad(dt: number, challenge: { screen(): string } | null): void {
+  private pollControls(dt: number, challenge: { screen(): string } | null): void {
     const focused = document.hasFocus() && !document.hidden && !this.clock.telemetryPrompt();
     const driving = challenge ? challenge.screen() === 'drive' : this.state === 'PLAYING' && !this.clock.paused;
     const play = challenge ? driving : this.streetInputAllowed();
     gamepad.poll(navigator.getGamepads?.() ?? [], !focused ? 'off' : play ? 'play' : 'menu', driving, dt, this.padPort);
     document.documentElement.classList.toggle('gamepad', gamepad.active);
+    const range = this.controls.mouseRange();
+    const pointer = focused && (challenge ? challenge.screen() === 'drive' && !!range
+      : this.streetInputAllowed() && !this.collectibles.picking() && !this.homeVisit.inside());
+    this.graphics.setMouseLook(pointer, challenge || !this.onFoot ? range : 0);
   }
 
   /** Closes the top screen directly: Escape would also leave the run behind it. */
@@ -156,7 +160,7 @@ export class GameLoopService extends GameSession {
     if (!isFinite(dt) || dt < 0) dt = 0;
     dt = Math.min(dt, 0.25);
     const challenge = this.challenges.screen() !== 'closed' ? this.challenges : this.circuit.screen() !== 'closed' ? this.circuit : null;
-    this.pollGamepad(dt, challenge);
+    this.pollControls(dt, challenge);
     if (challenge) {
       if (!this.hiddenChallengeVehicles) {
         this.hiddenChallengeVehicles = [this.player, ...this.traffic.list(), ...this.police.list()]
@@ -205,7 +209,6 @@ export class GameLoopService extends GameSession {
         this.pedestrians.hide();
       }
       if (this.state === 'PLAYING' && this.runs.idAtual) this.streetAuthority.update(streetInput && pickingCollectibles, boarding);
-      this.graphics.setMouseLook(streetInput && !pickingCollectibles);
       if (streetInput && pickingCollectibles) {
         const collected = this.collectibles.collection();
         this.stickerHighlights.update(this.scene, this.traffic.list(), this.canPickSticker, collected.sticker);

@@ -15,6 +15,7 @@ import { WaveHeat } from './wave-heat';
 import { DriveControls } from './drive-controls';
 import { sliding } from '../../models/drift-wheelspin';
 import { gamepad } from './gamepad';
+import { mouseSteering } from './mouse-steering';
 
 export type { VehicleControls as DriveInput } from '../../models/vehicle-physics';
 
@@ -47,7 +48,7 @@ export class PlayerDriving extends DriveControls {
       this.host.player.vel.set(0, 0);
       return;
     }
-    this.read(dt, this.host.keys, this.host.onFoot, this.gameState, this.host.player, gamepad.drive);
+    this.read(dt, this.host.keys, this.host.onFoot, this.gameState, this.host.player, mouseSteering.drive(gamepad.drive));
   }
 
   private zeroInput(): void {

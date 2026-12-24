@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { PowertrainService } from '../../../services/powertrain.service';
+import { mouseSteering } from '../../../services/game/mouse-steering';
 import { DecimalPipe } from '@angular/common';
 
 const SWEEP = 234;
@@ -14,6 +15,7 @@ const SWEEP = 234;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SpeedometerComponent {
+  readonly wheel = mouseSteering;
   readonly speed = input.required<number>();
   readonly unit = input.required<string>();
   readonly gear = input.required<string>();

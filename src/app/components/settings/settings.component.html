@@ -100,6 +100,37 @@
       } @else {
         <section id="controls-panel" role="tabpanel" aria-labelledby="controls-tab" class="preferences-panel">
           <div class="settings-section">
+            <h2 class="section-title">DIREÇÃO</h2>
+            <button type="button" class="setting-row" [disabled]="!mouseSupported && !controls.mouseRange()"
+                    [attr.aria-pressed]="!!controls.mouseRange()" (click)="controls.setMouseRange(controls.mouseRange() ? 0 : 900)">
+              <span class="row-text">
+                <span class="row-name">MOUSE COMO VOLANTE</span>
+                <span class="row-desc">
+                  @if (mouseSupported) {
+                    Clique no jogo e mova o mouse para os lados. O volante mantém o ângulo quando você para. Clique de novo para centralizar.
+                  } @else {
+                    Este navegador não permite capturar o mouse.
+                  }
+                </span>
+              </span>
+              <span class="toggle" [class.on]="!!controls.mouseRange()"><span class="knob"></span></span>
+            </button>
+            @if (controls.mouseRange(); as range) {
+              <div class="steer-linearity" role="group" aria-labelledby="mouse-range-name" aria-describedby="mouse-range-help">
+                <span class="row-name" id="mouse-range-name">CURSO DO VOLANTE</span>
+                <span class="row-desc" id="mouse-range-help">{{ range / 2 }}° para cada lado. Um curso maior dá mais precisão e exige mais movimento do mouse.</span>
+                <div class="quality-options">
+                  @for (degrees of mouseRanges; track degrees) {
+                    <button type="button" class="quality-option" [class.active]="range === degrees"
+                            [attr.aria-pressed]="range === degrees" (click)="controls.setMouseRange(degrees)">
+                      <span class="q-name">{{ degrees }}°</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+          <div class="settings-section">
             <h2 class="section-title">CÂMBIO</h2>
             <button type="button" class="setting-row"
                     [class.on]="gameState.manualGearbox()"
@@ -175,7 +206,19 @@
     </div>
 
     <div class="settings-footer">
-      <span class="footer-hint">AS PREFERÊNCIAS FICAM SALVAS NO NAVEGADOR.</span>
+      @if (tab() === 'controls') {
+        <span class="footer-hint" role="status">
+          @switch (controls.mouseSave()) {
+            @case ('session') { A DIREÇÃO POR MOUSE VALE SÓ NESTA SESSÃO. }
+            @case ('saving') { SALVANDO DIREÇÃO POR MOUSE… }
+            @case ('saved') { DIREÇÃO POR MOUSE SALVA NA CONTA. }
+            @case ('failed') { NÃO FOI POSSÍVEL SALVAR A DIREÇÃO POR MOUSE.
+              <button class="reset-btn" (click)="controls.setMouseRange(controls.mouseRange())">TENTAR DE NOVO</button> }
+          }
+        </span>
+      } @else {
+        <span class="footer-hint">AS PREFERÊNCIAS FICAM SALVAS NO NAVEGADOR.</span>
+      }
     </div>
 
   </div>

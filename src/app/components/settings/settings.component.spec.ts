@@ -6,6 +6,37 @@ import { GameStateService } from '../../services/game-state.service';
 import { SettingsComponent } from './settings.component';
 
 describe('Camera settings', () => {
+  it('enables mouse steering at 900 degrees, changes the travel and resets it', () => {
+    TestBed.configureTestingModule({
+      imports: [SettingsComponent],
+      providers: [
+        provideExperimentalZonelessChangeDetection(),
+        { provide: AudioService, useValue: {} },
+        { provide: GameLoopService, useValue: {} },
+      ],
+    });
+    spyOn(Storage.prototype, 'setItem');
+    const fixture = TestBed.createComponent(SettingsComponent);
+    fixture.componentInstance.tab.set('controls');
+    fixture.detectChanges();
+    const panel = fixture.nativeElement as HTMLElement;
+    const toggle = panel.querySelector<HTMLButtonElement>('#controls-panel .setting-row')!;
+    const options = () => panel.querySelectorAll<HTMLButtonElement>('[aria-labelledby="mouse-range-name"] button');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(options().length).toBe(0);
+    toggle.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.controls.mouseRange()).toBe(900);
+    options()[0].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.controls.mouseRange()).toBe(360);
+    expect(options()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(Storage.prototype.setItem).not.toHaveBeenCalled();
+    panel.querySelector<HTMLButtonElement>('#controls-panel .reset-btn')!.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('toggles the third-person marker from the graphics panel', () => {
     TestBed.configureTestingModule({
       imports: [SettingsComponent],

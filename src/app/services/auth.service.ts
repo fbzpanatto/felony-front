@@ -2,6 +2,7 @@ import { Injectable, inject, signal, computed } from '@angular/core';
 import { Observable, tap, firstValueFrom } from 'rxjs';
 import { AuthApiService } from './api/auth-api.service';
 import { ApiUser, AuthResponse } from './api/api.types';
+import { ControlsService } from './game/controls.service';
 
 /**
  * Estado da sessão do jogador.
@@ -17,6 +18,7 @@ import { ApiUser, AuthResponse } from './api/api.types';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(AuthApiService);
+  private readonly controls = inject(ControlsService);
 
   private static readonly SESSION_MARKER = 'felony_sess';
   private static readonly REFRESH_ANTECEDENCIA_MS = 60_000;
@@ -117,6 +119,8 @@ export class AuthService {
 
   private avancarSessao(): void {
     this.isTester.set(false);
+    this.controls.mouseRange.set(0);
+    this.controls.mouseSave.set('session');
     this.geracaoSessao++;
     this.refreshEmAndamento = null;
   }
