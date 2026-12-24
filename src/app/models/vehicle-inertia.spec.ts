@@ -31,6 +31,7 @@ describe('Player steering inertia', () => {
 
   it('turns by steering geometry when parking and clears rotation at rest', () => {
     const car = sedan(1);
+    car.steer = CONFIG.STEER_MAX;
     const delta = turn(car, 1, 1);
     expect(delta / (dt * car.speed * Math.tan(car.steer) / car.wheelbase)).toBeCloseTo(1, 1);
     car.speed = 0;

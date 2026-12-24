@@ -21,13 +21,42 @@ function stock(type: 'sedan' | 'apex', degrees = 0): Vehicle {
   return car;
 }
 
+/** Seconds to throw a slide held at `kmh` from one side to 20 degrees on the other. */
+function sideChange(type: 'bavarian' | 'tofu86', kmh: number): number {
+  const car = new Vehicle('player', type, 0, { customSpec: factorySpec(type, CONFIG.VEHICLES[type]) });
+  car.speed = kmh / 3.6;
+  car.vel.set(0, car.speed);
+  for (let i = 0; i < 240; i++) {
+    const steer = i < 14 ? 1 : i < 75 ? 0.15 : -1;
+    car.step(dt, { throttle: i < 14 ? 1 : 0.7, brake: 0, steer, handbrake: i < 14 }, true);
+    const pace = kmh / 3.6 / car.groundSpeed();
+    car.speed *= pace;
+    car.lateral *= pace;
+    car.vel.multiplyScalar(pace);
+    if (i >= 75 && car.slipAngle < -20 * Math.PI / 180) return (i - 75) * dt;
+  }
+  return Infinity;
+}
+
 describe('Organic City stock drift', () => {
+  for (const type of ['bavarian', 'tofu86'] as const) {
+    it(`does not flick the ${type} across quicker as it slows`, () => {
+      const fast = sideChange(type, 80);
+      expect(fast).toBeLessThan(1.4);
+      for (const kmh of [30, 40, 50, 60]) {
+        const slow = sideChange(type, kmh);
+        expect(slow).withContext(String(kmh)).toBeGreaterThan(0.9 * fast);
+        expect(slow).withContext(String(kmh)).toBeLessThan(1.4 * fast);
+      }
+    });
+  }
+
   for (const type of ['sedan', 'apex'] as const) {
     for (const side of [-1, 1]) {
       it(`links a low-speed S in the ${type} starting on side ${side}`, () => {
         const car = stock(type);
-        for (let i = 0; i <= 100; i++) {
-          const steer = i < 20 ? side : i < 63 ? -side : 0;
+        for (let i = 0; i <= 115; i++) {
+          const steer = i < 20 ? side : i < 78 ? -side : 0;
           car.step(dt, { ...gas, steer, handbrake: i < 12 }, true);
           expect(car.drifting).withContext(String(i)).toBeTrue();
           if (i === 20) expect(side * car.slipAngle).toBeGreaterThan(0.35);

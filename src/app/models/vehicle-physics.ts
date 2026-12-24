@@ -3,7 +3,7 @@ import { driftAssist, terrainGrip, VehicleLongitudinal } from './vehicle-longitu
 import { WeightTransfer } from './weight-transfer';
 import { rearWheelspin } from './drift-wheelspin';
 import { driftBrakeShare, driftExitWeight, driftLateralSpeed, driftPathExcess, driftShape } from './drift-axles';
-import { steerReach, yawStep } from './steering-response';
+import { steerReach, steerSoft, yawStep } from './steering-response';
 import { differentialCarry, differentialFwdUndersteer, differentialPowerSlip, differentialSpin, differentialTurn } from './differential';
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
@@ -237,7 +237,7 @@ export class VehiclePhysics {
     const rate = (aligning ? CONFIG.STEER_ALIGN_RATE : released ? CONFIG.STEER_RETURN : steerRate) * dt;
     vehicle.steer += clamp(target - vehicle.steer, -rate, rate);
     const playerCar = vehicle.role === 'player' && S.cls === 'car';
-    const steer = playerCar ? vehicle.steer * steerReach(vAbs, vehicle.wheelbase, S.maxLateralG || 0.8, steerMax * fade) : vehicle.steer;
+    const steer = playerCar ? vehicle.steer * steerReach(vAbs, vehicle.wheelbase, S.maxLateralG || 0.8, steerMax * fade) * (vehicle.drifting ? 1 : steerSoft(vehicle.steer / (steerMax * fade), vAbs)) : vehicle.steer;
 
     const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad);
     const road = adapter?.road;
@@ -293,7 +293,7 @@ export class VehiclePhysics {
     }
     if (playerCar && vehicle.driftSpinT <= 0 && vAbs > 2) {
       // In a slide the drift spring already carries the body's mass.
-      yaw = yawStep(this.steeringYawRate, yaw, vAbs, tyreHold * (vehicle.drifting ? 2 : 1), vehicle.wheelbase, dt);
+      yaw = yawStep(this.steeringYawRate, yaw * this.dynamics.swing(vAbs), vAbs, tyreHold * (vehicle.drifting ? 2 : 1), vehicle.wheelbase, dt);
     }
     this.steeringYawRate = yaw;
     if (vehicle.driftSpinT > 0) {
@@ -351,7 +351,7 @@ export class VehiclePhysics {
     const throttleCarry = poweredRear ? 1 - (1 - pedal) ** differentialCarry(lock, driveShare) : wasDrifting ? pedal : 0;
     const regain = poweredRear ? clamp(1 + CONFIG.DRIFT_REGAIN_LOAD * (0.2 - 4 * Math.max(0, frontShift)), 0.5, 1.5) : 1;
     vehicle.driftCarry = driftHb || vehicle.driftKickT > 0 ? 1 : Math.max(throttleCarry, vehicle.driftCarry - dt / CONFIG.DRIFT_RELEASE * regain);
-    const crossing = wasDrifting && this.dynamics.crossing(dt, vehicle.driftSide, ctl.steer, slipSigned);
+    const crossing = wasDrifting && this.dynamics.crossing(dt, vehicle.driftSide, ctl.steer, slipSigned, playerCar ? vAbs : Infinity);
     const sliding = driftHb || vehicle.driftKickT > 0
       || (vehicle.driftCarry > 0 && vehicle.drifting
         && (crossing || Math.abs(vl) > Math.max(2, CONFIG.DRIFT_EXIT_SLIP * vAbs) || Math.abs(this.driftYawRate) > CONFIG.DRIFT_SWING_HOLD));

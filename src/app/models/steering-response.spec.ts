@@ -43,6 +43,7 @@ describe('steering response', () => {
     it(`spreads the corner over the whole stick in the ${type} at ${kmh} km/h`, () => {
       const full = new Track(type, kmh).settle(1);
       expect(full).toBeCloseTo(factorySpec(type, CONFIG.VEHICLES[type]).maxLateralG!, 1);
+      if (kmh / 3.6 < CONFIG.STEER_SOFT_END) return;
       const share = [0.3, 0.5, 0.7].map(stick => new Track(type, kmh).settle(stick) / full);
       expect(share[0]).toBeLessThan(0.25);
       expect(share[1]).toBeGreaterThan(0.3);
@@ -60,6 +61,18 @@ describe('steering response', () => {
       const time = (rates.findIndex(rate => rate >= 0.9 * rates[119]) + 1) * dt;
       expect(time).toBeGreaterThan(0.12);
       expect(time).toBeLessThan(0.3);
+    });
+  }
+
+  for (const type of ['bavarian', 'tofu86', 'delta', 'muscle'] as const) {
+    it(`does not throw the ${type} into the corner when it slows with the stick held`, () => {
+      const rates = [105, 80, 60, 50, 40, 30, 20].map(kmh => {
+        const track = new Track(type, kmh);
+        track.settle(0.6);
+        return track.yaw;
+      });
+      expect(Math.max(...rates)).toBeLessThan(1.9 * rates[0]);
+      rates.slice(1).forEach((rate, i) => expect(rate).toBeLessThan(1.3 * rates[i]));
     });
   }
 

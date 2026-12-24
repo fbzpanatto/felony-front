@@ -84,6 +84,10 @@ export const CONFIG = {
   STEER_SPEED_CURVE: 1.3,
   /** Full stick asks for this much of the grip limit, leaving margin for load transfer and banking. */
   STEER_REACH: 1.25,
+  /** Extra stick exponent when slow, gone at the end speed (m/s). */
+  STEER_SOFT: 1,
+  STEER_SOFT_START: 8,
+  STEER_SOFT_END: 29,
   YAW_RESPONSE: 0.045,
   YAW_PUSH: 1.6,
   STEER_DRAG: 3.5,
@@ -127,6 +131,8 @@ export const CONFIG = {
   DRIFT_SPIN_HARD: 15 * Math.PI / 180,
   DRIFT_EDGE_GRACE: 0.4,
   DRIFT_SWING_TIME: 0.30,
+  /** Below this speed (m/s) a slide changes sides no quicker than at it. */
+  DRIFT_SWING_SPEED: 22,
   DRIFT_SPIN_DECEL: 9,
   // Traseira mais solta que a de fábrica (pneu de drift, acerto): quanto ganha de tolerância, ângulo e entrada.
   DRIFT_LOOSE_TOLERANCE: 0.30,

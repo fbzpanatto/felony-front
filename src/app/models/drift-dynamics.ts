@@ -1,6 +1,8 @@
 import { CONFIG } from './constants';
 import { clamp } from './utils';
 
+const swingShare = (speed: number): number => Math.min(1, speed / CONFIG.DRIFT_SWING_SPEED);
+
 export class DriftDynamics {
   private swingTime = 0;
   private spinRate = 0;
@@ -10,9 +12,14 @@ export class DriftDynamics {
     this.swingTime = this.spinRate = this.edgeTime = 0;
   }
 
-  crossing(dt: number, side: number, steer: number, slip: number): boolean {
+  /** Share of the steering's turn left while the slide changes sides, since that turn grows as the car slows. */
+  swing(speed: number): number {
+    return this.swingTime > 0 ? swingShare(speed) : 1;
+  }
+
+  crossing(dt: number, side: number, steer: number, slip: number, speed = Infinity): boolean {
     if (side * steer < -0.25 && side * slip > CONFIG.DRIFT_EXIT_SLIP) {
-      this.swingTime = CONFIG.DRIFT_SWING_TIME;
+      this.swingTime = CONFIG.DRIFT_SWING_TIME / swingShare(speed);
     } else {
       this.swingTime = Math.max(0, this.swingTime - dt);
     }
