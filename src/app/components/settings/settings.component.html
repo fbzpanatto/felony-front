@@ -10,7 +10,7 @@
     </div>
 
     <div class="settings-tabs" role="tablist" aria-label="Configurações">
-      <button id="preferences-tab" role="tab" [attr.aria-selected]="tab() === 'preferences'" aria-controls="preferences-panel" (click)="tab.set('preferences')">ÁUDIO E GRÁFICOS</button>
+      <button id="preferences-tab" role="tab" [attr.aria-selected]="tab() === 'preferences'" aria-controls="preferences-panel" (click)="cancelPad(); tab.set('preferences')">ÁUDIO E GRÁFICOS</button>
       <button id="controls-tab" role="tab" [attr.aria-selected]="tab() === 'controls'" aria-controls="controls-panel" (click)="tab.set('controls')">CONTROLES</button>
     </div>
     <div class="settings-body">
@@ -129,7 +129,20 @@
                 }
               </div>
             </div>
+            <p class="row-desc">Clique num botão abaixo e aperte o novo no controle. Esc cancela.</p>
             <dl class="controls-list">
+              @for (action of padActions; track action) {
+                <div>
+                  <dt>
+                    <button type="button" class="rebind" [class.waiting]="padWaiting() === action"
+                            [attr.aria-label]="'Trocar botão do controle: ' + labels[action]"
+                            (click)="waitPad(action)">
+                      <kbd>{{ padWaiting() === action ? '…' : padLabel(controls.padLayouts()[controls.padKind()], action, controls.padKind()) }}</kbd>
+                    </button>
+                  </dt>
+                  <dd>{{ labels[action] }}</dd>
+                </div>
+              }
               @for (control of padControls; track control.action) {
                 <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
               }
@@ -155,7 +168,7 @@
                 <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
               }
             </dl>
-            <button type="button" class="reset-btn" (click)="controls.resetDefaults(); waiting.set(null)">REDEFINIR CONTROLES PADRÃO</button>
+            <button type="button" class="reset-btn" (click)="controls.resetDefaults(); waiting.set(null); cancelPad()">REDEFINIR CONTROLES PADRÃO</button>
           </div>
         </section>
       }

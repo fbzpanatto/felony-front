@@ -1,5 +1,5 @@
 import { clamp } from '../../models/utils';
-import type { ControlAction } from './controls.service';
+import type { ControlAction, PadKind, PadLayout } from './controls.service';
 
 export interface PadDrive { steer: number; throttle: number; brake: number }
 /** `play` = driving buttons, `menu` = focus navigation, `off` = hands off. */
@@ -7,6 +7,7 @@ export type PadMode = 'play' | 'menu' | 'off';
 export interface PadPort {
   key(code: string, pressed: boolean): void;
   bindings(): Readonly<Record<ControlAction, string>>;
+  buttons(kind: PadKind): PadLayout;
   look(yaw: number, pitch: number): void;
   recenter(): void;
   inCar(): boolean;
@@ -26,13 +27,8 @@ const LOOK_PITCH = 1.6;
 const REPEAT_FIRST = 0.4;
 const REPEAT_NEXT = 0.14;
 const MENU_STICK = 0.6;
-const L2 = 6, R2 = 7;
-// Nintendo triggers are plain switches: they shift gears, and in a car the right stick is the pedals.
+// Nintendo triggers are plain switches, so in a car the right stick is the pedals.
 const DIGITAL_TRIGGERS = /switch|pro controller|joy-con|057e/i;
-const PLAY_BUTTONS: Readonly<Record<number, ControlAction>> = {
-  0: 'handbrake', 1: 'horn', 2: 'nitro', 3: 'foot', 4: 'gearDown', 5: 'gearUp', 9: 'pause', 12: 'phone', 13: 'map',
-};
-const SWITCH_BUTTONS: typeof PLAY_BUTTONS = { ...PLAY_BUTTONS, 4: 'handbrake', 5: 'nitro', [L2]: 'gearDown', [R2]: 'gearUp' };
 
 /** Radial dead zone rescaled to 0..1, so a resting stick reads exactly zero and movement starts without a jump. */
 export function stick(x: number, y: number): { x: number; y: number } {
@@ -57,6 +53,8 @@ export class GamepadInput {
   drive?: PadDrive;
   readonly move = { x: 0, y: 0 };
   active = false;
+  /** Takes the next button press for a remap instead of playing it. */
+  capture?: (button: number, kind: PadKind) => void;
   private index = -1;
   private mode: PadMode = 'off';
   private pressed: boolean[] = [];
@@ -99,6 +97,9 @@ export class GamepadInput {
     this.mode = mode;
 
     const digital = DIGITAL_TRIGGERS.test(pad.id);
+    const kind: PadKind = digital ? 'nintendo' : 'standard';
+    const layout = port.buttons(kind);
+    const analog = (action: ControlAction) => Math.max(0, ...pad.buttons.map((b, i) => layout[i] === action ? trigger(b.value) : 0));
     const left = stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
     const stickPedals = digital && port.inCar();
     const pedals = stickPedals ? stick(0, pad.axes[3] ?? 0).y : 0;
@@ -106,8 +107,8 @@ export class GamepadInput {
     const turn = 100 * dt / linearity;
     this.drive = {
       steer: linearity ? from + clamp(wheel - from, -turn, turn) : wheel,
-      throttle: digital ? Math.max(0, -pedals) : trigger(pad.buttons[R2]?.value ?? 0),
-      brake: digital ? Math.max(0, pedals) : trigger(pad.buttons[L2]?.value ?? 0),
+      throttle: Math.max(-pedals, analog('throttle')),
+      brake: Math.max(pedals, analog('brake')),
     };
     this.move.x = driving ? left.x : 0;
     this.move.y = driving ? left.y : 0;
@@ -123,16 +124,24 @@ export class GamepadInput {
         this.lift(i, port);
         return;
       }
+      if (this.capture) {
+        const take = this.capture;
+        this.capture = undefined;
+        take(i, kind);
+        return;
+      }
+      const action = layout[i];
       if (mode === 'play') {
-        if (i === 11) port.recenter();
+        if (i === 11 && !action) port.recenter();
       } else if (i === 0) port.confirm();
       else if (i === 1) port.back();
       else if (i === 4 || i === 5) {
         port.key(i === 4 ? 'ArrowLeft' : 'ArrowRight', true);
         port.key(i === 4 ? 'ArrowLeft' : 'ArrowRight', false);
       }
-      const action = mode === 'play' || i === 9 ? (digital ? SWITCH_BUTTONS : PLAY_BUTTONS)[i] : undefined;
-      if (!action) return;
+      if (!action || action === 'throttle' || action === 'brake') return;
+      // In menus only pause acts, and never from a button that already navigates.
+      if (mode !== 'play' && (action !== 'pause' || i < 2 || i > 11)) return;
       const code = port.bindings()[action];
       this.held.set(i, code);
       port.key(code, true);

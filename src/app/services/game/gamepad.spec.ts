@@ -2,7 +2,7 @@ import { VEHICLE_SPECS } from '../../models/constants';
 import { DriftRun, encodeKeys, splitInputs } from '../challenges/drift-run';
 import { camposRoute } from '../challenges/mountain/campos-route';
 import '../challenges/mountain/campos-fixture';
-import { CONTROL_DEFAULTS } from './controls.service';
+import { CONTROL_DEFAULTS, ControlsService, PAD_DEFAULTS } from './controls.service';
 import { GamepadInput, steering, stick, trigger, type PadPort } from './gamepad';
 
 const FRAME = 1 / 60;
@@ -13,8 +13,10 @@ function pad(down: Readonly<Record<number, number>> = {}, axes = [0, 0, 0, 0], i
 }
 
 function port() {
-  return jasmine.createSpyObj<PadPort>('port', { key: undefined, bindings: CONTROL_DEFAULTS, look: undefined, recenter: undefined, inCar: true, steerLinearity: 0,
-    navigate: undefined, confirm: undefined, back: undefined, unsupported: undefined });
+  const spy = jasmine.createSpyObj<PadPort>('port', { key: undefined, bindings: CONTROL_DEFAULTS, look: undefined, recenter: undefined, inCar: true, steerLinearity: 0,
+    navigate: undefined, confirm: undefined, back: undefined, unsupported: undefined, buttons: PAD_DEFAULTS.standard });
+  spy.buttons.and.callFake(kind => PAD_DEFAULTS[kind]);
+  return spy;
 }
 
 describe('Gamepad', () => {
@@ -115,6 +117,35 @@ describe('Gamepad', () => {
     input.poll([pad({}, [0, 0, 0, -.56])], 'play', true, FRAME, p);
     expect(input.drive!.throttle).toBe(0);
     expect(p.look).toHaveBeenCalledTimes(2);
+  });
+
+  it('plays the remapped buttons and swaps them with the previous owner', () => {
+    const saved = localStorage.getItem('game_pad_buttons');
+    try {
+      const controls = new ControlsService(), input = new GamepadInput(), p = port();
+      controls.rebindPad('throttle', 0, 'standard');
+      expect(controls.padLayouts().standard[7]).toBe('handbrake');
+      expect(new ControlsService().padLayouts().standard[0]).toBe('throttle');
+      p.buttons.and.callFake(kind => controls.padLayouts()[kind]);
+      input.poll([pad({ 0: 1 })], 'play', true, FRAME, p);
+      expect(input.drive!.throttle).toBe(1);
+      expect(p.key).not.toHaveBeenCalled();
+      controls.resetDefaults();
+      expect(controls.padLayouts()).toEqual(PAD_DEFAULTS);
+    } finally {
+      if (saved === null) localStorage.removeItem('game_pad_buttons');
+      else localStorage.setItem('game_pad_buttons', saved);
+    }
+  });
+
+  it('hands the next press to a remap instead of the menu', () => {
+    const input = new GamepadInput(), p = port(), taken = jasmine.createSpy('take');
+    input.poll([pad({}, [0, .9, 0, 0])], 'menu', false, FRAME, p);
+    input.capture = taken;
+    input.poll([pad({ 0: 1 })], 'menu', false, FRAME, p);
+    expect(taken).toHaveBeenCalledOnceWith(0, 'standard');
+    expect(p.confirm).not.toHaveBeenCalled();
+    expect(input.capture).toBeUndefined();
   });
 
   it('refuses a pad with an unknown layout once', () => {

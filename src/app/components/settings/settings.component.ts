@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, HostListener } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, HostListener, OnDestroy } from '@angular/core';
 import { AudioService } from '../../services/audio.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
 import { QualityLevel } from '../../models/types';
-import { CONTROL_DEFAULTS, CONTROL_LABELS, ControlAction, ControlsService, keyLabel } from '../../services/game/controls.service';
+import { CONTROL_DEFAULTS, CONTROL_LABELS, ControlAction, ControlsService, keyLabel, padLabel } from '../../services/game/controls.service';
+import { gamepad } from '../../services/game/gamepad';
 
 interface QualityOption {
   level: QualityLevel;
@@ -25,7 +26,7 @@ interface QualityOption {
   styleUrls: ['./settings.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class SettingsComponent {
+export class SettingsComponent implements OnDestroy {
   readonly tab = signal<'preferences' | 'controls'>('preferences');
   readonly controls = inject(ControlsService);
   readonly actions = Object.keys(CONTROL_DEFAULTS) as ControlAction[];
@@ -38,21 +39,15 @@ export class SettingsComponent {
     { keys: ['Arrastar com o botão esquerdo'], action: 'Girar a câmera' },
     { keys: ['1', '2', '3', '4', '5'], action: 'Câmera isométrica, em perspectiva, em terceira pessoa, no capô e dentro do carro' },
   ];
+  readonly padLabel = padLabel;
+  readonly padActions = this.actions.filter(a => a !== 'left' && a !== 'right');
+  readonly padWaiting = signal<ControlAction | null>(null);
   readonly steerLinearities = [0, 25, 50, 75, 100];
   readonly padControls = [
     { keys: ['Analógico esquerdo'], action: 'Virar / andar / escolher nos menus' },
-    { keys: ['R2', 'L2'], action: 'Acelerar / frear e ré, conforme a força' },
     { keys: ['Analógico direito ↑', '↓'], action: 'Switch Pro, no carro: acelerar / frear conforme a força' },
-    { keys: ['R', 'L'], action: 'Switch Pro: nitro / freio de mão' },
-    { keys: ['ZR', 'ZL'], action: 'Switch Pro: subir / reduzir marcha (câmbio manual)' },
     { keys: ['Analógico direito', 'R3'], action: 'Girar / centralizar a câmera (no Switch Pro, girar só a pé)' },
-    { keys: ['✕'], action: 'Freio de mão / confirmar' },
-    { keys: ['□'], action: 'Nitro / correr a pé' },
-    { keys: ['△'], action: 'Entrar / sair do veículo' },
-    { keys: ['○'], action: 'Buzina / voltar' },
-    { keys: ['R1', 'L1'], action: 'PlayStation e Xbox: subir / reduzir marcha (câmbio manual)' },
-    { keys: ['Direcional ↑', '↓'], action: 'Celular / mapa' },
-    { keys: ['Options'], action: 'Pausar' },
+    { keys: ['✕', '○'], action: 'Confirmar / voltar nos menus' },
   ];
   public readonly audio = inject(AudioService);
   public readonly gameState = inject(GameStateService);
@@ -79,8 +74,30 @@ export class SettingsComponent {
     this.audio.toggleMusic();
   }
 
+  public waitPad(action: ControlAction): void {
+    const next = this.padWaiting() === action ? null : action;
+    this.padWaiting.set(next);
+    gamepad.capture = next ? (button, kind) => {
+      this.controls.rebindPad(next, button, kind);
+      this.padWaiting.set(null);
+    } : undefined;
+  }
+
+  public cancelPad(): void {
+    this.padWaiting.set(null);
+    gamepad.capture = undefined;
+  }
+
+  public ngOnDestroy(): void {
+    gamepad.capture = undefined;
+  }
+
   @HostListener('window:keydown', ['$event'])
   public onKey(event: KeyboardEvent): void {
+    if (this.padWaiting() && event.code === 'Escape') {
+      this.cancelPad();
+      return;
+    }
     const action = this.waiting();
     if (!action) {
       if (event.code === 'Escape') this.close();

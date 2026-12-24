@@ -35,6 +35,10 @@ export class GameLoopService extends GameSession {
   private readonly padPort: PadPort = {
     key: sendKey,
     bindings: () => this.controls.bindings(),
+    buttons: kind => {
+      this.controls.padKind.set(kind);
+      return this.controls.padLayouts()[kind];
+    },
     look: (yaw, pitch) => this.graphics.rotateCamera(yaw, pitch),
     recenter: () => this.graphics.recenterCamera(),
     inCar: () => this.challenges.screen() !== 'closed' || this.circuit.screen() !== 'closed' || !this.onFoot,
