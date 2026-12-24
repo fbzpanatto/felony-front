@@ -84,8 +84,8 @@ export const CONFIG = {
   STEER_SPEED_CURVE: 1.3,
   /** Full stick asks for this much of the grip limit, leaving margin for load transfer and banking. */
   STEER_REACH: 1.25,
-  YAW_RESPONSE: 0.06,
-  YAW_PUSH: 1.1,
+  YAW_RESPONSE: 0.045,
+  YAW_PUSH: 1.6,
   STEER_DRAG: 3.5,
   STEER_DRAG_SPEED: 8.0,
   FWD_POWER_UNDERSTEER: 0.24,
