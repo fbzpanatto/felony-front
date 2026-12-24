@@ -15,7 +15,7 @@
     "test:prod": "ng serve --configuration local-prod",
     "car:preview": "node tools/car-preview/shot.cjs",
     "car:blueprint": "node tools/car-preview/blueprint.cjs",
-    "test:street-release": "npm run test:street-contract && node --test tools/street-police/check-network.test.cjs && node tools/street-police/campos.cjs --release --world && node tools/places/campos-town/check-world.cjs && node tools/places/surfaces/check.cjs && node tools/street-police/campos.cjs --release",
+    "test:street-release": "bash tools/street-release.sh",
     "test:street-contract": "node tools/street-authority/test-contract.cjs",
     "build:drift": "node tools/drift/build.cjs",
     "handling:measure": "node tools/handling/measure.cjs",
