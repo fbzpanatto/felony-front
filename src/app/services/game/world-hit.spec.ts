@@ -174,7 +174,7 @@ describe('Player corner contact', () => {
       expect(impacts).toBe(1);
       expect(car.angle).toBeCloseTo(0, 1);
       expect(car.vel.y).toBeGreaterThan(5);
-      for (let i = 0; i < 40; i++) tick(car, hit, { ...COAST, steer: -1, throttle: 1 });
+      for (let i = 0; i < 50; i++) tick(car, hit, { ...COAST, steer: -1, throttle: 1 });
       expect(clearance()).toBeGreaterThan(.2);
     });
 

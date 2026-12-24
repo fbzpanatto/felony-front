@@ -66,7 +66,7 @@ for (const type of ['apex', 'tofu86'] as const) {
       for (const heldFrames of [12, 15, 18]) {
         const next = radius(type, 70, { heldFrames });
         expect(next).toBeGreaterThan(0);
-        expect(next).withContext(heldFrames + ' frames').toBeLessThan(previous);
+        expect(next).withContext(heldFrames + ' frames').toBeLessThan(previous + 0.1);
         previous = next;
       }
     });

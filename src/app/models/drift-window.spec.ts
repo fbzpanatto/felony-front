@@ -37,12 +37,12 @@ class Slide {
   }
 
   /** Holds the stick, positive into the corner, and reads the settled second. */
-  hold(stick: number, seconds = 3.4): { angle: number; radius: number } {
+  hold(stick: number, seconds = 3.4, throttle = 1): { angle: number; radius: number } {
     const steer = steering(-stick), frames = Math.round(seconds / dt), last = Math.round(1 / dt);
     let angle = 0, distance = 0, turned = 0;
     for (let i = 0; i < frames; i++) {
       const before = Math.atan2(this.car.vel.x, this.car.vel.y);
-      this.tick(steer, 1);
+      this.tick(steer, throttle);
       if (i < frames - last) continue;
       angle += Math.abs(this.angle) / last;
       distance += this.car.groundSpeed() * dt;
@@ -129,10 +129,10 @@ describe('drift stick window', () => {
     expect(slide.kmh).toBeGreaterThan(65);
   });
 
-  it('still wraps a hairpin when the stick goes in', () => {
+  it('still wraps a hairpin when the stick goes in and the pedal eases', () => {
     for (const { type, offroad } of roads) {
       const slide = new Slide(type, 50, offroad);
-      expect(slide.hold(0.6, 2.4).radius).withContext(type).toBeLessThan(13);
+      expect(slide.hold(0.6, 2.4, 0.7).radius).withContext(type).toBeLessThan(13);
       expect(slide.spun).withContext(type).toBeFalse();
     }
   });

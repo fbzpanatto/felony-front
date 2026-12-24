@@ -48,8 +48,10 @@ describe('Interlagos tyre forces', () => {
       const car = moving(32);
       const road = new TyreContact(car, x => ({ height: bank * x, rise: 0, stripe: -1 }));
       car.steer = .2;
-      road.step(dt);
-      car.step(dt, { ...coast, steer: 1 }, true, road.grade, { road });
+      for (let i = 0; i < 5; i++) {
+        road.step(dt);
+        car.step(dt, { ...coast, steer: 1 }, true, road.grade, { road });
+      }
       return car.angle;
     }
     expect(turn(-.14)).toBeGreaterThan(turn(0));

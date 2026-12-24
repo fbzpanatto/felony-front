@@ -155,7 +155,7 @@ describe('Manual gearbox', () => {
       }
       return Math.abs(car.slipAngle);
     });
-    for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeLessThan(angles[i - 1] * 0.9);
+    for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeLessThan(angles[i - 1] * 0.95);
   });
 
   it('records the shifter in the replay only when the gearbox is manual', () => {

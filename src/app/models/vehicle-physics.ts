@@ -2,7 +2,8 @@ import type { Vector2 } from 'three';
 import { driftAssist, terrainGrip, VehicleLongitudinal } from './vehicle-longitudinal';
 import { WeightTransfer } from './weight-transfer';
 import { rearWheelspin } from './drift-wheelspin';
-import { driftBrakeShare, driftExitWeight, driftLateralSpeed, driftShape } from './drift-axles';
+import { driftBrakeShare, driftExitWeight, driftLateralSpeed, driftPathExcess, driftShape } from './drift-axles';
+import { steerReach, yawStep } from './steering-response';
 import { differentialCarry, differentialFwdUndersteer, differentialPowerSlip, differentialSpin, differentialTurn } from './differential';
 import { CONTACT_RECOVERY, DriftContact, HARD_RECOVERY } from './drift-contact';
 import { DriftDynamics } from './drift-dynamics';
@@ -97,7 +98,7 @@ export class VehiclePhysics {
     return driftCharacter(vehicle.spec.driftGrip || CONFIG.GRIP_DRIFT, CONFIG.VEHICLES[vehicle.type]?.driftGrip ?? vehicle.spec.driftGrip);
   }
   /** One tyre has one grip budget: braking and cornering split it instead of each taking all of it. */
-  private shareTyre(vehicle: Vehicle, ctl: VehicleControls, surfaceGrip: number): number {
+  private shareTyre(vehicle: Vehicle, ctl: VehicleControls, surfaceGrip: number, steer: number): number {
     this.longitudinal.brakeShare = 1;
     if (vehicle.role !== 'player' || vehicle.speed <= 2 || !ctl.brake) return 1;
     const pedal = clamp(ctl.brake, 0, 1);
@@ -105,7 +106,7 @@ export class VehiclePhysics {
       const share = this.longitudinal.brakeShare = driftBrakeShare(pedal, vehicle.slipAngle);
       return (1 + share) / 2;
     }
-    const lateral = vehicle.speed ** 2 / vehicle.wheelbase * Math.abs(Math.tan(vehicle.steer));
+    const lateral = vehicle.speed ** 2 / vehicle.wheelbase * Math.abs(Math.tan(steer));
     const corner = clamp(lateral / Math.max(.001, (vehicle.spec.maxLateralG || 0.8) * surfaceGrip * 9.81), 0, 1);
     return this.longitudinal.brakeShare = 1 / Math.max(1, Math.hypot(pedal, corner));
   }
@@ -235,15 +236,18 @@ export class VehiclePhysics {
 
     const rate = (aligning ? CONFIG.STEER_ALIGN_RATE : released ? CONFIG.STEER_RETURN : steerRate) * dt;
     vehicle.steer += clamp(target - vehicle.steer, -rate, rate);
+    const playerCar = vehicle.role === 'player' && S.cls === 'car';
+    const steer = playerCar ? vehicle.steer * steerReach(vAbs, vehicle.wheelbase, S.maxLateralG || 0.8, steerMax * fade) : vehicle.steer;
 
     const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad);
     const road = adapter?.road;
     const gripScale = axleGrip(road);
     const surfaceGrip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1) * gripScale;
+    const tyreHold = (S.maxLateralG || 0.8) * surfaceGrip * 9.81;
     this.driftContact.step(dt);
     const driftHb = ctl.handbrake && road?.rearGrip !== 0 && vehicle.usesDriftBrake && !this.driftContact.blocked;
     const before = vehicle.speed;
-    const tyreShare = this.shareTyre(vehicle, ctl, surfaceGrip);
+    const tyreShare = this.shareTyre(vehicle, ctl, surfaceGrip, steer);
     const accelReal = this.longitudinal.step(vehicle, dt, ctl, grade, offroad, surfaceGrip, driftHb, adapter?.random ?? Math.random, road);
 
     const pull = ctl.throttle * (ctl.gearDrive ?? 1);
@@ -256,8 +260,8 @@ export class VehiclePhysics {
     const frontBalance = this.load.axleGrip(tuning?.frontBalance) * (road ? road.frontGrip / gripScale : 1);
     const rearBalance = this.load.axleGrip(tuning?.rearBalance) * (road ? road.rearGrip / gripScale : 1);
     const frontShift = this.load.frontShift;
-    const lock = vehicle.role === 'player' && S.cls === 'car' ? S.differentialLock ?? 0 : 0;
-    const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(vehicle.steer);
+    const lock = playerCar ? S.differentialLock ?? 0 : 0;
+    const rawYaw = (vehicle.speed / vehicle.wheelbase) * Math.tan(steer);
     let powerSlipAngle = 0;
     let yaw = road?.frontGrip === 0 ? 0 : rawYaw;
     let bankForce = (road?.lateral ?? 0) + (vehicle.gutter?.lateral ?? 0);
@@ -287,14 +291,11 @@ export class VehiclePhysics {
     if (vehicle.drifting && yaw * vehicle.lateral > 0) {
       yaw *= 1 - (1 - CONFIG.DRIFT_COUNTER_RESPONSE) * Math.min(1, Math.abs(vehicle.lateral) / 2);
     }
-    if (vehicle.role === 'player' && S.cls === 'car' && vehicle.driftSpinT <= 0 && vAbs > 2) {
-      const reversingYaw = yaw * this.steeringYawRate < 0;
-      const responseTime = (reversingYaw ? 0.085 : 0.03) * Math.min(1, (vAbs - 2) / 12);
-      this.steeringYawRate += (yaw - this.steeringYawRate) * (1 - Math.exp(-dt / responseTime));
-      yaw = this.steeringYawRate;
-    } else {
-      this.steeringYawRate = yaw;
+    if (playerCar && vehicle.driftSpinT <= 0 && vAbs > 2) {
+      // In a slide the drift spring already carries the body's mass.
+      yaw = yawStep(this.steeringYawRate, yaw, vAbs, tyreHold * (vehicle.drifting ? 2 : 1), vehicle.wheelbase, dt);
     }
+    this.steeringYawRate = yaw;
     if (vehicle.driftSpinT > 0) {
       yaw = this.dynamics.spinYaw(dt, vehicle.driftSpinT, yaw, (S.driftGrip || CONFIG.GRIP_DRIFT) * surfaceGrip * this.driftGripScale(vehicle, S));
       vehicle.driftSpinT = Math.max(0, vehicle.driftSpinT - dt);
@@ -326,7 +327,6 @@ export class VehiclePhysics {
       // Keeping all lateral momentum while slowing can turn a controlled slide into a spin.
       vl *= 1 - (1 - driftAssist(before)) * (before - vehicle.speed) / before;
     }
-
 
     // No drift a velocidade lateral sai da frontal: |vel| fica em |speed|, sem ganho ao virar de lado.
     const slidingSpeed = vehicle.drifting || vehicle.driftSpinT > 0 || powerSlipAngle > 0;
@@ -385,7 +385,7 @@ export class VehiclePhysics {
       driftGrip *= 1 - CONFIG.DRIFT_BREAKAWAY * edge * driftThrottle;
     }
     const spin = poweredRear && vehicle.drifting
-      ? rearWheelspin(pedal, this.longitudinal.drive, (S.maxLateralG || 0.8) * surfaceGrip * 9.81, frontShift, S.drivetrain === 'awd',
+      ? rearWheelspin(pedal, this.longitudinal.drive, tyreHold, frontShift, S.drivetrain === 'awd',
         differentialSpin(lock, this.load.lateralLoad, driveShare))
       : driftThrottle;
     const recoverR = 1 - this.driftRecoverT / CONFIG.DRIFT_GRIP_RECOVER;
@@ -413,7 +413,7 @@ export class VehiclePhysics {
     }
     if (axleWeight > 0) {
       const bodyRate = (vehicle.angle - startAngle) / dt + this.driftYawRate * vehicle.driftCarry * yawScale;
-      const limit = (S.maxLateralG || 0.8) * surfaceGrip * tyreShare * 9.81 * this.load.cornerGrip;
+      const limit = tyreHold * tyreShare * this.load.cornerGrip;
       const axleSpeed = driftLateralSpeed(vf, lateral, vehicle.steer, bodyRate * vehicle.wheelbase * 0.5, normalGrip * frontBalance, grip * rearBalance, limit, dt, frontShift);
       vl = axleWeight === 1 ? axleSpeed : vl + (axleSpeed - vl) * axleWeight;
       if (vehicle.drifting && poweredRear && vehicle.driveForce > 0) {
@@ -421,9 +421,13 @@ export class VehiclePhysics {
         const drive = Math.min(vehicle.driveForce / vehicle.mass, limit);
         const turnShare = driftThrottle * clamp(-CONFIG.DRIFT_POWER_TURN * vl / Math.max(1, Math.abs(vf)), -1, 1);
         vehicle.angle += drive * turnShare * dt / vAbs;
-        fx = Math.sin(vehicle.angle);
-        fz = Math.cos(vehicle.angle);
       }
+    }
+    if (playerCar && vehicle.drifting) {
+      // Body and path hold back together, so the slide angle keeps its own balance.
+      vehicle.angle -= driftPathExcess(vehicle.vel, vehicle.angle + Math.atan2(vl, vf), tyreHold + Math.abs(bankForce), dt);
+      fx = Math.sin(vehicle.angle);
+      fz = Math.cos(vehicle.angle);
     }
     if (transfer) {
       const longitudinal = (vehicle.speed - before) / dt + 9.81 * grade;

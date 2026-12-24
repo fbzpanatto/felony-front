@@ -1,5 +1,5 @@
 import { CONFIG } from './constants';
-import { clamp } from './utils';
+import { clamp, wrapAngle } from './utils';
 
 export function driftExitWeight(slip: number, gripRecovery: number): number {
   const slide = clamp(Math.abs(slip) / CONFIG.DRIFT_EXIT_SLIP, 0, 1);
@@ -34,4 +34,11 @@ export function driftShape(turnIn: number, opening: number): number {
 /** Brake force left to tyres already sliding sideways; it is smallest from about 30 degrees of slide. */
 export function driftBrakeShare(pedal: number, slipAngle: number): number {
   return 1 / Math.max(1, Math.hypot(pedal, clamp(Math.abs(slipAngle) / 0.5, 0, 1)));
+}
+
+/** How far past the tyres' hold (`lateral`, m/s²) the car's path would turn in this tick. */
+export function driftPathExcess(velocity: { x: number; y: number }, heading: number, lateral: number, dt: number): number {
+  const turn = wrapAngle(heading - Math.atan2(velocity.x, velocity.y));
+  const held = CONFIG.DRIFT_PATH_GRIP * lateral / Math.max(1, Math.hypot(velocity.x, velocity.y)) * dt;
+  return turn - clamp(turn, -held, held);
 }

@@ -67,7 +67,7 @@ describe('Power-limited drive', () => {
 
   it('holds an 80 km/h Esprit drift near 30 degrees for two seconds', () => {
     const car = slide('esprit', 80, 30);
-    const control = { ...gas, throttle: 0.9, steer: -0.02 };
+    const control = { ...gas, throttle: 0.9, steer: -0.05 };
     for (let frame = 0; frame < 120; frame++) {
       car.step(dt, control, true);
       expect(car.drifting).toBeTrue();

@@ -82,6 +82,10 @@ export const CONFIG = {
   STEER_BASE_LINEARITY: 7,
   STEER_SPEED_FADE: 0.60,
   STEER_SPEED_CURVE: 1.3,
+  /** Full stick asks for this much of the grip limit, leaving margin for load transfer and banking. */
+  STEER_REACH: 1.25,
+  YAW_RESPONSE: 0.06,
+  YAW_PUSH: 1.1,
   STEER_DRAG: 3.5,
   STEER_DRAG_SPEED: 8.0,
   FWD_POWER_UNDERSTEER: 0.24,
@@ -108,6 +112,8 @@ export const CONFIG = {
   DRIFT_NEUTRAL: 1.05,
   DRIFT_TURN_IN: 1.95,
   DRIFT_COUNTER: -0.4,
+  /** Hardest a slide bends the car's path, against the tyre's own grip. */
+  DRIFT_PATH_GRIP: 1.5,
   DRIFT_HOOK_SLIP: 10 * Math.PI / 180,
   DRIFT_HOOK_RANGE: 12 * Math.PI / 180,
   DRIFT_HOOK_STEER: 0.25,
