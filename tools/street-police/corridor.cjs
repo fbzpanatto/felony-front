@@ -133,12 +133,24 @@ module.exports = async function(api, town, world) {
     assert(city.isOnRoad(view.position.x, view.position.z));
     console.log('SP-070 roadblock preserved');
   }
+  // driveTo asks for a wheel angle, and the player's stick has to go further to reach it.
+  function steerByWheel(car) {
+    const step=car.step.bind(car), { STEER_MAX, STEER_SPEED_FADE, STEER_SPEED_CURVE } = api.CONFIG;
+    car.step=(dt,controls,...rest)=>{
+      const v=Math.abs(car.speed), spec=car.spec;
+      const lock=(spec.steerMax||STEER_MAX)*(1-STEER_SPEED_FADE*Math.min(1,v/spec.maxSpeed)**STEER_SPEED_CURVE);
+      const share=Math.min(1,Math.abs(controls.steer)/api.steerReach(v,car.wheelbase,spec.maxLateralG||.8,lock));
+      const power=1+Math.log(api.steerSoft(.5,v))/Math.log(.5);
+      return step(dt,{...controls,steer:Math.sign(controls.steer)*share**(1/power)},...rest);
+    };
+  }
   function drive(begin,end,gap=40,reverse=false) {
     Math.random=api.mulberry32(0x5eed);
     const graphics={sparks(){},explosion(){},engineSmoke(){},addShake(){}};
     const police=new api.StreetPolice({graph:atlas,cops:[],pool:[],classRoll:()=>0,scene:new api.Scene(),city,graphics,
       audio:{explosion(){}},vehicleFactory:{createMesh(c){c.mesh=new api.Group();}},hidden:()=>false,esc:()=>api.escalationFor(1)});
     const player=new api.Vehicle('player','sedan',0);
+    steerByWheel(player);
     place(player,begin,10);
     const a=sample(begin-gap,0);
     const old = {};

@@ -30,6 +30,7 @@ const { outputFiles } = buildSync({
     export { pursuitSteps } from './places/campos-town/town-pursuit';
     export { StreetRouteField } from './police/street/street-route';
     export { driveTo } from './traffic/street/street-driver';
+    export { steerReach, steerSoft } from '../models/steering-response';
     export { WorldHit, WALL_IMPACT_MIN } from './game/world-hit';
     export { nearestOnPaths } from './traffic/street/lane-graph';
     export { CAMPOS_HOME } from './places/campos-town/town-services';
