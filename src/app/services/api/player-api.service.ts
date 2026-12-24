@@ -45,6 +45,10 @@ export class PlayerApiService {
     return this.http.put<void>(`${this.base}/player/mouse-steering`, { mouseRange });
   }
 
+  setDriveCamera(camera: import('../game/drive-camera').DriveCameraPreference): Observable<void> {
+    return this.http.put<void>(`${this.base}/player/camera`, camera);
+  }
+
   setStreetRespawn(chunk: ApiStreetRespawn | null): Observable<{ streetRespawn: ApiStreetRespawn | null }> {
     return this.http.put<{ streetRespawn: ApiStreetRespawn | null }>(`${this.base}/player/respawn`, { chunk });
   }

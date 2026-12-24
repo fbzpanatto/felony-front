@@ -13,6 +13,24 @@ import { setPlaceRoad } from '../game/place-support';
 import { updateVehicleSupport } from '../game/vehicle-support';
 
 describe('GameLoopService session', () => {
+  it('ignores camera shortcuts in menus but accepts them during a run or a challenge', () => {
+    TestBed.configureTestingModule({ providers: [
+      provideExperimentalZonelessChangeDetection(), provideHttpClient(),
+      { provide: VehicleFactoryService, useValue: {} },
+    ] });
+    spyOn(KeyBindings.prototype, 'install');
+    const loop = TestBed.inject(GameLoopService);
+    const key = new KeyboardEvent('keydown', { code: 'Digit4' });
+    expect(loop['handleMenuKeys'](key)).toBeTrue();
+    loop['challenges'].screen.set('list');
+    expect(loop['handleMenuKeys'](key)).toBeTrue();
+    loop['challenges'].screen.set('drive');
+    expect(loop['handleMenuKeys'](key)).toBeFalse();
+    loop['challenges'].screen.set('closed');
+    loop['state'] = 'PLAYING';
+    expect(loop['handleMenuKeys'](key)).toBeFalse();
+  });
+
   it('shares the clock and renderer across startup and shutdown', () => {
     TestBed.configureTestingModule({ providers: [
       provideExperimentalZonelessChangeDetection(),

@@ -1,3 +1,4 @@
+import { ControlsService } from '../game/controls.service';
 import { gamepad } from '../game/gamepad';
 import { mouseSteering } from '../game/mouse-steering';
 import { loadCheers } from './mountain/fafe-cheers';
@@ -120,6 +121,7 @@ export class ChallengeService {
   readonly cameraFollow = this.graphics.mountainCameraFollow.asReadonly();
   private readonly factory = inject(VehicleFactoryService);
   private readonly settings = inject(GameStateService);
+  private readonly camera = inject(ControlsService).camera;
 
   readonly notice = signal('');
   private spectators?: RallySpectators;
@@ -223,8 +225,8 @@ export class ChallengeService {
     const road = this.tyres.forces(this.run);
     if (road) this.effects.attach(scene, car, road, this.pavement, this.run.rally ? 'rally' : 'street');
     this.ghost.attach(scene);
-    this.graphics.resetCamera();
-    this.graphics.updateCamera(1, car.pos.x, car.pos.y, 0, 0, false, car.angle, car.roadY, car.roadY);
+    this.camera.restore(this.graphics);
+    this.graphics.updateCamera(1, car.pos.x, car.pos.y, 0, 0, false, car.angle, car.roadY, car.roadY, false, car);
     this.accum = 0;
     this.countdown = 3;
     this.count.set(3);
@@ -306,13 +308,11 @@ export class ChallengeService {
   }
 
   toggleCameraExperiment(): void {
-    if (this.mode() !== 'rally') return this.graphics.toggleDriveCamera();
-    const iso = this.graphics.activeCamera instanceof THREE.OrthographicCamera;
-    this.graphics.setDriveCamera(iso ? 2 : this.cameraExperiment() ? 0 : 1);
+    this.camera.cycle(this.graphics, this.mode());
   }
 
   toggleCameraFollow(): void {
-    this.graphics.mountainCameraFollow.update(enabled => !enabled);
+    this.camera.toggleFollow(this.graphics);
   }
 
   key(event: KeyboardEvent, pressed: boolean, code = event.code): void {

@@ -119,6 +119,7 @@ export class AuthService {
 
   private avancarSessao(): void {
     this.isTester.set(false);
+    this.controls.camera.load();
     this.controls.mouseRange.set(0);
     this.controls.mouseSave.set('session');
     this.geracaoSessao++;

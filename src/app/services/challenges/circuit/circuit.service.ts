@@ -1,3 +1,4 @@
+import { ControlsService } from '../../game/controls.service';
 import { gamepad } from '../../game/gamepad';
 import { mouseSteering } from '../../game/mouse-steering';
 import { Injectable, computed, inject, signal } from '@angular/core';
@@ -46,6 +47,7 @@ export class CircuitService {
   private readonly tyres = inject(TyreContactService);
   private readonly audio = inject(AudioService);
   private readonly settings = inject(GameStateService);
+  private readonly camera = inject(ControlsService).camera;
   readonly setup = new DriftSetup(() => this.catalog.rules?.garage.maxPfPerVehicle ?? 100, circuitVehicles);
   readonly ranking = new DriftRanking();
   readonly ghost = inject(DriftGhost);
@@ -144,8 +146,8 @@ export class CircuitService {
         if (this.run === run) this.rider = new RaceRider(run.car.body, run.car.frontWheelPivots[0], run.car.color);
       });
     }
-    this.graphics.resetCamera();
-    this.graphics.updateCamera(60, run.car.pos.x, run.car.pos.y, 0, 0, false, run.car.angle, run.car.roadY, run.car.roadY);
+    this.camera.restore(this.graphics);
+    this.graphics.updateCamera(60, run.car.pos.x, run.car.pos.y, 0, 0, false, run.car.angle, run.car.roadY, run.car.roadY, false, run.car);
     this.accum = 0;
     this.lapTick = 0;
     this.countdown = 3;
@@ -180,8 +182,7 @@ export class CircuitService {
   }
 
   toggleCameraExperiment(): void {
-    const iso = this.graphics.activeCamera instanceof THREE.OrthographicCamera;
-    this.graphics.setDriveCamera(iso ? 2 : this.cameraExperiment() ? 0 : 1);
+    this.camera.cycle(this.graphics, 'circuit');
   }
 
   key(event: KeyboardEvent, pressed: boolean, code = event.code): void {

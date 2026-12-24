@@ -1,6 +1,6 @@
 import { camposRespawn } from './places/campos-town/town-services';
 import { Injectable, inject } from '@angular/core';
-import { concatMap, firstValueFrom, map, timeout } from 'rxjs';
+import { catchError, concatMap, EMPTY, filter, firstValueFrom, map, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlsService } from './game/controls.service';
 import { MOUSE_RANGES, type MouseRange } from './game/mouse-steering';
@@ -33,8 +33,24 @@ export class PlayerSyncService {
   private readonly collectibles = inject(CollectiblesService);
   private readonly controls = inject(ControlsService);
   private mouseSession = -1;
+  private cameraSession = -1;
 
   constructor() {
+    this.controls.camera.changes.pipe(
+      filter(() => this.auth.autenticado()),
+      map(camera => {
+        this.cameraSession = this.auth.sessaoAtual;
+        return { camera, session: this.cameraSession };
+      }),
+      concatMap(({ camera, session }) => {
+        if (session !== this.auth.sessaoAtual || !this.auth.autenticado()) return EMPTY;
+        return this.api.setDriveCamera(camera).pipe(timeout(12000), catchError(() => {
+          if (session === this.auth.sessaoAtual) this.gameState.toast('CÂMERA NÃO SALVA NA CONTA', '#ff8a3d');
+          return EMPTY;
+        }));
+      }),
+      takeUntilDestroyed(),
+    ).subscribe();
     this.controls.mouseChanges.pipe(
       map(range => {
         this.mouseSession = this.auth.sessaoAtual;
@@ -70,6 +86,10 @@ export class PlayerSyncService {
           (stillCurrent && !stillCurrent())) return undefined;
 
       this.auth.isTester.set(state.isTester === true);
+      if (this.cameraSession !== session) {
+        this.cameraSession = session;
+        this.controls.camera.load(state.garage.camera);
+      }
       if (this.mouseSession !== session) {
         this.mouseSession = session;
         this.controls.mouseRange.set(MOUSE_RANGES.find(range => range === state.garage.mouseRange) ?? 0);

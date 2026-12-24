@@ -410,9 +410,9 @@ export abstract class LoopRuntime {
     }
     if (this.teleporting() && event.code !== 'Escape' && event.code !== 'KeyR') return true;
     const challenge = this.challenges.screen() !== 'closed' ? this.challenges : this.circuit.screen() !== 'closed' ? this.circuit : null;
-    if (challenge) {
-      return !(challenge.screen() === 'drive' && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(event.code));
-    }
+    const cameraKey = /^Digit[1-5]$/.test(event.code);
+    if (challenge) return challenge.screen() !== 'drive' || !cameraKey;
+    if (cameraKey && this.state !== 'PLAYING') return true;
     if (event.code === 'KeyJ' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (!event.repeat && this.streetInputAllowed() && !this.onFoot && this.player.type === 'bus') {
         if (this.runs.idAtual) this.busDriver.toggle();

@@ -1,7 +1,7 @@
 import { TrafficDamageFrame } from '../models/paint-scuffs';
 import { RenderInterpolator } from './graphics/render-interpolator';
 import { updateTownHeadlights } from './places/campos-town/town-headlights';
-import { Injectable, inject } from '@angular/core';
+import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { streetServiceGpsArrived } from './game/street-gps';
 import { pickTrafficVehicle } from './game/pick-traffic-vehicle';
@@ -21,7 +21,6 @@ import { updateHydraulics } from './vehicles/hydraulics';
 import { GameSession } from './game/game-session';
 import { gamepad, type PadPort } from './game/gamepad';
 import { confirmFocus, moveFocus, sendKey } from './game/gamepad-menu';
-import { ControlsService } from './game/controls.service';
 
 const NEAREST_COP_RANGE = 70;
 
@@ -31,7 +30,6 @@ const NEAREST_COP_RANGE = 70;
 export class GameLoopService extends GameSession {
   private readonly damageFrame = new TrafficDamageFrame();
   private readonly interp = new RenderInterpolator();
-  private readonly controls = inject(ControlsService);
   private readonly padPort: PadPort = {
     key: sendKey,
     bindings: () => this.controls.bindings(),

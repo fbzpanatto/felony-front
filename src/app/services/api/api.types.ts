@@ -186,6 +186,7 @@ export interface ApiBuildResponse {
 
 export interface ApiGarage {
   mouseRange?: import('../game/mouse-steering').MouseRange;
+  camera?: import('../game/drive-camera').DriveCameraPreference;
   slots: { purchased: number; max: number };
   slotPrice: number | null;
   vehicles: ApiStoredVehicle[];

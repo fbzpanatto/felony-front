@@ -1,3 +1,5 @@
+import { inject } from '@angular/core';
+import { ControlsService } from './controls.service';
 import { mountBodyKit } from '../vehicles/stylized/body-kits/live';
 import * as THREE from 'three';
 import * as sync from './server-sync';
@@ -20,6 +22,7 @@ import { TrafficHeadlights } from '../vehicles/traffic-headlights';
 const STREET_SPAWN_WAIT_MS = 60000;
 
 export abstract class GameSession extends LoopRuntime {
+  protected readonly controls = inject(ControlsService);
   protected readonly pedestrians = new Pedestrians();
   protected readonly trafficHeadlights = new TrafficHeadlights();
 
@@ -450,6 +453,7 @@ export abstract class GameSession extends LoopRuntime {
 
     this.graphics.resetFx();
     if (isDemo) this.graphics.resetCamera();
+    else this.controls.camera.restore(this.graphics);
 
     const instanceOrEmpty = instanceId || '';
     const vehicleType = resolveStartVehicleType(this.garage, instanceOrEmpty);

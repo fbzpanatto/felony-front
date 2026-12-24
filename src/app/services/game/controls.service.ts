@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
+import { DriveCamera } from './drive-camera';
 import type { MouseRange } from './mouse-steering';
 
 export type ControlAction = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro' | 'gearUp' | 'gearDown'
@@ -73,6 +74,7 @@ function loadBindings(): Record<ControlAction, string> {
 
 @Injectable({ providedIn: 'root' })
 export class ControlsService {
+  readonly camera = new DriveCamera();
   readonly mouseRange = signal<MouseRange>(0);
   readonly mouseChanges = new Subject<MouseRange>();
   readonly mouseSave = signal<'session' | 'saving' | 'saved' | 'failed'>('session');

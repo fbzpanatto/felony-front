@@ -126,11 +126,11 @@ export class KeyBindings {
       case 'KeyG': if (live && !e.repeat) this.actions.setRespawn(); break;
       case 'Escape': if (this.inRun()) this.actions.backToMenu(); break;
       case 'KeyP': if (this.host.state === 'PLAYING') this.clock.toggle(); break;
-      case 'Digit1': if (!e.repeat) this.graphics.setDriveCamera(0); break;
-      case 'Digit2': if (!e.repeat) this.graphics.setDriveCamera(1); break;
-      case 'Digit3': if (!e.repeat) this.graphics.setDriveCamera(2); break;
-      case 'Digit4': if (!e.repeat) this.graphics.setDriveCamera(3); break;
-      case 'Digit5': if (!e.repeat) this.graphics.setDriveCamera(4); break;
+      case 'Digit1': if (!e.repeat) this.controls.camera.select(this.graphics, 0); break;
+      case 'Digit2': if (!e.repeat) this.controls.camera.select(this.graphics, 1); break;
+      case 'Digit3': if (!e.repeat) this.controls.camera.select(this.graphics, 2); break;
+      case 'Digit4': if (!e.repeat) this.controls.camera.select(this.graphics, 3); break;
+      case 'Digit5': if (!e.repeat) this.controls.camera.select(this.graphics, 4); break;
     }
   }
 
