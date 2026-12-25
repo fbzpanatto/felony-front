@@ -2,6 +2,7 @@ import { buildStreetGeometry } from '../../../models/organic-street-geometry';
 import { generateStreetNetwork } from '../../../models/organic-street-network';
 import { Vehicle } from '../../../models/vehicle';
 import { buildStreetLaneGraph, RING_RANK, type StreetLaneGraph, type StreetPath } from './lane-graph';
+import { MedianRecovery } from './median-recovery';
 import { TrafficDrivingService } from './traffic-driving.service';
 import { StreetTyres } from '../../game/street-tyres';
 import { StreetPopulation } from './street-population';
@@ -153,5 +154,56 @@ describe('street traffic roundabout exits', () => {
     const waiting = { ...initial };
     expect(traffic.gate(truck, waiting, paths[blocked]!, 0.5, 4, 1 / 60)).toBeLessThan(Infinity);
     expect(waiting.claimed).toBe(-1);
+  });
+});
+
+describe('street traffic boxed in behind a stopped car', () => {
+  const graph = graphOf(MAIN_SEEDS[2]!);
+  const connector = graph.paths.find(p => {
+    const next = p.kind === 'connector' && !p.ring ? graph.paths[p.succ[0]!] : undefined;
+    return next?.kind === 'lane' && next.length > 60 && p.fx.at(-1)! * next.fx[0]! + p.fz.at(-1)! * next.fz[0]! > 0.98;
+  })!;
+  const lane = graph.paths[connector.succ[0]!]!;
+
+  function setup(gap: number, follower: boolean) {
+    const place = (car: Vehicle, s: number) => {
+      car.pos.set(lane.xs[0]! + lane.fx[0]! * s, lane.zs[0]! + lane.fz[0]! * s);
+      car.angle = lane.angle[0]!;
+      return car;
+    };
+    const car = place(new Vehicle('traffic', 'sedan', 0), 20);
+    const parked = place(new Vehicle('player', 'sedan', 0), 20 + car.halfLen * 2 + gap);
+    const behind = place(new Vehicle('traffic', 'sedan', 0), 20 - car.halfLen * 2 - 0.8);
+    const neighbors = follower ? [behind] : [];
+    const sensors = { neighbors, fillNeighbors: () => undefined };
+    const recovery = new MedianRecovery();
+    const state = { path: lane.id, next: -1, seg: 0, px: car.pos.x, pz: car.pos.y, rear: car.halfLen, blockedT: 9, passing: null, detourGoal: 0, recovery };
+    const traffic = new StreetTraffic({ graph, cars: [], sensors } as unknown as StreetTrafficDeps) as unknown as {
+      detourRoom(state: { seg: number; next: number }, path: StreetPath, remaining: number): number;
+      planDetour(t: Vehicle, s: typeof state, blocker: Vehicle, fx: number, fz: number, remaining: number, ctx: object): void;
+    };
+    traffic.planDetour(car, state, parked, lane.fx[0]!, lane.fz[0]!, lane.length - 20, {});
+    return { car, traffic, state, neighbors, behind, sensors };
+  }
+
+  it('backs up to make room, and stays put while another car is behind it', () => {
+    expect(setup(2, false).state.recovery.active).toBeTrue();
+    expect(setup(2, true).state.recovery.active).toBeFalse();
+    const roomy = setup(12, false).state;
+    expect(roomy.recovery.active).toBeFalse();
+    expect(roomy.passing).not.toBeNull();
+  });
+
+  it('gives up the reverse when a car arrives behind instead of freezing', () => {
+    const { car, state, neighbors, behind, sensors } = setup(2, false);
+    neighbors.push(behind);
+    expect(state.recovery.step(car, lane.fx[0]!, lane.fz[0]!, 1 / 60, sensors as never, {} as never, {} as never)).toBeFalse();
+    expect(state.recovery.active).toBeFalse();
+  });
+
+  it('may start going around before it has left the junction', () => {
+    const { traffic } = setup(12, false);
+    expect(traffic.detourRoom({ seg: connector.fx.length - 1, next: lane.id }, connector, 3)).toBe(3 + lane.length);
+    expect(traffic.detourRoom({ seg: connector.fx.length - 1, next: -1 }, connector, 3)).toBe(0);
   });
 });

@@ -11,11 +11,14 @@ import { releaseDepartingCar } from './traffic-release';
 import { corridorOffset } from './pursuit-driving';
 import { canTakeOver, delayed, reservedShift, yieldsTo } from './pursuit-priority';
 import { alongsideTraffic, bendPassClear, canPassBend, scanBend } from './bend-pass';
+import type { StreetPath } from '../../traffic/street/lane-graph';
+import { laneAhead } from './lane-ahead';
+import { CorridorPoint } from './pursuit-corridor';
 import type { StreetWallSight } from './street-wall-sight';
 import type { StreetCop } from './street-cop';
 import type { StreetPoliceDeps } from './street-police-deps';
 import type { StreetNavigation } from './street-navigation';
-import { GAP_LOOK_MIN, GAP_ENTRY_MIN } from './street-driving-limits';
+import { GAP_LOOK_MIN, GAP_ENTRY_MIN, REBIND_EVERY } from './street-driving-limits';
 import { GAP_BRAKE_SHARE, OVERTAKE_RATE, SCAN_MAX, SoloPass } from './solo-pass';
 import { TeamBendPass } from './team-bend-pass';
 
@@ -46,6 +49,7 @@ const SCAN_PAD = 20;
 
 export class StreetPassing {
   readonly neighbors: Vehicle[] = [];
+  private readonly at = new CorridorPoint();
   private readonly gapLo = new Float64Array(GAP_CARS);
   private readonly gapHi = new Float64Array(GAP_CARS);
   readonly scan: ConsolidatedScan = {
@@ -88,7 +92,7 @@ export class StreetPassing {
       const lead = chase && sc.seenAge === 0 &&
         (c.type !== 'interceptor-c5' || sc.bendDistance > Math.max(24, v * 1.4) &&
           this.neighbors.some(other => other.role === 'traffic'));
-      const lane = (this.navigation.solo || chase) && sc.onRail && !sc.direct && sc.mode === 'chase' ? this.navigation.paths[sc.path] : undefined;
+      const lane = (this.navigation.solo || chase) && sc.onRail && !sc.direct && sc.mode === 'chase' ? this.roadAhead(sc) : undefined;
       const eligible = lane?.kind === 'lane' && !sc.queueRecovery && !sc.pitArmed &&
         !sc.boxing && !sc.rearTime && !sc.escapeT && !c.onViaduct && !ctx.onFoot && !ctx.hidden;
       const bend = chase && eligible && !lane.ring && !sc.turnSide && !sc.threePoint.active && c.onPlaceRoad &&
@@ -120,6 +124,8 @@ export class StreetPassing {
         ? Math.min(scan.reach, look + alignment * Math.max(0, v - along))
         : look;
       const slowed = blocker !== null && !ignored && scan.gap < passLook && along < sc.want - OVERTAKE_SLOWER;
+      // Aiming straight at the player hides the lane the pass needs: stay on it while a civil car is in the way.
+      if (slowed && blocker.role === 'traffic' && c.onPlaceRoad) sc.shortcutWait = REBIND_EVERY;
       const teammate = sc.mode === 'chase' && blocker?.role === 'police' ? this.states.get(blocker) : undefined;
       const available = teammate && teammate.mode === 'chase' && !teammate.turnSide && !teammate.threePoint.active &&
         !teammate.rearYield && !teammate.boxing && !teammate.pitArmed && !teammate.pitReady;
@@ -192,6 +198,11 @@ export class StreetPassing {
     else sc.offset = target;
   }
 
+  private roadAhead(sc: StreetCop): StreetPath {
+    const paths = this.navigation.paths;
+    return laneAhead(paths[sc.path]!, paths[sc.next]);
+  }
+
   private canResume(sc: StreetCop, ctx: PoliceContext): boolean {
     const c = sc.car, leader = this.scan.blocker;
     if (this.navigation.solo || sc.mode !== 'chase' || sc.turnSide || sc.rearTime || sc.escapeT ||
@@ -233,6 +244,7 @@ export class StreetPassing {
       oz += dx * lateral;
     }
     const lx = -dz * DRIVE_SIDE, lz = dx * DRIVE_SIDE;
+    const road = sc.onRail && !sc.direct ? this.roadAhead(sc) : undefined, at = this.at;
     const right = sc.mode === 'chase' ? GAP_LEFT_M : GAP_RIGHT_M;
     const pad = c.spec.wid * 0.5 + GAP_PAD;
     const pass = Math.min(look, Math.max(0, gap) + 2 * c.halfLen + GAP_PASS_EXTRA);
@@ -255,9 +267,12 @@ export class StreetPassing {
       if (!reserved && fwd + o.halfLen < -c.halfLen - GAP_REAR_M) continue;
       if (fwd - o.halfLen - c.halfLen > pass + Math.max(0, -along) * GAP_ONCOMING_LOOK) continue;
       const ofx = Math.sin(o.angle), ofz = Math.cos(o.angle);
-      const ext = Math.abs(ofx * lx + ofz * lz) * o.halfLen + Math.abs(ofx * dx + ofz * dz) * o.spec.wid * 0.5;
-      const lat = (o.pos.x - ox) * lx + (o.pos.y - oz) * lz;
-      const lateralSpeed = o.vel.x * lx + o.vel.y * lz;
+      // On a lane, sideways means across the road at that car, not across the line of our bonnet.
+      if (road) { at.seg = sc.seg; at.sample(road, sc.s + Math.max(0, fwd), 0); }
+      const tx = road ? at.fx : dx, tz = road ? at.fz : dz, sx = -tz * DRIVE_SIDE, sz = tx * DRIVE_SIDE;
+      const ext = Math.abs(ofx * sx + ofz * sz) * o.halfLen + Math.abs(ofx * tx + ofz * tz) * o.spec.wid * 0.5;
+      const lat = road ? (o.pos.x - at.x) * sx + (o.pos.y - at.z) * sz : (o.pos.x - ox) * lx + (o.pos.y - oz) * lz;
+      const lateralSpeed = o.vel.x * sx + o.vel.y * sz;
       if (fits) {
         const untilClear = (fwd + o.halfLen + c.halfLen) / Math.max(1, Math.min(c.speed, SQUEEZE_SPEED) - along);
         const closing = Math.max(0, -Math.sign(lat) * lateralSpeed);
@@ -265,7 +280,8 @@ export class StreetPassing {
       }
       const route = sc.mode === 'chase' && o.role === 'traffic' ? ctx.traffic?.forecast?.(o, ctx.time) : undefined;
       const encounter = Math.min(1.5, Math.max(0.25, fwd / Math.max(1, c.speed - along)));
-      const travel = route ? route.dx(encounter) * lx + route.dz(encounter) * lz : lateralSpeed * 0.6;
+      const travel = !route ? lateralSpeed * 0.6 : road ? this.sideAt(sc, road, fwd, o, route.dx(encounter), route.dz(encounter), dx, dz) - lat
+        : route.dx(encounter) * lx + route.dz(encounter) * lz;
       if (fits && (route || reserved) && Math.abs(lat) - Math.max(0, -Math.sign(lat) * travel, -Math.sign(lat) * reserved) < ext + c.spec.wid * 0.5) fits = false;
       const drift = teamPass && route ? lateralSpeed * Math.min(encounter, 0.6) : 0;
       const a = lat - ext - pad + Math.min(0, travel, drift, reserved);
@@ -301,7 +317,7 @@ export class StreetPassing {
         const inset = Math.min(rejoin ? 0.2 : GAP_INSET_MAX, (top - cur) * 0.5);
         const corridor = sc.mode === 'chase' && cur > -right && top < GAP_LEFT_M;
         let lat = corridor ? corridorOffset(cur, top, preferred, inset) : clamp(preferred, cur + inset, top - inset);
-        let open = this.laneOpen(c, ox, oz, dx, dz, lx, lz, lat, entry);
+        let open = road ? this.roadOpen(sc, road, lat, entry) : this.laneOpen(c, ox, oz, dx, dz, lx, lz, lat, entry);
         const tight = !open && sc.direct && !sc.onRail && !c.onViaduct && !corridor &&
           (sc.passing || gap >= GAP_ENTRY_MIN) && c.speed <= SQUEEZE_SPEED;
         if (tight) {
@@ -311,9 +327,11 @@ export class StreetPassing {
         const switchCost = preferred * lat < 0 ? 1.5 : 0;
         const score = (tight ? GAP_LEFT_M : 0) + switchCost + Math.abs(lat - preferred) - (corridor && !sc.passing ? 0.7 : 0) + (sc.mode !== 'chase' && lat > pad ? GAP_ONCOMING_BIAS : 0) + (open === 2 ? GAP_CURB_BIAS : 0);
         const reach = tight ? entry : entry * 0.5;
+        at.seg = sc.seg;
+        if (road) at.sample(road, sc.s + reach, lat * DRIVE_SIDE);
         if (open > 0 && score < best && clearVehiclePath(c, this.neighbors,
-          ox + dx * reach + lx * lat, oz + dz * reach + lz * lat, sc.direct) &&
-          (!(sc.cornering || teamPass) || bendPassClear(sc, this.navigation.paths[sc.path]!, lat * DRIVE_SIDE, entry,
+          road ? at.x : ox + dx * reach + lx * lat, road ? at.z : oz + dz * reach + lz * lat, sc.direct) &&
+          (!(sc.cornering || teamPass) || bendPassClear(sc, this.roadAhead(sc), lat * DRIVE_SIDE, entry,
             this.walls, this.deps.city, teamPass ? pass : 0))) {
           best = score;
           pick = lat;
@@ -327,7 +345,7 @@ export class StreetPassing {
         ctx.hidden || ctx.onFoot || (!sc.passing && entryGap < GAP_ENTRY_MIN)) return pick * DRIVE_SIDE;
 
     // Try a tighter line only after both normal gaps failed. Reserve a car length beyond the obstacle.
-    const path = this.navigation.paths[sc.path]!;
+    const path = this.roadAhead(sc);
     if (path.kind !== 'lane' || path.ring || Math.cos(obstacle.angle - c.angle) < 0.98) return 0;
     const exit = (obstacle.pos.x - ox) * dx + (obstacle.pos.y - oz) * dz + obstacle.halfLen + c.spec.len + c.halfLen;
     for (let side = -1; side <= 1; side += 2) {
@@ -339,6 +357,25 @@ export class StreetPassing {
       return lat * DRIVE_SIDE;
     }
     return 0;
+  }
+
+  private sideAt(sc: StreetCop, road: StreetPath, fwd: number, o: Vehicle, mx: number, mz: number, dx: number, dz: number): number {
+    const at = this.at;
+    at.seg = sc.seg;
+    at.sample(road, sc.s + Math.max(0, fwd + mx * dx + mz * dz), 0);
+    return ((o.pos.y + mz - at.z) * at.fx - (o.pos.x + mx - at.x) * at.fz) * DRIVE_SIDE;
+  }
+
+  private roadOpen(sc: StreetCop, road: StreetPath, lat: number, entry: number): number {
+    const c = sc.car, at = this.at;
+    let paved = true;
+    at.seg = sc.seg;
+    for (let k = 1; k <= 2; k++) {
+      at.sample(road, sc.s + entry * k / 2, lat * DRIVE_SIDE);
+      if (this.walls.blocked(c, at.x, at.z, c.spec.wid / 2, !c.onViaduct)) return 0;
+      if (!this.deps.city.isOnRoad(at.x, at.z, 0)) paved = false;
+    }
+    return paved ? 1 : 2;
   }
 
   private passEntry(c: Vehicle, gap: number): number {

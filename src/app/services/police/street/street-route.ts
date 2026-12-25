@@ -67,6 +67,8 @@ export class StreetRouteField {
   valid = false;
   target = -1;
   targetS = 0;
+  /** The other direction of the same street, when either one reaches the target. */
+  facing = -1;
   private version: number;
   private work = new Float64Array(0);
   private keys = new Float64Array(0);
@@ -74,6 +76,7 @@ export class StreetRouteField {
   private size = 0;
   private job: Generator<void, void, void> | null = null;
   private jobTarget = -1;
+  private jobFacing = -1;
   private jobS = 0;
   private jobVersion = -1;
 
@@ -150,13 +153,14 @@ export class StreetRouteField {
     if (this.indexedPaths.length) this.indexedPaths.length = 0;
   }
 
-  build(target: number, targetS: number, budgetMs = Infinity): void {
+  build(target: number, targetS: number, budgetMs = Infinity, facing = -1): void {
     const version = this.graph.version ?? 0;
-    if (!(this.job && this.jobTarget === target && this.jobVersion === version)) {
+    if (!(this.job && this.jobTarget === target && this.jobFacing === facing && this.jobVersion === version)) {
       this.jobTarget = target;
+      this.jobFacing = facing;
       this.jobS = targetS;
       this.jobVersion = version;
-      this.job = this.solve(target, targetS, version);
+      this.job = this.solve(target, targetS, version, facing);
     }
     this.pump(budgetMs);
   }
@@ -172,7 +176,7 @@ export class StreetRouteField {
     if (!this.job) return;
     if (this.jobVersion !== version) {
       this.jobVersion = version;
-      this.job = this.solve(this.jobTarget, this.jobS, version);
+      this.job = this.solve(this.jobTarget, this.jobS, version, this.jobFacing);
     }
     const t0 = perfBegin();
     const until = performance.now() + budgetMs;
@@ -185,7 +189,7 @@ export class StreetRouteField {
     perfEnd('police.route', t0);
   }
 
-  private *solve(target: number, targetS: number, version: number): Generator<void, void, void> {
+  private *solve(target: number, targetS: number, version: number, facing: number): Generator<void, void, void> {
     const links = yield* linkSteps(this.graph);
     const n = this.graph.paths.length;
     if (this.pursuitSpec && !this.indexedPaths.length) {
@@ -204,6 +208,7 @@ export class StreetRouteField {
     this.size = 0;
     cost[target] = this.pursuitSpec ? 0 : targetS;
     this.push(cost[target]!, target);
+    if (facing >= 0) this.push(cost[facing] = cost[target]!, facing);
     let pops = 0;
     while (this.size > 0) {
       const id = this.ids[0]!, key = this.keys[0]!;
@@ -224,6 +229,7 @@ export class StreetRouteField {
     this.version = version;
     this.target = target;
     this.targetS = targetS;
+    this.facing = facing;
     this.valid = true;
     this.seq++;
   }

@@ -41,6 +41,8 @@ describe('solo pilot trajectory', () => {
     }
     expect(solo.choose(approach,paths,car)).toBe(-1);
     expect(team.choose(approach,paths,car)).toBe(2);
+    expect(team.behind(100)!.x).toBe(62);
+    expect(team.behind(900)).toBeUndefined();
   });
 
   it('rejects another deck and a connector below the turning radius', () => {

@@ -526,7 +526,7 @@ export class StreetTraffic {
     const v = t.speed;
     scan.gap = Infinity;
     scan.blocker = null;
-    scan.reach = Math.max(8, 6 + v * 1.6 + (v * v) / (2 * brake)) + t.halfLen;
+    scan.reach = Math.max(DETOUR_GAP, 6 + v * 1.6 + (v * v) / (2 * brake)) + t.halfLen;
     const path = this.paths[state.path]!;
     const inBox = path.kind !== 'lane';
     const nearJunction = path.length - state.s <= scan.reach && state.next >= 0 && this.paths[state.next]!.kind !== 'lane';
@@ -570,20 +570,21 @@ export class StreetTraffic {
   private detourLimit(t: Vehicle, state: CarState, path: StreetPath, remaining: number, dt: number, ctx: StreetTrafficContext): number {
     const passing = state.passing;
     const fx = path.fx[state.seg]!, fz = path.fz[state.seg]!;
+    const room = this.detourRoom(state, path, remaining);
     if (!passing) {
       const blocker = this.scan.blocker;
-      const stuck = blocker !== null && blocker.role !== 'traffic' && blocker.speed < 1 && this.scan.gap < DETOUR_GAP && path.kind === 'lane';
+      const stuck = blocker !== null && blocker.role !== 'traffic' && blocker.speed < 1 && this.scan.gap < DETOUR_GAP && room > 0;
       state.blockedT = stuck ? state.blockedT + dt : 0;
       if (!stuck) return Infinity;
       if (CONFIG.DRIVERS[t.driver].honk && t.honkCd <= 0 && state.blockedT > rage(t.patience * HONK_WAIT_SHARE)) {
         t.honkCd = lerp(2.0, 0.8, t.temper);
         this.deps.audio.horn(Math.hypot(t.pos.x - ctx.player.pos.x, t.pos.y - ctx.player.pos.y), t.temper + 0.3, t.type);
       }
-      if (state.blockedT > rage(t.patience * DETOUR_WAIT_SHARE)) this.planDetour(t, state, blocker, fx, fz, remaining);
+      if (state.blockedT > rage(t.patience * DETOUR_WAIT_SHARE)) this.planDetour(t, state, blocker, fx, fz, room, ctx);
       return Infinity;
     }
     const along = (passing.pos.x - t.pos.x) * fx + (passing.pos.y - t.pos.y) * fz;
-    if (along < -(state.rear + passing.halfLen + DETOUR_CLEAR) || passing.speed > DETOUR_ABORT_SPEED || !passing.alive || path.kind !== 'lane') {
+    if (along < -(state.rear + passing.halfLen + DETOUR_CLEAR) || passing.speed > DETOUR_ABORT_SPEED || !passing.alive || room <= 0) {
       state.passing = null;
       state.detourGoal = 0;
       state.blockedT = 0;
@@ -591,10 +592,18 @@ export class StreetTraffic {
     }
     state.queued = false;
     if (Math.abs(state.detourGoal - state.detour) <= DETOUR_SLACK) return DETOUR_SPEED;
-    return along - t.halfLen - passing.halfLen < DETOUR_NOSE ? 0 : DETOUR_PULL_SPEED;
+    if (along - t.halfLen - passing.halfLen >= DETOUR_NOSE) return DETOUR_PULL_SPEED;
+    if (Math.abs(t.speed) < 0.1) state.recovery.backUp(t, DETOUR_RUN_BASE, this.deps.sensors, ctx);
+    return 0;
   }
 
-  private planDetour(t: Vehicle, state: CarState, blocker: Vehicle, fx: number, fz: number, remaining: number): void {
+  private detourRoom(state: CarState, path: StreetPath, remaining: number): number {
+    if (path.kind === 'lane') return remaining;
+    const next = state.next >= 0 ? this.paths[state.next]! : null;
+    return next?.kind === 'lane' && path.fx[state.seg]! * next.fx[0]! + path.fz[state.seg]! * next.fz[0]! > 0.95 ? remaining + next.length : 0;
+  }
+
+  private planDetour(t: Vehicle, state: CarState, blocker: Vehicle, fx: number, fz: number, remaining: number, ctx: StreetTrafficContext): void {
     const lx = -fz, lz = fx;
     const bx = blocker.pos.x - state.px, bz = blocker.pos.y - state.pz;
     const across = Math.abs(Math.sin(blocker.angle) * lx + Math.cos(blocker.angle) * lz) * blocker.halfLen;
@@ -605,7 +614,11 @@ export class StreetTraffic {
     if (Math.abs(goal) > DETOUR_MAX) return;
     const ahead = bx * fx + bz * fz;
     if (remaining < ahead + blocker.halfLen + state.rear + DETOUR_CLEAR) return;
-    if (ahead - t.halfLen - blocker.halfLen < DETOUR_RUN_BASE + DETOUR_RUN_PER_M * Math.abs(goal)) return;
+    const short = DETOUR_RUN_BASE + DETOUR_RUN_PER_M * Math.abs(goal) - (ahead - t.halfLen - blocker.halfLen);
+    if (short > 0) {
+      state.recovery.backUp(t, short + 0.3, this.deps.sensors, ctx);
+      return;
+    }
     for (const other of this.deps.cars) {
       if (other === t || other === blocker || other === t.trailer) continue;
       const ox = other.pos.x - state.px, oz = other.pos.y - state.pz;

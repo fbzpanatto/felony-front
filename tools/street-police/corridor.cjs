@@ -28,6 +28,7 @@ module.exports = async function(api, town, world) {
   const graph = api.pursuitNetwork(town, atlas);
   assert.notEqual(graph, local);
   assert.equal(graph, api.pursuitNetwork(town, atlas));
+  if (process.argv.includes('--places')) return require('./places.cjs')({ api, graph, atlas, world, road, cityWorld });
   const {paths} = graph;
   const incoming = paths.find(p=>p.id>=urban && p.succ.some(id=>id<campos));
   const outgoing = paths.find(p=>p.id<campos && p.succ.some(id=>id>=urban));

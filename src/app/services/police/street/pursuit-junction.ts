@@ -89,17 +89,36 @@ export function pursuitTarget(graph: StreetLaneGraph, sense: StreetSense, hit: P
   return hit.s + lead;
 }
 
+// Nobody drives a parked car's lane: whichever side it stopped on, both directions of its street arrive there.
+export function facingLane(graph: StreetLaneGraph, sense: StreetSense, hit: PathHit): number {
+  const { anchor, observedVelocity, observedY } = sense, lane = graph.paths[hit.path]!;
+  if (lane.kind !== 'lane' || observedVelocity.length() > ROUTE_HEADING_SPEED) return -1;
+  const other: PathHit = { path: -1, s: 0, dist: 0, seg: 0 };
+  if (!nearestOnPaths(graph, anchor.x, anchor.y, true, 10, -lane.fx[hit.seg]!, -lane.fz[hit.seg]!, other, observedY)) return -1;
+  const path = graph.paths[other.path]!, k = other.seg, ds = other.s - path.cum[k]!;
+  return sense.sharedPavement(path.xs[k]! + ds * path.fx[k]!, path.zs[k]! + ds * path.fz[k]!) ? other.path : -1;
+}
+
+// The map may split one hairpin into several bends with short lanes between them.
+const RETURN_M = 70;
+
 // A free U-turn here can put the car on a parallel road behind a median.
 export function followingReturn(sc: StreetCop, nav: StreetNavigation): boolean {
   if (!sc.onRail || sc.turnSide || sc.mode !== 'chase' || !sc.car.onPlaceRoad || sc.jamT > 0 ||
       sc.queueRecovery || sc.passing || sc.squeezing || sc.escapeT > 0 || !nav.field.valid) return false;
-  const lane = nav.paths[sc.path]!;
+  const { field, paths } = nav, lane = paths[sc.path]!;
   const approach = lane.kind === 'lane';
-  if (approach && lane.length - sc.s > 18) return false;
-  const bend = approach ? nav.paths[sc.next] : lane;
-  if (!bend || bend.kind !== 'connector' || bend.succ[0] !== nav.field.target || bend.succ.length !== 1) return false;
-  const k = bend.fx.length - 1;
-  return bend.fx[0]! * bend.fx[k]! + bend.fz[0]! * bend.fz[k]! < -0.5;
+  if (approach && lane.length - sc.s > 18 || sc.path === field.target || sc.path === field.facing) return false;
+  const k = approach ? lane.fx.length - 1 : 0;
+  let id = approach ? sc.next : sc.path, left = approach ? RETURN_M : RETURN_M + sc.s;
+  while (id >= 0 && left > 0) {
+    const step = paths[id]!;
+    if (step.kind === 'uturn') return false;
+    if (id === field.target || id === field.facing) return lane.fx[k]! * step.fx[0]! + lane.fz[k]! * step.fz[0]! < -0.5;
+    left -= step.length;
+    id = step.succ.length === 1 ? step.succ[0]! : field.next(id);
+  }
+  return false;
 }
 
 // The direct corridor has already passed the road and barrier sweep.

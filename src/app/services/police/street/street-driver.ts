@@ -8,6 +8,7 @@ import { StreetTyres } from '../../game/street-tyres';
 import { axleGrip, terrainSpeedScale } from '../../../models/vehicle-physics';
 import type { Vehicle } from '../../../models/vehicle';
 import { updateVehicleSupport } from '../../game/vehicle-support';
+import { levelProbes } from '../../game/place-support';
 import { WorldHit } from '../../game/world-hit';
 import type { AimPoint } from '../../traffic/car-step-motion';
 import { holdStop, steeringLook } from '../../traffic/street/street-driver';
@@ -19,6 +20,7 @@ import type { StreetSense } from './street-sense';
 import { boxSpacing, StreetContainment, TACTIC_PERIOD } from './street-containment';
 import { canOverlap, coverTurn, flankAim, teamSpeed } from './street-team';
 import { StreetInterception } from './street-interception';
+import { railView } from './traffic-conflict';
 import { SHOVE_SPEED } from './street-shove';
 import { StreetTurnaround, TURNAROUND_SPEED, TURNAROUND_STEER_SPEED } from './street-turnaround';
 import { pressureSpeed, pursuitBrake, slideRecovery } from './pursuit-driving';
@@ -82,6 +84,7 @@ export class StreetDriver {
 
   stepCop(sc: StreetCop, dt: number, ctx: PoliceContext, heat: number, dist: number): boolean {
     const c = sc.car;
+    levelProbes(c);
     sc.trailPhase += dt * sc.trailRate;
     if (c.stun > 0) c.stun -= dt;
     sc.trace?.begin();
@@ -118,7 +121,8 @@ export class StreetDriver {
     this.plan(sc, dt, ctx, dist, alongside);
     if (sc.mode === 'chase' && !sc.turnSide && ctx.forEachVehicleInto && sc.want > 0) {
       const passing = sc.passing ? sc.bendPass?.target : undefined;
-      sc.want = Math.min(sc.want, sc.conflict.speedLimit(c, this.passing.neighbors, ctx, sc.want, passing));
+      sc.want = Math.min(sc.want, sc.conflict.speedLimit(c, this.passing.neighbors, ctx, sc.want, passing,
+        railView(sc, this.navigation.paths)));
     } else sc.conflict.reset();
     sc.trace?.speed(sc.want, 'conflito de tráfego');
     sc.aimX = this.aim.x;

@@ -287,17 +287,21 @@ export class StreetPolice {
       this.sense.observedVelocity.lengthSq() >= 14 ** 2 && Math.abs(player.steer) < 0.15;
     const rank = heat >= 1 && this.navigation.field.valid && !this.navigation.field.pending;
     let best: { x: number; z: number; lane: StreetPath; s: number; k: number; reinforcement: boolean; eta: number } | undefined;
-    for (let attempt = ahead ? -1 : 0; attempt < CONFIG.COP_SPAWN_TRIES; attempt++) {
+    for (let attempt = ahead ? -1 : 0; attempt <= CONFIG.COP_SPAWN_TRIES; attempt++) {
       const reinforcement = attempt < 0;
       const ang = heat >= 1 ? behind + Math.random() * arc : Math.random() * TAU;
       const dist = lerp(CONFIG.SPAWN_MIN, CONFIG.SPAWN_MAX, Math.random());
       const lead = CONFIG.COP_SPAWN_AHEAD_FAR + clamp(hl, 14, 40);
-      const approach = reinforcement && player.onPlaceRoad ? backupApproach(this.navigation, this.sense, lead) : undefined;
+      const onTrail = attempt === CONFIG.COP_SPAWN_TRIES;
+      const approach = onTrail ? this.navigation.trail.behind(dist)
+        : reinforcement && player.onPlaceRoad ? backupApproach(this.navigation, this.sense, lead) : undefined;
+      if (onTrail && !approach) break;
       const rx = approach?.x ?? anchor.x + (reinforcement ? hx / hl * lead : Math.cos(ang) * dist);
       const rz = approach?.z ?? anchor.y + (reinforcement ? hz / hl * lead : Math.sin(ang) * dist);
       const fx = approach?.fx ?? hx / hl, fz = approach?.fz ?? hz / hl;
+      const heading = reinforcement ? -1 : onTrail ? 1 : 0;
       if (!nearestOnPaths(this.navigation.graph, rx, rz, true, approach ? 6 : SPAWN_SNAP_M,
-        reinforcement ? -fx : 0, reinforcement ? -fz : 0, this.hit, approach?.y)) continue;
+        heading * fx, heading * fz, this.hit, approach?.y)) continue;
       const lane = this.navigation.paths[this.hit.path]!;
       if (lane.terminal || lane.portalBound) continue;
       const k = this.hit.seg, span = lane.cum[k + 1]! - lane.cum[k]!;
@@ -321,6 +325,11 @@ export class StreetPolice {
       this.stow(late);
     }
     this.makeCop(best.x, best.z, best.lane, best.s, best.k, heat, best.reinforcement);
+    if (heat >= 1) {
+      const sc = this.list.at(-1)!, { lane, k } = best;
+      sc.car.speed = Math.min(lane.speedLimit, this.navigation.railSpeed(sc));
+      sc.car.vel.set(lane.fx[k]! * sc.car.speed, lane.fz[k]! * sc.car.speed);
+    }
     if (best.reinforcement) this.reinforcementCd = 22;
     return true;
   }
@@ -528,7 +537,9 @@ export class StreetPolice {
       const dx = c.pos.x - player.pos.x, dz = c.pos.y - player.pos.y;
       const d2 = dx * dx + dz * dz;
       const cull = over > 0 && d2 > CONFIG.RUSH_CULL_DIST * CONFIG.RUSH_CULL_DIST;
-      const pursuing = heat > 0 && (this.navigation.solo || (c.onPlaceRoad || heat < 1) && !this.sense.trailCold()) && !this.foot.parked.has(c);
+      // A unit left behind gives its place in the pursuit to one that can still reach it.
+      const behind = dx * player.vel.x + dz * player.vel.y < 0;
+      const pursuing = heat > 0 && (this.navigation.solo || (c.onPlaceRoad && !behind || heat < 1) && !this.sense.trailCold()) && !this.foot.parked.has(c);
       if ((cull || (!pursuing && d2 > CONFIG.DESPAWN * CONFIG.DESPAWN))
         && this.deps.hidden(c.pos.x, c.pos.y, HIDDEN_R, c.roadY)) {
         if (cull) over--;

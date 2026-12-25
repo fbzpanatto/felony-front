@@ -11,7 +11,6 @@ import type { StreetPath } from '../../traffic/street/lane-graph';
 
 interface Sample { x: number; z: number; y: number; fx: number; fz: number; distance: number }
 
-const CAPACITY = 96;
 const SPACING = 2;
 
 export class SoloTrail {
@@ -24,7 +23,11 @@ export class SoloTrail {
   private count = 0;
   private distance = 0;
 
-  constructor(private readonly reach = DIRECT_EXIT) {}
+  private readonly capacity: number;
+
+  constructor(private readonly reach = DIRECT_EXIT) {
+    this.capacity = Math.ceil(reach / SPACING) + 16;
+  }
 
   clear(): void {
     this.recovery.reset();
@@ -34,7 +37,15 @@ export class SoloTrail {
   }
 
   private back(i: number): Sample {
-    return this.points[(this.cursor + CAPACITY - 1 - i) % CAPACITY]!;
+    return this.points[(this.cursor + this.capacity - 1 - i) % this.capacity]!;
+  }
+
+  behind(distance: number): Readonly<Sample> | undefined {
+    for (let i = 0; i < this.count; i++) {
+      const point = this.back(i);
+      if (this.distance - point.distance >= distance) return point;
+    }
+    return undefined;
   }
 
   record(player: Vehicle): boolean {
@@ -54,8 +65,8 @@ export class SoloTrail {
     point.fx = speed > 2 ? player.vel.x / speed : Math.sin(player.angle);
     point.fz = speed > 2 ? player.vel.y / speed : Math.cos(player.angle);
     point.distance = this.distance;
-    this.cursor = (this.cursor + 1) % CAPACITY;
-    this.count = Math.min(CAPACITY, this.count + 1);
+    this.cursor = (this.cursor + 1) % this.capacity;
+    this.count = Math.min(this.capacity, this.count + 1);
     return true;
   }
 

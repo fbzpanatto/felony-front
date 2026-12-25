@@ -4,6 +4,7 @@ import { VERT_GATE } from '../../traffic/scan-passes';
 import type { StreetPath } from '../../traffic/street/lane-graph';
 import { FORECAST_HORIZON, FORECAST_STEP, type TrafficForecast } from '../../traffic/street/traffic-forecast';
 import type { PoliceContext } from '../model';
+import { sameRoad } from './lane-ahead';
 import type { StreetCop } from './street-cop';
 import type { StreetPoliceDeps } from './street-police-deps';
 import type { StreetWallSight } from './street-wall-sight';
@@ -34,7 +35,7 @@ export class SoloPass {
   plan(sc: StreetCop, lane: StreetPath, neighbors: readonly Vehicle[], ctx: PoliceContext,
     walls: StreetWallSight, city: Pick<StreetPoliceDeps['city'], 'isOnRoad'>): number {
     const c = sc.car;
-    if (this.lane !== lane || ctx.time < this.checkAt - CHECK_INTERVAL || (!sc.passing && this.offset)) this.reset();
+    if (!sameRoad(this.lane, lane) || ctx.time < this.checkAt - CHECK_INTERVAL || (!sc.passing && this.offset)) this.reset();
     if (lane.ring || sc.grip < 0.95 || c.speed < 6 || c.stun > 0 || !ctx.traffic?.forecast ||
         sc.turnSide || sc.threePoint.active || Math.abs(sc.bend) > 0.025) {
       this.reset();

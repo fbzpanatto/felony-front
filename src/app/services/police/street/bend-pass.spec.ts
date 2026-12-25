@@ -12,7 +12,7 @@ import { StreetWallSight } from './street-wall-sight';
 describe('police traffic on bends', () => {
   function setup(solo = true) {
     const path = { kind: 'lane', length: 100, xs: [0,0,8], zs: [0,12,99.6], cum: [0,12,100],
-      fx: [0,0.091], fz: [1,0.996], angle: [0,0.091,0.091] } as unknown as StreetPath;
+      fx: [0,0.091], fz: [1,0.996], angle: [0,0.091,0.091], ys: [0,0,0] } as unknown as StreetPath;
     const sc = new StreetCop();
     sc.car = new Vehicle('police','interceptor',0);
     sc.car.angle = 0;

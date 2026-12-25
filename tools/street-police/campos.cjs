@@ -49,6 +49,14 @@ const { outputFiles } = buildSync({
     export { setPlaceRoad } from './game/place-support';
     export { updateVehicleSupport } from './game/vehicle-support';
     export { Group, Mesh, Scene } from 'three';
+    export { CAMPOS_TOP, SAO_PAULO_ORIGIN } from '../models/world-descriptor';
+    export { TrafficSpawner } from './traffic/spawn';
+    export { VehiclePool } from './traffic/vehicle-pool';
+    export { StreetSense } from './police/street/street-sense';
+    export { onOtherLanes, openSeams, SeamBarriers } from './places/sao-paulo/level-seams';
+    export { cuttingWalls, linedBeside, openCuttings, sunken } from './places/sao-paulo/tunnel-cuttings';
+    export { deckCeiling } from './places/sao-paulo/deck-ground';
+    export { TownGrade } from './places/campos-town/town-grade';
   ` },
   platform: 'node', bundle: true, format: 'cjs', write: false, tsconfig: path.join(root, 'tsconfig.app.json'),
 });

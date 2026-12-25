@@ -5,7 +5,8 @@ import type { StreetNavigation } from './street-navigation';
 import { StreetSense } from './street-sense';
 import { PursuitFlank } from './pursuit-flank';
 import { pilotStart } from './pursuit-pilot';
-import { pursuitTarget } from './pursuit-junction';
+import { facingLane, followingReturn, pursuitTarget } from './pursuit-junction';
+import { StreetRouteField } from './street-route';
 import { convoyExit } from './pursuit-convoy';
 import { setPlaceRoad } from '../../game/place-support';
 import { canOverlap, coverTurn, StreetTeam } from './street-team';
@@ -85,6 +86,55 @@ describe('pursuit routing', () => {
     } finally {
       setPlaceRoad(null);
     }
+  });
+
+  it('reaches a parked car from either direction of its street, unless a barrier divides it', () => {
+    const paths = [lane(0,[]), lane(1,[],6,-1)];
+    const graph: StreetLaneGraph = { paths, junctions: [], buckets: new Map([[cellKey(0,0), Int32Array.of(0,1)]]) };
+    const hit = { path: -1, seg: 0, s: 0, dist: 0 };
+    let barrier = false;
+    const sight = new StreetSense({ wheelSurface: () => ({ grass: false, y: 0, finish: 'asphalt' }),
+      isOnRoad: () => true, collideBuildings: () => null });
+    sight.report(30,5);
+    sight.observedY = 0;
+    setPlaceRoad({ covers: () => true, support: () => undefined, groundY: () => 0,
+      collide: pos => barrier && Math.abs(pos.y - 3) < 1 });
+    try {
+      pursuitTarget(graph,sight,hit);
+      expect(hit.path).toBe(1);
+      expect(facingLane(graph,sight,hit)).toBe(0);
+      sight.observedVelocity.set(-15,0);
+      expect(facingLane(graph,sight,hit)).toBe(-1);
+      sight.observedVelocity.set(0,0);
+      barrier = true;
+      expect(facingLane(graph,sight,hit)).toBe(-1);
+    } finally {
+      setPlaceRoad(null);
+    }
+
+    const streets = [...paths, lane(2,[0,3]), lane(3,[1])].map(p => ({ ...p, angle: Float64Array.of(0,0) }));
+    const field = new StreetRouteField({ ...graph, paths: streets });
+    field.build(1,30);
+    expect(field.next(2)).toBe(3);
+    field.build(1,30,Infinity,0);
+    expect(field.next(2)).toBe(0);
+  });
+
+  it('follows a hairpin the map splits into several bends instead of turning around beside it', () => {
+    const step = (id: number, kind: string, fx: number[], fz: number[], length: number, succ: number[]) =>
+      ({ id, kind, fx, fz, length, succ: Int32Array.from(succ) }) as unknown as StreetPath;
+    const paths = [step(0,'lane',[1],[0],60,[1]), step(1,'connector',[1,0],[0,1],8,[2]), step(2,'lane',[0],[1],14,[3,5]),
+      step(3,'connector',[0,-1],[1,0],8,[4]), step(4,'lane',[-1],[0],90,[]), step(5,'lane',[0],[1],90,[])];
+    const field = { valid: true, target: 4, facing: -1, next: (id: number) => id === 2 ? field.target === 4 ? 3 : 5 : paths[id]!.succ[0] };
+    const nav = { paths, field } as unknown as StreetNavigation, sc = unit(50);
+    sc.path = 0;
+    sc.car.onPlaceRoad = true;
+    expect(followingReturn(sc, nav)).toBeTrue();
+    field.target = 5;
+    expect(followingReturn(sc, nav)).toBeFalse();
+    field.target = 4;
+    sc.s = 20;
+    expect(followingReturn(sc, nav)).toBeFalse();
   });
 
   it('keeps a potential interception ahead and allows replacement behind', () => {

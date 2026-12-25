@@ -6,6 +6,7 @@ import type { StreetPath } from '../../traffic/street/lane-graph';
 import type { PoliceContext } from '../model';
 import { CorridorPoint, PursuitCorridor } from './pursuit-corridor';
 import { yieldsTo } from './pursuit-priority';
+import { sameRoad } from './lane-ahead';
 import { OVERTAKE_RATE } from './solo-pass';
 import type { StreetCop } from './street-cop';
 import type { StreetPoliceDeps } from './street-police-deps';
@@ -35,7 +36,7 @@ export class TeamBendPass {
   drive(sc: StreetCop, lane: StreetPath, blocker: Vehicle | null, neighbors: readonly Vehicle[],
         ctx: PoliceContext, walls: StreetWallSight, city: Pick<StreetPoliceDeps['city'], 'isOnRoad'>,
         aim: AimPoint, dt: number, states: ReadonlyMap<Vehicle, StreetCop>): boolean {
-    if (this.lane !== lane || ctx.time < this.checkAt - CHECK || this.target && !sc.passing) this.reset();
+    if (!sameRoad(this.lane, lane) || ctx.time < this.checkAt - CHECK || this.target && !sc.passing) this.reset();
     this.lane = lane;
     const c = sc.car, v = this.target ?? blocker;
     if (!v || v.role !== 'traffic' || !v.alive || !neighbors.includes(v) || !ctx.traffic?.forecast?.(v, ctx.time)) return false;

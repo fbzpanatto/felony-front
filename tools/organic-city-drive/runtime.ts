@@ -368,7 +368,7 @@ export class OrganicDriveRuntime {
     if (contact) {
       this.outcome = 'collision';
       const before = player.groundSpeed();
-      const impact = player.resolveWorldCollision(this.normal.set(contact.nx, contact.nz), dt, CONFIG.WALL_SLIDE);
+      const impact = player.resolveWorldCollision(this.normal.set(contact.nx, contact.nz), dt, CONFIG.WALL_SLIDE ? CONFIG.WALL_SURFACES.solid : undefined);
       if (before > 0) this.wallRetention *= Math.min(1, player.groundSpeed() / before);
       if (impact > 38) {
         player.hp = 0;

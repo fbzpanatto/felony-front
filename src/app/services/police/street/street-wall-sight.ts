@@ -89,8 +89,10 @@ export class StreetWallSight {
     const decay = Math.exp(-car.spec.grip * grip * 0.55 * dt);
     for (let d = 0; d < horizon; d += stride) {
       const dx = aim.x - x, dz = aim.z - z;
-      const passed = followLane && dx * Math.sin(angle) + dz * Math.cos(angle) <= 0;
-      const desired = passed ? angle : Math.atan2(dx, dz);
+      const passed = dx * Math.sin(angle) + dz * Math.cos(angle) <= 0;
+      // Past the aim there is nothing left to steer for: a wall met there is off the route. A missed aim still counts.
+      if (passed && car.onPlaceRoad && !followLane && dx * dx + dz * dz < car.halfLen ** 2) break;
+      const desired = passed && followLane ? angle : Math.atan2(dx, dz);
       const previousAngle = angle;
       angle = steeredHeading(angle, desired, speed, lateralG, dt);
       const fx = Math.sin(angle), fz = Math.cos(angle);

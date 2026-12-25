@@ -1691,6 +1691,19 @@ describe('street police', () => {
     expect(spawns).toBeGreaterThan(0);
   });
 
+  it('brings pursuit cops in rolling, and patrols from a stop', () => {
+    for (const [heat, rolling] of [[3, true], [0.5, false]] as const) {
+      const rig = new Rig(heat);
+      let seen = 0;
+      rig.run(30, true, () => {
+        if (rig.police.stats.spawned === seen) return;
+        seen = rig.police.stats.spawned;
+        expect(rig.cops.at(-1)!.speed > 5).withContext(`heat ${heat}`).toBe(rolling);
+      });
+      expect(seen).toBeGreaterThan(0);
+    }
+  });
+
   it('keeps at most two pursuit cops within the close radius behind the player at max heat', () => {
     const rig = new Rig(5, false);
     const g = graphOf();

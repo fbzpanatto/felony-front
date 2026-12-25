@@ -99,6 +99,24 @@ describe('police obstacle prediction', () => {
     expect(walls.speedLimit(car, exit, 36, 1)).toBe(Infinity);
   });
 
+  it('leaves a wall beyond the aim to the next aim', () => {
+    const rails = new TownBarriers();
+    rails.add(-30, 40, 30, 40);
+    rails.add(8, -10, 8, 40);
+    rails.add(-8, -10, -8, 40);
+    setPlaceRoad({
+      covers: () => true, support: () => undefined, groundY: () => 0,
+      collide: (pos, radius, out) => rails.push(pos.x, pos.y, radius, out) > 0,
+    });
+    const car = new Vehicle('police', 'swat', 0);
+    ridePlaceRoad(car);
+    car.angle = 0;
+    car.speed = 24;
+    const walls = new StreetWallSight({ collideBuildings: () => null });
+    expect(walls.speedLimit(car, { x: 0.5, z: 16 }, 36, 1)).toBe(Infinity);
+    expect(walls.speedLimit(car, { x: 0, z: 60 }, 36, 1)).toBeLessThan(car.speed);
+  });
+
   it('uses the existing impact normal to steer away from a facade', () => {
     const car = new Vehicle('police', 'interceptor', 0);
     car.speed = 12;

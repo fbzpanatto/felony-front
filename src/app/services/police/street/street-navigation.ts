@@ -15,7 +15,7 @@ import { VERT_GATE } from '../../traffic/scan-passes';
 import { nearestOnPaths, type PathHit, type StreetLaneGraph, type StreetPath } from '../../traffic/street/lane-graph';
 import type { PoliceContext } from '../model';
 import { apexOffset } from './pursuit-apex';
-import { likelyExit, pursuitTarget, preparingTurn, straightThrough } from './pursuit-junction';
+import { facingLane, likelyExit, pursuitTarget, preparingTurn, straightThrough } from './pursuit-junction';
 import { pursuitExit, recoverExit } from './pursuit-road';
 import { StreetRouteField } from './street-route';
 import type { StreetSense } from './street-sense';
@@ -43,7 +43,7 @@ const ROUTE_LOOK_S = 0.25;
 const ROUTE_BUDGET_MS = 2;
 const SEARCH_SPLIT_LOST_S = 0.5;
 const SEARCH_SPLIT_REACH_M = 38;
-const TEAM_TRAIL_M = 180;
+const TEAM_TRAIL_M = 600;
 const TRAIL_EXIT_M = 90;
 
 export class StreetNavigation {
@@ -165,6 +165,7 @@ export class StreetNavigation {
     this.interceptPath = -1;
     let at = pursuitTarget(this.graph, this.sense, this.hit);
     if (at === undefined) return;
+    const facing = this.solo ? -1 : facingLane(this.graph, this.sense, this.hit);
     const forward = at > this.hit.s;
     let path = this.paths[this.hit.path]!;
     if (this.pilot) at = this.pilot.recovery.target(this.list[0], path, this.hit.s, this.hit.seg, at, this.sense);
@@ -174,7 +175,7 @@ export class StreetNavigation {
     }
     at = Math.min(path.length, at);
     if (forward) this.interceptPath = path.id;
-    if (this.field.valid && path.id === this.field.target) {
+    if (this.field.valid && path.id === this.field.target && facing === this.field.facing) {
       this.field.targetS = at;
       if (!forward) return;
       for (const unit of this.list) {
@@ -183,7 +184,7 @@ export class StreetNavigation {
       return;
     }
     this.routeFrame = frameTime;
-    this.field.build(path.id, at, ROUTE_BUDGET_MS);
+    this.field.build(path.id, at, ROUTE_BUDGET_MS, facing);
   }
 
   cancelSoloTurn(sc: StreetCop, ctx: PoliceContext): boolean {

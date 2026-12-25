@@ -42,6 +42,49 @@ describe('police traffic forecast', () => {
     expect(limit()).toBe(Infinity);
   });
 
+  it('ignores a car that crosses the line ahead after the cruiser lane bends away from it', () => {
+    const { cop, ctx, car, forecast } = setup();
+    car.pos.set(-14, 16);
+    const other = [line(0, -18, 16, 50, 0)];
+    ctx.traffic!.forecast = (vehicle, time) => {
+      forecast.update(vehicle, { path: 0, seg: 0, s: 4, next: -1, red: false }, other, time);
+      return forecast;
+    };
+    const view = (dx: number, lo = 0, hi = 0, passing = false) => ({
+      path: finish({
+        kind: 'lane', edgeId: 'test', junction: -1, rank: 1, speedCap: 30, ring: null,
+        xs: [0, 0, dx], zs: [0, 6, 26], tx: [0, 0, dx], tz: [6, 6, 20],
+      }, 3, [])!, s: 0, seg: 0, lo, hi, passing,
+    });
+    const limit = (rail: ReturnType<typeof view>) => new TrafficConflict().speedLimit(cop, [car], ctx, 24, undefined, rail);
+    expect(new TrafficConflict().speedLimit(cop, [car], ctx, 24)).toBeLessThan(12);
+    expect(limit(view(0))).toBeLessThan(12);
+    expect(limit(view(60))).toBe(Infinity);
+    expect(limit(view(60, -20, 20))).withContext('the strip of a wide move reaches the car').toBeLessThan(12);
+  });
+
+  it('keeps braking for an oncoming car while it passes, though it lets go of one going its way', () => {
+    const { cop, ctx, car, forecast } = setup();
+    const rail = {
+      path: finish({
+        kind: 'lane', edgeId: 'test', junction: -1, rank: 1, speedCap: 30, ring: null,
+        xs: [0, 0, 60], zs: [0, 6, 26], tx: [0, 0, 60], tz: [6, 6, 20],
+      }, 3, [])!, s: 0, seg: 0, lo: 0, hi: 0, passing: true,
+    };
+    const limit = (z: number, dz: number) => {
+      car.pos.set(-14, z);
+      car.angle = Math.atan2(50, dz);
+      const other = [line(0, -18, z - dz * 4 / 50, 50, dz)];
+      ctx.traffic!.forecast = (vehicle, time) => {
+        forecast.update(vehicle, { path: 0, seg: 0, s: 4, next: -1, red: false }, other, time);
+        return forecast;
+      };
+      return new TrafficConflict().speedLimit(cop, [car], ctx, 24, undefined, rail);
+    };
+    expect(limit(18, -8)).toBeLessThan(12);
+    expect(limit(14, 8)).toBe(Infinity);
+  });
+
   it('does not brake for a red light on the crossing road or a separate deck', () => {
     const { ctx, route, car, limit } = setup();
     route.red = true;
