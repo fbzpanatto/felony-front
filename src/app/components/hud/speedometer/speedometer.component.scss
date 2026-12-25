@@ -11,6 +11,9 @@
   text-shadow: var(--shadow);
   &::before { content: ''; position: absolute; inset: -26%; background: radial-gradient(closest-side, #07111bcc, #07111b91 50%, transparent); }
 }
+.on-dash {
+  &::before, .dial, .rpm-value, .readout, .odometer, .aux-meters { display: none; }
+}
 .boosting { --tint: var(--ice); }
 .shift { --tint: var(--danger); }
 .dial { position: absolute; inset: 0; width: 100%; fill: white; filter: drop-shadow(0 2px 2px #0008); }

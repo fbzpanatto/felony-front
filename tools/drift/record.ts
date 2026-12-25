@@ -16,7 +16,7 @@ const levels = { maxSpeed: 10, accel: 30, brake: 0, control: 60, hp: 0, mass: 0 
 const throttle = { linearity: 0, saturation: 100 };
 const rally = rallyTracks.has(track);
 const tight = track !== 'sp123';
-const cruise = tight ? 30 : 60;
+const cruise = tight ? 21 : 60;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function drive(direction: 'up' | 'down', carId: 'bavarian' | 'interceptor-c5' | 'delta' | 'escort') {

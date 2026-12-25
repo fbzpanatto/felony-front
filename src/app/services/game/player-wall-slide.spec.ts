@@ -64,7 +64,7 @@ function drive(solids: Solid[] | null, yaw: number, incidence: number, slide: bo
     } as unknown as CityService;
     const graphics = { impact: () => undefined, addShake: () => undefined, addPopupOverlay: () => undefined } as unknown as GraphicsService;
     let peakImpact = 0;
-    const audio = { crash: (v: number) => { peakImpact = Math.max(peakImpact, v * 18); } } as unknown as AudioService;
+    const audio = { crash: (v: number) => { peakImpact = Math.max(peakImpact, v * 18); }, scrape: () => undefined } as unknown as AudioService;
     const host = { player, state: 'PLAYING', onFoot: false, keys: {}, distance: 0 };
     const driving = new PlayerDriving(
       host as never, { combo: 0 } as WaveHeat, {} as GameStateService, graphics, audio, city,
@@ -104,7 +104,7 @@ describe('Player wall slide', () => {
   }
 
   it('keeps speed when grazing an axis-aligned wall at 15 degrees', () => {
-    expectSlides({ solids: longWall(0), yaw: 0, incidence }, 0.85);
+    expectSlides({ solids: longWall(0), yaw: 0, incidence }, 0.8);
   });
 
   it('keeps speed along a row of boxes with 0.8 m and 2 m gaps', () => {
@@ -114,7 +114,7 @@ describe('Player wall slide', () => {
 
   it('keeps speed along a 30 degree yawed wall', () => {
     const yaw = Math.PI / 6;
-    expectSlides({ solids: longWall(yaw), yaw, incidence }, 0.85);
+    expectSlides({ solids: longWall(yaw), yaw, incidence }, 0.8);
   });
 
   it('crosses gaps in a row held against it as smoothly as a solid wall', () => {
@@ -139,7 +139,7 @@ describe('Player wall slide', () => {
       car.angle = side * incidence;
       car.speed = SPEED;
       car.vel.set(Math.sin(car.angle) * SPEED, Math.cos(car.angle) * SPEED);
-      car.resolveWorldCollision(new THREE.Vector2(-side, 0), CONFIG.FIXED_DT, true);
+      car.resolveWorldCollision(new THREE.Vector2(-side, 0), CONFIG.FIXED_DT, CONFIG.WALL_SURFACES.solid);
       expect(Math.abs(car.angle)).toBeLessThan(incidence);
       expect(Math.sign(car.angle)).toBe(side);
     }

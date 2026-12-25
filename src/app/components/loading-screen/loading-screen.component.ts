@@ -1,3 +1,4 @@
+import { ControlsService } from '../../services/game/controls.service';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { GameStateService } from '../../services/game-state.service';
 
@@ -9,6 +10,7 @@ import { GameStateService } from '../../services/game-state.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LoadingScreenComponent {
+  protected readonly controls = inject(ControlsService);
   readonly state = inject(GameStateService);
   readonly percent = computed(() => {
     const progress = this.state.loadingProgress();

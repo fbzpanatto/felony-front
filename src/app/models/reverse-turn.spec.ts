@@ -55,7 +55,7 @@ describe('Reverse turn', () => {
     for (const action of ['counter', 'wall', 'vehicle', 'respawn']) {
       const car = reversing();
       for (let i = 0; i < 6; i++) car.step(dt, launch, true);
-      if (action === 'wall') car.resolveWorldCollision(new Vector2(0, 1), dt, true);
+      if (action === 'wall') car.resolveWorldCollision(new Vector2(0, 1), dt, CONFIG.WALL_SURFACES.solid);
       if (action === 'vehicle') car.applyImpulse(car.mass * 4, 0, 5);
       if (action === 'respawn') car.respawn();
       for (let i = 0; i < 35; i++) car.step(dt, { ...coast, steer: action === 'counter' ? -1 : 0 }, true);

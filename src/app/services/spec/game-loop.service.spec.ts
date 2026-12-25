@@ -31,6 +31,19 @@ describe('GameLoopService session', () => {
     expect(loop['handleMenuKeys'](key)).toBeFalse();
   });
 
+  it('uses the remapped keys inside the home', () => {
+    TestBed.configureTestingModule({ providers: [
+      provideExperimentalZonelessChangeDetection(), provideHttpClient(),
+      { provide: VehicleFactoryService, useValue: {} },
+    ] });
+    spyOn(KeyBindings.prototype, 'install');
+    const loop = TestBed.inject(GameLoopService);
+    spyOn(loop.homeVisit, 'inside').and.returnValue(true);
+    const key = new KeyboardEvent('keydown', { code: 'KeyI' });
+    expect(loop['handleMenuKeys'](key, 'KeyW')).toBeFalse();
+    expect(loop['handleMenuKeys'](key, 'KeyH')).toBeTrue();
+  });
+
   it('shares the clock and renderer across startup and shutdown', () => {
     TestBed.configureTestingModule({ providers: [
       provideExperimentalZonelessChangeDetection(),

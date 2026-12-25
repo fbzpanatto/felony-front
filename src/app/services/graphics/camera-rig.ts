@@ -105,7 +105,9 @@ export abstract class CameraRig {
   protected camIso!: THREE.OrthographicCamera;
   protected camThirdPerson?: ThirdPersonCamera;
   private thirdPersonWanted = false;
-  private camHood?: CockpitCamera;
+  protected camHood?: CockpitCamera;
+  /** How hard the last blows still shake the car. */
+  protected get shaking(): number { return 0; }
   private seatWanted?: 'hood' | 'cabin';
   protected get chaseView(): boolean {
     return this.activeCamera === this.camThirdPerson || this.activeCamera === this.camHood;
@@ -460,7 +462,7 @@ export abstract class CameraRig {
       if (hood) {
         if (this.activeCamera !== hood) hood.settle();
         hood.sit(this.seatWanted === 'cabin');
-        hood.follow(car!, vx, vz, dt, this.nitroOn);
+        hood.follow(car!, vx, vz, dt, this.nitroOn, this.shaking);
         this.camThirdPerson?.resetOrbit();
       } else this.camThirdPerson!.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset, dt, vx, vz);
       this.setActiveCamera(camera);

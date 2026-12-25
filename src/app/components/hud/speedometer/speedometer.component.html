@@ -1,4 +1,4 @@
-<section class="instrument" aria-label="Instrumento de condução" [class.shift]="rpmPercent() >= 90 && showRpm()" [class.boosting]="boosting()">
+<section class="instrument" aria-label="Instrumento de condução" [class.shift]="rpmPercent() >= 90 && showRpm()" [class.boosting]="boosting()" [class.on-dash]="onDash()">
   <svg class="dial" viewBox="0 0 300 300" aria-hidden="true">
     <path class="rim" d="M23.5 214.5 A142 142 0 1 1 276.5 214.5"/>
     <g class="rpm-arc">

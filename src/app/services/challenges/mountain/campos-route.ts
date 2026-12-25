@@ -8,6 +8,7 @@ import { Challenge, Course, Point } from '../course';
 import { mountainOrigin, surveys, type SerraDirection } from './campos-data';
 import { mountainSurvey, rallyTracks, tracks, type DriftTrack } from './mountain-tracks';
 import { FafeContact, FAFE_VERGE } from './fafe-contact';
+import { CONFIG } from '../../../models/constants';
 import type { Vehicle } from '../../../models/vehicle';
 
 export const driftRules: Pick<Challenge, 'goal' | 'targets'> = {
@@ -45,8 +46,18 @@ export function mountainRoute(track: DriftTrack, direction: SerraDirection, shor
     gateWidths: road.layout.slice(1).map(lane => lane.radius + (survey.stage ? road.vergeWidth : 0)),
   };
   const rails = TownBarriers.fromRoad(road);
-  const collide = roadImpact(rails);
+  const collide = roadImpact(rails, survey.stage ? CONFIG.WALL_SURFACES.bank : undefined);
   const stage = survey.stage;
+  /** The rail gives way to a hard hit, harder still for a tail slap, and only where the valley is behind it. */
+  const breaksRail = stage ? undefined : (car: Vehicle, impact: number): boolean => {
+    if (impact < CONFIG.RAIL_BREAK) return false;
+    const { x, y } = car.wallNormal;
+    const tail = Math.sin(car.angle) * x + Math.cos(car.angle) * y > 0;
+    if (tail && impact < CONFIG.RAIL_BREAK_TAIL) return false;
+    if (road.sample(car.pos.x, car.pos.y).structure !== 'road') return false;
+    const fall = (metres: number) => car.roadY - road.terrainHeight(car.pos.x - x * metres, car.pos.y - y * metres);
+    return fall(4) > -.5 && Math.max(fall(8), fall(14), fall(20)) > CONFIG.RAIL_DROP;
+  };
   const tarmac = stage && ((along: number) => {
     const m = direction === 'down' ? along : surveyInfo.axisMeters - along;
     return (m >= stage.vila[0] && m < stage.vila[1]) || (m >= stage.confurco[0] && m < stage.confurco[1]);
@@ -60,7 +71,7 @@ export function mountainRoute(track: DriftTrack, direction: SerraDirection, shor
   };
   const createContact = stage ? undefined : (car: Vehicle, tyres = new TyrePhysics()) =>
     tyres.contact(car, (x,z) => driftSurface(x,z,tyres.terrain));
-  return { ...road, course, collide, horizonAt: survey.horizonAt, stage, tarmac, pavedAt, createRallyContact, createContact, driftSurface };
+  return { ...road, course, collide, breaksRail, horizonAt: survey.horizonAt, stage, tarmac, pavedAt, createRallyContact, createContact, driftSurface };
 }
 
 export type MountainRoute = ReturnType<typeof camposRoute>;

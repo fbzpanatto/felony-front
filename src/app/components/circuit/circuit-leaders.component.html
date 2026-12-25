@@ -19,7 +19,7 @@
 } @else if (!entries) {
   <p role="status">Carregando…</p>
 } @else if (!entries.length) {
-  <p role="status">Ainda sem recordes. Complete as {{ game.laps }} voltas em menos de 10 minutos com pelo menos uma volta válida.</p>
+  <p role="status">Ainda sem recordes. Faça uma volta válida em menos de 10 minutos.</p>
 } @else {
   <ol tabindex="0" aria-label="Melhores voltas">
     @for (row of entries; track row.username) {

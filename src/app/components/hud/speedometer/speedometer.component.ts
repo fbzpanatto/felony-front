@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { PowertrainService } from '../../../services/powertrain.service';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
+import { type DashReadings, dashInView, dashReadings, PowertrainService } from '../../../services/powertrain.service';
 import { mouseSteering } from '../../../services/game/mouse-steering';
 import { DecimalPipe } from '@angular/common';
 
@@ -15,7 +15,16 @@ const SWEEP = 234;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SpeedometerComponent {
+  constructor() {
+    effect(() => Object.assign(dashReadings, {
+      health: this.integrityLevel() / 100, nitro: this.boostLevel() / 100, spent: this.exhausted(),
+      over: this.overLimit() && !this.limiter(), mph: this.unit().toLowerCase() === 'mph',
+    } satisfies DashReadings));
+  }
+
   readonly wheel = mouseSteering;
+  /** The car's own dash is in view and already shows all of this. */
+  readonly onDash = dashInView.asReadonly();
   readonly speed = input.required<number>();
   readonly unit = input.required<string>();
   readonly gear = input.required<string>();

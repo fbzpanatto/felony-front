@@ -311,7 +311,7 @@ export abstract class LoopRuntime {
         toggleHitch: () => this.toggleHitch(),
         honk: () => this.rideOffer.honk(),
         setRespawn: () => { void this.setStreetRespawn(); },
-        handleMenuKeys: event => this.handleMenuKeys(event),
+        handleMenuKeys: (event, code) => this.handleMenuKeys(event, code),
       });
     effect(() => {
       this.garage.progression(); // Reage a upgrade de PF…
@@ -392,12 +392,12 @@ export abstract class LoopRuntime {
     this.graphics.setMouseLook(false);
   }
 
-  private handleMenuKeys(event: KeyboardEvent): boolean {
+  private handleMenuKeys(event: KeyboardEvent, code = event.code): boolean {
     if (this.homeVisit.inside()) {
-      if (event.code === 'KeyE' && !event.repeat && this.streetInputAllowed()) this.homeVisit.interact();
-      return !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','KeyP'].includes(event.code);
+      if (code === 'KeyE' && !event.repeat && this.streetInputAllowed()) this.homeVisit.interact();
+      return !['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','KeyP'].includes(code);
     }
-    if (event.code === 'KeyE') {
+    if (code === 'KeyE') {
       if (event.repeat) return true;
       if (this.atHomeDoor()) {
         if (this.heat > 0) this.gameState.toast('PERCA A POLÍCIA ANTES DE ENTRAR EM CASA', '#ff8a3d');
@@ -408,12 +408,12 @@ export abstract class LoopRuntime {
         return true;
       }
     }
-    if (this.teleporting() && event.code !== 'Escape' && event.code !== 'KeyR') return true;
+    if (this.teleporting() && code !== 'Escape' && code !== 'KeyR') return true;
     const challenge = this.challenges.screen() !== 'closed' ? this.challenges : this.circuit.screen() !== 'closed' ? this.circuit : null;
-    const cameraKey = /^Digit[1-5]$/.test(event.code);
+    const cameraKey = /^Digit[1-5]$/.test(code);
     if (challenge) return challenge.screen() !== 'drive' || !cameraKey;
     if (cameraKey && this.state !== 'PLAYING') return true;
-    if (event.code === 'KeyJ' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (code === 'KeyJ' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if (!event.repeat && this.streetInputAllowed() && !this.onFoot && this.player.type === 'bus') {
         if (this.runs.idAtual) this.busDriver.toggle();
         else this.gameState.toast('ENTRE NA SUA CONTA PARA TRABALHAR NA LINHA');
@@ -422,12 +422,12 @@ export abstract class LoopRuntime {
     }
     if (this.garage.isGarageAppOpen()) return true;
     if (this.garage.isCardexOpen()) {
-      if (event.code === 'KeyB' && !event.repeat) this.garage.closeCardex();
+      if (code === 'KeyB' && !event.repeat) this.garage.closeCardex();
       return true;
     }
-    if (event.code !== 'KeyB' && event.code !== 'KeyF') return false;
+    if (code !== 'KeyB' && code !== 'KeyF') return false;
     if (!event.repeat) {
-      if (event.code === 'KeyF') this.toggleCollectiblePicking();
+      if (code === 'KeyF') this.toggleCollectiblePicking();
       else this.openAlbum();
     }
     return true;

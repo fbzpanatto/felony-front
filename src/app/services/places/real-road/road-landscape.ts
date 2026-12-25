@@ -207,6 +207,7 @@ export function* roadLandscapeSteps(road: RealRoad, rect: RoadRect,
   for (const [key, { geometry, material, matrices, colors }] of batches) {
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     if (serraRoot && key === 'guard-post' && material instanceof THREE.MeshStandardMaterial) {
+      mesh.name = key;
       serraPost(serraRoot, mesh, material);
     }
     mesh.receiveShadow = true;

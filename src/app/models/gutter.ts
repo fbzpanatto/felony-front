@@ -3,6 +3,7 @@ import type { WheelContact } from './vehicle-physics';
 
 export const GUTTER = { width: .7, ramp: .22, depth: .08 } as const;
 const G = 9.81;
+const SLIDE = 2;
 
 export interface GutterHit {
   offset: number;
@@ -28,6 +29,8 @@ export class GutterContact {
     this.cooldown = Math.max(0, this.cooldown - dt);
     const sin = Math.sin(car.angle), cos = Math.cos(car.angle);
     const count = wheels.length;
+    // The nose leads a slide into the bend; a gripping car bends where the front wheels point.
+    const bend = Math.abs(car.lateral) > SLIDE ? -car.lateral : car.steer * Math.sign(car.speed);
     for (let i = 0; i < count; i++) {
       const {x,z,r} = wheels[i];
       const hit = this.hit;
@@ -49,17 +52,20 @@ export class GutterContact {
       this.drops[i] = drop;
       this.rates[i] = drop < depth ? rate : 0;
       const spring = car.suspension?.corners[i]?.wheel;
+      const outer = bend * across < 0;
+      if (spring) spring.steady = outer;
       if (car.suspension?.contactDriven && spring && !spring.normalForce) continue;
       const transfer = Math.min(.65, Math.abs(car.speed*car.speed*Math.tan(car.steer)/car.wheelbase)/G*.38);
       const load = (1 - Math.sign(x*car.steer)*transfer)/count;
       if (drop < depth) {
-        if (!car.suspension?.contactDriven) this.grip -= load;
+        if (!outer && !car.suspension?.contactDriven) this.grip -= load;
         continue;
       }
       const slope = run > 0 && run < GUTTER.ramp ? Math.sign(GUTTER.width/2-hit.offset)*GUTTER.depth/GUTTER.ramp : 0;
       const crossSpeed = car.vel.x*hit.nx + car.vel.y*hit.nz;
       const impact = Math.max(0, rate - (depth-last)/dt - G*dt);
       if (!this.cooldown && impact > .22) this.impact = Math.max(this.impact, Math.min(1, impact/2.5));
+      if (outer) continue;
       const damping = Math.min(Math.abs(crossSpeed)/dt, impact/dt*Math.abs(slope), 2*G);
       const reaction = load * (G*slope - Math.sign(crossSpeed)*damping);
       this.lateral += reaction*across;

@@ -17,6 +17,6 @@
         <p class="progress-detail">{{ percent() === null ? 'PREPARANDO SUA PRÓXIMA VOLTA' : 'PROGRESSO DA ETAPA · VEÍCULOS' }}</p>
       }
     </div>
-    <footer class="tip"><kbd>Shift</kbd><p>Dica: pressione Shift enquanto acelera para usar o nitro.</p></footer>
+    <footer class="tip"><kbd>{{ controls.keyOf('nitro') }}</kbd><p>Dica: pressione {{ controls.keyOf('nitro') }} enquanto acelera para usar o nitro.</p></footer>
   </div>
 </section>

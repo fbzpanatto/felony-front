@@ -53,6 +53,10 @@ export class Attempt {
     this.furthest = along;
   }
 
+  abort(reason: string): void {
+    if (!this.result) this.finish(reason);
+  }
+
   private finish(reason: string): void {
     this.result = { value: this.points, stars: reason ? 0 : stars(this.course, this.points), reason };
   }

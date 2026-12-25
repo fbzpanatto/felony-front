@@ -2,9 +2,11 @@ import { signal } from '@angular/core';
 import * as T from 'three';
 import { VEHICLE_SPECS } from '../../models/constants';
 import { VehicleType } from '../../models/types';
+import { PAINT } from '../../models/vehicle-paints';
 import { BatchCuller } from '../city/batch-cull';
 import { PostProcessingService } from '../post-processing.service';
-import { engineDial } from '../powertrain.service';
+import { dashInView, dashReadings, engineDial } from '../powertrain.service';
+import { ART } from '../vehicles/cockpit/bavarian-art';
 import { cabinOf } from '../vehicles/cockpit/cabins';
 import { CameraRig } from './camera-rig';
 import { CockpitCamera } from './cockpit-camera';
@@ -13,7 +15,7 @@ import { HoodCar } from './hood-camera';
 
 const TRIANGLE_CAP = 30_000;
 
-function glbCar(type: VehicleType): HoodCar & { type: VehicleType; steer: number } {
+function glbCar(type: VehicleType): HoodCar & { type: VehicleType; steer: number; color: number } {
   const spec = VEHICLE_SPECS[type];
   const mesh = new T.Group(), chassisPivot = new T.Group(), body = new T.Group();
   const shell = new T.Mesh(new T.BoxGeometry(spec.wid, spec.hgt, spec.len)), glass = new T.Mesh(new T.PlaneGeometry());
@@ -24,7 +26,7 @@ function glbCar(type: VehicleType): HoodCar & { type: VehicleType; steer: number
   body.add(shell, glass);
   chassisPivot.add(body);
   mesh.add(chassisPivot);
-  return { mesh, body, chassisPivot, spec, type, steer: 0 };
+  return { mesh, body, chassisPivot, spec, type, steer: 0, color: PAINT.red };
 }
 
 class Rig extends CameraRig {
@@ -48,7 +50,10 @@ const glassOf = (car: HoodCar) => car.body.getObjectByName('glb_glass')!;
 const drawn = (car: HoodCar) => glassOf(car).layers.test(new T.PerspectiveCamera().layers);
 
 describe('Cockpit view on key 5', () => {
+  afterEach(() => dashInView.set(false));
+
   const cabin = cabinOf('bavarian')!;
+  const turn = (part: string) => cabin.root.getObjectByName(part)!.rotation.z;
 
   it('sits the driver in the cabin and gives the car back on every way out', () => {
     const rig = new Rig(), car = glbCar('bavarian');
@@ -64,6 +69,7 @@ describe('Cockpit view on key 5', () => {
     expect(car.body.children.length).toBe(parts);
     expect(car.mesh.worldToLocal(camera.position.clone()).distanceTo(cabin.eye)).toBeLessThan(1e-4);
     expect(playerShine.value).toBe(HOOD_SHINE);
+    expect(dashInView()).toBeTrue();
 
     const outside = (step: () => void) => {
       rig.setDriveCamera(4);
@@ -71,6 +77,7 @@ describe('Cockpit view on key 5', () => {
       expect(inside()).toBeTrue();
       step();
       expect(cabin.root.parent).toBeNull();
+      expect(dashInView()).toBeFalse();
       expect(drawn(car)).toBeTrue();
       expect(car.body.children.every(part => part.renderOrder === 0)).toBeTrue();
     };
@@ -97,14 +104,63 @@ describe('Cockpit view on key 5', () => {
     engineDial.rpm = 0;
     rig.setDriveCamera(4);
     for (let i = 0; i < 60; i++) rig.frame(car);
-    const [speed, revs] = [cabin.speedNeedle.rotation.z, cabin.revNeedle.rotation.z];
+    const [speed, revs] = [turn('speedNeedle'), turn('revNeedle')];
     car.steer = 0.4;
     engineDial.rpm = 6000;
     for (let i = 0; i < 60; i++) rig.frame(car, false, 40);
-    expect(cabin.wheel.rotation.z).toBeGreaterThan(1);
-    expect(cabin.speedNeedle.rotation.z).toBeLessThan(speed - 0.5);
-    expect(cabin.revNeedle.rotation.z).toBeLessThan(revs - 0.5);
+    expect(turn('wheel')).toBeGreaterThan(1);
+    expect(turn('speedNeedle')).toBeLessThan(speed - 0.5);
+    expect(turn('revNeedle')).toBeLessThan(revs - 0.5);
     engineDial.rpm = 0;
+  });
+
+  it('cracks the glass and lights the warning with the damage, and clears both after the repair', () => {
+    const rig = new Rig(), car = glbCar('bavarian'), part = (name: string) => cabin.root.getObjectByName(name) as T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
+    const drawnAt = (health: number) => {
+      dashReadings.health = health;
+      rig.frame(car);
+      return [part('cracks').visible, part('warning').visible, part('cracks').material.map!.version] as const;
+    };
+    rig.setDriveCamera(4);
+    const [cracked, warned, whole] = drawnAt(1);
+    expect([cracked, warned]).toEqual([false, false]);
+    expect(drawnAt(0.6)).toEqual([true, false, whole + 1]);
+    expect(drawnAt(0.55)).toEqual([true, false, whole + 1]);
+    expect(drawnAt(0.2)).toEqual([true, true, whole + 2]);
+    expect(drawnAt(1).slice(0, 2)).toEqual([false, false]);
+  });
+
+  it('rattles the cabin around a still eye after a blow', () => {
+    class Hit extends Rig {
+      blow = 0;
+      protected override get shaking(): number { return this.blow; }
+    }
+    const rig = new Hit(), car = glbCar('bavarian');
+    rig.setDriveCamera(4);
+    const eye = rig.frame(car).position.clone(), rest = cabin.root.position.clone();
+    rig.blow = 1.5;
+    expect(rig.frame(car).position.distanceTo(eye)).toBeLessThan(1e-6);
+    expect(cabin.root.position.distanceTo(rest)).toBeGreaterThan(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? -1 : 1e-4);
+    rig.blow = 0;
+    rig.frame(car);
+    expect(cabin.root.position.distanceTo(rest)).toBeLessThan(1e-6);
+  });
+
+  it('repaints the inside once when the car changes colour', () => {
+    const rig = new Rig(), car = glbCar('bavarian'), sheets = new Set<T.CanvasTexture>();
+    cabin.root.traverse(part => {
+      if (part instanceof T.Mesh && part.material instanceof T.MeshLambertMaterial) sheets.add(part.material.map as T.CanvasTexture);
+    });
+    const [sheet] = sheets, body = () => [...sheet.image.getContext('2d')!.getImageData(ART.body[0] + 5, ART.body[1] + 5, 1, 1).data];
+    rig.setDriveCamera(4);
+    rig.frame(car);
+    const [red, version] = [body(), sheet.version];
+    rig.frame(car);
+    expect(sheet.version).toBe(version);
+    expect(red[0]).toBeGreaterThan(red[2] + 100);
+    car.color = PAINT.blue;
+    rig.frame(car);
+    expect(body()[2]).toBeGreaterThan(body()[0] + 100);
   });
 
   it('is drawn after the car and the opened deck, and before the world it hides', () => {

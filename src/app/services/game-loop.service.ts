@@ -20,6 +20,7 @@ import { updateNeon } from './vehicles/neon';
 import { updateHydraulics } from './vehicles/hydraulics';
 import { GameSession } from './game/game-session';
 import { gamepad, type PadPort } from './game/gamepad';
+import { mouseButtons } from './game/mouse-buttons';
 import { confirmFocus, moveFocus, sendKey } from './game/gamepad-menu';
 
 const NEAREST_COP_RANGE = 70;
@@ -130,6 +131,7 @@ export class GameLoopService extends GameSession {
     const play = challenge ? driving : this.streetInputAllowed();
     gamepad.poll(navigator.getGamepads?.() ?? [], !focused ? 'off' : play ? 'play' : 'menu', driving, dt, this.padPort);
     document.documentElement.classList.toggle('gamepad', gamepad.active);
+    mouseButtons.setEnabled(focused && play && !this.collectibles.picking());
     const range = this.controls.mouseRange();
     const pointer = focused && (challenge ? challenge.screen() === 'drive' && !!range
       : this.streetInputAllowed() && !this.collectibles.picking() && !this.homeVisit.inside());

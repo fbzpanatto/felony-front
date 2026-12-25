@@ -408,6 +408,11 @@ export class ParticleFx {
     this._markLast.fill(NaN);
   }
 
+  /** How hard the last blows still shake the car. */
+  get shaking(): number {
+    return this.shake;
+  }
+
   addShake(v: number): void {
     this.shake = Math.min(2.4, this.shake + v);
   }

@@ -2,6 +2,7 @@ import { markWallImpact } from './wall-damage';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import type { Vehicle } from '../../models/vehicle';
+import type { WallSurface } from '../../models/vehicle-wall-response';
 import type { CityService } from '../city.service';
 import { placeRoadCollide, sweepRoad, type RoadBarrier } from './place-support';
 import { streetOverpassCollide } from './street-overpass-support';
@@ -13,18 +14,18 @@ export type WorldHitCity = Pick<CityService, 'collideBuildings' | 'collideSignal
 export const WALL_IMPACT_MIN = 2.0;
 export const FATAL_IMPACT = 38;
 
-export function roadImpact(rails: RoadBarrier) {
+export function roadImpact(rails: RoadBarrier, surface?: WallSurface) {
   const contact = new WallContact();
   const normal = new THREE.Vector2();
   return (car: Vehicle, oldX: number, oldZ: number, oldAngle: number): number => {
     contact.reset(car);
     if (!sweepRoad(car, rails, normal, oldX, oldZ, oldAngle, contact)) return 0;
-    return resolveWallImpact(car, contact, CONFIG.FIXED_DT);
+    return resolveWallImpact(car, contact, CONFIG.FIXED_DT, true, surface);
   };
 }
 
-function resolveWallImpact(v: Vehicle, contact: WallContact, dt: number, damage = true): number {
-  const impact = contact.resolve(v, dt);
+function resolveWallImpact(v: Vehicle, contact: WallContact, dt: number, damage = true, surface?: WallSurface): number {
+  const impact = contact.resolve(v, dt, surface);
   if (!damage) return impact;
   if (impact <= WALL_IMPACT_MIN) return impact;
   if (impact > FATAL_IMPACT) {

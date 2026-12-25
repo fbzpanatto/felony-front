@@ -17,9 +17,10 @@ import { DriftGhost } from './drift-ghost';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
 import { DriftRun, encodeKeys } from './drift-run';
 import { DriftRanking } from './drift-ranking';
-import { RallySectors } from './rally-sectors';
+import { Sectors, ghostSplits } from './sectors';
 import { integrity } from '../game/integrity';
 import { playerWallEffects } from '../game/player-wall-effects';
+import { RailCrash } from './mountain/rail-crash';
 import { forestAssets, mountainAssets, type ForestAssets } from '../places/campos-town/forest-assets';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import * as THREE from 'three';
@@ -75,7 +76,8 @@ export class ChallengeService {
   private readonly tyres = inject(TyreContactService);
   readonly ghost = inject(DriftGhost);
   readonly ranking = inject(DriftRanking);
-  readonly sectors = inject(RallySectors);
+  readonly sectors = inject(Sectors);
+  private readonly rail = new RailCrash();
   private readonly budget = () => this.catalog.rules?.garage.maxPfPerVehicle ?? 100;
   private readonly driftSetup = new DriftSetup(this.budget);
   private readonly rallySetup = new DriftSetup(this.budget, rallyCars);
@@ -218,7 +220,7 @@ export class ChallengeService {
     this.run = new DriftRun(this.stage.route, id, this.vehicleSpec(), this.settings.keyboardThrottle(), livery, runSurface(this.track()), this.tyres);
     const { car } = this.run;
     this.ranking.start({ track: this.track(), direction: this.direction(), carId: id }, this.setup.levels(), this.run);
-    if (this.run.rally) this.sectors.start(route);
+    this.sectors.start({ track: this.track(), direction: this.direction() }, (track, ms) => ghostSplits(route, track, ms));
     this.timeMs.set(0);
     this.roadHud.set(this.stage.route.telemetry(...route.start));
     this.factory.createMesh(car, this.graphics.scene);
@@ -267,6 +269,7 @@ export class ChallengeService {
   }
 
   private clearCar(): void {
+    this.rail.reset();
     this.ghost.detach();
     this.spectators?.detach();
     if (this.effects.trail) this.audio.stopRoadSounds();
@@ -348,9 +351,8 @@ export class ChallengeService {
           continue;
         }
         const key = encodeKeys(this.keys, run.throttle.manual, mouseSteering.drive(gamepad.drive));
-        const gate = attempt.gate;
         run.tick(key);
-        if (run.rally) this.sectors.tick(run, gate);
+        if (this.sectors.run(run)) this.audio.blip('checkpoint');
         if (run.rally?.snap) {
           this.audio.tapeSnap(run.rally.snap, run.rally.snapSide);
           if (!this.reducedMotion.matches) this.graphics.addShake(.06 * run.rally.snap);
@@ -365,7 +367,8 @@ export class ChallengeService {
         this.graphics.fxY = car.roadY;
         this.graphics.driftMarks(car, this.wheelSurface);
         car.drawEffects(this.graphics);
-        playerWallEffects(car, run.impact, this.graphics, this.audio);
+        playerWallEffects(car, run.impact, this.graphics, this.audio, !!run.rally);
+        if (!run.rally) this.rail.hit(run, this.stage.mesh, this.stage.route, this.graphics, this.audio);
       }
       this.timeMs.set(run.timeMs);
       this.boost.set(controls.boost);
@@ -388,7 +391,7 @@ export class ChallengeService {
       this.averageDriftSpeed.set(score.averageDriftSpeed);
       if (this.gate !== attempt.gate) this.showGates(attempt.gate);
       this.gate = attempt.gate;
-      if (attempt.result) {
+      if (attempt.result && !this.rail.falling(run, dt, this.graphics, this.audio)) {
         this.driftCredit.set(score.driftPoints);
         this.speedCredit.set(score.speedPoints);
         this.timeCredit.set(score.timePoints);
@@ -405,8 +408,9 @@ export class ChallengeService {
       state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.powertrain, attempt.time);
       this.audio.update(dt, state);
     }
-    const driving = this.screen() === 'drive' && !document.hidden;
+    const driving = this.screen() === 'drive' && !document.hidden && !run.fall;
     car.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, dt);
+    this.rail.place(car);
     this.effects.draw(dt, driving);
     this.effects.sound(this.audio, driving);
     if (headlamps !== undefined) {
@@ -424,7 +428,9 @@ export class ChallengeService {
     this.stage.advanceWind?.(dt);
     this.graphics.updateFx(dt);
     if (controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
-    this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, car.roadY, false, car);
+    if (!this.rail.watch(this.graphics, dt, car)) {
+      this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, car.roadY, false, car);
+    }
     const trail = this.effects.trail;
     if (trail instanceof FafeTrail && this.spectators) {
       const camera = this.graphics.activeCamera;

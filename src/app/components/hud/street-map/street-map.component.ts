@@ -1,3 +1,4 @@
+import { ControlsService } from '../../../services/game/controls.service';
 import type { BusDriver } from '../../../services/game/bus-driver';
 import { BUS_STOPS } from '../../../services/places/campos-town/bus-line';
 import { CAMPOS_TOP, TAUBATE } from '../../../models/world-descriptor';
@@ -29,6 +30,7 @@ const RIM = 0.94;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StreetMapComponent {
+  protected readonly controls = inject(ControlsService);
   readonly world = input.required<DriveWorld>();
   readonly bus = input<BusDriver>();
   protected readonly stops = computed(() => {

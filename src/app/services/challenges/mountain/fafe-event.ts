@@ -1,19 +1,15 @@
 import * as T from 'three';
-import { Structure, type XYZ } from '../circuit/circuit-structure';
+import { Structure } from '../circuit/circuit-structure';
 import type { RoadSection } from '../../places/real-road/real-road';
 import { FAFE_VERGE } from './fafe-contact';
 import { FafeTape } from './fafe-tape';
 import { spectatorZones } from './fafe-spectators';
 import { fafeLivery } from './fafe-livery';
 import type { MountainRoute } from './campos-route';
-import { sectorGates } from '../rally-sectors';
+import { at, sectorTile } from '../sector-boards';
 import { onChunkView } from '../../graphics/chunk-view-cull';
 
 const red = 0xe82338, white = 0xfff8df, navy = 0x122438, amber = 0xffba26;
-
-function at(s: RoadSection, transverse: number, h: number, forward = 0): XYZ {
-  return [s.p.x + s.tz * transverse + s.tx * forward, s.p.y + h, s.p.z - s.tx * transverse + s.tz * forward];
-}
 
 function gate(tile: T.Group, s: RoadSection, finish: boolean) {
   const frame = new Structure(), panel = new Structure();
@@ -55,23 +51,6 @@ function pennant(batch: Structure, s: RoadSection, d: number, base: number) {
   batch.face(a(.48,3.2),a(.72,2.93),a(.97,3.2),a(.72,3.47),0xffcc24);
 }
 
-function sectorBoards(poles: Structure, boards: Structure, route: MountainRoute, s: RoadSection, sector: number) {
-  for (const side of [-1,1]) {
-    const d = side * 7.9, low = 1.25, high = 2.3;
-    const a = (m: number, y: number, z = 0) => at(s, d + m, y, z);
-    for (const m of [-1.05,1.05]) {
-      const [x,,z] = a(m,0,.06);
-      const foot = Math.min(0, route.terrainHeight(x,z) - s.p.y) - .3;
-      poles.box(...a(m,(foot+high)/2,.06),.1,high-foot,.1,navy);
-    }
-    poles.face(a(1.4,low,.02),a(-1.4,low,.02),a(-1.4,high,.02),a(1.4,high,.02),navy);
-    poles.face(a(1.4,high),a(-1.4,high),a(-1.4,high+.13),a(1.4,high+.13),amber);
-    boards.face(a(1.4,low),a(-1.4,low),a(-1.4,high),a(1.4,high),0xffffff,(sector-1)/3,0,sector/3,.125);
-    const [x,,z] = at(s,side*9.8,0);
-    pennant(poles,s,side*9.8,route.terrainHeight(x,z)-s.p.y);
-  }
-}
-
 export function buildJumpBanks(route: MountainRoute) {
   const base = route.terrainHeight, jump = route.stage!.jump;
   route.terrainHeight = (x, z, near = route.sample(x,z)) => {
@@ -91,8 +70,6 @@ export function rallyTile(tile: T.Group, route: MountainRoute, spans: number[]) 
   const sections = route.sections, finish = sections.at(-1)!.meters;
   const zones = spectatorZones(route);
   const warnings = [stage.jump, stage.pereira, stage.confurco[0], stage.vila[0]];
-  const gates = route.course.gates;
-  const sectors = sectorGates(gates.length).slice(0,-1).map(gate => gates[gate]);
   let signs = false;
   for (const i of spans) {
     const s = sections[i], next = sections[i+1], m = s.meters;
@@ -120,12 +97,6 @@ export function rallyTile(tile: T.Group, route: MountainRoute, spans: number[]) 
         signs = true;
       }
     }
-    sectors.forEach(([x,z], n) => {
-      const reach = (x-s.p.x)*s.tx + (z-s.p.z)*s.tz;
-      if (Math.hypot(x-s.p.x,z-s.p.z) > 12 || reach < 0 || (x-next.p.x)*next.tx + (z-next.p.z)*next.tz >= 0) return;
-      sectorBoards(edge,banners,route,s,n+1);
-      signs = true;
-    });
     warnings.forEach((station,row) => {
       if (station - 74 < m || station - 74 >= next.meters) return;
       const d = -8.3, u = 1 - (row + 4)/8;
@@ -133,6 +104,10 @@ export function rallyTile(tile: T.Group, route: MountainRoute, spans: number[]) 
       banners.face(at(s,d+2.3,1.02),at(s,d-2.3,1.02),at(s,d-2.3,1.96),at(s,d+2.3,1.96),0xffffff,0,u+.002,1,u+.123);
       signs = true;
     });
+  }
+  for (const s of sectorTile(tile, route, spans, 4.6, route.terrainHeight)) for (const side of [-1,1]) {
+    const [x,,z] = at(s,side*9.8,0);
+    pennant(edge,s,side*9.8,route.terrainHeight(x,z)-s.p.y);
   }
   tape.attach(tile, edge, solid);
   if (signs) tile.add(banners.mesh(panels, 'Fafe · Sinalização'));

@@ -1,5 +1,5 @@
 import { clamp } from '../../models/utils';
-import type { ControlAction, PadKind, PadLayout } from './controls.service';
+import type { ControlAction, PadKind, ButtonLayout } from './controls.service';
 
 export interface PadDrive { steer: number; throttle: number; brake: number }
 /** `play` = driving buttons, `menu` = focus navigation, `off` = hands off. */
@@ -7,7 +7,7 @@ export type PadMode = 'play' | 'menu' | 'off';
 export interface PadPort {
   key(code: string, pressed: boolean): void;
   bindings(): Readonly<Record<ControlAction, string>>;
-  buttons(kind: PadKind): PadLayout;
+  buttons(kind: PadKind): ButtonLayout;
   look(yaw: number, pitch: number): void;
   recenter(): void;
   inCar(): boolean;

@@ -182,9 +182,16 @@ export const CONFIG = {
   WALL_FRICTION: 0.35,
   WALL_DRAG: 0.9,
   WALL_SLIDE: true,
-  WALL_GRAZE_KEEP: 0.9,
-  WALL_ALIGN: 8,
+  // hit: speed lost per m/s into the wall. slam: extra when the flank lands. keep: share of the slide always left.
+  WALL_SURFACES: {
+    solid: { hit: 0.35, slam: 1.5, soft: 5, scrape: 0.15, align: 8, keep: 0.4 },
+    bank: { hit: 0.9, slam: 1.5, soft: 3, scrape: 0.4, align: 5, keep: 0.3 },
+  },
   WALL_BRIDGE_GAP: 2.5,
+  // Metres per second straight into the rail; a new W-beam holds a pickup at about 11.7, an old serra one gives sooner.
+  RAIL_BREAK: 10,
+  RAIL_BREAK_TAIL: 15,
+  RAIL_DROP: 4,
   REPAIR_RATE: 55,
   PLAYER_HIT_CAP: 35,
   PLAYER_HIT_CAP_PCT: 0.25,

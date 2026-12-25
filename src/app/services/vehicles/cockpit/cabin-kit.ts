@@ -1,22 +1,51 @@
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bindSceneInk } from '../../graphics/anime-light';
-import { PartBin, loftSurface, makeMesh, roundCorners } from '../stylized/kit';
+import { panelTag } from '../../graphics/pixel-coat';
+import { dropDegenerate, loftSurface, makeMesh, roundCorners } from '../stylized/kit';
 import type { Pt, Pt3 } from '../stylized/types';
+import type { DashReadings } from '../../powertrain.service';
+import { brushTile } from './cabin-paint';
+
+/** A car seen in the mirrors, in the cabin's own space. */
+export interface RearCar {
+  readonly at: THREE.Vector3;
+  readonly paint: THREE.Color;
+  /** Light bar of the police at this instant. */
+  readonly siren?: THREE.Color;
+}
+
+/** What the car is doing, for the parts of the cabin that move. */
+export interface CabinFrame extends DashReadings {
+  readonly dt: number;
+  /** Road wheels, positive to the left (rad). */
+  readonly steer: number;
+  readonly kmh: number;
+  readonly rpm: number;
+  readonly redline: number;
+  /** As the gearbox counts: -1 reverse, 0 first; undefined when the car has no gearbox to show. */
+  readonly gear?: number;
+  /** Push felt by loose things, to the left and to the nose (m/s²). */
+  readonly side: number;
+  readonly push: number;
+  readonly heading: number;
+  /** 0 by day, 1 at night. */
+  readonly night: number;
+  /** 1 with the sun low in the sky. */
+  readonly sunset: number;
+  /** 0 in the countryside, 1 in the city. */
+  readonly place: number;
+  /** The farthest first. */
+  readonly behind: readonly RearCar[];
+}
 
 /** Built in the car's own space at rest: x to the driver's left, y up from the road, z to the nose. */
 export interface Cabin {
   readonly root: THREE.Group;
   readonly eye: THREE.Vector3;
-  /** Turns around its own z, which points at the driver. */
-  readonly wheel: THREE.Object3D;
-  readonly speedNeedle: THREE.Object3D;
-  readonly revNeedle: THREE.Object3D;
-  /** Full scale of each dial, in km/h and rpm. */
-  readonly speedMax: number;
-  readonly revMax: number;
-  readonly dials: THREE.MeshBasicMaterial;
-  readonly mirror: THREE.MeshBasicMaterial;
+  /** Repaints the parts that share the body colour. */
+  dress(color: number): void;
+  update(frame: CabinFrame): void;
 }
 
 /** The roof as the sun meets it: height, front edge, rear edge and half width (m). */
@@ -25,18 +54,66 @@ export type RoofPlate = readonly [number, number, number, number];
 const CREASE = 0.7;
 const SHADOW_CLEARANCE = 6;
 
+/** A rectangle of the painted sheet in pixels: x, y, width, height. */
+export type Rect = readonly [number, number, number, number];
+
+/** Size of the painted sheet. Its last pixels stay white for the parts that only take a colour. */
+export const SHEET = [2048, 1024] as const;
+const WHITE: Rect = [SHEET[0] - 6, SHEET[1] - 6, 0, 0];
+
+/** Collects the solid parts of a cabin into one mesh that shares one painted sheet. */
+export class CabinBin {
+  private readonly parts: THREE.BufferGeometry[] = [];
+
+  add(source: THREE.BufferGeometry, color: number): void {
+    this.put(source, WHITE, new THREE.Color(color));
+  }
+
+  /** `source` carries u and v from 0 to 1, with v running down the picture. */
+  paint(source: THREE.BufferGeometry, rect: Rect): void {
+    this.put(source, rect, new THREE.Color(1, 1, 1));
+  }
+
+  build(): THREE.BufferGeometry {
+    return dropDegenerate(mergeGeometries(this.parts, false));
+  }
+
+  private put(source: THREE.BufferGeometry, [x, y, w, h]: Rect, { r, g, b }: THREE.Color): void {
+    const geo = source.index ? source.toNonIndexed() : source;
+    const uv = geo.getAttribute('uv'), count = geo.getAttribute('position').count;
+    const place = new Float32Array(count * 2), color = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      place[i * 2] = (x + (uv ? uv.getX(i) : 0) * w) / SHEET[0];
+      place[i * 2 + 1] = 1 - (y + (uv ? uv.getY(i) : 0) * h) / SHEET[1];
+      color.set([r, g, b], i * 3);
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(place, 2));
+    geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    this.parts.push(geo);
+  }
+}
+
 export const cabinView = { value: new THREE.Matrix4() };
 
+/** Lamps outside the car that shine in through the glass: place in the cabin with the reach in w, and colour. */
+export const LAMPS = 4;
+export const cabinLamps = {
+  count: { value: 0 },
+  at: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) },
+  tint: { value: Array.from({ length: LAMPS }, () => new THREE.Color()) },
+};
+
 export function creased(geo: THREE.BufferGeometry, angle = CREASE): THREE.BufferGeometry {
-  geo.deleteAttribute('uv');
   geo.deleteAttribute('normal');
   return toCreasedNormals(geo, angle);
 }
 
 /** `at(u, v)` with u and v from 0 to 1. */
 export function sheet(cols: number, rows: number, at: (u: number, v: number) => Pt3): THREE.BufferGeometry {
-  return loftSurface(Array.from({ length: rows + 1 }, (_, j) =>
+  const geo = loftSurface(Array.from({ length: rows + 1 }, (_, j) =>
     Array.from({ length: cols + 1 }, (_, i) => at(i / cols, j / rows))));
+  const uv = Array.from({ length: (rows + 1) * (cols + 1) }, (_, k) => [k % (cols + 1) / cols, Math.floor(k / (cols + 1)) / rows]);
+  return geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv.flat(), 2));
 }
 
 export function pipe(points: readonly Pt3[], radius: number, steps: number, sides = 8): THREE.BufferGeometry {
@@ -88,7 +165,7 @@ export function paintDepth(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal'), color = geo.getAttribute('color');
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
-    const well = THREE.MathUtils.lerp(0.42, 1, THREE.MathUtils.smoothstep(y, 0.38, 0.88));
+    const well = THREE.MathUtils.lerp(0.62, 1, THREE.MathUtils.smoothstep(y, 0.38, 0.88));
     const shade = well * (0.86 + 0.14 * Math.abs(nor.getY(i)));
     color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade);
   }
@@ -96,35 +173,93 @@ export function paintDepth(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 /**
- * Sun comes in through the glass only: each fragment looks back at the sun and stays in shade behind the roof plate.
+ * Light comes in through the glass only: each fragment looks back at the sun and at the lamps outside, past the roof,
+ * the pillars and the belt line, so the patches slide over the dash as the car turns and as the lamps go by.
  * The shadow lookup starts above the car, so its own hull does not darken the cabin while trees and buildings still do.
+ * Brush strokes ride on each part, tight bends catch a painted light, and the alpha tag asks the anime pass for car ink.
  */
-export function cabinMaterial([height, front, rear, half]: RoofPlate): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.2 });
+export function cabinMaterial([height, front, rear, half]: RoofPlate, sheetMap: THREE.Texture): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial({ map: sheetMap, vertexColors: true, side: THREE.DoubleSide });
   material.name = 'cabin';
+  const limit = (at: number): string => `${(at - 0.02).toFixed(3)}, ${(at + 0.02).toFixed(3)}`;
   material.onBeforeCompile = shader => {
     shader.uniforms['cabinView'] = cabinView;
-    shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', `
+    shader.uniforms['brushMap'] = { value: brushTile() };
+    shader.uniforms['lampCount'] = cabinLamps.count;
+    shader.uniforms['lampAt'] = cabinLamps.at;
+    shader.uniforms['lampTint'] = cabinLamps.tint;
+    shader.vertexShader = 'varying vec3 vSpot;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vSpot = transformed;')
+      .replace('#include <shadowmap_vertex>', `
       #include <shadowmap_vertex>
       #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
         mat4 sunMap = directionalShadowMatrix[0];
         vDirectionalShadowCoord[0].z -= ${SHADOW_CLEARANCE}. * length(vec3(sunMap[0].z, sunMap[1].z, sunMap[2].z));
       #endif
     `);
-    shader.fragmentShader = 'uniform mat4 cabinView;\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', `
+    shader.fragmentShader = `
+      uniform mat4 cabinView; uniform sampler2D brushMap; varying vec3 vSpot;
+      uniform int lampCount; uniform vec4 lampAt[${LAMPS}]; uniform vec3 lampTint[${LAMPS}];
+      // Share of the light that finds a window on its way in along \`ray\`.
+      float throughGlass(vec3 from, vec3 ray, float ragged) {
+        vec3 wall = (sign(ray) * vec3(.74, 0., 1.17) + vec3(0., 0., -.31) - from) / (ray + vec3(1e-5));
+        float over = ray.y > .001 ? (${height.toFixed(3)} - from.y) / ray.y : 1e3;
+        float side = max(wall.x, 0.), end = max(wall.z, 0.);
+        float reach = min(over, min(side, end));
+        vec3 way = from + ray * reach + ragged;
+        float roof = step(over, reach) * smoothstep(${limit(rear)}, way.z) * (1. - smoothstep(${limit(front)}, way.z)) * (1. - smoothstep(${limit(half)}, abs(way.x)));
+        float belt = smoothstep(.945, .985, way.y);
+        float post = step(side, reach) * (1. - smoothstep(.05, .075, abs(way.z + .66)));
+        // Windscreen pillar on the side the light comes from, then the mirror.
+        float s = ray.x < 0. ? -1. : 1.;
+        vec3 foot = vec3(.715, .96, .6) - vec3(from.x * s, from.yz), beam = vec3(ray.x * s, ray.yz), across = cross(beam, vec3(-.27, .545, -.795));
+        float pillar = (1. - smoothstep(.034, .05, abs(dot(foot, across)) / length(across))) * step(0., dot(cross(foot, vec3(-.27, .545, -.795)), across));
+        vec3 glass = vec3(0., 1.272, .12) - from;
+        float away = max(0., dot(glass, ray));
+        vec3 miss = (glass - ray * away) * vec3(1., 2.6, 2.6);
+        float mirror = 1. - smoothstep(.11, .14, length(miss));
+        return (1. - roof) * belt * (1. - post) * (1. - pillar) * (1. - mirror);
+      }
+    ` + shader.fragmentShader
+      .replace('#include <color_fragment>', `
+      #include <color_fragment>
+      vec2 dab = vec2(vSpot.x + vSpot.z * .7, vSpot.y + vSpot.z * .35 - vSpot.x * .2);
+      float brush = texture2D(brushMap, dab * 1.7).r + .6 * texture2D(brushMap, dab * 5.3 + .37).r - .8;
+      diffuseColor.rgb *= 1. + .8 * brush;
+    `)
+      .replace('#include <lights_fragment_end>', `
+      vec3 seat = (cabinView * vec4(-vViewPosition, 1.)).xyz;
       #if NUM_DIR_LIGHTS > 0
-        vec3 seat = (cabinView * vec4(-vViewPosition, 1.)).xyz;
-        vec3 toSun = mat3(cabinView) * directionalLights[0].direction;
-        float reach = (${height.toFixed(3)} - seat.y) / max(toSun.y, .02);
-        vec2 exit = seat.xz + toSun.xz * reach;
-        float roof = smoothstep(${(rear - 0.02).toFixed(3)}, ${(rear + 0.02).toFixed(3)}, exit.y)
-          * (1. - smoothstep(${(front - 0.02).toFixed(3)}, ${(front + 0.02).toFixed(3)}, exit.y))
-          * (1. - smoothstep(${(half - 0.02).toFixed(3)}, ${(half + 0.02).toFixed(3)}, abs(exit.x)));
-        float open = 1. - roof;
-        reflectedLight.directDiffuse *= open;
-        reflectedLight.directSpecular *= open;
+        float faced = dot(geometryNormal, directLight.direction);
+        if (faced > 0.) {
+          // A high sun would only light the sills, so it is lowered until its patches reach the dash.
+          vec3 toSun = mat3(cabinView) * directionalLights[0].direction;
+          toSun.y = min(toSun.y, .75 * length(toSun.xz) + .12);
+          // The nap of dark suede and paint catches some of the sun's own colour.
+          reflectedLight.directDiffuse = (reflectedLight.directDiffuse * 2.4 + .05 * faced * directLight.color) * throughGlass(seat, normalize(toSun), brush * .1);
+        }
       #endif
       #include <lights_fragment_end>
+      // Daylight bounced off the road and the seats, and a painted pool of sky under the windscreen.
+      float up = dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz);
+      float pool = smoothstep(.36, .44, seat.z + brush * .5) * smoothstep(.55, .8, up);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.25, .245, .235) * (.8 + .3 * up + 1.1 * pool) * (1. - .93 * inkNight);
+      for (int i = 0; i < ${LAMPS}; i++) {
+        if (i >= lampCount) break;
+        vec3 away = lampAt[i].xyz - seat;
+        float gap = length(away);
+        vec3 ray = away / gap;
+        float facing = .06 + .94 * max(0., dot(normal, ray * mat3(cabinView)));
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * lampTint[i] * facing * throughGlass(seat, ray, brush * .06) * max(0., 1. - gap / lampAt[i].w);
+      }
+    `)
+      .replace('#include <opaque_fragment>', `
+      vec3 stepX = dFdx(vViewPosition), stepY = dFdy(vViewPosition);
+      float bend = -(dot(dFdx(normal), stepX) + dot(dFdy(normal), stepY)) / max(1e-9, dot(stepX, stepX) + dot(stepY, stepY));
+      float lip = smoothstep(60., 170., bend) * (.35 + .65 * max(0., up));
+      outgoingLight += lip * (outgoingLight * 1.5 + vec3(.03, .045, .07) * (1. - .8 * inkNight));
+      #include <opaque_fragment>
+      if (inkActive) gl_FragColor.a = ${panelTag}.;
     `);
     bindSceneInk(shader);
   };
@@ -151,6 +286,6 @@ export function openDeck(y: number, half: number, front: number, rear: number): 
   return plane;
 }
 
-export function solid(bin: PartBin, material: THREE.Material): THREE.Mesh {
+export function solid(bin: CabinBin, material: THREE.Material): THREE.Mesh {
   return makeMesh(paintDepth(bin.build()), material, false, true);
 }

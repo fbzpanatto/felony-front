@@ -17,6 +17,7 @@ export const buttons = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123
   + String.fromCharCode(...Array.from({ length: 192 }, (_, i) => 0x100 + i));
 export type RunRoute = Pick<MountainRoute, 'course' | 'collide'> & {
   support(car: Vehicle): void;
+  breaksRail?(car: Vehicle, impact: number): boolean;
   createContact?(car: Vehicle, tyres?: TyrePhysics): TyreContact;
   createRallyContact?(car: Vehicle, tyres?: TyrePhysics): FafeContact;
 };
@@ -67,6 +68,8 @@ export class DriftRun {
   private readonly settings = { keyboardThrottle: () => this.throttle };
   ticks = 0;
   impact = 0;
+  /** Velocity the car carried through a broken rail; the run is over. */
+  fall?: { x: number; z: number };
   readonly flight: JumpFlight;
   readonly contact?: TyreContact;
   readonly rally?: FafeContact;
@@ -120,7 +123,12 @@ export class DriftRun {
     this.tyres.step(this, dt, this.gravelScale);
     controls.engage(dt, car);
     const distance = car.step(dt, flight.controls(controls.input), true, flight.airborne ? 0 : this.contact?.grade ?? car.roadGrade, this.adapter);
+    const x = car.vel.x, z = car.vel.y;
     this.impact = route.collide(car, oldX, oldZ, oldAngle);
+    if (route.breaksRail?.(car, this.impact)) {
+      this.fall = { x, z };
+      this.attempt.abort('Você caiu no vale.');
+    }
     car.pos.set(replayPrecision(car.pos.x), replayPrecision(car.pos.y));
     car.angle = replayPrecision(car.angle);
     car.vel.set(replayPrecision(car.vel.x), replayPrecision(car.vel.y));

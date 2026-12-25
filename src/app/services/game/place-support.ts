@@ -33,6 +33,11 @@ function roadAt(x: number, z: number): PlaceRoad | null {
   return source?.roadAt(x, z) ?? null;
 }
 
+/** Layered places answer probes for the last height given to them: another car's, unless the caller sets its own. */
+export function levelProbes(v: Vehicle): void {
+  roadAt(v.pos.x, v.pos.y)?.atHeight?.(v.roadY);
+}
+
 function coveredRoad(x: number, z: number): PlaceRoad | null {
   const road = roadAt(x, z);
   return road?.covers(x, z) ? road : null;

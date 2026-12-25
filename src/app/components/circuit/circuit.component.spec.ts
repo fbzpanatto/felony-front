@@ -10,6 +10,7 @@ import { AuthService } from '../../services/auth.service';
 import { CarIconService } from '../../services/car-icon.service';
 import { CatalogService } from '../../services/catalog.service';
 import { loadCircuit } from '../../services/challenges/circuit/circuit-pack';
+import type { RoomView } from '../../services/challenges/circuit/race-room.service';
 import { DriftSetup } from '../../services/challenges/drift-setup';
 import { GameStateService } from '../../services/game-state.service';
 import { GraphicsService } from '../../services/graphics.service';
@@ -19,15 +20,18 @@ import { CircuitComponent } from './circuit.component';
 describe('Circuit menu', () => {
   beforeAll(async () => { await loadCircuit(); });
 
-  function menu() {
+  function menu(loggedIn = false) {
     const leaders = jasmine.createSpy('leaders').and.returnValue(of([
       { username: 'Pilot', carId: 'superbike', timeMs: 140167 },
     ]));
+    const rooms = jasmine.createSpy('rooms').and.returnValue(of({ mine: 'QWERT', rooms: [
+      { code: 'ASDFG', host: 'Caio', laps: 10, players: 4, racing: true },
+    ] }));
     const getIcon = jasmine.createSpy('getIcon').and.returnValue('data:,');
     TestBed.configureTestingModule({ imports: [CircuitComponent], providers: [
       provideExperimentalZonelessChangeDetection(),
-      { provide: AuthService, useValue: { autenticado: signal(false) } },
-      { provide: DriftApiService, useValue: { leaders } },
+      { provide: AuthService, useValue: { autenticado: signal(loggedIn) } },
+      { provide: DriftApiService, useValue: { leaders, rooms } },
       { provide: CatalogService, useValue: { specDe: (id: VehicleType) => VEHICLE_SPECS[id] } },
       { provide: CarIconService, useValue: { iconRendered: signal(0), getIcon } },
       { provide: GraphicsService, useValue: { mountainCameraExperiment: signal(false) } },
@@ -45,7 +49,7 @@ describe('Circuit menu', () => {
       select.dispatchEvent(new Event('change'));
       fixture.detectChanges();
     };
-    return { fixture, game, panel, choose, leaders, getIcon };
+    return { fixture, game, panel, choose, leaders, rooms, getIcon };
   }
 
   it('exposes the measured course, altitude and the same PF limits as Drift', () => {
@@ -109,6 +113,64 @@ describe('Circuit menu', () => {
     expect(press(true, 'KeyB')).toBeFalse();
     expect(press(false, 'Space')).toBeTrue();
     game['run'] = undefined;
+  });
+
+  it('shows the room to the host and to a guest, and the table after the race', () => {
+    const { fixture, game, panel } = menu();
+    game.mode.set('online');
+    fixture.detectChanges();
+    expect(panel.querySelector('app-circuit-room')!.textContent).toContain('Entre na sua conta para correr online.');
+    expect(panel.querySelector('.primary')).toBeNull();
+    const players = ['Ana', 'Bia'].map((name, seat) => ({ seat, name, carId: 'bavarian', ready: false, away: false }));
+    const room = { you: 0, host: 0, code: 'ABCDE', laps: 5, listed: true, players, race: null };
+    const show = (patch: Partial<RoomView>) => {
+      game.online.room.set({ ...room, ...patch });
+      fixture.detectChanges();
+      return panel.querySelector<HTMLButtonElement>('.primary')!;
+    };
+    expect(show({}).disabled).toBeTrue();
+    expect(panel.querySelector('.laps [aria-pressed=true]')!.textContent).toBe('5');
+    expect(show({ players: players.map(player => ({ ...player, ready: true })) }).textContent).toContain('Largar');
+    expect(show({ you: 1 }).textContent).toContain('Pronto');
+    expect(panel.querySelector<HTMLButtonElement>('.laps button')!.disabled).toBeTrue();
+
+    const racers = players.map(({ seat, name, carId }) => (
+      { seat, name, carId, slot: seat, laps: 5 - seat, time: 700_000 + seat, best: 140_000, invalid: seat, done: true, out: false }));
+    game.racing.set(true);
+    game.screen.set('result');
+    show({ you: 1, race: { greenAt: 1, total: 5, over: true, racers } });
+    const table: HTMLElement = fixture.nativeElement.querySelector('app-race-result');
+    expect(table.querySelector('h1')!.textContent).toBe('2º lugar');
+    expect(table.querySelector('tbody')!.textContent).toContain('11:40,000');
+    expect(table.querySelector('.me')!.textContent).toContain('+1 volta');
+  });
+
+  it('lists the open rooms until the player is in one, where the host may kick', async () => {
+    const { fixture, game, panel, rooms } = menu(true);
+    const join = spyOn(game.online, 'join'), kick = spyOn(game.online, 'kick');
+    game.mode.set('online');
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    expect(panel.querySelector('.rooms')!.textContent).toMatch(/Caio.*4\/8 · 10 voltas · em corrida/);
+    panel.querySelector<HTMLButtonElement>('.rooms button')!.click();
+    panel.querySelector<HTMLButtonElement>('.kept button')!.click();
+    expect(join.calls.allArgs().map(([code]) => code)).toEqual(['ASDFG', 'QWERT']);
+    const players = ['Ana', 'Bia'].map((name, seat) => ({ seat, name, carId: 'bavarian', ready: false, away: seat === 1 }));
+    const room = { you: 0, host: 0, code: 'ABCDE', laps: 5, listed: true, players, race: null };
+    game.online.room.set(room);
+    fixture.detectChanges();
+    expect(panel.querySelector('.rooms')).toBeNull();
+    const list = panel.querySelector('app-circuit-room ul')!;
+    expect(list.textContent).toContain('Sem conexão');
+    expect(list.querySelectorAll('button').length).toBe(1);
+    list.querySelector('button')!.click();
+    expect(kick).toHaveBeenCalledOnceWith(1);
+    game.online.room.set({ ...room, you: 1 });
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('app-circuit-room li button, .listed').length).toBe(0);
+    expect(rooms).toHaveBeenCalledTimes(1);
+    game.online.room.set(null);
   });
 
   it('keeps Superbike out of drift and rally', () => {

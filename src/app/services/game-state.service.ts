@@ -1,6 +1,7 @@
 import { integrity } from './game/integrity';
 import { Injectable, signal, computed } from '@angular/core';
 import { PoliceState } from '../models/types';
+import { perfEnable, perfIsOn } from '../models/perf-probe';
 import type { Throttle } from './challenges/drift-run';
 
 const KEYBOARD_THROTTLE = { linearity: 0, saturation: 100, steer: 0 } as const;
@@ -181,6 +182,7 @@ export class GameStateService {
   readonly thirdPersonMarker = signal(false);
   readonly gMeter = signal(localStorage.getItem('game_g_meter') !== '0');
   readonly speedBlur = signal(localStorage.getItem('game_speed_blur') !== '0');
+  readonly perfPanel = signal(perfIsOn());
   readonly manualGearbox = signal(localStorage.getItem('game_manual_gearbox') === '1');
   readonly padSteerLinearity = signal(Number(localStorage.getItem('game_pad_steer_linearity')) || 0);
   readonly gX = signal(0);
@@ -205,6 +207,13 @@ export class GameStateService {
     this.speedBlur.set(on);
     try { localStorage.setItem('game_speed_blur', on ? '1' : '0'); } catch {}
   }
+
+  public setPerfPanel(on: boolean): void {
+    this.perfPanel.set(on);
+    perfEnable(on);
+    try { localStorage.setItem('perf', on ? '1' : '0'); } catch {}
+  }
+
   public quality = signal('HIGH');
   
   public isGameOver = signal(false);

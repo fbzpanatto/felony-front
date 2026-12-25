@@ -4,7 +4,7 @@
       <h2 id="street-map-title">Mapa da cidade</h2>
       <span>Raio de 1 km</span>
     </div>
-    <button type="button" class="map-close" (click)="close()" aria-label="Fechar mapa">Fechar <kbd>M</kbd></button>
+    <button type="button" class="map-close" (click)="close()" aria-label="Fechar mapa">Fechar <kbd>{{ controls.keyOf('map') }}</kbd></button>
   </header>
 
   <div class="map-viewport">

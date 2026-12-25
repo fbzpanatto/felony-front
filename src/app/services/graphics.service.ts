@@ -92,6 +92,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   readonly batchCull = new BatchCuller();
   floatingOrigin = false;
 
+  protected override get shaking(): number { return this.fx.shaking; }
   private readonly fx = new ParticleFx({
     geo: this.geo,
     mat: this.mat,
@@ -217,6 +218,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       this.reflections.focus.copy(focus);
       this.reflections.service.update(services, focus);
       this.reflections.siren.update(police, focus, this.scene);
+      this.camHood?.look(this.scene, focus, dt, traffic, police, this.reflections.siren, incoming);
       if (subject) maskWheels(subject.wheels);
       this.contact.begin(this.scene);
       this.contact.add(subject, distance);

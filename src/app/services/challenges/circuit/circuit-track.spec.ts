@@ -1,5 +1,5 @@
 import { Vector2 } from 'three';
-import { CONFIG, VEHICLE_SPECS } from '../../../models/constants';
+import { VEHICLE_SPECS } from '../../../models/constants';
 import { factorySpec } from '../../api/vehicle-spec';
 import { challengeVehicleSpec } from '../challenge-vehicle';
 import { segment } from '../course';
@@ -7,7 +7,7 @@ import { driftBuild, empty } from '../drift-build';
 import { DriftRun, buttons } from '../drift-run';
 import { loadCircuit, surfaceAt, Ground, type CircuitPack } from './circuit-pack';
 import { circuitOrigin, circuitRoute } from './circuit-track';
-import { LapTimer } from './lap-timer';
+import { LapTimer, circuitTick, gridBox, launch } from './lap-timer';
 
 describe('Interlagos circuit', () => {
   let pack: CircuitPack;
@@ -92,6 +92,48 @@ describe('Interlagos circuit', () => {
     expect(grade).toBeLessThan(.16);
   });
 
+  function parked(lateral: number, turn: number, speed = 0) {
+    const route = circuitRoute(pack), { track } = route, i = 700;
+    const spec = challengeVehicleSpec(factorySpec('bavarian', VEHICLE_SPECS['bavarian']), driftBuild('bavarian', empty));
+    const run = new DriftRun(route, 'bavarian', spec, { linearity: 0, saturation: 100 }), { car } = run;
+    launch(route, run);
+    car.pos.set(...track.point(i, track.left[i] + lateral));
+    car.angle = Math.atan2(-track.nz[i], track.nx[i]) + turn;
+    car.speed = speed;
+    car.vel.set(Math.sin(car.angle) * speed, Math.cos(car.angle) * speed);
+    const timer = new LapTimer(pack.track.length, i * pack.track.step);
+    return { car, timer, step: () => circuitTick(route, run, timer, buttons[33]) };
+  }
+
+  it('parks eight cars on the painted boxes, nose behind the line', () => {
+    const route = circuitRoute(pack), { track } = route, { start, step, length } = pack.track;
+    for (let slot = 0; slot < 8; slot++) {
+      const { x, z } = gridBox(route, slot, 2.3), at = track.locate(x, z)!;
+      const station = (at.index + at.frac) * step, behind = start - (station > length / 2 ? station - length : station);
+      const gap = behind - 2.3 - 8 * (slot + 1);
+      expect(gap > .1 && gap < .5).withContext(`slot ${slot}, ${gap} m`).toBeTrue();
+      expect(at.outside).toBeLessThan(-2);
+      expect(Math.sign(at.lateral)).toBe(slot % 2 ? -1 : 1);
+    }
+  });
+
+  it('annuls a lap only with all four wheels off the asphalt, at any angle', () => {
+    for (const [lateral, turn, off] of [[0, 0, false], [.6, 0, false], [1.3, 0, true], [1.3, Math.PI / 3, false], [2.4, Math.PI / 3, true]] as const) {
+      const { timer, step } = parked(lateral, turn);
+      step();
+      expect(timer.invalid).withContext(lateral + ' m, ' + turn.toFixed(1) + ' rad').toBe(off);
+    }
+  });
+
+  it('brakes a car that left the track to the penalty speed, even with nitro', () => {
+    const { car, timer, step } = parked(1.5, 0, 30);
+    step();
+    expect(timer.penalty).toBe(5000);
+    for (let i = 0; i < 60; i++) step();
+    expect(car.speed).toBeGreaterThan(15);
+    expect(car.speed * 3.6).toBeLessThan(80.01);
+  });
+
   it('lets a careful lap finish inside the track limits', () => {
     const route = circuitRoute(pack), { track } = route, t = pack.track;
     const spec = challengeVehicleSpec(factorySpec('bavarian', VEHICLE_SPECS['bavarian']), driftBuild('bavarian', empty));
@@ -109,10 +151,8 @@ describe('Interlagos circuit', () => {
       const bend = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
       const target = bend > .5 ? 14 : bend > .25 ? 20 : 32;
       const mask = (car.speed < target ? 1 : car.speed > target + 3 ? 2 : 0) | (error > .03 ? 4 : error < -.03 ? 8 : 0);
-      run.tick(buttons[mask]);
+      circuitTick(route, run, timer, buttons[mask]);
       if (run.impact) walls++;
-      const now = track.locate(car.pos.x, car.pos.y);
-      timer.tick(CONFIG.FIXED_DT * 1000, now ? (now.index + now.frac) * t.step : null, now?.outside ?? Infinity);
     }
     expect(timer.done).toBeTrue();
     expect(timer.laps[0].valid).toBeTrue();

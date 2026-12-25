@@ -372,8 +372,8 @@ export class Vehicle {
     return this.physics.step(this, wheels, dt, ctl, isOnRoad, grade, adapter);
   }
 
-  public resolveWorldCollision(n: THREE.Vector2, dt: number = 1 / 60, slide: boolean = false): number {
-    return this.physics.resolveWorldCollision(this, n, dt, slide);
+  public resolveWorldCollision(n: THREE.Vector2, dt: number = 1 / 60, surface?: typeof CONFIG.WALL_SURFACES.solid): number {
+    return this.physics.resolveWorldCollision(this, n, dt, surface);
   }
 
   public respawn(): void {

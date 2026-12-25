@@ -4,12 +4,15 @@ import { DriveCamera } from './drive-camera';
 import type { MouseRange } from './mouse-steering';
 
 export type ControlAction = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro' | 'gearUp' | 'gearDown'
-  | 'foot' | 'horn' | 'limiter' | 'phone' | 'map' | 'neon' | 'pause' | 'restart' | 'respawn';
+  | 'foot' | 'horn' | 'limiter' | 'phone' | 'map' | 'neon' | 'pause' | 'restart' | 'respawn'
+  | 'hitch' | 'busLine' | 'album' | 'stickers' | 'camera' | 'camera1' | 'camera2' | 'camera3' | 'camera4' | 'camera5';
 
 export const CONTROL_DEFAULTS: Readonly<Record<ControlAction, string>> = {
   throttle: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', handbrake: 'Space', nitro: 'ShiftLeft',
   gearUp: 'KeyX', gearDown: 'KeyZ', foot: 'KeyE', horn: 'KeyH', limiter: 'KeyL', phone: 'KeyC', map: 'KeyM',
   neon: 'KeyN', pause: 'KeyP', restart: 'KeyR', respawn: 'KeyG',
+  hitch: 'KeyT', busLine: 'KeyJ', album: 'KeyB', stickers: 'KeyF', camera: 'KeyY',
+  camera1: 'Digit1', camera2: 'Digit2', camera3: 'Digit3', camera4: 'Digit4', camera5: 'Digit5',
 };
 
 export const CONTROL_LABELS: Readonly<Record<ControlAction, string>> = {
@@ -18,39 +21,68 @@ export const CONTROL_LABELS: Readonly<Record<ControlAction, string>> = {
   gearUp: 'Subir marcha (câmbio manual)', gearDown: 'Reduzir marcha (câmbio manual)', foot: 'Entrar / sair do veículo',
   horn: 'Buzina', limiter: 'Limitador de velocidade', phone: 'Celular e missões', map: 'Mapa', neon: 'Neon',
   pause: 'Pausar', restart: 'Reiniciar corrida', respawn: 'Marcar ponto de renascimento',
+  hitch: 'Engatar / soltar carreta', busLine: 'Pausar ou retomar a linha de ônibus em Capivari', album: 'Álbum', stickers: 'Colecionáveis',
+  camera: 'Alternar câmera nos desafios', camera1: 'Câmera isométrica', camera2: 'Câmera em perspectiva', camera3: 'Câmera em terceira pessoa',
+  camera4: 'Câmera no capô', camera5: 'Câmera dentro do carro',
 };
 
-/** Gamepad button index (standard layout) → action. Two buttons may share one action. */
-export type PadLayout = Readonly<Partial<Record<number, ControlAction>>>;
+/** Button index → action. Two buttons may share one action. */
+export type ButtonLayout = Readonly<Partial<Record<number, ControlAction>>>;
 export type PadKind = 'standard' | 'nintendo';
 
-const STANDARD_PAD: PadLayout = {
+const STANDARD_PAD: ButtonLayout = {
   0: 'handbrake', 1: 'horn', 2: 'nitro', 3: 'foot', 4: 'gearDown', 5: 'gearUp', 6: 'brake', 7: 'throttle', 9: 'pause', 12: 'phone', 13: 'map',
 };
 // Nintendo triggers are plain switches: they shift gears, and in a car the right stick is the pedals.
-export const PAD_DEFAULTS: Readonly<Record<PadKind, PadLayout>> = {
+export const PAD_DEFAULTS: Readonly<Record<PadKind, ButtonLayout>> = {
   standard: STANDARD_PAD,
   nintendo: { ...STANDARD_PAD, 4: 'handbrake', 5: 'nitro', 6: 'gearDown', 7: 'gearUp' },
 };
 
 // Keys owned by features that read the raw key and cannot be remapped.
-const RESERVED = new Set(['Escape', 'Tab', 'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Minus', 'Equal', 'KeyB', 'KeyF', 'KeyJ',
-  'KeyO', 'KeyT', 'KeyY', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftRight']);
+const RESERVED = new Set(['Escape', 'Tab', 'Digit0', 'Minus', 'Equal', 'KeyO',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftRight']);
+// The browser acts on these while driving: Ctrl+W closes the tab and Alt opens its menu.
+const BROWSER_KEY = /^(Control|Alt|Meta|F\d)/;
 const ACTIONS = Object.keys(CONTROL_DEFAULTS) as ControlAction[];
 const DEFAULT_CODES = new Set(Object.values(CONTROL_DEFAULTS));
 const BINDINGS_KEY = 'game_controls';
 const PAD_KEY = 'game_pad_buttons';
-export const PAD_BUTTON_COUNT = 17;
+const MOUSE_KEY = 'game_mouse_buttons';
+const PAD_BUTTON_COUNT = 17;
+const MOUSE_NAMES = ['Esquerdo', 'Meio (roda)', 'Direito', 'Lateral de trás', 'Lateral da frente'];
 
-function loadPad(): Record<PadKind, PadLayout> {
+function validLayout(layout: unknown, count: number): ButtonLayout | undefined {
+  if (!layout || typeof layout !== 'object') return undefined;
+  return Object.fromEntries(Object.entries(layout).filter(([button, action]) =>
+    Number(button) >= 0 && Number(button) < count && ACTIONS.includes(action as ControlAction)));
+}
+
+function loadMouse(): ButtonLayout {
+  try {
+    return validLayout(JSON.parse(localStorage.getItem(MOUSE_KEY) ?? 'null'), MOUSE_NAMES.length) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Moves `button` to `action`, handing its old button to the previous owner when there is one. */
+function assign(layout: ButtonLayout, action: ControlAction, button: number): ButtonLayout {
+  const next: Partial<Record<number, ControlAction>> = { ...layout };
+  const old = Object.keys(next).map(Number).filter(i => next[i] === action);
+  const owner = next[button];
+  for (const i of old) delete next[i];
+  if (owner && owner !== action && old.length) next[old[0]] = owner;
+  next[button] = action;
+  return next;
+}
+
+function loadPad(): Record<PadKind, ButtonLayout> {
   const out = { ...PAD_DEFAULTS };
   try {
     const saved = JSON.parse(localStorage.getItem(PAD_KEY) ?? 'null') as Partial<Record<PadKind, unknown>> | null;
     for (const kind of ['standard', 'nintendo'] as const) {
-      const layout = saved?.[kind];
-      if (!layout || typeof layout !== 'object') continue;
-      out[kind] = Object.fromEntries(Object.entries(layout).filter(([button, action]) =>
-        Number(button) >= 0 && Number(button) < PAD_BUTTON_COUNT && ACTIONS.includes(action as ControlAction)));
+      out[kind] = validLayout(saved?.[kind], PAD_BUTTON_COUNT) ?? out[kind];
     }
   } catch {}
   return out;
@@ -81,6 +113,7 @@ export class ControlsService {
   readonly bindings = signal<Readonly<Record<ControlAction, string>>>(loadBindings());
   private physical = this.lookup();
   readonly padLayouts = signal(loadPad());
+  readonly mouseLayout = signal(loadMouse());
   /** Kind of the pad in use, so settings show and remap the right layout. */
   readonly padKind = signal<PadKind>('standard');
 
@@ -90,14 +123,25 @@ export class ControlsService {
     this.mouseChanges.next(range);
   }
 
-  rebindPad(action: ControlAction, button: number, kind: PadKind): void {
-    const next: Partial<Record<number, ControlAction>> = { ...this.padLayouts()[kind] };
-    const old = Object.keys(next).map(Number).filter(i => next[i] === action);
-    const owner = next[button];
-    for (const i of old) delete next[i];
-    if (owner && owner !== action && old.length) next[old[0]] = owner;
-    next[button] = action;
+  /** Returns the action left without any button, if the change took its last one. */
+  rebindPad(action: ControlAction, button: number, kind: PadKind): ControlAction | undefined {
+    const owner = this.padLayouts()[kind][button];
+    const next = assign(this.padLayouts()[kind], action, button);
     this.savePad({ ...this.padLayouts(), [kind]: next });
+    return owner && !Object.values(next).includes(owner) ? owner : undefined;
+  }
+
+  /** The button an action already has clears it, giving the button back to the camera. */
+  rebindMouse(action: ControlAction, button: number): void {
+    const layout = this.mouseLayout();
+    if (layout[button] !== action) return this.saveMouse(assign(layout, action, button));
+    const { [button]: _, ...rest } = layout;
+    this.saveMouse(rest);
+  }
+
+  /** Label of the key bound to an action, for on-screen hints. */
+  keyOf(action: ControlAction): string {
+    return keyLabel(this.bindings()[action]);
   }
 
   /** Physical key → the default code the game logic listens for ('' when that default key was moved away). */
@@ -106,7 +150,7 @@ export class ControlsService {
   }
 
   canBind(code: string): boolean {
-    return !!code && !RESERVED.has(code);
+    return !!code && !RESERVED.has(code) && !BROWSER_KEY.test(code);
   }
 
   rebind(action: ControlAction, code: string): void {
@@ -122,9 +166,15 @@ export class ControlsService {
     this.setMouseRange(0);
     this.save({ ...CONTROL_DEFAULTS });
     this.savePad({ ...PAD_DEFAULTS });
+    this.saveMouse({});
   }
 
-  private savePad(next: Record<PadKind, PadLayout>): void {
+  private saveMouse(next: ButtonLayout): void {
+    this.mouseLayout.set(next);
+    try { localStorage.setItem(MOUSE_KEY, JSON.stringify(next)); } catch {}
+  }
+
+  private savePad(next: Record<PadKind, ButtonLayout>): void {
     this.padLayouts.set(next);
     try { localStorage.setItem(PAD_KEY, JSON.stringify(next)); } catch {}
   }
@@ -146,8 +196,16 @@ const PAD_NAMES: Readonly<Record<PadKind, readonly string[]>> = {
   nintendo: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'L3', 'R3', 'D ↑', 'D ↓', 'D ←', 'D →', 'Home'],
 };
 
-export function padLabel(layout: PadLayout, action: ControlAction, kind: PadKind): string {
-  return PAD_NAMES[kind].filter((_, i) => layout[i] === action).join(' / ') || '—';
+function buttonLabel(names: readonly string[], layout: ButtonLayout, action: ControlAction): string {
+  return names.filter((_, i) => layout[i] === action).join(' / ') || '—';
+}
+
+export function padLabel(layout: ButtonLayout, action: ControlAction, kind: PadKind): string {
+  return buttonLabel(PAD_NAMES[kind], layout, action);
+}
+
+export function mouseLabel(layout: ButtonLayout, action: ControlAction): string {
+  return buttonLabel(MOUSE_NAMES, layout, action);
 }
 
 export function keyLabel(code: string): string {

@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { DriftApiService, type BoardTrack, type DriftBoard, type DriftBody, type DriftResult } from '../api/drift-api.service';
+import { DriftApiService, type DriftBoard, type DriftBody, type DriftResult } from '../api/drift-api.service';
 import { AuthService } from '../auth.service';
 import { RANK_LIMIT_MS } from './course';
 import type { Allocation } from './drift-build';
@@ -22,7 +22,7 @@ export class DriftRanking {
   private owner?: string;
   private body?: DriftBody;
 
-  start(board: DriftBoard<BoardTrack>, levels: Allocation, run: DriftRun): void {
+  start(board: DriftBoard, levels: Allocation, run: DriftRun): void {
     this.owner = this.auth.usuario()?.id;
     this.body = this.owner ? { ...board, levels, throttle: run.throttle, inputs: '' } : undefined;
     this.message.set('');
@@ -60,7 +60,7 @@ export class DriftRanking {
       next: ({ best, result }) => {
         this.revision.update(n => n + 1);
         if (this.body !== body) return;
-        const mark = (r: DriftResult) => (body.track === 'interlagos' || rallyTracks.has(body.track) ? '' : r.score + ' pts em ') + raceTime(r.timeMs);
+        const mark = (r: DriftResult) => (rallyTracks.has(body.track) ? '' : r.score + ' pts em ') + raceTime(r.timeMs);
         this.message.set('Validado · ' + mark(result) + (best ? ' · Melhor no ranking · ' + mark(best) : ' · Fora do top 100'));
       },
       error: (error: { status: number }) => {

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ControlsService } from '../../../services/game/controls.service';
 
 @Component({
   selector: 'app-pause-menu',
@@ -7,4 +8,6 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
   styleUrl: './pause-menu.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PauseMenuComponent {}
+export class PauseMenuComponent {
+  protected readonly controls = inject(ControlsService);
+}

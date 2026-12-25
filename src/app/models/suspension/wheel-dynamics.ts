@@ -11,7 +11,9 @@ export class WheelDynamics {
   advance(wheel: WheelSuspension, steps: number, h: number, load: number, linked = 0): void {
     const s = wheel.setup;
     const ground = wheel.road + wheel.roughness + wheel.joint;
+    const floorLoad = wheel.steady ? s.staticLoad : 0;
     wheel.joint = 0;
+    wheel.steady = false;
     let u = wheel.hub, v = wheel.hubSpeed, y = wheel.body, dy = wheel.bodySpeed;
     if (!(u || v || y || dy || ground || load || linked)) {
       wheel.normalForce = s.staticLoad;
@@ -44,7 +46,7 @@ export class WheelDynamics {
         }
       }
     }
-    wheel.normalForce = tyreForce(wheel, ground - u, v);
+    wheel.normalForce = Math.max(floorLoad, tyreForce(wheel, ground - u, v));
     wheel.hub = u;
     wheel.hubSpeed = v;
     wheel.body = y;

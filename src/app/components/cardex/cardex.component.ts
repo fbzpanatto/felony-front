@@ -1,3 +1,4 @@
+import { ControlsService } from '../../services/game/controls.service';
 import { ChangeDetectionStrategy, Component, computed, ElementRef, Injector, NgZone, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { stickerImage, type CollectibleKind } from '../../models/collectibles';
 import { SEMI_LIVERIES } from '../../models/vehicle-liveries';
@@ -60,6 +61,7 @@ interface CornerDrag {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CardexComponent {
+  protected readonly controls = inject(ControlsService);
   readonly garage = inject(GarageService);
   private readonly carIcon = inject(CarIconService);
   readonly collectibles = inject(CollectiblesService);

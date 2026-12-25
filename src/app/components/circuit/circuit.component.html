@@ -2,10 +2,15 @@
   <main class="overlay">
     <section class="panel selector">
       <header>
-        <h1>Circuito · Volta rápida</h1>
+        <h1>Circuito</h1>
+        <div class="pair modes" role="group" aria-label="Modo">
+          <button [attr.aria-pressed]="game.mode() === 'solo'" (click)="game.mode.set('solo')">Volta rápida</button>
+          <button [attr.aria-pressed]="game.mode() === 'online'" (click)="game.mode.set('online')">Corrida online</button>
+        </div>
         <button (click)="game.close()">Menu principal</button>
       </header>
       <div class="layout">
+        @if (game.mode() === 'online') { <app-circuit-room /> } @else {
         <section class="route">
           <small>São Paulo · SP</small>
           <h2>Interlagos</h2>
@@ -31,9 +36,10 @@
               }
             </figure>
           } @else { <p role="status">{{ game.notice() || 'Carregando Interlagos…' }}</p> }
-          <p>{{ game.laps }} voltas com largada parada. Vence a melhor volta válida.</p>
-          <p class="note">Sair dos limites da pista anula a volta. Complete a prova em menos de 10 minutos para entrar no ranking.</p>
+          <p>Você larga lançado na saída da Junção e gira quantas voltas quiser. Vale a sua melhor volta.</p>
+          <p class="note">Limite de pista como na Fórmula 1: a volta só é anulada com as quatro rodas além da linha branca. Quem sai fica 5 segundos com a velocidade limitada. Cada volta válida em menos de 10 minutos vai para o ranking na hora.</p>
         </section>
+        }
         <section class="setup">
           @let car = game.vehicleEntry();
           <div class="vehicle">
@@ -79,7 +85,18 @@
       </div>
       <footer>
         <small>Autódromo José Carlos Pace · Traçado © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a><br>Relevo e superfícies · LiDAR 2017 · Prefeitura de São Paulo (GeoSampa)</small>
-        <button class="primary" #primary [disabled]="!game.ready() || game.ghost.loading()" (click)="game.start()">Largar</button>
+        @if (game.mode() === 'solo') {
+          <button class="primary" #primary [disabled]="!game.ready() || game.ghost.loading()" (click)="game.start()">Largar</button>
+        } @else if (game.online.room()) {
+          @let ready = !!game.online.player()?.ready;
+          @let underway = game.online.room()?.race?.over === false;
+          @if (game.online.hosting()) {
+            <button class="primary" #primary [disabled]="underway || game.online.waiting() > 0" (click)="game.online.start()">
+              {{ game.online.waiting() ? 'Aguardando pilotos' : 'Largar' }}</button>
+          } @else {
+            <button class="primary" #primary [disabled]="underway" (click)="game.online.ready(!ready)">{{ ready ? 'Cancelar pronto' : 'Pronto' }}</button>
+          }
+        }
       </footer>
     </section>
   </main>
@@ -87,22 +104,28 @@
   <div class="instruments">
     @if (game.cameraExperiment()) { <app-camera-hint style="--camera-hint-top: calc(var(--top) + 84px)" /> }
     <div class="road-hud">
-      <div><strong>Interlagos</strong> / Volta {{ game.lap() }} de {{ game.laps }}
+      <div><strong>Interlagos</strong> / {{ game.approach() ? 'Volta lançada' : 'Volta ' + game.lap() + (game.racing() ? ' de ' + game.laps() : '') }}
         <div class="name">{{ game.corner() || ' ' }}</div>
       </div>
+      @if (game.racing() && !game.online.reconnecting()) { <app-race-board /> }
     </div>
+    @if (game.count()) { <strong class="count" role="status">{{ game.count() }}</strong> }
     @let lap = time(game.lapMs());
     <div class="race-clock" [class.late]="game.invalid()">
       <strong>{{ lap.slice(0, -4) }}<small>{{ lap.slice(-4) }}</small></strong>
-      <div>{{ game.invalid() ? 'Volta anulada' : 'Volta atual' }}</div>
+      <div>{{ game.approach() ? 'O tempo abre na linha' : game.invalid() ? 'Volta anulada' : 'Volta atual' }}</div>
+      @if (game.penalty(); as seconds) { <div class="penalty" role="status">Velocidade limitada · {{ seconds }} s</div> }
       @if (game.lastLap(); as last) { <div>Última {{ time(last.ms) }}{{ last.valid ? '' : ' ✕' }}</div> }
       <div>Melhor {{ game.bestMs() === null ? '—' : time(game.bestMs()!) }}</div>
+      @if (game.ranking.message()) { <div role="status">{{ game.ranking.message() }}</div> }
+      @if (game.online.reconnecting()) { <div class="penalty" role="status">Reconectando à sala…</div> }
+      <app-sector-split />
     </div>
     <div class="details">
       @if (game.screen() === 'drive') {
         <div class="camera-controls">
-          <button type="button" class="camera-experiment" aria-label="Alternar câmera" aria-keyshortcuts="Y"
-            (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()"><kbd>Y</kbd> Câmera</button>
+          <button type="button" class="camera-experiment" aria-label="Alternar câmera" [attr.aria-keyshortcuts]="controls.keyOf('camera')"
+            (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()"><kbd>{{ controls.keyOf('camera') }}</kbd> Câmera</button>
         </div>
       }
     </div>
@@ -110,32 +133,36 @@
       [gear]="game.gear()" odometer=""
       [boost]="game.boost()" [exhausted]="game.boostExhausted()" [integrity]="game.health.hpPercentage()"
       [integrityColor]="game.health.hpColor()"
-      [critical]="game.health.isHpCritical()" [limiter]="false" [wrongWay]="false" [overLimit]="false" />
-    @if (game.count()) { <strong class="count" role="status">{{ game.count() }}</strong> }
+      [critical]="game.health.isHpCritical()" [limiter]="game.penalty() > 0" [wrongWay]="false" [overLimit]="false" />
   </div>
-  @if (game.screen() === 'paused') {
+  @if (game.screen() === 'paused' && game.racing()) {
+    <main class="overlay"><section class="panel result">
+      <h1>Menu da corrida</h1>
+      <p>A corrida não pausa.</p>
+      <button #primary class="primary" (click)="game.resume()">Continuar</button>
+      <button (click)="game.quit()">Abandonar a corrida</button>
+    </section></main>
+  } @else if (game.screen() === 'paused') {
     <app-pause-menu>
       <div class="actions">
         <button #primary class="primary" (click)="game.resume()">Continuar</button>
-        <button (click)="game.start()">Reiniciar prova</button>
+        <button (click)="game.start()">Reiniciar na Junção</button>
         <button (click)="game.open()">Escolher veículo</button>
       </div>
     </app-pause-menu>
   }
+} @else if (game.screen() === 'result' && game.racing()) {
+  <main class="overlay"><section class="panel race">
+    <app-race-result />
+    @if (game.ranking.message()) { <p role="status">{{ game.ranking.message() }}</p> }
+    <button #primary class="primary" (click)="game.open()">Voltar para a sala</button>
+  </section></main>
 } @else if (game.screen() === 'result') {
   <main class="overlay"><section class="panel result" aria-live="polite">
     <small>Interlagos · {{ game.vehicleEntry().name }}</small>
-    <h1>{{ game.results().length < game.laps ? 'Prova interrompida' : 'Prova concluída' }}</h1>
+    <h1>Carro destruído</h1>
     <h2>Melhor volta {{ game.bestMs() === null ? '—' : time(game.bestMs()!) }}</h2>
-    <table class="laps" aria-label="Voltas">
-      <tbody>
-        @for (lap of game.results(); track $index) {
-          <tr><th scope="row">Volta {{ $index + 1 }}</th><td>{{ time(lap.ms) }}</td><td>{{ lap.valid ? '' : 'anulada' }}</td></tr>
-        }
-      </tbody>
-    </table>
     @if (game.ranking.message()) { <p>{{ game.ranking.message() }}</p> }
-    @if (game.ranking.retry()) { <button (click)="game.ranking.submit()">Reenviar resultado</button> }
     <button #primary class="primary" (click)="game.start()">Tentar de novo</button>
     <button (click)="game.open()">Escolher veículo</button>
   </section></main>

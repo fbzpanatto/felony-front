@@ -1,5 +1,6 @@
 import { windFarm } from './fafe-wind';
 import { buildJumpBanks, rallyTile } from './fafe-event';
+import { sectorTile } from '../sector-boards';
 import type { ForestAssets } from '../../places/campos-town/forest-assets';
 import { onChunkView, refreshTileViews } from '../../graphics/chunk-view-cull';
 import { reliefMaterial, RELIEF_RANGE } from '../../places/campos-town/valley-haze';
@@ -110,9 +111,10 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     const tile = yield* roadTileSteps(terrain, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials,
       tracks[track].label, undefined, assets ? { assets, origin: mountainOrigin } : undefined, undefined, mountainOrigin);
     const spans = chunks.spans.get(key);
-    if (route.stage && spans?.length) {
+    if (spans?.length) {
       yield;
-      rallyTile(tile, route, spans);
+      if (route.stage) rallyTile(tile, route, spans);
+      else sectorTile(tile, route, spans, 2.6, terrain.terrainHeight);
     }
     return tile;
   }

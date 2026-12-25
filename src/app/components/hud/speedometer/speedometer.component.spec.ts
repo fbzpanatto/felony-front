@@ -2,7 +2,7 @@ import { provideExperimentalZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Vehicle } from '../../../models/vehicle';
 import { Powertrain } from '../../../services/powertrain-physics';
-import { PowertrainService } from '../../../services/powertrain.service';
+import { dashInView, dashReadings, PowertrainService } from '../../../services/powertrain.service';
 import { SpeedometerComponent } from './speedometer.component';
 
 describe('Speedometer', () => {
@@ -54,5 +54,23 @@ describe('Speedometer', () => {
     powertrain.step(0.1, car, { throttle: 0, brake: 1, steer: 0, handbrake: false });
     engine.show(powertrain.mount(car));
     expect(read('D')).toBe('R');
+  });
+
+  it('hands its readings to the dash of the car and leaves only the alerts while that dash is in view', () => {
+    TestBed.configureTestingModule({ providers: [provideExperimentalZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(SpeedometerComponent), shown = (part: string) => getComputedStyle(fixture.nativeElement.querySelector(part)).display !== 'none';
+    for (const [key, value] of Object.entries({
+      speed: 90, unit: 'mph', gear: 'D', odometer: '3 km', boost: 40, exhausted: true, integrity: 20,
+      integrityColor: '#fff', critical: true, limiter: false, wrongWay: false, overLimit: true,
+    })) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    expect(dashReadings).toEqual({ health: 0.2, nitro: 0.4, spent: true, over: true, mph: true });
+    expect(shown('.readout')).toBeTrue();
+    dashInView.set(true);
+    fixture.detectChanges();
+    for (const part of ['.dial', '.readout', '.odometer', '.aux-meters']) expect(shown(part)).withContext(part).toBeFalse();
+    expect(shown('.health-alert')).toBeTrue();
+    dashInView.set(false);
+    Object.assign(dashReadings, { health: 1, nitro: 1, spent: false, over: false, mph: false });
   });
 });

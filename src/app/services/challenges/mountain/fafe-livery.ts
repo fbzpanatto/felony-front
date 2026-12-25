@@ -34,32 +34,6 @@ function paint() {
       }
     }
   }
-  // Last row: one timing board per third, for the sector signs.
-  for (let i = 0; i < 3; i++) {
-    const x = i * 1024 / 3, y = 896, w = 1024 / 3;
-    ctx.fillStyle = white;
-    ctx.fillRect(x,y,w,128);
-    ctx.fillStyle = red;
-    ctx.fillRect(x+7,y+7,w-14,114);
-    ctx.fillStyle = navy;
-    ctx.fillRect(x+7,y+7,108,114);
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = yellow;
-    ctx.beginPath();
-    ctx.arc(x+61,y+69,34,0,Math.PI*2);
-    ctx.moveTo(x+61,y+46);
-    ctx.lineTo(x+61,y+69);
-    ctx.lineTo(x+77,y+78);
-    ctx.stroke();
-    ctx.fillStyle = yellow;
-    ctx.fillRect(x+52,y+17,18,11);
-    ctx.fillStyle = white;
-    ctx.font = 'italic 1000 40px sans-serif';
-    ctx.fillText('SETOR',x+182,y+79,112);
-    ctx.fillStyle = yellow;
-    ctx.font = 'italic 1000 108px sans-serif';
-    ctx.fillText(String(i+1),x+281,y+103,80);
-  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;

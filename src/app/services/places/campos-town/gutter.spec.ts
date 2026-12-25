@@ -1,6 +1,6 @@
 import { gutterHeight } from '../../graphics/gutter-height';
 import { Group, Mesh, MeshStandardMaterial } from 'three';
-import { GUTTER, type GutterHit } from '../../../models/gutter';
+import { GUTTER, GutterContact, type GutterHit } from '../../../models/gutter';
 import { Vehicle } from '../../../models/vehicle';
 import { realRoad, RAIL_OFFSET } from '../real-road/real-road';
 import { defaultTerrain } from '../../terrain-physics';
@@ -124,7 +124,7 @@ describe('Campos gutter contact', () => {
   it('unloads a fast crossing and resists a slide on the outer bank', () => {
     const car = player();
     car.speed = 25;
-    car.vel.set(3,25);
+    car.vel.set(1.5,25);
     car.step(dt,idle,true);
     expect(car.gutter!.grip).toBeCloseTo(.5);
     expect(car.gutter!.lateral).toBe(0);
@@ -143,5 +143,30 @@ describe('Campos gutter contact', () => {
       for (let i=0; i<20; i++) car.step(dt,idle,true);
       expect(Math.sign(car.gutter!.lateral)).toBe(Math.sign(.35-offset));
     }
+  });
+
+  it('holds a slide on the inside of the bend and lets the tail go on the outside', () => {
+    const slide = (lateral: number) => {
+      const car = player(), gutter = new GutterContact();
+      car.step(dt,idle,true);
+      const { corners, wheels } = car.suspension!;
+      car.pos.x = edge-.85+.2;
+      car.speed = 21;
+      car.vel.set(lateral,20);
+      car.lateral = lateral;
+      let force = 0, grip = 1;
+      for (let i=0; i<12; i++) {
+        gutter.step(car,corners,road.gutterProbe,dt);
+        force = Math.max(force,Math.abs(gutter.lateral));
+        grip = Math.min(grip,gutter.grip);
+      }
+      return { force, grip, drop: gutter.drops[2], steady: wheels.some(wheel => wheel.steady) };
+    };
+    const outside = slide(6), inside = slide(-6);
+    expect([outside.force,outside.grip,outside.steady]).toEqual([0,1,true]);
+    expect(outside.drop).toBeGreaterThan(.01);
+    expect(inside.force).toBeGreaterThan(0);
+    expect(inside.grip).toBeLessThan(1);
+    expect(inside.steady).toBeFalse();
   });
 });

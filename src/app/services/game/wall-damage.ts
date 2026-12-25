@@ -2,6 +2,12 @@ import { scuffPaint } from '../../models/paint-scuffs';
 import type { Vehicle } from '../../models/vehicle';
 
 export function markWallImpact(car: Vehicle, impact: number) {
+  const site = wallSite(car);
+  scuffPaint(car, site.x, site.z, impact, site.nx, site.nz);
+  return site;
+}
+
+export function wallSite(car: Vehicle) {
   const { x: nx, y: nz } = car.wallNormal;
   const fx = Math.sin(car.angle), fz = Math.cos(car.angle);
   const facing = fx * nx + fz * nz;
@@ -10,6 +16,5 @@ export function markWallImpact(car: Vehicle, impact: number) {
   const x = car.pos.x + fx * along - nx * radius;
   const z = car.pos.y + fz * along - nz * radius;
   const floor = car.roadY + (along - facing * radius) * car.roadGrade;
-  scuffPaint(car, x, z, impact, nx, nz);
   return { x, z, floor, nx, nz };
 }

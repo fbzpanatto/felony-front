@@ -6,8 +6,8 @@ import type { SerraDirection } from '../../challenges/mountain/campos-data';
 const EXPECTED: Record<string, string> = {
   'down-false': '3908915d',
   'up-false': '1744287b',
-  'down-true': 'c7be3379',
-  'up-true': '778878ad',
+  'down-true': '15392445',
+  'up-true': '05c99d9d',
 };
 
 class Fnv {

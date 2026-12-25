@@ -12,7 +12,7 @@ import type { VehicleSpec } from './types';
 import { clamp } from './utils';
 import type { Vehicle } from './vehicle';
 import { BIKE_LEAN_LIMIT, updateRoll } from './vehicle-suspension';
-import { applyWallResponse } from './vehicle-wall-response';
+import { applyWallResponse, WALL_CONTACT_TIME, type WallSurface } from './vehicle-wall-response';
 
 export { SUSPENSION_TRAVEL } from './vehicle-suspension';
 
@@ -482,19 +482,19 @@ export class VehiclePhysics {
     return Math.abs(vehicle.speed) * dt;
   }
 
-  public resolveWorldCollision(vehicle: Vehicle, n: Vector2, dt: number, slide: boolean = false): number {
+  public resolveWorldCollision(vehicle: Vehicle, n: Vector2, dt: number, surface?: WallSurface): number {
     const vn = vehicle.vel.x * n.x + vehicle.vel.y * n.y;
     const firstTouch = vehicle.contact <= 0;
-    vehicle.contact = 0.12;
+    vehicle.contact = WALL_CONTACT_TIME;
 
+    // The body is already leaving the rail while the tail still brushes it: the slide goes on.
+    if (vn > 0 && (vehicle.drifting || vehicle.driftSpinT > 0)) return 0;
     this.contactDrift(vehicle, -vn);
-    if (vn >= 0) return 0;
-    this.exitYaw = 0;
+    if (vn > 0) return 0;
     this.exitEase = false;
 
     const impact = -vn;
-
-    applyWallResponse(vehicle, n, dt, slide, impact, firstTouch);
+    this.exitYaw = applyWallResponse(vehicle, n, dt, surface, impact, firstTouch) * CONFIG.DRIFT_DAMPING;
     return firstTouch ? impact : 0;
   }
 }

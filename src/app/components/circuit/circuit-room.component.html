@@ -1,0 +1,58 @@
+<small>Interlagos · até {{ seats }} pilotos</small>
+@if (online.room(); as room) {
+  <h2>Sala {{ room.code }}</h2>
+  <div class="split">
+    <button (click)="copy(room.code)">{{ copied() ? 'Código copiado' : 'Copiar código' }}</button>
+    <button (click)="online.leave()">Sair da sala</button>
+  </div>
+  <p id="race-laps">Número de voltas{{ online.hosting() ? '' : ' · o dono da sala escolhe' }}</p>
+  <div class="laps" role="group" aria-labelledby="race-laps">
+    @for (laps of options; track laps) {
+      <button [attr.aria-pressed]="room.laps === laps" [disabled]="!online.hosting() || underway()" (click)="online.laps(laps)">{{ laps }}</button>
+    }
+  </div>
+  @if (online.hosting()) {
+    <button class="listed" [attr.aria-pressed]="room.listed" [disabled]="underway()" (click)="online.listed(!room.listed)">
+      {{ room.listed ? 'Aberta na lista de salas' : 'Entrada só com o código' }}</button>
+  }
+  <ul aria-label="Pilotos na sala">
+    @for (player of room.players; track player.seat) {
+      <li [class.me]="player.seat === room.you">
+        <span>{{ player.name }} <small>{{ names.get(player.carId) }}</small></span>
+        <b [class.ok]="player.ready">{{ player.away ? 'Sem conexão' : player.seat === room.host ? 'Dono' : player.ready ? 'Pronto' : 'Escolhendo' }}</b>
+        @if (online.hosting() && player.seat !== room.you && !underway()) {
+          <button [attr.aria-label]="'Expulsar ' + player.name" (click)="online.kick(player.seat)">Expulsar</button>
+        }
+      </li>
+    }
+  </ul>
+  @if (online.reconnecting()) { <p class="warning" role="status">Reconectando à sala…</p> }
+  @else if (underway()) { <p role="status">Corrida em andamento. Você larga na próxima.</p> }
+} @else {
+  <h2>Corra com amigos</h2>
+  <p class="note">Largada parada, grid sorteado. Os rivais aparecem como fantasmas, sem batida. Limite de pista e velocidade limitada iguais aos da volta rápida. Volta rápida na corrida vale para o ranking, menos a primeira.</p>
+  @if (loggedIn()) {
+    <button class="create" [disabled]="busy()" (click)="create()">{{ online.connecting() ? 'Conectando…' : 'Criar sala' }}</button>
+    <form (submit)="$event.preventDefault(); join(code.value.trim().toUpperCase())">
+      <label for="room-code">Já tem um código?</label>
+      <input id="room-code" #code required minlength="5" maxlength="5" pattern="[A-Za-z]{5}" autocomplete="off" spellcheck="false" placeholder="ABCDE"
+        title="Cinco letras">
+      <button [disabled]="busy()">Entrar</button>
+    </form>
+    @if (list(); as list) {
+      @if (list.mine; as code) {
+        <p class="kept"><span>Seu lugar na sala {{ code }} está guardado.</span> <button [disabled]="busy()" (click)="join(code)">Voltar</button></p>
+      }
+      <h3 id="open-rooms">Salas abertas</h3>
+      <ul class="rooms" aria-labelledby="open-rooms">
+        @for (room of list.rooms; track room.code) {
+          <li>
+            <span>{{ room.host }} <small>{{ room.players }}/{{ seats }} · {{ room.laps }} voltas{{ room.racing ? ' · em corrida' : '' }}</small></span>
+            <button [disabled]="busy()" [attr.aria-label]="'Entrar na sala de ' + room.host" (click)="join(room.code)">Entrar</button>
+          </li>
+        } @empty { <li>Nenhuma agora. Crie a sua.</li> }
+      </ul>
+    }
+  } @else { <p class="login">Entre na sua conta para correr online.</p> }
+}
+@if (online.message()) { <p class="warning" role="alert">{{ online.message() }}</p> }

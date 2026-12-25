@@ -23,7 +23,7 @@ const FREE_LOOK_HOLD = 1.2;
 
 export class HoodCamera extends PerspectiveCamera {
   private readonly seats = new WeakMap<Object3D, Vector3>();
-  private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  protected readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly ray = new Raycaster();
   private readonly turn = new Quaternion();
   private readonly scaled = new Vector3();

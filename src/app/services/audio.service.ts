@@ -7,7 +7,7 @@ import type { VehicleType } from '../models/types';
 import { loadMusicSamples, musicStepSeconds, playMusicStep } from './audio/music';
 import { ProceduralEngine, supportsProceduralEngine, type ProceduralEngineTelemetry } from './audio/procedural-engine';
 import { PursuitAmbience } from './audio/pursuit-ambience';
-import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playKerb, playExplosion, playNitroBurst, playTapeSnap, playWhoosh } from './audio/sfx';
+import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playKerb, playExplosion, playNitroBurst, playScrape, playTapeSnap, playWhoosh } from './audio/sfx';
 import { playTrafficHorn, playVehicleHorn } from './audio/vehicle-horn';
 import { RallyCrowd, type CrowdSound } from './audio/rally-crowd';
 import type { Powertrain } from './powertrain-physics';
@@ -270,6 +270,10 @@ export class AudioService {
 
   tapeSnap(power: number, side: number) {
     if (this.canPlay()) playTapeSnap(this.ctx!, this.master!, this.noiseBuf, power, side);
+  }
+
+  scrape(power: number, soil: boolean) {
+    if (this.canPlay()) playScrape(this.ctx!, this.master!, this.noiseBuf, power, soil);
   }
 
   kerb(power: number, side: number, front: boolean) {

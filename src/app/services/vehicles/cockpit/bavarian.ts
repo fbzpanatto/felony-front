@@ -1,18 +1,17 @@
 import * as THREE from 'three';
-import { PartBin, loftSurface } from '../stylized/kit';
+import { loftSurface } from '../stylized/kit';
 import { Pt, Pt3, SIDES } from '../stylized/types';
-import { CABIN_ORDER, Cabin, cabinMaterial, creased, facing, knob, openDeck, pad, pipe, sheet, solid, trimBar } from './cabin-kit';
-import { DialFace, dialTexture, facePlane, needle } from './dials';
+import { ART, bavarianArt } from './bavarian-art';
+import { CABIN_ORDER, Cabin, CabinBin, cabinMaterial, creased, facing, knob, openDeck, pad, pipe, sheet, solid, trimBar } from './cabin-kit';
+import { POD_SIZE, cluster, pod } from './instruments';
+import { windscreen } from './windscreen';
 
 const C = {
-  soft: 0x3a4150, face: 0x4a5364, deep: 0x191e29, lining: 0x9aa3b2, carpet: 0x2a303d,
-  silver: 0xb4bcc9, steel: 0x7f8999, blue: 0x4669a6, sky: 0x62aee6, red: 0xd63a31,
-  cage: 0xc6ccd7, amber: 0xffab3d,
+  suede: 0x3a4560, face: 0x35405a, deep: 0x131a29, foam: 0x1c2436, carpet: 0x2a3346,
+  silver: 0xc6d0e0, steel: 0x7d8aa4, cage: 0xd3dcea, red: 0xe0263f, lime: 0xc3ff43,
 } as const;
 
 const SEAT_X = 0.37;
-const BAVARIAN_SPEED: DialFace = { max: 300, step: 10, label: 5, red: 260, unit: 'km/h' };
-const BAVARIAN_REVS: DialFace = { max: 9, step: 0.5, label: 2, red: 7.8, unit: 'x1000' };
 
 /** Dash section from the windscreen to the foot well, as [height, z]. */
 const DASH: readonly Pt[] = [
@@ -32,36 +31,44 @@ function dash(x: number, v: number, lift = 0): Pt3 {
   return [x * (z > 0.6 ? 1 - 0.12 * (z - 0.6) / 0.27 : 1), top + tz * -lift - 0.012 * side ** 4, z + ty * lift - 0.028 * (1 - side ** 2)];
 }
 
-function addDash(bin: PartBin): void {
+function addDash(bin: CabinBin): void {
   const columns = Array.from({ length: 25 }, (_, i) => (i / 12 - 1) * 0.72);
   for (const s of SIDES) columns.push(SEAT_X + s * WELL, SEAT_X + s * (WELL - 0.001));
   columns.sort((a, b) => a - b);
-  bin.add(creased(loftSurface(Array.from({ length: 31 }, (_, j) => columns.map(x => dash(x, j / 30)))), 0.9), C.soft);
-  const strip = (from: number, to: number, v0: number, v1: number, lift: number, color: number): void =>
-    bin.add(sheet(12, 2, (u, v) => dash(from + (to - from) * u, v0 + (v1 - v0) * v, lift + 0.004 * Math.sin(Math.PI * v))), color);
+  bin.add(creased(loftSurface(Array.from({ length: 31 }, (_, j) => columns.map(x => dash(x, j / 30)))), 0.9), C.suede);
+  const strip = (from: number, to: number, v0: number, v1: number, lift: number): THREE.BufferGeometry =>
+    sheet(12, 2, (u, v) => dash(from + (to - from) * u, v0 + (v1 - v0) * v, lift + 0.004 * Math.sin(Math.PI * v)));
   for (const [from, to] of [[-0.715, -0.17], [0.17, 0.715]]) {
-    strip(from, to, 0.595, 0.655, 0.004, C.silver);
-    strip(from, to, 0.662, 0.676, 0.004, C.blue);
+    bin.paint(strip(from, to, 0.585, 0.655, 0.005), ART.body);
+    bin.add(strip(from, to, 0.66, 0.672, 0.005), C.silver);
   }
-  strip(-0.64, -0.2, 0.71, 0.9, 0.008, C.face);
-  bin.add(pad(0.075, 0.016, 0.014, 0.006).applyMatrix4(facing([-0.42, 0.775, 0.435], 0, 0.1)), C.deep);
+  // Red seam sewn along the lip of the suede.
+  for (const [from, to] of [[-0.715, 0.165], [0.575, 0.715]]) bin.add(strip(from, to, 0.418, 0.432, 0.003), C.red);
+  // The big top: demister slots under the glass, two sewn seams and the car's slashes running to the lip.
+  for (let i = 0; i < 9; i++) bin.add(strip(-0.6 + i * 0.137, -0.6 + i * 0.137 + 0.108, 0.075, 0.1, 0.003), C.deep);
+  const slash = (at: number, wide: number, lift = 0.0035): THREE.BufferGeometry =>
+    sheet(2, 14, (u, v) => dash(at + wide * u - 0.2 * v, 0.135 + 0.27 * v, lift));
+  bin.paint(slash(-0.13, -0.075), ART.body);
+  bin.add(slash(-0.225, -0.03), C.silver);
+  bin.add(slash(-0.275, -0.012), C.red);
+  for (const x of [0.13, -0.6]) bin.add(sheet(1, 14, (u, v) => dash(x + 0.005 * u, 0.12 + 0.29 * v, 0.003)), C.deep);
+  bin.paint(sheet(14, 4, (u, v) => dash(-0.212 - 0.48 * u, 0.695 + 0.235 * v, 0.01)), ART.glovebox);
 
   // The binnacle: over the cluster, round the lip and back in to the dial plane.
   const rings: readonly (readonly [number, number, number])[] = [
-    [0.66, 0.17, 0.07], [0.57, 0.194, 0.092], [0.47, 0.206, 0.108], [0.385, 0.21, 0.118], [0.367, 0.207, 0.114],
-    [0.367, 0.197, 0.103], [0.385, 0.193, 0.099], [0.5, 0.19, 0.095],
+    [0.66, 0.17, 0.07], [0.57, 0.198, 0.122], [0.47, 0.212, 0.158], [0.385, 0.217, 0.169], [0.366, 0.214, 0.166],
+    [0.364, 0.205, 0.156], [0.38, 0.2, 0.151], [0.5, 0.197, 0.147],
   ];
-  bin.add(creased(sheet(20, rings.length - 1, (u, v) => {
+  bin.add(creased(sheet(24, rings.length - 1, (u, v) => {
     const [z, rx, ry] = rings[Math.round(v * (rings.length - 1))];
-    const a = -0.12 + u * (Math.PI + 0.24), c = Math.cos(a), s = Math.sin(a);
-    return [SEAT_X + rx * Math.sign(c) * Math.abs(c) ** 0.75, 0.886 + ry * Math.sign(s) * Math.abs(s) ** 0.7, z];
-  }), 0.8), C.soft);
-  bin.add(sheet(1, 1, (u, v) => [SEAT_X + 0.196 * (u * 2 - 1), 0.872, 0.37 + 0.14 * v]), C.deep);
-
-  for (const s of SIDES) addVent(bin, facing([s * 0.625, 0.9, 0.452], s * -0.1, 0.16), 0.115, 0.058);
+    const a = -0.12 + u * (Math.PI + 0.24), c = Math.cos(a), t = Math.sin(a);
+    return [SEAT_X + rx * Math.sign(c) * Math.abs(c) ** 0.72, 0.886 + ry * Math.sign(t) * Math.abs(t) ** 0.62, z];
+  }), 0.8), C.suede);
+  bin.add(sheet(1, 1, (u, v) => [SEAT_X + 0.2 * (u * 2 - 1), 0.862, 0.36 + 0.15 * v]), C.deep);
+  for (const s of SIDES) addVent(bin, facing([s * 0.632, 0.9, 0.45], s * -0.1, 0.16), 0.105, 0.058);
 }
 
-function addVent(bin: PartBin, place: THREE.Matrix4, w: number, h: number): void {
+function addVent(bin: CabinBin, place: THREE.Matrix4, w: number, h: number): void {
   const at = (geo: THREE.BufferGeometry, x: number, y: number, z: number, color: number): void =>
     bin.add(geo.translate(x, y, z).applyMatrix4(place), color);
   at(pad(w, h, 0.02, 0.014), 0, 0, 0, C.steel);
@@ -71,85 +78,92 @@ function addVent(bin: PartBin, place: THREE.Matrix4, w: number, h: number): void
 }
 
 /** The centre stack leans to the driver, as in the car it comes from. */
-const STACK = facing([0.005, 0.795, 0.4], 0.17, 0.2);
+const STACK = facing([-0.03, 0.795, 0.4], 0.17, 0.2);
 
-function addStack(bin: PartBin): void {
-  const at = (geo: THREE.BufferGeometry, x: number, y: number, z: number, color: number): void =>
-    bin.add(geo.translate(x, y, z).applyMatrix4(STACK), color);
-  at(pad(0.302, 0.33, 0.1, 0.03, 0.012), 0, -0.02, -0.04, C.face);
-  at(pad(0.272, 0.3, 0.012, 0.018), 0, -0.02, 0.01, C.deep);
+function addStack(bin: CabinBin): void {
+  const at = (geo: THREE.BufferGeometry, x: number, y: number, z: number): THREE.BufferGeometry => geo.translate(x, y, z).applyMatrix4(STACK);
+  bin.add(at(pad(0.302, 0.33, 0.1, 0.03, 0.012), 0, -0.02, -0.04), C.face);
+  bin.add(at(pad(0.276, 0.304, 0.012, 0.018), 0, -0.02, 0.01), C.deep);
   for (const s of SIDES) addVent(bin, STACK.clone().multiply(new THREE.Matrix4().makeTranslation(s * 0.066, 0.092, 0.018)), 0.118, 0.062);
-  at(pad(0.022, 0.016, 0.014, 0.004), 0, 0.045, 0.02, C.red);
-  at(pad(0.248, 0.078, 0.014, 0.008), 0, -0.006, 0.016, C.face);
-  for (const s of SIDES) at(knob(0.011, 0.016, 12), s * 0.108, -0.006, 0.03, C.silver);
-  for (const x of [-0.082, 0, 0.082]) {
-    at(knob(0.027, 0.012, 20), x, -0.082, 0.02, C.steel);
-    at(knob(0.021, 0.026, 20), x, -0.082, 0.03, C.soft);
-    at(pad(0.004, 0.016, 0.004, 0.001, 0.001), x, -0.074, 0.044, C.amber);
+  // Plate units follow the picture: 520 px over 26 cm.
+  const px = (x: number, y: number): Pt => [(x - 260) * 0.0005, 0.05 - y * 0.0005];
+  bin.paint(at(sheet(1, 1, (u, v) => [(u - 0.5) * 0.26, 0.05 - 0.22 * v, 0]), 0, 0, 0.018), ART.plate);
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = px(85 + i * 117, 118), up = i === 2 ? -1 : 1;
+    bin.add(at(knob(0.0085, 0.008, 12), x, y, 0.021), C.steel);
+    bin.add(at(pipe([[0, 0, 0], [0, up * 0.013, 0.024]], 0.0046, 1, 8), x, y, 0.022), C.silver);
+    if (i === 3) for (const s of SIDES) bin.add(at(pad(0.004, 0.042, 0.03, 0.0015, 0.001), x + s * 0.014, y, 0.032), C.red);
   }
-  for (let i = 0; i < 5; i++) {
-    const x = (i - 2) * 0.05, start = i === 0;
-    at(pad(0.036, 0.034, 0.012, 0.006), x, -0.142, 0.016, start ? C.red : C.face);
-    if (!start) at(pipe([[0, 0, 0], [0, 0.012, 0.018]], 0.0042, 1, 6), x, -0.146, 0.022, C.silver);
+  for (const x of [100, 256]) {
+    const [kx, ky] = px(x, 322);
+    bin.add(at(knob(0.024, 0.024, 20), kx, ky, 0.028), C.foam);
+    bin.add(at(pad(0.005, 0.02, 0.004, 0.001, 0.001), kx + 0.004, ky + 0.007, 0.041), C.lime);
   }
+  const [sx, sy] = px(420, 322);
+  bin.add(at(knob(0.033, 0.008, 24), sx, sy, 0.021), C.silver);
+  bin.add(at(knob(0.026, 0.02, 24), sx, sy, 0.028), C.red);
 }
 
-function addPillarsAndRoof(bin: PartBin): void {
-  const roof = (x: number, z: number, drop: number): number => {
+/** The gauge stands on the dash between the wheel and the passenger, turned to the driver. */
+const POD = facing([0.07, 1.012, 0.55], 0.3, 0.12);
+
+function addPod(bin: CabinBin): void {
+  const [w, h] = POD_SIZE;
+  bin.add(pad(w + 0.016, h + 0.014, 0.03, 0.012, 0.004).translate(0, 0, -0.0165).applyMatrix4(POD), C.foam);
+  for (const s of SIDES) bin.add(pad(0.012, 0.05, 0.02, 0.003, 0.002).translate(s * 0.05, -h / 2 - 0.02, -0.02).applyMatrix4(POD), C.silver);
+}
+
+function addPillarsAndRoof(bin: CabinBin): void {
+  const roof = (x: number, z: number): number => {
     const back = Math.max(0, -0.55 - z), front = Math.max(0, z + 0.4), a = Math.abs(x) / 0.5;
-    return 1.45 - drop - 0.2 * front ** 2 - 0.02 * front - 0.13 * back ** 2 - 0.032 * a ** 2 - 0.062 * a ** 6;
+    const skin = 1.425 - 0.2 * front ** 2 - 0.02 * front - 0.13 * back ** 2 - 0.032 * a ** 2 - 0.062 * a ** 6;
+    return THREE.MathUtils.lerp(skin, 1.38 - 0.136 * x ** 2, THREE.MathUtils.smoothstep(z, -0.25, 0.1));
   };
-  bin.add(sheet(16, 12, (u, v) => {
-    const x = (u * 2 - 1) * 0.52, z = 0.1 - 1.4 * v;
-    return [x, roof(x, z, 0.03), z];
-  }), C.lining);
-  bin.add(trimBar([[-0.568, 1.268, 0.16], [-0.545, 1.302, 0.115], [-0.42, 1.342, 0.108], [0, 1.366, 0.135], [0.42, 1.342, 0.108], [0.545, 1.302, 0.115], [0.568, 1.268, 0.16]], 0.075, 0.03, [0, 1, 0.4], 30), C.lining);
+  bin.paint(sheet(16, 12, (u, v) => {
+    const z = 0.1 - 1.4 * v, x = (0.5 - u) * 2 * (0.52 - 0.08 * THREE.MathUtils.smoothstep(z, -0.15, 0.1));
+    return [x, roof(x, z), z];
+  }), ART.roof);
+  bin.add(trimBar([[-0.565, 1.27, 0.165], [-0.54, 1.306, 0.122], [-0.42, 1.346, 0.112], [0, 1.37, 0.138], [0.42, 1.346, 0.112], [0.54, 1.306, 0.122], [0.565, 1.27, 0.165]], 0.036, 0.02, [0, 1, 0.4], 30), C.foam);
   for (const s of SIDES) {
-    bin.add(trimBar([[s * 0.72, 0.96, 0.6], [s * 0.682, 1.052, 0.482], [s * 0.636, 1.142, 0.362], [s * 0.584, 1.232, 0.232], [s * 0.53, 1.325, 0.07], [s * 0.505, 1.342, 0.0]], 0.135, 0.034, [s, 0.35, 0.35], 14), C.lining);
-    bin.add(trimBar([[s * 0.515, 1.335, 0.05], [s * 0.515, 1.34, -0.35], [s * 0.505, 1.335, -0.8], [s * 0.49, 1.3, -1.25]], 0.06, 0.034, [s, 0.5, 0], 10), C.lining);
-    bin.add(trimBar([[s * 0.715, 0.95, -0.66], [s * 0.665, 1.08, -0.66], [s * 0.61, 1.2, -0.655], [s * 0.525, 1.335, -0.64]], 0.11, 0.03, [s, 0.3, 0]), C.lining);
-    bin.add(trimBar([[s * 0.7, 0.95, -1.47], [s * 0.64, 1.12, -1.42], [s * 0.54, 1.29, -1.28]], 0.24, 0.03, [s, 0.4, 0]), C.lining);
-    const visor = pad(0.34, 0.12, 0.018, 0.03).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2 - 0.2)).translate(s * 0.27, 1.362, 0.02);
-    bin.add(visor, C.steel);
-    addCage(bin, s);
+    bin.paint(trimBar([[s * 0.725, 0.96, 0.6], [s * 0.69, 1.052, 0.48], [s * 0.645, 1.142, 0.36], [s * 0.594, 1.232, 0.23], [s * 0.545, 1.32, 0.07], [s * 0.52, 1.342, 0]], 0.046, 0.026, [s, 0.35, 0.35], 14), ART.body);
+    bin.add(trimBar([[s * 0.525, 1.335, 0.05], [s * 0.525, 1.34, -0.35], [s * 0.515, 1.335, -0.8], [s * 0.49, 1.3, -1.25]], 0.045, 0.03, [s, 0.5, 0], 10), C.foam);
+    bin.paint(trimBar([[s * 0.715, 0.95, -0.66], [s * 0.665, 1.08, -0.66], [s * 0.61, 1.2, -0.655], [s * 0.525, 1.335, -0.64]], 0.11, 0.03, [s, 0.3, 0]), ART.body);
+    bin.paint(trimBar([[s * 0.7, 0.95, -1.47], [s * 0.64, 1.12, -1.42], [s * 0.54, 1.29, -1.28]], 0.24, 0.03, [s, 0.4, 0]), ART.body);
   }
-  bin.add(pipe([[-0.45, 1.33, -0.8], [-0.2, 1.372, -0.8], [0.2, 1.372, -0.8], [0.45, 1.33, -0.8]], 0.019, 10), C.cage);
-  bin.add(pipe([[-0.6, 0.93, -0.8], [0.6, 0.93, -0.8]], 0.019, 1), C.cage);
-  bin.add(pipe([[-0.6, 0.93, -0.8], [0.45, 1.33, -0.8]], 0.016, 1), C.cage);
 }
 
-function addCage(bin: PartBin, s: number): void {
-  bin.add(pipe([[s * 0.62, 0.35, -0.8], [s * 0.62, 0.95, -0.8], [s * 0.565, 1.17, -0.8], [s * 0.45, 1.33, -0.8]], 0.019, 10), C.cage);
-  bin.add(pipe([[s * 0.45, 1.33, -0.8], [s * 0.475, 1.318, -0.35], [s * 0.5, 1.305, -0.02], [s * 0.573, 1.21, 0.17], [s * 0.668, 1.04, 0.4], [s * 0.69, 0.9, 0.47]], 0.013, 20), C.cage);
+/** Roll cage of the race car: hoops and door cross. The front legs hide against the pillars, out of the driver's view. */
+function addCage(bin: CabinBin): void {
+  const tube = (points: readonly Pt3[], radius = 0.019, steps = 1, color: number = C.cage): void => bin.add(pipe(points, radius, steps, 10), color);
+  for (const s of SIDES) {
+    tube([[s * 0.625, 0.3, -0.8], [s * 0.625, 0.95, -0.8], [s * 0.57, 1.17, -0.8], [s * 0.455, 1.332, -0.8]], 0.02, 10);
+    tube([[s * 0.66, 0.3, 0.44], [s * 0.667, 0.9, 0.47], [s * 0.64, 1.06, 0.37], [s * 0.58, 1.19, 0.2], [s * 0.505, 1.3, 0.025], [s * 0.475, 1.325, -0.12], [s * 0.455, 1.335, -0.8]], 0.0115, 26);
+    tube([[s * 0.65, 0.74, 0.44], [s * 0.63, 0.42, -0.8]]);
+    tube([[s * 0.65, 0.4, 0.44], [s * 0.63, 0.72, -0.8]]);
+  }
+  tube([[-0.455, 1.332, -0.8], [-0.2, 1.372, -0.8], [0.2, 1.372, -0.8], [0.455, 1.332, -0.8]], 0.02, 10);
+  tube([[-0.61, 0.93, -0.8], [0.61, 0.93, -0.8]]);
+  tube([[-0.61, 0.93, -0.8], [0.455, 1.332, -0.8]], 0.017);
 }
 
-/** Door card section from the window sill down, as [half width, height]. */
-const DOOR: readonly Pt[] = [
-  [0.735, 0.965], [0.712, 0.976], [0.688, 0.966], [0.678, 0.93], [0.682, 0.87], [0.684, 0.81],
-  [0.655, 0.772], [0.622, 0.76], [0.612, 0.735], [0.626, 0.705], [0.664, 0.68], [0.676, 0.6], [0.684, 0.42], [0.69, 0.24],
-];
-const doorCurve = new THREE.SplineCurve(DOOR.map(([x, y]) => new THREE.Vector2(x, y)));
+/** Bare door skin below the rubber sill, as [half width, height]. */
+const SILL: readonly Pt[] = [[0.735, 0.962], [0.716, 0.978], [0.694, 0.974], [0.684, 0.95], [0.686, 0.93]];
+const SKIN: readonly Pt[] = [[0.688, 0.936], [0.684, 0.82], [0.682, 0.68], [0.686, 0.5], [0.692, 0.25]];
 
-function addDoor(bin: PartBin, s: number): void {
-  const door = (z: number, v: number, lift = 0): Pt3 => {
-    const { x, y } = doorCurve.getPoint(v);
-    const arm = THREE.MathUtils.smoothstep(z, 0.12, 0.38);
-    return [s * (x + (0.672 - x) * arm * THREE.MathUtils.smoothstep(v, 0.38, 0.5) - lift), y, z];
+function addDoor(bin: CabinBin, s: number): void {
+  const curve = (points: readonly Pt[]): THREE.SplineCurve => new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  const run = (line: THREE.SplineCurve, u: number, v: number): Pt3 => {
+    const { x, y } = line.getPoint(v);
+    return [s * x, y, 0.62 - 1.75 * u];
   };
-  bin.add(creased(sheet(18, 26, (u, v) => door(0.62 - 1.75 * u, v)), 0.9), C.soft);
-  const patch = (z0: number, z1: number, v0: number, v1: number, lift: number, color: number): void =>
-    bin.add(sheet(6, 6, (u, v) => door(z0 + (z1 - z0) * u, v0 + (v1 - v0) * v, lift)), color);
-  patch(0.3, -0.72, 0.21, 0.4, 0.004, C.blue);
-  patch(0.34, -0.72, 0.185, 0.2, 0.006, C.silver);
-  bin.add(pipe([[s * 0.672, 0.862, 0.18], [s * 0.645, 0.868, 0.15], [s * 0.645, 0.868, 0.05], [s * 0.672, 0.862, 0.02]], 0.009, 8), C.silver);
-  for (const z of [-0.05, -0.12]) bin.add(pad(0.024, 0.05, 0.01, 0.005).applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).translate(s * 0.638, 0.77, z), C.steel);
+  const sill = curve(SILL), skin = curve(SKIN);
+  bin.add(sheet(10, 8, (u, v) => run(sill, u, v)), C.foam);
+  bin.paint(sheet(10, 10, (u, v) => run(skin, u, v)), ART.door);
+  // Cloth loop to pull the door shut, held by two bolts.
+  bin.add(trimBar([[s * 0.68, 0.862, 0.24], [s * 0.648, 0.848, 0.17], [s * 0.638, 0.838, 0.08], [s * 0.648, 0.848, -0.01], [s * 0.68, 0.862, -0.08]], 0.028, 0.006, [s, 0, 0], 14, 8), C.red);
+  for (const z of [0.24, -0.08]) bin.add(knob(0.013, 0.01, 12).rotateY(-s * Math.PI / 2).translate(s * 0.674, 0.862, z), C.silver);
   // Kick panel between the door, the dash and the foot well.
   bin.add(sheet(2, 1, (u, v) => [s * (0.69 - 0.06 * u), 0.24 + 0.5 * v, 0.6 + 0.3 * u]), C.deep);
-  const ring = new THREE.TorusGeometry(0.075, 0.007, 6, 24).rotateY(Math.PI / 2).translate(s * 0.672, 0.55, 0.22);
-  bin.add(ring, C.steel);
-  bin.add(new THREE.CircleGeometry(0.073, 24).rotateY(-s * Math.PI / 2).translate(s * 0.67, 0.55, 0.22), C.deep);
-  // Sail panel in the corner between the pillar, the sill and the mirror.
-  bin.add(creased(sheet(3, 3, (u, v) => [s * (0.722 - 0.05 * v * u), 0.968 + 0.1 * v * u, 0.52 - 0.2 * u])), C.soft);
 }
 
 /** Seat spine from the front of the cushion to the head rest: [height, z, half width, bolster]. */
@@ -158,7 +172,7 @@ const SPINE: readonly (readonly [number, number, number, number])[] = [
   [0.62, -0.46, 0.235, 0.085], [0.8, -0.52, 0.25, 0.11], [0.95, -0.57, 0.265, 0.11], [1.03, -0.595, 0.2, 0.07], [1.08, -0.61, 0.15, 0.055], [1.2, -0.63, 0.13, 0.045], [1.235, -0.645, 0.1, 0.02],
 ];
 
-function addSeat(bin: PartBin, x: number): void {
+function addSeat(bin: CabinBin, x: number): void {
   const path = new THREE.CatmullRomCurve3(SPINE.map(([y, z]) => new THREE.Vector3(0, y, z)));
   const sizes = new THREE.SplineCurve(SPINE.map(([, , half, bolster]) => new THREE.Vector2(half, bolster)));
   const at = (u: number, v: number, lift: number): Pt3 => {
@@ -166,102 +180,118 @@ function addSeat(bin: PartBin, x: number): void {
     const side = u * 2 - 1, rise = lift + bolster * Math.abs(side) ** 3.2 - 0.05 * Math.max(0, Math.abs(side) - 0.9) / 0.1;
     return [x + side * half, p.y - run.z * rise, p.z + run.y * rise];
   };
-  bin.add(sheet(14, 30, (u, v) => at(u, v, 0)), C.soft);
+  bin.add(sheet(14, 30, (u, v) => at(u, v, 0)), C.suede);
   bin.add(sheet(14, 30, (u, v) => at(u, v, -0.05)), C.deep);
-  bin.add(sheet(14, 1, (u, v) => at(u, 1, -0.05 * v)), C.soft);
-  bin.add(sheet(6, 26, (u, v) => at(0.26 + 0.48 * u, 0.04 + 0.9 * v, 0.005)), C.blue);
+  bin.add(sheet(14, 1, (u, v) => at(u, 1, -0.05 * v)), C.suede);
+  bin.paint(sheet(6, 26, (u, v) => at(0.75 - 0.5 * u, 0.96 - 0.92 * v, 0.005)), ART.seat);
   for (const s of SIDES) {
-    bin.add(sheet(1, 30, (u, v) => at(0.5 + s * 0.5, v, -0.05 * u)), C.soft);
-    bin.add(sheet(1, 26, (u, v) => at(0.5 + s * (0.245 + 0.018 * u), 0.04 + 0.9 * v, 0.008)), C.silver);
-    bin.add(sheet(1, 14, (u, v) => at(0.5 + s * (0.13 + 0.09 * u), 0.36 + 0.36 * v, 0.016)), C.red);
+    bin.add(sheet(1, 30, (u, v) => at(0.5 + s * 0.5, v, -0.05 * u)), C.suede);
+    bin.add(sheet(1, 26, (u, v) => at(0.5 + s * (0.25 + 0.014 * u), 0.04 + 0.92 * v, 0.008)), C.red);
+    bin.add(sheet(1, 14, (u, v) => at(0.5 + s * (0.13 + 0.08 * u), 0.36 + 0.4 * v, 0.016)), C.red);
+    bin.add(sheet(1, 1, (u, v) => at(0.5 + s * (0.125 + 0.09 * u), 0.52 + 0.025 * v, 0.02)), C.silver);
   }
   bin.add(pad(0.42, 0.44, 0.12, 0.04).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).translate(x, 0.33, -0.12), C.deep);
 }
 
-function addFloor(bin: PartBin): void {
+function addFloor(bin: CabinBin): void {
   bin.add(sheet(8, 10, (u, v) => [(u * 2 - 1) * 0.7, 0.27 + 0.36 * Math.max(0, 1 - v * 6) ** 2, 0.86 - 2 * v]), C.carpet);
   bin.add(creased(sheet(12, 8, (u, v) => {
     const a = u * Math.PI, z = 0.52 - 1.6 * v;
     return [0.125 * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.5, 0.27 + 0.24 * Math.sin(a) ** 0.5 + 0.1 * Math.max(0, 1 - v * 4), z];
   }), 0.6), C.face);
-  // Shifter: boot, lever and a silver-ringed ball; hand brake behind it.
-  bin.add(creased(new THREE.ConeGeometry(0.062, 0.1, 10, 1, true).translate(0, 0.565, 0.16)), C.deep);
-  bin.add(pipe([[0, 0.56, 0.16], [0.006, 0.7, 0.15]], 0.008, 2), C.silver);
-  bin.add(new THREE.SphereGeometry(0.029, 16, 12).translate(0.007, 0.722, 0.149), C.deep);
-  bin.add(new THREE.TorusGeometry(0.02, 0.005, 6, 16).rotateX(Math.PI / 2).translate(0.007, 0.697, 0.149), C.sky);
-  bin.add(pipe([[-0.05, 0.53, -0.34], [-0.05, 0.6, -0.12]], 0.014, 2), C.soft);
-  bin.add(new THREE.SphereGeometry(0.013, 10, 8).translate(-0.05, 0.606, -0.105), C.red);
+  // Tall racing lever on a bare gate, with the hand brake standing behind it.
+  bin.add(pad(0.13, 0.19, 0.012, 0.012).rotateX(-Math.PI / 2).translate(0, 0.525, 0.14), C.silver);
+  bin.add(creased(new THREE.ConeGeometry(0.045, 0.06, 12, 1, true).translate(0, 0.56, 0.16)), C.red);
+  bin.add(pipe([[0, 0.56, 0.16], [0.006, 0.75, 0.14]], 0.009, 2), C.silver);
+  bin.add(new THREE.SphereGeometry(0.028, 16, 12).translate(0.007, 0.77, 0.139), C.lime);
+  bin.add(pipe([[-0.055, 0.53, 0.02], [-0.06, 0.74, -0.03]], 0.0135, 2), C.foam);
+  bin.add(new THREE.SphereGeometry(0.0145, 10, 8).translate(-0.06, 0.748, -0.032), C.red);
   for (const [x, w] of [[0.27, 0.055], [0.37, 0.06], [0.465, 0.045]]) {
-    bin.add(pad(w, 0.085, 0.014, 0.008).applyMatrix4(facing([x, 0.42, 0.62], 0, 0.7)), C.silver);
+    const place = facing([x, 0.42, 0.62], 0, 0.7);
+    bin.add(pad(w, 0.085, 0.014, 0.008).applyMatrix4(place), C.silver);
+    for (const y of [-0.022, 0, 0.022]) bin.add(pad(w - 0.018, 0.008, 0.004, 0.002, 0.001).translate(0, y, 0.008).applyMatrix4(place), C.deep);
   }
   // Rear seats are gone: a bulkhead and the parcel shelf close the cabin.
   bin.add(sheet(6, 1, (u, v) => [(u * 2 - 1) * 0.7, 0.25 + 0.71 * v, -1.12]), C.carpet);
-  bin.add(sheet(8, 6, (u, v) => [(u * 2 - 1) * (0.72 - 0.05 * v), 0.96 + 0.02 * Math.sin(Math.PI * v), -1.12 - 0.78 * v]), C.soft);
+  bin.paint(sheet(8, 6, (u, v) => [(u * 2 - 1) * (0.72 - 0.05 * v), 0.96 + 0.02 * Math.sin(Math.PI * v), -1.12 - 0.78 * v]), ART.body);
 }
 
-function addMirror(bin: PartBin): void {
-  bin.add(pad(0.235, 0.066, 0.026, 0.026, 0.008).applyMatrix4(MIRROR), C.soft);
-  bin.add(pipe([[0, 1.29, 0.135], [0, 1.355, 0.15]], 0.011, 2), C.soft);
+const MIRROR = facing([0, 1.272, 0.12], 0.33, -0.06);
+
+function addMirror(bin: CabinBin): void {
+  bin.add(pad(0.262, 0.076, 0.022, 0.03, 0.006).translate(0, 0, -0.004).applyMatrix4(MIRROR), C.foam);
+  bin.add(pipe([[0, 1.29, 0.135], [0, 1.355, 0.15]], 0.011, 2), C.foam);
 }
 
-const MIRROR = facing([0, 1.283, 0.125], 0.33, -0.06);
-const MIRROR_BANDS = [0x4c566c, 0x4c566c, 0x4c566c, 0x4f8290, 0x4f8290, 0xe9e6da, 0x93c0e6, 0x93c0e6, 0x7fb2e0];
-
-/** shortcut: a painted road and sky, not a real reflection; render the rear view here if the player must see cops in it. */
-function mirrorView(): THREE.BufferGeometry {
-  const glass = sheet(8, 8, (u, v) => {
-    const y = v * 2 - 1;
-    return [(u * 2 - 1) * 0.106 * (1 - 0.12 * y ** 4), y * 0.0255, 0.0135];
-  });
-  const colors = MIRROR_BANDS.flatMap(hex => Array.from({ length: 9 }, () => new THREE.Color(hex).toArray()).flat());
-  glass.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return glass.applyMatrix4(MIRROR);
+function mirrorGlass(w: number, h: number, place: THREE.Matrix4): THREE.BufferGeometry {
+  return sheet(12, 6, (u, v) => {
+    const x = u * 2 - 1, y = 1 - v * 2;
+    return [x * w / 2 * (1 - 0.1 * y ** 4), y * h / 2 * (1 - 0.22 * x ** 6), 0.008];
+  }).applyMatrix4(place);
 }
 
-const RIM = 0.178;
-
-function buildWheel(material: THREE.Material): THREE.Mesh {
-  const bin = new PartBin();
-  const arc = (from: number, sweep: number, r: number, tube: number, color: number): void =>
-    bin.add(new THREE.TorusGeometry(r, tube, 10, Math.max(4, Math.round(44 * sweep / (Math.PI * 2))), sweep).rotateZ(from), color);
-  arc(0, Math.PI * 2, RIM, 0.0148, C.soft);
-  for (const s of SIDES) {
-    const thumb = s > 0 ? 0.42 : Math.PI - 0.42 - 0.5;
-    arc(thumb, 0.5, RIM - 0.001, 0.0178, C.face);
-    const stitch = s > 0 ? -0.12 : Math.PI - 0.38;
-    for (const [i, color] of [C.sky, C.blue, C.red].entries()) arc(stitch + 0.17 * i, 0.07, RIM - 0.0005, 0.0156, color);
+/** Wish ribbons tied to the mirror, as in half the cars of the country. They hang from the origin. */
+function ribbons(material: THREE.Material): THREE.Mesh {
+  const bin = new CabinBin();
+  for (const [i, color] of [0x4fe07c, 0xffd84a, 0x4aa8ff, 0xff4a60, 0xffffff].entries()) {
+    const long = 0.07 + 0.014 * (i * 3 % 4), lean = (i - 2) * 0.0092, wave = i * 1.9;
+    bin.add(sheet(1, 9, (u, v) => [lean * (0.35 + v * 1.7) + (u - 0.5) * 0.0105 + 0.004 * Math.sin(v * 5 + wave), -0.006 - long * v, 0.007 * Math.sin(v * 6 + wave) + (i - 2) * 0.0016]), color);
   }
-  arc(Math.PI / 2 - 0.07, 0.14, RIM, 0.0156, C.red);
-
-  const spoke = (points: readonly Pt3[], width: number, color: number, depth = 0.014): void =>
-    bin.add(trimBar(points, width, depth, [0, 0, 1], 8, 8), color);
-  for (const s of SIDES) {
-    spoke([[s * 0.045, 0.0, 0.006], [s * 0.1, 0.004, -0.006], [s * (RIM - 0.006), 0.012, -0.002]], 0.05, C.soft);
-    spoke([[s * 0.062, 0.001, 0.0145], [s * 0.1, 0.004, 0.003], [s * 0.15, 0.009, 0.006]], 0.024, C.silver, 0.006);
-    spoke([[s * 0.02, -0.04, 0.006], [s * 0.032, -0.1, -0.006], [s * 0.044, -RIM + 0.012, -0.002]], 0.026, C.soft);
-    bin.add(pad(0.02, 0.013, 0.008, 0.004, 0.002).translate(s * 0.088, 0.004, 0.012), C.deep);
-  }
-  const boss = new THREE.CylinderGeometry(0.056, 0.066, 0.034, 28, 1, true).rotateX(Math.PI / 2);
-  bin.add(creased(boss.scale(1.06, 0.95, 1)), C.soft);
-  bin.add(new THREE.SphereGeometry(0.0565, 28, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1.06, 0.95, 0.22).translate(0, 0, 0.0168), C.face);
-  bin.add(new THREE.TorusGeometry(0.021, 0.0022, 6, 24).translate(0, 0, 0.0285), C.silver);
-  bin.add(new THREE.CylinderGeometry(0.03, 0.045, 0.2, 14).rotateX(Math.PI / 2).translate(0, 0, -0.115), C.deep);
+  bin.add(new THREE.SphereGeometry(0.008, 10, 8).scale(1.25, 0.8, 1), 0xf5f2ea);
   return solid(bin, material);
 }
 
-function addColumn(bin: PartBin): void {
-  bin.add(pad(0.105, 0.09, 0.17, 0.03, 0.01).applyMatrix4(facing([SEAT_X, 0.845, 0.33], 0, 0.42)), C.soft);
-  for (const s of SIDES) bin.add(pipe([[SEAT_X + s * 0.04, 0.855, 0.3], [SEAT_X + s * 0.12, 0.872, 0.285], [SEAT_X + s * 0.165, 0.88, 0.28]], 0.008, 6), C.deep);
+const RIM = 0.19;
+
+function buildWheel(material: THREE.Material): THREE.Mesh {
+  const bin = new CabinBin();
+  const arc = (from: number, sweep: number, r: number, tube: number, color: number): void =>
+    bin.add(new THREE.TorusGeometry(r, tube, 10, Math.max(4, Math.round(48 * sweep / (Math.PI * 2))), sweep).rotateZ(from), color);
+  arc(0, Math.PI * 2, RIM, 0.0148, C.suede);
+  arc(0, Math.PI * 2, RIM - 0.0142, 0.0022, C.red);
+  arc(Math.PI / 2 - 0.075, 0.15, RIM, 0.0157, C.red);
+  for (const s of SIDES) arc(s > 0 ? 0.3 : Math.PI - 0.8, 0.5, RIM - 0.001, 0.0182, C.face);
+
+  // Drilled plates, dished from the rim down to the hub.
+  const arm = (angle: number, wide: number, narrow: number): void => {
+    const from = 0.034, to = RIM - 0.006, plate = new THREE.Shape([
+      new THREE.Vector2(from, -wide), new THREE.Vector2(to, -narrow), new THREE.Vector2(to, narrow), new THREE.Vector2(from, wide),
+    ]);
+    for (const [at, r] of [[0.083, 0.42], [0.114, 0.42], [0.143, 0.4]]) {
+      const radius = THREE.MathUtils.lerp(wide, narrow, (at - from) / (to - from)) * r * 1.25;
+      plate.holes.push(new THREE.Path().absarc(at, 0, radius, 0, Math.PI * 2, true));
+    }
+    const geo = new THREE.ExtrudeGeometry(plate, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.0014, bevelSize: 0.0014, bevelSegments: 1, curveSegments: 8 });
+    bin.add(creased(geo.translate(0, 0, -0.002).rotateY(-0.17).translate(0, 0, -0.03).rotateZ(angle)), C.silver);
+  };
+  arm(0.06, 0.02, 0.0165);
+  arm(Math.PI - 0.06, 0.02, 0.0165);
+  arm(-Math.PI / 2, 0.021, 0.0165);
+  bin.add(knob(0.058, 0.014, 28).translate(0, 0, -0.018), C.foam);
+  for (let i = 0; i < 6; i++) bin.add(knob(0.0052, 0.005, 8).translate(0.047 * Math.cos(i * Math.PI / 3 + 0.5), 0.047 * Math.sin(i * Math.PI / 3 + 0.5), -0.009), C.silver);
+  bin.add(knob(0.039, 0.016, 28).translate(0, 0, -0.006), C.deep);
+  bin.paint(sheet(1, 1, (u, v) => [(u - 0.5) * 0.066, (0.5 - v) * 0.066, 0.0026]), ART.hub);
+  for (const s of SIDES) bin.add(pad(0.05, 0.062, 0.005, 0.014, 0.0015).rotateY(s * 0.2).translate(s * 0.116, 0.026, -0.04), C.foam);
+  bin.add(new THREE.CylinderGeometry(0.03, 0.045, 0.18, 14).rotateX(Math.PI / 2).translate(0, 0, -0.12), C.deep);
+  return solid(bin, material);
+}
+
+function addColumn(bin: CabinBin): void {
+  bin.add(pad(0.105, 0.09, 0.17, 0.03, 0.01).applyMatrix4(facing([SEAT_X, 0.832, 0.345], 0, 0.42)), C.foam);
 }
 
 export function buildBavarianCabin(): Cabin {
   const root = new THREE.Group();
   root.name = 'cabin';
-  const material = cabinMaterial([1.4, 0.13, -1.38, 0.55]);
-  const bin = new PartBin();
-  addDash(bin);
-  addStack(bin);
+  const art = bavarianArt();
+  const material = cabinMaterial([1.4, 0.13, -1.38, 0.55], art.sheet);
+  const bin = new CabinBin();
+  // Nearest parts first, so they hide the shading of the ones behind.
+  addCage(bin);
   addColumn(bin);
+  addStack(bin);
+  addPod(bin);
+  addDash(bin);
   addPillarsAndRoof(bin);
   for (const s of SIDES) {
     addDoor(bin, s);
@@ -269,32 +299,46 @@ export function buildBavarianCabin(): Cabin {
   }
   addFloor(bin);
   addMirror(bin);
+  const place = facing([SEAT_X, 0.918, 0.478], 0, 0.27);
   root.add(solid(bin, material));
 
   const wheel = new THREE.Group();
+  wheel.name = 'wheel';
   wheel.add(buildWheel(material));
   const column = new THREE.Group();
-  column.applyMatrix4(facing([SEAT_X, 0.893, 0.195], 0, 0.42));
+  column.applyMatrix4(facing([SEAT_X, 0.893, 0.2], 0, 0.42));
   column.add(wheel);
 
-  const dials = new THREE.MeshBasicMaterial({ map: dialTexture(BAVARIAN_SPEED, BAVARIAN_REVS) });
-  const cluster = new THREE.Group();
-  cluster.applyMatrix4(facing([SEAT_X, 0.918, 0.478], 0, 0.27));
-  cluster.add(new THREE.Mesh(facePlane(0.336, 0.105, [0, 0, 1024, 320]), dials));
-  const display = new THREE.Mesh(facePlane(0.172, 0.057, [16, 336, 480, 160]).translate(0, -0.006, 0.0238).applyMatrix4(STACK), dials);
-  const hand = new THREE.MeshBasicMaterial({ color: 0xff5a36 });
-  const [speedNeedle, revNeedle] = [340, 684].map(px => {
-    const pivot = needle(0.039, hand);
-    pivot.position.set((px / 1024 - 0.5) * 0.336, 0, 0.002);
-    cluster.add(pivot);
-    return pivot;
-  });
-  const mirror = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  root.add(new THREE.Mesh(mirrorView(), mirror), openDeck(0.755, 0.72, 0.9, -1.2), column, cluster, display);
+  const panel = cluster();
+  panel.root.applyMatrix4(place);
+  const charm = new THREE.Group();
+  charm.position.set(0, 1.236, 0.118);
+  charm.add(ribbons(material));
+  const mirrors = [
+    { view: art.inside, glass: mirrorGlass(0.246, 0.062, MIRROR) },
+    { view: art.outside, glass: mirrorGlass(0.158, 0.084, facing([0.9, 1.018, 0.35], -0.464, 0)) },
+  ];
+  const screen = windscreen(), gauge = pod();
+  gauge.root.applyMatrix4(POD);
+  root.add(...mirrors.map(({ view, glass }) => new THREE.Mesh(glass, view.material)), openDeck(0.755, 0.72, 0.9, -1.2), column, panel.root, gauge.root, charm, ...screen.meshes);
   // Meshes only: the order of a Group outranks the order of every mesh outside it.
   root.traverse(part => { if (part instanceof THREE.Mesh && part.renderOrder === 0) part.renderOrder = CABIN_ORDER; });
+
+  const swing = new THREE.Vector2();
   return {
-    root, eye: new THREE.Vector3(SEAT_X, 1.175, -0.34), wheel, speedNeedle, revNeedle, dials, mirror,
-    speedMax: BAVARIAN_SPEED.max, revMax: BAVARIAN_REVS.max * 1000,
+    root, eye: new THREE.Vector3(SEAT_X, 1.175, -0.27), dress: art.dress,
+    update: frame => {
+      const { dt, steer, side, push } = frame;
+      wheel.rotation.z += (steer * 4.2 - wheel.rotation.z) * (1 - Math.exp(-14 * dt));
+      panel.show(frame);
+      gauge.show(frame);
+      screen.show(frame);
+      for (const { view } of mirrors) view.show(frame);
+      const step = Math.min(dt, 0.05), hang = charm.rotation;
+      swing.x += (3 * side - 60 * hang.z - 3.4 * swing.x) * step;
+      swing.y += (-3 * push - 60 * hang.x - 3.4 * swing.y) * step;
+      hang.z = THREE.MathUtils.clamp(hang.z + swing.x * step, -0.8, 0.8);
+      hang.x = THREE.MathUtils.clamp(hang.x + swing.y * step, -0.6, 0.6);
+    },
   };
 }

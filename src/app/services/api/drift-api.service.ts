@@ -10,7 +10,12 @@ export type BoardTrack = DriftTrack | 'interlagos';
 export interface DriftBoard<T extends BoardTrack = DriftTrack> { track: T; direction: SerraDirection; carId: string }
 export interface DriftResult { score: number; timeMs: number }
 export interface DriftEntry<T extends BoardTrack = DriftTrack> extends DriftBoard<T>, DriftResult { username: string; ghostId: number | null }
-export interface DriftBody<T extends BoardTrack = BoardTrack> extends DriftBoard<T> { levels: Allocation; throttle: Throttle; inputs: string }
+export interface DriftBody<T extends BoardTrack = DriftTrack> extends DriftBoard<T> { levels: Allocation; throttle: Throttle; inputs: string }
+/** One finished lap of an endless session. The server keeps the car between laps, so they arrive in order.
+ *  `race` is the green light of the online race it belongs to. */
+export interface LapBody extends DriftBody<'interlagos'> { session: string; lap: number; race?: number }
+/** `mine` is the room that still keeps a seat for this player. */
+export interface RoomList { mine: string | null; rooms: { code: string; host: string; laps: number; players: number; racing: boolean }[] }
 
 @Injectable({ providedIn: 'root' })
 export class DriftApiService {
@@ -24,6 +29,15 @@ export class DriftApiService {
 
   ghost(id: number) {
     return this.http.get(this.base + '/ghosts/' + id, { responseType: 'arraybuffer' });
+  }
+
+  /** `result` is null for a lap that does not rank: outside the track limits, or the standing start of a race. */
+  lap(body: LapBody) {
+    return this.http.post<{ result: DriftResult | null; best: DriftResult | null }>(this.base + '/laps', body);
+  }
+
+  rooms() {
+    return this.http.get<RoomList>(this.base + '/rooms');
   }
 
   submit(body: DriftBody) {

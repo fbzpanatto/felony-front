@@ -1,7 +1,8 @@
-import { deltaTime } from '../../services/challenges/rally-sectors';
+import { deltaTime } from '../../services/challenges/sectors';
 import { ControlsService } from '../../services/game/controls.service';
 import { rallyProfile } from './rally-profile';
 import { CameraHintComponent } from '../hud/camera-hint.component';
+import { SectorSplitComponent } from '../hud/sector-split.component';
 import { driftBreakdown } from './drift-breakdown';
 import { scoreWeights } from '../../services/challenges/drift-score';
 import { DriftPerformanceComponent } from './drift-performance.component';
@@ -22,7 +23,7 @@ import { MEDALS, RANK_LIMIT_MS } from '../../services/challenges/course';
 @Component({
   selector: 'app-challenges',
   standalone: true,
-  imports: [CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent],
+  imports: [CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent, SectorSplitComponent],
   templateUrl: './challenges.component.html',
   styleUrl: './challenges.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -84,7 +85,7 @@ export class ChallengesComponent {
     return { start: Math.round(start), end: Math.round(end), path };
   });
   readonly settings = inject(GameStateService);
-  private readonly controls = inject(ControlsService);
+  protected readonly controls = inject(ControlsService);
   private readonly action = viewChild<ElementRef<HTMLButtonElement>>('primary');
   constructor() {
     let focused: HTMLButtonElement | undefined;

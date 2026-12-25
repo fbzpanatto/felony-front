@@ -10,7 +10,7 @@
     </div>
 
     <div class="settings-tabs" role="tablist" aria-label="Configurações">
-      <button id="preferences-tab" role="tab" [attr.aria-selected]="tab() === 'preferences'" aria-controls="preferences-panel" (click)="cancelPad(); tab.set('preferences')">ÁUDIO E GRÁFICOS</button>
+      <button id="preferences-tab" role="tab" [attr.aria-selected]="tab() === 'preferences'" aria-controls="preferences-panel" (click)="cancelWaiting(); tab.set('preferences')">ÁUDIO E GRÁFICOS</button>
       <button id="controls-tab" role="tab" [attr.aria-selected]="tab() === 'controls'" aria-controls="controls-panel" (click)="tab.set('controls')">CONTROLES</button>
     </div>
     <div class="settings-body">
@@ -93,6 +93,16 @@
             <span class="row-desc">Borrar a tela e deixar rastro nas lanternas em alta velocidade (qualidade média ou alta)</span>
           </span>
           <span class="toggle" [class.on]="gameState.speedBlur()"><span class="knob"></span></span>
+        </button>
+        <button type="button" class="setting-row"
+                [class.on]="gameState.perfPanel()"
+                [attr.aria-pressed]="gameState.perfPanel()"
+                (click)="gameState.setPerfPanel(!gameState.perfPanel())">
+          <span class="row-text">
+            <span class="row-name">PAINEL DE DESEMPENHO</span>
+            <span class="row-desc">Mostrar FPS, travadas e peso da cena durante o jogo</span>
+          </span>
+          <span class="toggle" [class.on]="gameState.perfPanel()"><span class="knob"></span></span>
         </button>
       </section>
 
@@ -180,6 +190,27 @@
             </dl>
           </div>
           <div class="settings-section">
+            <h2 class="section-title">MOUSE</h2>
+            <p class="row-desc">Clique numa ação e aperte o botão do mouse. Repita o mesmo botão para tirá-lo. Esc cancela. Um botão mapeado deixa de mexer na câmera e de centralizar o volante.</p>
+            <dl class="controls-list">
+              @for (action of actions; track action) {
+                <div>
+                  <dt>
+                    <button type="button" class="rebind" [class.waiting]="mouseWaiting() === action"
+                            [attr.aria-label]="'Trocar botão do mouse: ' + labels[action]"
+                            (click)="waitMouse(action)">
+                      <kbd>{{ mouseWaiting() === action ? '…' : mouseLabel(controls.mouseLayout(), action) }}</kbd>
+                    </button>
+                  </dt>
+                  <dd>{{ labels[action] }}</dd>
+                </div>
+              }
+              @for (control of mouseControls; track control.action) {
+                <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
+              }
+            </dl>
+          </div>
+          <div class="settings-section">
             <h2 class="section-title">TECLAS</h2>
             <p class="row-desc">Clique numa tecla e aperte a nova. Esc cancela.</p>
             <dl class="controls-list">
@@ -188,7 +219,7 @@
                   <dt>
                     <button type="button" class="rebind" [class.waiting]="waiting() === action"
                             [attr.aria-label]="'Trocar tecla: ' + labels[action]"
-                            (click)="waiting.set(waiting() === action ? null : action)">
+                            (click)="waitKey(action)">
                       <kbd>{{ waiting() === action ? '…' : keyLabel(controls.bindings()[action]) }}</kbd>
                     </button>
                   </dt>
@@ -199,7 +230,7 @@
                 <div><dt>@for (key of control.keys; track key) { <kbd>{{ key }}</kbd> }</dt><dd>{{ control.action }}</dd></div>
               }
             </dl>
-            <button type="button" class="reset-btn" (click)="controls.resetDefaults(); waiting.set(null); cancelPad()">REDEFINIR CONTROLES PADRÃO</button>
+            <button type="button" class="reset-btn" (click)="controls.resetDefaults(); cancelWaiting()">REDEFINIR CONTROLES PADRÃO</button>
           </div>
         </section>
       }
@@ -207,6 +238,7 @@
 
     <div class="settings-footer">
       @if (tab() === 'controls') {
+        @if (notice()) { <span class="footer-hint" role="alert">{{ notice() }}</span> }
         <span class="footer-hint" role="status">
           @switch (controls.mouseSave()) {
             @case ('session') { A DIREÇÃO POR MOUSE VALE SÓ NESTA SESSÃO. }

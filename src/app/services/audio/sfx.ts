@@ -70,6 +70,12 @@ export function playBlip(ctx: AudioContext, master: GainNode, type: string) {
     return;
   }
 
+  if (type === 'checkpoint') {
+    playArpeggio(ctx, master, [1046.5, 1568], 'triangle', { step: 0.09, peak: 0.34, attack: 0.008, decay: 0.3, tail: 0.02 });
+    playArpeggio(ctx, master, [2093, 3136], 'sine', { step: 0.09, peak: 0.08, attack: 0.006, decay: 0.2, tail: 0.02 });
+    return;
+  }
+
   if (type === 'wave') {
     playArpeggio(ctx, master, [523, 659, 784, 1047], 'square', { step: 0.1, peak: 0.22, attack: 0.02, decay: 0.3, tail: 0.02 });
     return;
@@ -141,6 +147,13 @@ export function playTapeSnap(ctx: BaseAudioContext, master: GainNode, noise: Aud
   pan.connect(master);
   playNoiseBurst(ctx, pan, noise, { filter: 'lowpass', from: 1180, to: 145, sweep: .04, peak: .45*power, decay: .09, stop: .1 });
   playNoiseBurst(ctx, pan, noise, { filter: 'bandpass', from: 4200, to: 950, sweep: .11, peak: .25*power, decay: .14, stop: .16 });
+}
+
+export function playScrape(ctx: BaseAudioContext, master: GainNode, noise: AudioBuffer, power: number, soil: boolean) {
+  const pitch = .85 + Math.random() * .3;
+  playNoiseBurst(ctx, master, noise, soil
+    ? { filter: 'lowpass', from: 900 * pitch, to: 260, sweep: .16, peak: .3 * power, decay: .2, stop: .22 }
+    : { filter: 'bandpass', from: 3400 * pitch, to: 2300 * pitch, sweep: .16, peak: .34 * power, decay: .2, stop: .22 });
 }
 
 export function playKerb(ctx: BaseAudioContext, master: GainNode, noise: AudioBuffer, power: number, side: number, front: boolean) {

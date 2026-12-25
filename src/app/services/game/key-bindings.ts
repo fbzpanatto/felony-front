@@ -13,6 +13,8 @@ import { WaveHeat } from './wave-heat';
 import { cycleNeon, NeonMode } from '../vehicles/neon';
 import { ControlsService } from './controls.service';
 import { gamepad } from './gamepad';
+import { sendKey } from './gamepad-menu';
+import { mouseButtons } from './mouse-buttons';
 
 declare const FELONY_DEV_SERVE: boolean;
 const SHOW_KEYS = typeof FELONY_DEV_SERVE !== 'undefined' && FELONY_DEV_SERVE;
@@ -30,7 +32,7 @@ export interface KeyActions {
   toggleHitch(): void;
   honk(): void;
   setRespawn(): void;
-  handleMenuKeys(event: KeyboardEvent): boolean;
+  handleMenuKeys(event: KeyboardEvent, code: string): boolean;
 }
 
 export class KeyBindings {
@@ -72,6 +74,12 @@ export class KeyBindings {
     });
 
     const win = this.doc.defaultView;
+    if (win) mouseButtons.install(win, {
+      key: sendKey,
+      bindings: () => this.controls.bindings(),
+      buttons: () => this.controls.mouseLayout(),
+      used: () => gamepad.keyboardUsed(),
+    });
     win?.addEventListener('keydown', (e) => this.onKeyDown(e));
     win?.addEventListener('keyup', (e) => {
       const code = this.controls.translate(e.code);
@@ -98,8 +106,8 @@ export class KeyBindings {
     if (e.isTrusted) gamepad.keyboardUsed();
     if (this.clock.telemetryPrompt()) return;
     if (!this.gameState.loadingDone() || this.gameState.isSettingsOpen()) return;
-    if (this.actions.handleMenuKeys(e)) return;
     const code = this.controls.translate(e.code);
+    if (this.actions.handleMenuKeys(e, code)) return;
     this.keys[code] = true;
     if (SHOW_KEYS && !e.repeat) this.showKeys();
     if (!this.audioStarted) {

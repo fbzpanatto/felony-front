@@ -91,7 +91,7 @@ describe('Campos do Jordão downhill', () => {
     car.pos.set(p.x + tz * (radius + 5), p.z - tx * (radius + 5));
     car.vel.set(tz * 16, -tx * 16);
     const impact = route.collide(car, p.x, p.z, car.angle);
-    expect(resolve).toHaveBeenCalledOnceWith(jasmine.anything(), CONFIG.FIXED_DT, CONFIG.WALL_SLIDE);
+    expect(resolve).toHaveBeenCalledOnceWith(jasmine.anything(), CONFIG.FIXED_DT, CONFIG.WALL_SURFACES.solid);
     expect(impact).toBeGreaterThan(12);
     expect(car.traumaTimer).toBeGreaterThan(0);
     expect(car.hp).toBeCloseTo(car.maxHp - impact * CONFIG.WALL_DAMAGE);

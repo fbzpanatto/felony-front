@@ -10,6 +10,8 @@ export class WheelSuspension {
   road = 0;
   joint = 0;
   roughness = 0;
+  /** Keeps its static load for one step, so a drop moves the wheel without costing grip. */
+  steady = false;
   private phase = 0;
   private rough = false;
 
@@ -33,6 +35,7 @@ export class WheelSuspension {
   reset(): void {
     this.hub = this.hubSpeed = this.body = this.bodySpeed = 0;
     this.road = this.joint = this.roughness = 0;
+    this.steady = false;
     this.normalForce = this.setup.staticLoad;
     this.phase = this.seed;
     this.rough = false;

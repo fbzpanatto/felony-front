@@ -19,12 +19,12 @@ describe('Drift contact recovery', () => {
   it('tolerates a scrape and counts time only once for simultaneous contacts', () => {
     const car = drifting();
     car.vel.x = 1;
-    for (let i = 0; i < 20; i++) car.resolveWorldCollision(normal, dt, true);
+    for (let i = 0; i < 20; i++) car.resolveWorldCollision(normal, dt, CONFIG.WALL_SURFACES.solid);
     expect(car.drifting).toBeTrue();
     for (let i = 0; i < 40; i++) {
       car.step(dt, held, true);
       car.vel.x = 0;
-      car.resolveWorldCollision(normal, dt, true);
+      car.resolveWorldCollision(normal, dt, CONFIG.WALL_SURFACES.solid);
       if (i >= 8) expect(car.drifting).toBeFalse();
     }
     expect(car.driftBlocked).toBeTrue();
@@ -36,7 +36,7 @@ describe('Drift contact recovery', () => {
     const car = drifting();
     car.driftKickT = 0.1;
     car.vel.set(4, 24);
-    car.resolveWorldCollision(normal, dt, true);
+    car.resolveWorldCollision(normal, dt, CONFIG.WALL_SURFACES.solid);
     expect(car.drifting).toBeFalse();
     expect(car.driftKickT).toBe(0);
     expect(car.driftCarry).toBe(0);

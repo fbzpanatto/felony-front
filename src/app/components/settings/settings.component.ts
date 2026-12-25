@@ -3,8 +3,9 @@ import { AudioService } from '../../services/audio.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
 import { QualityLevel } from '../../models/types';
-import { CONTROL_DEFAULTS, CONTROL_LABELS, ControlAction, ControlsService, keyLabel, padLabel } from '../../services/game/controls.service';
+import { CONTROL_DEFAULTS, CONTROL_LABELS, ControlAction, ControlsService, keyLabel, mouseLabel, padLabel } from '../../services/game/controls.service';
 import { gamepad } from '../../services/game/gamepad';
+import { mouseButtons } from '../../services/game/mouse-buttons';
 import { MOUSE_RANGES } from '../../services/game/mouse-steering';
 
 interface QualityOption {
@@ -36,10 +37,15 @@ export class SettingsComponent implements OnDestroy {
   readonly waiting = signal<ControlAction | null>(null);
   readonly fixedControls = [
     { keys: ['↑', '↓', '←', '→'], action: 'Dirigir / andar (sempre ativas)' },
-    { keys: ['J'], action: 'Pausar ou retomar a linha de ônibus em Capivari' },
-    { keys: ['Arrastar com o botão esquerdo'], action: 'Girar a câmera' },
-    { keys: ['1', '2', '3', '4', '5'], action: 'Câmera isométrica, em perspectiva, em terceira pessoa, no capô e dentro do carro' },
+    { keys: ['Esc'], action: 'Voltar ao menu / fechar' },
   ];
+  readonly mouseControls = [
+    { keys: ['Mover', 'Arrastar'], action: 'Girar a câmera, ou o volante com o mouse como volante' },
+    { keys: ['Roda'], action: 'Zoom' },
+  ];
+  readonly mouseLabel = mouseLabel;
+  readonly mouseWaiting = signal<ControlAction | null>(null);
+  readonly notice = signal('');
   readonly padLabel = padLabel;
   readonly padActions = this.actions.filter(a => a !== 'left' && a !== 'right');
   readonly padWaiting = signal<ControlAction | null>(null);
@@ -78,27 +84,50 @@ export class SettingsComponent implements OnDestroy {
   }
 
   public waitPad(action: ControlAction): void {
-    const next = this.padWaiting() === action ? null : action;
-    this.padWaiting.set(next);
-    gamepad.capture = next ? (button, kind) => {
-      this.controls.rebindPad(next, button, kind);
+    const again = this.padWaiting() === action;
+    this.cancelWaiting();
+    if (again) return;
+    this.padWaiting.set(action);
+    gamepad.capture = (button, kind) => {
+      const orphan = this.controls.rebindPad(action, button, kind);
       this.padWaiting.set(null);
-    } : undefined;
+      if (orphan) this.notice.set(`Ficou sem botão no controle: ${CONTROL_LABELS[orphan]}. Escolha outro para ela.`);
+    };
   }
 
-  public cancelPad(): void {
+  public waitKey(action: ControlAction): void {
+    const again = this.waiting() === action;
+    this.cancelWaiting();
+    if (!again) this.waiting.set(action);
+  }
+
+  public waitMouse(action: ControlAction): void {
+    this.cancelWaiting();
+    this.mouseWaiting.set(action);
+    mouseButtons.capture = button => {
+      this.controls.rebindMouse(action, button);
+      this.mouseWaiting.set(null);
+    };
+  }
+
+  public cancelWaiting(): void {
+    this.notice.set('');
+    this.waiting.set(null);
     this.padWaiting.set(null);
+    this.mouseWaiting.set(null);
     gamepad.capture = undefined;
+    mouseButtons.capture = undefined;
   }
 
   public ngOnDestroy(): void {
     gamepad.capture = undefined;
+    mouseButtons.capture = undefined;
   }
 
   @HostListener('window:keydown', ['$event'])
   public onKey(event: KeyboardEvent): void {
-    if (this.padWaiting() && event.code === 'Escape') {
-      this.cancelPad();
+    if ((this.padWaiting() || this.mouseWaiting()) && event.code === 'Escape') {
+      this.cancelWaiting();
       return;
     }
     const action = this.waiting();
@@ -107,7 +136,11 @@ export class SettingsComponent implements OnDestroy {
       return;
     }
     event.preventDefault();
-    if (event.code !== 'Escape' && !this.controls.canBind(event.code)) return;
+    if (event.code !== 'Escape' && !this.controls.canBind(event.code)) {
+      this.notice.set(`A tecla ${keyLabel(event.code)} é do navegador ou do jogo. Escolha outra.`);
+      return;
+    }
+    this.notice.set('');
     if (event.code !== 'Escape') this.controls.rebind(action, event.code);
     this.waiting.set(null);
   }

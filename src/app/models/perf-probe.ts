@@ -14,7 +14,7 @@
  *
  * Como ligar, sem recompilar:
  *   1) abrir a página com `?perf` na URL; ou
- *   2) `localStorage.perf = '1'` e recarregar; ou
+ *   2) CONFIGURAÇÕES → PAINEL DE DESEMPENHO (fica salvo em `localStorage.perf`); ou
  *   3) no console: `perf.on()`.
  *
  * Como extrair os dados, no console:
@@ -591,7 +591,7 @@ function ensureOverlay(): void {
   try {
     const el = document.createElement('div');
     el.style.cssText =
-      'position:fixed;top:8px;left:8px;z-index:99999;pointer-events:none;' +
+      'position:fixed;top:190px;right:max(16px,env(safe-area-inset-right));z-index:100;pointer-events:none;' +
       'background:rgba(0,0,0,.55);color:#9fe8ff;border-radius:4px;padding:6px 8px;' +
       'white-space:pre;text-shadow:0 1px 0 #000;' +
       'font:11px/1.35 ui-monospace,Menlo,Consolas,monospace';

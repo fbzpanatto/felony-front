@@ -4,6 +4,8 @@ import type { CircuitGround } from './circuit-ground';
 import { CircuitStrip } from './circuit-strip';
 import { brakeBoards, catchMesh, circuitBanners } from './circuit-livery';
 import type { CircuitRoute } from './circuit-track';
+import { sectorPanels } from '../sector-boards';
+import { LAP_SECTORS } from '../sectors';
 
 const HEIGHT = 1.04;
 const THICK = .32;
@@ -162,30 +164,37 @@ function fence(list: Run[], solid: THREE.Material) {
   return [frame.mesh(solid, 'Fence posts'), sheet.mesh(catchMesh(), 'Catch fencing')];
 }
 
+/** A board on the front of the wall at `station`, showing third `slot` of its sheet. */
+function hang(boards: CircuitStrip, list: Run[], side: Side, index: number, slot: number, width: number, low: number, high: number) {
+  const p = list.find(r => r.side === side && r.points.some(q => q.i === index))?.points.find(q => q.i === index);
+  if (!p) return;
+  boards.begin();
+  for (const d of [.14 - width, .14]) {
+    const u = (slot + ((d < 0) === (side === 'left') ? 1 : 0)) / 3;
+    vertex(boards, p, d, low, 0xffffff, u, 0);
+    vertex(boards, p, d, high, 0xffffff, u, 1);
+  }
+  boards.end(2);
+}
+
 function markers(list: Run[], route: CircuitRoute) {
-  const boards = new CircuitStrip();
+  const boards = new CircuitStrip(), sectors = new CircuitStrip();
+  const { step } = route.pack.track;
   for (const [corner, side] of BRAKING) {
-    const sign = side === 'left' ? 1 : -1;
     for (const [slot, distance] of [150, 100, 50].entries()) {
-      const index = Math.round((corner - distance) / route.pack.track.step);
-      const p = list.find(r => r.side === side && r.points.some(q => q.i === index))?.points.find(q => q.i === index);
-      if (!p) continue;
-      boards.begin();
-      for (const d of [-1.61, .14]) {
-        const u = (slot + (d * sign < 0 ? 1 : 0)) / 3;
-        vertex(boards, p, d, 2.02, 0xffffff, u, 0);
-        vertex(boards, p, d, 3.31, 0xffffff, u, 1);
-      }
-      boards.end(2);
+      hang(boards, list, side, Math.round((corner - distance) / step), slot, 1.75, 2.02, 3.31);
     }
   }
-  return boards.mesh(brakeBoards(), 'Braking markers');
+  for (const [slot, end] of LAP_SECTORS.entries()) for (const side of ['left', 'right'] as const) {
+    hang(sectors, list, side, Math.round(end / step), slot, 3.6, 2.02, 3.37);
+  }
+  return [boards.mesh(brakeBoards(), 'Braking markers'), sectors.mesh(sectorPanels(), 'Placas de setor')];
 }
 
 export function circuitWalls(route: CircuitRoute, ground: CircuitGround): THREE.Group {
   const list = runs(route, ground), group = new THREE.Group();
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, side: THREE.DoubleSide });
   solid.onBeforeCompile = shader => bindSceneInk(shader);
-  group.add(...walls(list, solid, route.pack.track.step), ...fence(list, solid), markers(list, route));
+  group.add(...walls(list, solid, route.pack.track.step), ...fence(list, solid), ...markers(list, route));
   return group;
 }

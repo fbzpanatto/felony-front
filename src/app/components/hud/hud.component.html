@@ -3,7 +3,7 @@
   <div class="home-marker" [style.transform]="position">Minha casa ▾</div>
 }
 @if (gameLoop.homeVisit.prompt(); as action) {
-  <div class="door-action" role="status"><kbd>E</kbd> {{ action }}</div>
+  <div class="door-action" role="status"><kbd>{{ controls.keyOf('foot') }}</kbd> {{ action }}</div>
 }
 <div id="hud" [attr.inert]="garage.isGarageAppOpen() ? '' : null" [style.display]="gameState.isGameOver() || gameLoop.homeVisit.inside() ? 'none' : 'block'">
   <div id="left-col">
@@ -32,8 +32,8 @@
       <section class="bus-trip ride-trip" aria-label="Carona"><span>{{ ride.hint() }}</span></section>
     }
     <div class="album-tools">
-      <button type="button" (click)="gameLoop.openAlbum()">Álbum <kbd>B</kbd></button>
-      <button type="button" [attr.aria-pressed]="gameLoop.collectibles.picking()" (click)="gameLoop.toggleCollectiblePicking()">Colecionáveis <kbd>F</kbd></button>
+      <button type="button" (click)="gameLoop.openAlbum()">Álbum <kbd>{{ controls.keyOf('album') }}</kbd></button>
+      <button type="button" [attr.aria-pressed]="gameLoop.collectibles.picking()" (click)="gameLoop.toggleCollectiblePicking()">Colecionáveis <kbd>{{ controls.keyOf('stickers') }}</kbd></button>
       @if (gameLoop.collectibles.picking()) {
         <span role="status">Clique na marca de um caminhão ou de uma carreta.</span>
       }
@@ -103,7 +103,7 @@
     <app-street-map [bus]="gameLoop.busDriver" [world]="city" />
   } @else if (gameState.isMapOpen()) {
     <section id="world-map" role="dialog" aria-label="Mapa e GPS">
-      <header><span>MAPA · GPS</span><small>Clique num destino · <kbd>M</kbd> fecha</small>@if (gameState.gpsTarget()) { <button type="button" class="off" (click)="setGps(null)">Desligar GPS</button> }</header>
+      <header><span>MAPA · GPS</span><small>Clique num destino · <kbd>{{ controls.keyOf('map') }}</kbd> fecha</small>@if (gameState.gpsTarget()) { <button type="button" class="off" (click)="setGps(null)">Desligar GPS</button> }</header>
       <svg viewBox="0 0 600 600">
         @for (ring of mapView().rings; track $index) {
           <circle class="ring" cx="300" cy="300" [attr.r]="ring.r" />

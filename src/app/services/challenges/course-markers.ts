@@ -1,21 +1,26 @@
 import * as THREE from 'three';
 import { Course, segment } from './course';
+import { sectorGates } from './sectors';
 
 const box = new THREE.BoxGeometry(1, 1, 1);
 const paint = new THREE.MeshStandardMaterial({ color: 0x31d4a0, roughness: 0.92 });
+const sectorPaint = new THREE.MeshStandardMaterial({ color: 0xffba26, roughness: 0.92 });
 
 export function courseMarkers(course: Course, interval = 1): THREE.Group {
   const root = new THREE.Group();
-  let gate: THREE.Group;
+  const sectors = sectorGates(course.gates.length);
+  let gate: THREE.Group, material: THREE.Material;
   function strip(x: number, z: number, w: number, l: number, y: number, yaw: number, h = 0.03) {
-    const mesh = new THREE.Mesh(box, paint);
+    const mesh = new THREE.Mesh(box, material);
     mesh.position.set(x, y, z);
     mesh.rotation.y = yaw;
     mesh.scale.set(w, h, l);
     gate.add(mesh);
   }
   for (let i = 0; i < course.gates.length; i++) {
-    if (i % interval && i !== course.gates.length - 1) continue;
+    const sector = sectors.includes(i);
+    if (!sector && (i % interval || sectors.some(end => Math.abs(end - i) < interval / 2))) continue;
+    material = sector ? sectorPaint : paint;
     gate = new THREE.Group();
     gate.userData['gate'] = i;
     root.add(gate);

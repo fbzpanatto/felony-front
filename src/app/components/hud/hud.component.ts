@@ -1,3 +1,4 @@
+import { ControlsService } from '../../services/game/controls.service';
 import { CameraHintComponent } from './camera-hint.component';
 import { TestDriveComponent } from '../test-drive/test-drive.component';
 import { DriftMeterComponent } from './drift-meter/drift-meter.component';
@@ -38,6 +39,7 @@ const MAPA_RAIO = 250;
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class HudComponent {
+  protected readonly controls = inject(ControlsService);
   #gameState = inject(GameStateService);
   public readonly mission = inject(MissionService);
   readonly gameLoop = inject(GameLoopService);

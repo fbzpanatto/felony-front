@@ -137,11 +137,7 @@
         <i [style.width.%]="game.progress() * 100"></i>
       </div>
       <div>Faltam {{ game.remainingKm() }}</div>
-      @if (rally() && game.sectors.split(); as split) {
-        <div class="split" role="status" [class.ahead]="split.delta !== null && split.delta < 0" [class.behind]="split.delta !== null && split.delta > 0">
-          Setor {{ split.sector }} <b>{{ split.delta === null ? time(split.timeMs) : deltaTime(split.delta) }}</b>
-        </div>
-      }
+      <app-sector-split />
     </div>
     @if (!rally()) {
     <div class="drift-score">
@@ -154,9 +150,9 @@
     <div class="details">
       @if (game.screen() === 'drive') {
         <div class="camera-controls">
-          <button type="button" class="camera-experiment" aria-label="Alternar câmera entre isométrica, perspectiva e terceira pessoa" aria-keyshortcuts="Y"
+          <button type="button" class="camera-experiment" aria-label="Alternar câmera entre isométrica, perspectiva e terceira pessoa" [attr.aria-keyshortcuts]="controls.keyOf('camera')"
             (mousedown)="$event.preventDefault()" (click)="game.toggleCameraExperiment()">
-            <kbd>Y</kbd> Câmera
+            <kbd>{{ controls.keyOf('camera') }}</kbd> Câmera
           </button>
           @if (game.cameraExperiment()) {
             <button type="button" class="camera-follow" aria-label="Acompanhar curvas" [attr.aria-pressed]="game.cameraFollow()"

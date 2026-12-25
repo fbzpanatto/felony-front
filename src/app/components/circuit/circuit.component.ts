@@ -10,15 +10,20 @@ import { driftStats } from '../../services/challenges/drift-setup';
 import { GameStateService } from '../../services/game-state.service';
 import { computeTrueStats } from '../../services/garage/dyno';
 import { CameraHintComponent } from '../hud/camera-hint.component';
+import { SectorSplitComponent } from '../hud/sector-split.component';
 import { PauseMenuComponent } from '../hud/pause-menu/pause-menu.component';
 import { CircuitLeadersComponent } from './circuit-leaders.component';
 import { circuitProfile } from './circuit-profile';
+import { CircuitRoomComponent } from './circuit-room.component';
+import { RaceBoardComponent } from './race-board.component';
+import { RaceResultComponent } from './race-result.component';
 import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
 
 @Component({
   selector: 'app-circuit',
   standalone: true,
-  imports: [CameraHintComponent, CircuitLeadersComponent, PauseMenuComponent, SpeedometerComponent],
+  imports: [CameraHintComponent, CircuitLeadersComponent, CircuitRoomComponent, PauseMenuComponent, RaceBoardComponent, RaceResultComponent,
+    SectorSplitComponent, SpeedometerComponent],
   templateUrl: './circuit.component.html',
   styleUrl: './circuit.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,7 +31,7 @@ import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
 export class CircuitComponent {
   readonly game = inject(CircuitService);
   readonly settings = inject(GameStateService);
-  private readonly controls = inject(ControlsService);
+  protected readonly controls = inject(ControlsService);
   readonly time = raceTime;
   readonly cars = circuitVehicles;
   readonly attributes = driftStats;
@@ -63,7 +68,7 @@ export class CircuitComponent {
   }
 
   @HostListener('window:blur')
-  blur(): void { this.game.pause(); }
+  blur(): void { this.game.blur(); }
 
   @HostListener('window:keyup', ['$event'])
   up(event: KeyboardEvent): void { this.game.key(event, false, this.controls.translate(event.code)); }
@@ -82,7 +87,7 @@ export class CircuitComponent {
       else this.game.open();
       return;
     }
-    if (code === 'KeyR' && this.game.screen() !== 'list') this.game.start();
+    if (code === 'KeyR' && this.game.screen() !== 'list' && !this.game.racing()) this.game.start();
     else this.game.key(event, true, code);
   }
 }
