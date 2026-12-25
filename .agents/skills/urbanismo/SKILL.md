@@ -63,6 +63,35 @@ Check each changed approach and exit in both the streamed atlas and the pursuit 
 
 Run `node tools/street-police/campos.cjs --world` and `node tools/street-police/campos.cjs --convoy --telemetry` for Campos changes. Add targeted coverage for any changed approach these probes miss. Match DEV unit IDs and times with exported JSON. Check available exits, selected successor, steering and brake limits before blaming tactics or geometry. Partial previews and direct pursuit do not establish a broken link.
 
+### A wall beside the route is not on the route
+
+A cruiser that brakes on an open bend often sees a wall it would never touch. Check these before moving a guardrail, a kerb or a lane:
+
+- Predict only as far as the aim point. Past it the simulated car has nothing to steer for: it curls back or runs straight on, and meets the rail outside the bend or across the median. `StreetWallSight.speedLimit` stops there on place roads, because the lane's own corner limit already covers what comes next. A car that misses the aim by more than half its length still counts, since that is a real run-off. Long braking distances (vans, trucks, highway speeds) reach past the aim first, so a slow heavy unit shows the fault before a cruiser does.
+- Judge a wall by the car's direction of travel, not by distance. A rail that runs along the lane is a neighbour; only the speed into it counts (`WALL_IMPACT_MIN`).
+- Follow the lane when predicting a crash with other cars too. On a mountain bend, a straight line from the bonnet crosses the oncoming lane, and every oncoming car looks like a crash (`railView` in `traffic-conflict.ts`). Keep the plain straight check for the car directly ahead: skipping oncoming cars there too gained nothing over 24 chases and, for units aiming straight at the player, caused hard head-on crashes.
+- Measure a passing gap across the road at the other car, not across the line of the bonnet. On a bend the straight line puts the car beside you in your way and the rail in front of you, so the cruiser refuses an opening that exists (`freeLane` and `roadOpen` in `street-passing.ts`). The crash forecast needs the same view during a pass: the strip from where the car is to the offset it steers for. Keep the full check for oncoming cars there, because the pass is still moving sideways.
+- A lane in the graph is a piece of road, not the road. The map cuts a straight highway every few hundred metres, and anything that asks "is there room before the lane ends?" gives up at each cut. Join the next piece when the road goes on (`laneAhead` in `lane-ahead.ts`); stop at corners, U-turns and dead ends.
+- On stacked roads, set the height before asking about walls. See [levels, seams and walls](../lugar-real/references/sao-paulo.md#levels-seams-and-walls).
+
+To tell a false wall from a real one, run `node tools/street-police/campos.cjs --release --world --places campos,serra,sp070,sao-paulo --trace`. It drives a player with real traffic and charges each second a cruiser loses to the limit that held it. A `barreira` line with the position gives the spot. If the cruiser never comes near that wall, fix the prediction. If it does, fix the geometry.
+
+One chase says little: the same build moves by 10 points or more between runs. Compare builds on the same seeds, at least 12 per place, and keep a change only when the gain is larger than twice its standard error. Watch `hits` (walls) and `headOn` (oncoming civil cars) as well, because less braking always looks faster. Crashes are rare, so they need far more chases than the time spent near the player: head-on hits on the serra looked doubled over 12 to 24 chases and came out equal over 68. Work out the difference per chase with its error before blaming a change or fixing it.
+
+### A stopped player stands on a street, not in a lane
+
+When police take the wrong exit although the street is drawn correctly, check which lane the route aims at before touching the map.
+
+- The route target is one lane, and lanes are one-way. A player parked on the left side of a street is nearest to the lane that leaves it, so the route goes around the block or straight past the corner. Aim at both directions of the street when the player is stopped and nothing divides the pavement (`facingLane` in `pursuit-junction.ts`).
+- Test corners with the cruisers 200 m or more behind and the player stopped on both sides of the street. Closer than about 150 m they see the player and drive straight in, which hides a wrong target.
+- Where a street doubles back beside itself, the player looks "behind" the cruiser although the road ahead leads to them, and a U-turn goes back along the wrong street. The map often splits one such hairpin into two or more bends with a short lane between them, so follow the route to the target street instead of testing only the next connector (`followingReturn` in `pursuit-junction.ts`).
+- `turnRadius` on a Campos connector also carries the tightest turn that follows it, a rule for buses. A gentle bend can read as too tight for a cruiser. Judging each turn by its own curve gave fewer wrong exits at a corner, but every moving chase it changed got worse, so it was left out.
+- Test a stopped player with real traffic too. Empty streets hide the longest delays. A civil car that stops behind the player must get around: it backs up when it is too close, and it may start from the last metres of a junction. When it could do neither, it sealed the corner for good (`detourRoom` and `planDetour` in `street-traffic.ts`, `backUp` in `median-recovery.ts`).
+- A reverse that waits for a car behind freezes both cars. Give the reverse up when someone arrives.
+- More overtaking did not help cruisers reach a stopped player. Passes without sight of the player, inside junctions or from bumper contact made arrivals slower over 72 cases, so those limits stay in `street-passing.ts` and `team-bend-pass.ts`.
+- Confirm a gain on seeds that were not used to find it. A 1.3 s gain on the tuning seeds was 0.3 s on new ones.
+- `PLACE=campos-town node tools/places/sao-paulo/scan-network.cjs` and `scan-layout.cjs` run on Campos too.
+
 ### Verify server parity
 
 Treat every map edit in either repository as a paired frontend and backend review. Map changes are welcome. Keep the same world references on both sides in the same task. Start from the current working trees so earlier changes are included. Check the actual generated worker against `../felony-backend/runtime/street-world.cjs` and its version against `src/app/services/game/street-version.ts`. Run `npm run test:street-contract` even for visual changes. Never copy a version string by hand or relax server validation to hide a mismatch.
