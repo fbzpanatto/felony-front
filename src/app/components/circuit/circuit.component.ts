@@ -5,6 +5,7 @@ import { CarIconService } from '../../services/car-icon.service';
 import { circuitPack } from '../../services/challenges/circuit/circuit-pack';
 import { circuitVehicles } from '../../services/challenges/circuit/circuit-vehicles';
 import { CircuitService } from '../../services/challenges/circuit/circuit.service';
+import { RaceHost } from '../../services/challenges/circuit/race-host';
 import { raceTime } from '../../services/challenges/drift-ranking';
 import { driftStats } from '../../services/challenges/drift-setup';
 import { GameStateService } from '../../services/game-state.service';
@@ -27,6 +28,7 @@ import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
   templateUrl: './circuit.component.html',
   styleUrl: './circuit.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [{ provide: RaceHost, useExisting: CircuitService }],
 })
 export class CircuitComponent {
   readonly game = inject(CircuitService);

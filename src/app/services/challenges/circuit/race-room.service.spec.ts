@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../../auth.service';
 import { RaceRoom, type RaceView, type RoomView } from './race-room.service';
 
+const LOOP = { track: 'interlagos', direction: 'down' } as const;
+
 class FakeSocket {
   static readonly OPEN = 1;
   static last: FakeSocket;
@@ -34,13 +36,13 @@ describe('Race room connection', () => {
     return { online, auth, started };
   }
   const room = (race: Partial<RaceView> | null = null): RoomView & { type: 'room' } => ({
-    type: 'room', you: 1, host: 0, code: 'ABCDE', laps: 3, listed: true,
+    type: 'room', you: 1, host: 0, code: 'ABCDE', ...LOOP, laps: 3, listed: true,
     players: [0, 1].map(seat => ({ seat, name: 'P' + seat, carId: 'bavarian', ready: false, away: false })),
     race: race && { greenAt: 9000, total: 3, over: false, racers: [0, 1].map(seat => (
       { seat, name: 'P' + seat, carId: 'bavarian', slot: seat, laps: 0, time: 0, best: null, invalid: 0, done: false, out: false })), ...race },
   });
   function enter(online: RaceRoom) {
-    online.join('ABCDE', 'bavarian');
+    online.join('ABCDE', LOOP, 'bavarian');
     const socket = FakeSocket.last;
     socket.onopen!();
     socket.say({ type: 'welcome', back: false });
@@ -52,13 +54,15 @@ describe('Race room connection', () => {
     const { online, started } = setup();
     const socket = enter(online);
     expect(socket.url).toMatch(/^ws.*\/race$/);
-    expect(socket.sent.slice(0, 2)).toEqual([{ type: 'hello', token: 'token' }, { type: 'join', code: 'ABCDE', carId: 'bavarian' }] as never);
+    expect(socket.sent.slice(0, 2)).toEqual([{ type: 'hello', token: 'token' }, { type: 'join', code: 'ABCDE', carId: 'bavarian', ...LOOP }] as never);
     expect([online.hosting(), online.waiting(), online.player()?.seat]).toEqual([false, 1, 1]);
     socket.say(room({}));
     socket.say(room({}));
     socket.say(room({ over: true }));
     socket.say(room({ greenAt: 9999, racers: [] }));
     expect(started.map(race => race.greenAt)).toEqual([9000]);
+    online.choose({ track: 'haruna', direction: 'up' });
+    expect(socket.said('course')).toEqual([{ type: 'course', track: 'haruna', direction: 'up' }] as never);
     online.car('bavarian');
     online.car('muscle');
     expect(socket.said('car').length).toBe(1);
@@ -78,7 +82,7 @@ describe('Race room connection', () => {
     const { online, auth } = setup();
     const lost = jasmine.createSpy('lost');
     online.lost.subscribe(lost);
-    online.join('ZZZZZ', 'bavarian');
+    online.join('ZZZZZ', LOOP, 'bavarian');
     FakeSocket.last.say({ type: 'welcome' });
     FakeSocket.last.say({ type: 'error', message: 'Sala não encontrada.' });
     expect([online.message(), online.connecting(), online.room()]).toEqual(['Sala não encontrada.', false, null]);
@@ -86,7 +90,7 @@ describe('Race room connection', () => {
     enter(online).say({ type: 'kicked' });
     expect(lost).toHaveBeenCalledTimes(1);
     expect(online.message()).toBe('O dono expulsou você da sala.');
-    online.create('bavarian');
+    online.create(LOOP, 'bavarian');
     const refused = FakeSocket.last;
     refused.onclose!({ code: 4001 });
     await Promise.resolve();

@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import type { RoomCourse } from '../../api/drift-api.service';
 import { AuthService } from '../../auth.service';
 import { decodePose, encodePose, type RacePose } from './rival-motion';
 
@@ -21,7 +22,7 @@ export interface RacerView {
 /** Racers come in finishing order. `greenAt` is the server clock at the start and names the race. */
 export interface RaceView { greenAt: number; total: number; over: boolean; racers: RacerView[] }
 export interface RoomPlayer { seat: number; name: string; carId: string; ready: boolean; away: boolean }
-export interface RoomView { you: number; host: number; code: string; laps: number; listed: boolean; players: RoomPlayer[]; race: RaceView | null }
+export interface RoomView extends RoomCourse { you: number; host: number; code: string; laps: number; listed: boolean; players: RoomPlayer[]; race: RaceView | null }
 
 type Message = ({ type: 'room' } & RoomView) | { type: 'welcome'; back: boolean } | { type: 'kicked' } | { type: 'pong'; t: number; now: number } | { type: 'error'; message: string };
 
@@ -38,6 +39,7 @@ export class RaceRoom {
   readonly hosting = computed(() => !!this.room() && this.room()!.host === this.room()!.you);
   readonly racer = computed(() => this.room()?.race?.racers.find(({ seat }) => seat === this.room()!.you));
   readonly waiting = computed(() => this.room()?.players.filter(({ seat, ready }) => !ready && seat !== this.room()!.host).length ?? 0);
+  readonly underway = computed(() => this.room()?.race?.over === false);
   readonly started = new Subject<RaceView>();
   readonly lost = new Subject<void>();
   readonly poses = new Subject<{ seat: number; pose: RacePose }>();
@@ -50,8 +52,10 @@ export class RaceRoom {
   private raceId = 0;
   private driving = false;
 
-  create(carId: string): void { this.enter({ type: 'create', carId }); }
-  join(code: string, carId: string): void { this.enter({ type: 'join', code, carId }); }
+  create(course: RoomCourse, carId: string): void { this.enter({ type: 'create', carId, ...course }); }
+  /** `course` tells the server which challenge the player is in. */
+  join(code: string, course: RoomCourse, carId: string): void { this.enter({ type: 'join', code, carId, ...course }); }
+  choose(course: RoomCourse): void { this.say({ type: 'course', ...course }); }
   ready(ready: boolean): void { this.say({ type: 'ready', ready }); }
   laps(laps: number): void { this.say({ type: 'laps', laps }); }
   listed(listed: boolean): void { this.say({ type: 'listed', listed }); }

@@ -14,6 +14,7 @@ import { CatalogService } from '../../services/catalog.service';
 import { GameStateService } from '../../services/game-state.service';
 import { GraphicsService } from '../../services/graphics.service';
 import { VehicleFactoryService } from '../../services/vehicle-factory.service';
+import type { RoomView } from '../../services/challenges/circuit/race-room.service';
 import { ChallengesComponent } from './challenges.component';
 
 describe('Drift menu', () => {
@@ -21,7 +22,7 @@ describe('Drift menu', () => {
     TestBed.configureTestingModule({ imports: [ChallengesComponent], providers: [
       provideExperimentalZonelessChangeDetection(),
       { provide: AuthService, useValue: { autenticado: signal(false) } },
-      { provide: DriftApiService, useValue: { leaders, ghost } },
+      { provide: DriftApiService, useValue: { leaders, ghost, rooms: () => of({ mine: null, rooms: [] }) } },
       { provide: CatalogService, useValue: { specDe: (type: VehicleType) => VEHICLE_SPECS[type] } },
       { provide: CarIconService, useValue: { iconRendered: signal(0), getIcon: () => 'data:,' } },
       { provide: GraphicsService, useValue: { mountainCameraExperiment: signal(false), mountainCameraFollow: signal(false) } },
@@ -147,5 +148,61 @@ describe('Drift menu', () => {
     click('app-drift-leaders .active');
     expect(scene.children.length).toBe(0);
     expect(game.ghost.active()).toBeNull();
+  });
+
+  it('follows the course of the room, which only the host picks', () => {
+    const fixture = menu(jasmine.createSpy('leaders').and.returnValue(of([])), jasmine.createSpy('ghost'));
+    const { game } = fixture.componentInstance, choose = spyOn(game.online, 'choose');
+    game.screen.set('list');
+    game.mountainReady.set(true);
+    game.multiplayer.set(true);
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.selector');
+    expect(panel.querySelector('app-circuit-room')!.textContent).toContain('Vence quem chegar primeiro');
+    expect(panel.querySelector('.laps, .primary')).toBeNull();
+    const players = ['Ana', 'Bia'].map((name, seat) => ({ seat, name, carId: 'bavarian', ready: true, away: false }));
+    const room: RoomView = { you: 0, host: 0, code: 'ABCDE', track: 'rastro', direction: 'up', laps: 3, listed: true, players, race: null };
+    const show = (patch: Partial<RoomView>) => {
+      game.online.room.set({ ...room, ...patch });
+      fixture.detectChanges();
+      return Array.from(panel.querySelectorAll<HTMLButtonElement>('.tracks button'));
+    };
+    const buttons = show({});
+    expect([game.track(), game.direction()]).toEqual(['rastro', 'up']);
+    buttons[1].click();
+    expect(choose).toHaveBeenCalledOnceWith({ track: 'haruna', direction: 'up' });
+    expect(game.track()).toBe('rastro');
+    expect(panel.querySelector<HTMLButtonElement>('.primary')!.textContent).toContain('Largar');
+    expect(show({ you: 1, track: 'haruna' }).every(button => button.disabled)).toBeTrue();
+    expect(game.track()).toBe('haruna');
+    game.mountainReady.set(false);
+    fixture.detectChanges();
+    expect(panel.querySelector<HTMLButtonElement>('.primary')!.disabled).toBeTrue();
+    game.online.room.set(null);
+  });
+
+  it('keeps a driver who fell in the room, with the way back and the way out', () => {
+    const fixture = menu(jasmine.createSpy('leaders').and.returnValue(of([])), jasmine.createSpy('ghost'));
+    const { game } = fixture.componentInstance;
+    const racers = ['Ana', 'Bia', 'Caio', 'Duda'].map((name, seat) => (
+      { seat, name, carId: 'bavarian', slot: seat, laps: seat ? 0 : 1, time: seat ? 0 : 500_000, best: null, invalid: 0, done: !seat, out: seat === 1 }));
+    const players = racers.map(({ seat, name, carId }) => ({ seat, name, carId, ready: false, away: false }));
+    game.online.room.set({ you: 1, host: 0, code: 'ABCDE', track: 'sp123', direction: 'down', laps: 3, listed: true, players,
+      race: { greenAt: 1, total: 1, over: false, racers } });
+    game['race'].on.set(true);
+    game['race'].standings.set([0, 3, 2, 1].map(seat => ({ racer: racers[seat], gap: null, lapped: 0 })));
+    game.result.set({ value: 0, stars: 0, reason: 'Você caiu no vale.' });
+    game.screen.set('result');
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.panel.race');
+    expect(panel.querySelector('h1')!.textContent).toBe('Você caiu no vale.');
+    expect(Array.from(panel.querySelectorAll('thead th'), cell => cell.textContent)).toEqual(['', 'Piloto', 'Tempo']);
+    expect(Array.from(panel.querySelectorAll('tbody tr'), row => row.lastElementChild!.textContent)).toEqual(['8:20,000', 'Na pista', 'Na pista', 'Fora']);
+    expect(panel.querySelector('tbody')!.textContent).toMatch(/Ana.*Duda.*Caio.*Bia/s);
+    const close = spyOn(game, 'close'), [stay, exit] = Array.from(panel.querySelectorAll('button'));
+    expect([stay.textContent, exit.textContent]).toEqual(['Voltar para a sala', 'Sair para o menu']);
+    exit.click();
+    expect(close).toHaveBeenCalled();
+    game.online.room.set(null);
   });
 });

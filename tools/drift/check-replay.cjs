@@ -7,6 +7,7 @@ const { replay } = require('../../../felony-backend/src/services/drift-replay.ts
 const { GhostTrack } = require('../../src/app/services/challenges/ghost-track.ts');
 const recordings = ['sp123', 'haruna', 'rastro', 'fafe'].flatMap(track => require(`./${track}-recordings.json`));
 const circuit = require('./interlagos-recordings.json');
+const race = require('./race-recording.json');
 
 function vehicleRow(carId) {
   const v = VEHICLE_SPECS.find(spec => spec.type === carId);
@@ -78,4 +79,12 @@ async function checkCircuit() {
   }
 }
 
-Promise.all([checkRuns(), checkCircuit()]).catch(error => { console.error(error); process.exitCode = 1; });
+async function checkRace() {
+  const body = driftAttempt.parse({ ...race.body, race: 1 }), vehicle = vehicleRow(body.carId);
+  const [{ trajectory, ...result }, centred] = await Promise.all([replay(body, vehicle, race.grid), replay(body, vehicle).catch(error => error.codigo)]);
+  assert.deepEqual(result, race.expected);
+  assert.notDeepEqual({ score: centred.score, timeMs: centred.timeMs }, race.expected, 'the start place changes the run');
+  console.log('race', body.track, result.timeMs, 'ghost bytes', trajectory.byteLength);
+}
+
+Promise.all([checkRuns(), checkCircuit(), checkRace()]).catch(error => { console.error(error); process.exitCode = 1; });

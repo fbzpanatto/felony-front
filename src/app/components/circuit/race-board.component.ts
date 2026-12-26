@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RACE_COLORS } from '../../services/challenges/circuit/circuit-race';
-import { CircuitService } from '../../services/challenges/circuit/circuit.service';
+import { RaceHost } from '../../services/challenges/circuit/race-host';
 import type { Standing } from '../../services/challenges/circuit/race-order';
 
 /** Live order of the race. Each line carries the colour of the ghost on track. */
@@ -32,7 +32,7 @@ import type { Standing } from '../../services/challenges/circuit/race-order';
   `,
 })
 export class RaceBoardComponent {
-  readonly game = inject(CircuitService);
+  readonly game = inject(RaceHost);
   readonly colors = RACE_COLORS;
 
   gap({ racer, gap, lapped }: Standing, first: boolean): string {

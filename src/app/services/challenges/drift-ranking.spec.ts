@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideExperimentalZonelessChangeDetection, signal } from '@angular/core';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AuthService } from '../auth.service';
 import { DriftApiService } from '../api/drift-api.service';
 import { DriftRanking } from './drift-ranking';
@@ -11,6 +11,38 @@ import { VEHICLE_SPECS } from '../../models/constants';
 import './mountain/campos-fixture';
 
 describe('Rank admission', () => {
+  it('sends a race run up to fifteen minutes, tries again after a dropped answer and reports a refusal', () => {
+    jasmine.clock().install();
+    try {
+      const result = { score: 1, timeMs: 700_000 };
+      const submit = jasmine.createSpy().and.returnValues(throwError(() => ({ status: 503 })), of({ result, best: null }), throwError(() => ({ status: 409 })));
+      TestBed.configureTestingModule({ providers: [provideExperimentalZonelessChangeDetection(),
+        { provide: AuthService, useValue: { usuario: signal({ id: 'me' }), autenticado: signal(true) } },
+        { provide: DriftApiService, useValue: { submit, leaders: () => of([]) } },
+      ] });
+      const ranking = TestBed.inject(DriftRanking), refused = jasmine.createSpy('refused');
+      const board = { carId: 'kanjo', track: 'sp123', direction: 'down' } as const;
+      const run = new DriftRun(camposRoute(), 'kanjo', VEHICLE_SPECS.kanjo, { linearity: 0, saturation: 100 });
+      run.attempt.result = { value: 1, stars: 0, reason: '' };
+      const finish = (ticks: number) => {
+        ranking.start(board, empty, run, 77, refused);
+        run.ticks = ticks;
+        ranking.record('B', run);
+      };
+      finish(54_000);
+      expect(submit).not.toHaveBeenCalled();
+      finish(53_999);
+      jasmine.clock().tick(2000);
+      expect(submit.calls.allArgs().map(([body]) => body.race)).toEqual([77, 77]);
+      expect(ranking.message()).toContain('Fora do ranking');
+      expect(refused).not.toHaveBeenCalled();
+      finish(30_000);
+      jasmine.clock().tick(5000);
+      expect(refused).toHaveBeenCalledTimes(1);
+      expect(submit).toHaveBeenCalledTimes(3);
+    } finally { jasmine.clock().uninstall(); }
+  });
+
   it('only sends authenticated finishes strictly below ten minutes, without claimed scores or IDs', () => {
     const usuario = signal<{ id: string } | null>(null);
     const result = { score: 1, timeMs: 599983 };
@@ -29,6 +61,6 @@ describe('Rank admission', () => {
       run.ticks = ticks;
       ranking.record('B', run);
     }
-    expect(submit).toHaveBeenCalledOnceWith({ ...board, levels: empty, throttle: run.throttle, inputs: 'B' });
+    expect(submit).toHaveBeenCalledOnceWith({ ...board, levels: empty, throttle: run.throttle, inputs: 'B', race: undefined });
   });
 });

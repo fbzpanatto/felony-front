@@ -47,15 +47,15 @@ export class DriftGhost {
 
   attach(scene: THREE.Scene): void {
     if (!this.model) return;
-    this.model.root.visible = false;
-    scene.add(this.model.root);
+    this.model.mesh.visible = false;
+    scene.add(this.model.mesh);
   }
 
   draw(ticks: number, player: Vehicle): void {
     const { model, track, pose } = this;
     if (!model || !track) return;
     if (ticks > track.ticks) {
-      model.root.visible = false;
+      model.mesh.visible = false;
       return;
     }
     track.sample(ticks, pose);
@@ -63,7 +63,7 @@ export class DriftGhost {
     model.place({ x, y, z, angle, steer, grade }, player.pos);
   }
 
-  detach(): void { this.model?.root.removeFromParent(); }
+  detach(): void { this.model?.mesh.removeFromParent(); }
 
   clear(): void {
     this.generation++;

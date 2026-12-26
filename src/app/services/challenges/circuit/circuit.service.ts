@@ -29,22 +29,21 @@ import { loadCircuit } from './circuit-pack';
 import { circuitVehicles } from './circuit-vehicles';
 import { circuitStage, type CircuitStage } from './circuit-stage';
 import type { CircuitRoute } from './circuit-track';
+import type { RaceMode, RoomCourse } from '../../api/drift-api.service';
 import { CircuitSuspension } from './circuit-suspension';
 import { CircuitRace } from './circuit-race';
 import { LapRanking } from './lap-ranking';
-import { circuitTick, gridStart, launch, type LapRecord, type LapTimer } from './lap-timer';
+import { circuitTick, gridBox, gridStart, launch, type LapRecord, type LapTimer } from './lap-timer';
+import type { RaceHost } from './race-host';
 import type { Standing } from './race-order';
 import { RaceRoom, type RaceView } from './race-room.service';
 import { Sectors, lapSplits } from '../sectors';
 
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
 const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ'];
-/** A race car further behind its clock than this many ticks was left alone: the missing time runs without a driver. */
-const UNATTENDED = 60;
-const BOARD_MS = 250;
 
 @Injectable({ providedIn: 'root' })
-export class CircuitService {
+export class CircuitService implements RaceHost {
   readonly screen = signal<Screen>('closed');
   readonly ready = signal(false);
   readonly notice = signal('');
@@ -59,6 +58,9 @@ export class CircuitService {
   readonly ranking = inject(LapRanking);
   readonly online = inject(RaceRoom);
   readonly mode = signal<'solo' | 'online'>('solo');
+  readonly raceMode = signal<RaceMode>('circuit').asReadonly();
+  readonly place = signal('Interlagos').asReadonly();
+  readonly course = signal<RoomCourse>({ track: 'interlagos', direction: 'down' }).asReadonly();
   /** The car on track belongs to an online race. */
   readonly racing = signal(false);
   readonly standings = signal<Standing[]>([]);
@@ -90,6 +92,7 @@ export class CircuitService {
   private readonly hp = signal(100);
   private readonly maxHp = signal(100);
   readonly health = integrity(this.hp, this.maxHp);
+  readonly failure = computed(() => this.hp() <= 0 ? 'Carro destruído' : '');
 
   private stage?: CircuitStage;
   private forest?: ForestAssets;
@@ -108,7 +111,6 @@ export class CircuitService {
     driving: true, speed: 0, skid: false, heat: 0, copDist: Infinity, copPan: 0, heliDist: Infinity, heliPan: 0,
   };
   private race?: CircuitRace;
-  private boardAt = 0;
   private readonly wheelSurface = (x: number, z: number) => {
     const { route, pavement } = this.stage!;
     const { finish } = route.surfaceSample(x, z);
@@ -116,9 +118,9 @@ export class CircuitService {
   };
 
   constructor() {
-    this.online.started.subscribe(race => this.start(race));
+    this.online.started.subscribe(race => { if (this.screen() !== 'closed') this.start(race); });
     this.online.lost.subscribe(() => { if (this.race) this.open(); });
-    effect(() => this.online.car(this.setup.car()));
+    effect(() => { if (this.screen() !== 'closed') this.online.car(this.setup.car()); });
   }
 
   open(): void {
@@ -164,7 +166,10 @@ export class CircuitService {
     const run = this.run = new DriftRun(stage.route, id, this.vehicleSpec(), this.settings.keyboardThrottle(), livery, {}, this.tyres);
     if (race && me) {
       this.timer = gridStart(stage.route, run, me.slot, race.total);
-      this.race = new CircuitRace(this.online, race, me, stage.route, scene);
+      const { route } = stage;
+      this.race = new CircuitRace(this.online, race, me, {
+        length: route.pack.track.length, height: (x, z) => route.surfaceSample(x, z).height, box: (slot, halfLen) => gridBox(route, slot, halfLen),
+      }, scene, this.factory);
     } else this.timer = launch(stage.route, run);
     this.racing.set(!!race);
     this.laps.set(race?.total ?? 0);
@@ -257,7 +262,7 @@ export class CircuitService {
     if (live && !document.hidden) {
       const quality = this.settings.quality();
       this.accum += dt;
-      if (race) this.accum = this.catchUp(race, stage.route, run, timer) * CONFIG.FIXED_DT;
+      if (race) this.accum = race.owed(run.ticks, () => this.coast(race, stage.route, run, timer)) * CONFIG.FIXED_DT;
       while (this.accum >= CONFIG.FIXED_DT && !timer.done) {
         this.accum -= CONFIG.FIXED_DT;
         const { approach } = timer, laps = timer.laps.length;
@@ -273,7 +278,7 @@ export class CircuitService {
         }
         const finished = timer.laps.length > laps;
         this.ranking.append(key, finished);
-        race?.report(car, run.ticks, timer, true);
+        race?.report(car, run.ticks, timer.distance, true);
         if (finished) this.lastLap.set(timer.laps.at(-1)!);
         if (finished || approach !== timer.approach) this.lapTick = run.ticks;
         this.graphics.fxY = car.roadY;
@@ -303,7 +308,10 @@ export class CircuitService {
         this.screen.set('result');
       }
     }
-    if (race) this.updateBoard(race);
+    if (race) {
+      this.count.set(race.count);
+      race.rank(this.standings);
+    }
     const driving = live && this.screen() !== 'result';
     if (driving) {
       const state = this.audioState;
@@ -337,31 +345,18 @@ export class CircuitService {
     this.graphics.render(dt, car);
   }
 
-  /** Whole ticks to run this frame. A long absence is driven at once, hands off, without effects. */
-  private catchUp(race: CircuitRace, route: CircuitRoute, run: DriftRun, timer: LapTimer): number {
-    const idle = encodeKeys({}, run.throttle.manual);
-    let behind = race.behind(run.ticks);
-    for (; behind > UNATTENDED && !timer.done && run.car.alive; behind--) {
-      const { length } = timer.laps;
-      circuitTick(route, run, timer, idle);
-      this.ranking.append(idle, timer.laps.length > length);
-      race.report(run.car, run.ticks, timer, false);
-    }
-    return Math.max(0, behind);
+  private coast(race: CircuitRace, route: CircuitRoute, run: DriftRun, timer: LapTimer): boolean {
+    if (timer.done || !run.car.alive) return false;
+    const idle = encodeKeys({}, run.throttle.manual), { length } = timer.laps;
+    circuitTick(route, run, timer, idle);
+    this.ranking.append(idle, timer.laps.length > length);
+    race.report(run.car, run.ticks, timer.distance, false);
+    return true;
   }
 
   private raceEnded(race: CircuitRace, timer: LapTimer): boolean {
     if (this.ranking.stopped()) this.online.out();
-    const mine = race.view?.racers.find(({ seat }) => seat === race.me.seat);
-    return timer.done || this.ranking.stopped() || !!race.view?.over || !!mine?.done || !!mine?.out;
-  }
-
-  private updateBoard(race: CircuitRace): void {
-    const { clock } = race;
-    this.count.set(clock < 0 ? String(Math.ceil(-clock / 1000)) : clock < 1000 ? 'Já!' : '');
-    if (Math.abs(clock - this.boardAt) < BOARD_MS) return;
-    this.boardAt = clock;
-    this.standings.set(race.standings());
+    return timer.done || this.ranking.stopped() || race.ended;
   }
 
   private clearKeys(): void {

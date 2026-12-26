@@ -89,7 +89,7 @@
           <button class="primary" #primary [disabled]="!game.ready() || game.ghost.loading()" (click)="game.start()">Largar</button>
         } @else if (game.online.room()) {
           @let ready = !!game.online.player()?.ready;
-          @let underway = game.online.room()?.race?.over === false;
+          @let underway = game.online.underway();
           @if (game.online.hosting()) {
             <button class="primary" #primary [disabled]="underway || game.online.waiting() > 0" (click)="game.online.start()">
               {{ game.online.waiting() ? 'Aguardando pilotos' : 'Largar' }}</button>

@@ -41,7 +41,7 @@
           } @else if (ghost.active()?.ghostId === row.ghostId) {
             <button class="option" (click)="ghost.clear(); selected.set(null)">Desativar ghost</button>
           } @else {
-            <button class="option" (click)="activate(row)">Ativar ghost{{ isRally(row.track) ? '' : row.direction === 'up' ? ' · Subida' : ' · Descida' }}</button>
+            <button class="option" [disabled]="!!game.online.room()" (click)="activate(row)">Ativar ghost{{ isRally(row.track) ? '' : row.direction === 'up' ? ' · Subida' : ' · Descida' }}</button>
           }
         }
       </li>

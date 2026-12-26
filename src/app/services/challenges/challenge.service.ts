@@ -22,7 +22,7 @@ import { integrity } from '../game/integrity';
 import { playerWallEffects } from '../game/player-wall-effects';
 import { RailCrash } from './mountain/rail-crash';
 import { forestAssets, mountainAssets, type ForestAssets } from '../places/campos-town/forest-assets';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { AudioService, type AudioState } from '../audio.service';
@@ -34,6 +34,9 @@ import { fireNitroExhaust } from '../game/nitro-exhaust';
 import { CatalogService } from '../catalog.service';
 import { DriftSetup } from './drift-setup';
 import { Attempt } from './attempt';
+import type { RaceHost } from './circuit/race-host';
+import { RaceRoom, type RaceView } from './circuit/race-room.service';
+import { StageRace } from './mountain/stage-race';
 import { challengeVehicleSpec } from './challenge-vehicle';
 import { courseMarkers } from './course-markers';
 import { mountainOrigin, type SerraDirection } from './mountain/campos-data';
@@ -45,7 +48,7 @@ import { mountainStage } from './mountain/campos-scene';
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
 
 @Injectable({ providedIn: 'root' })
-export class ChallengeService {
+export class ChallengeService implements RaceHost {
   readonly screen = signal<Screen>('closed');
   readonly mode = signal<ChallengeMode>('drift');
   readonly modeTracks = computed(() => (Object.keys(tracks) as DriftTrack[])
@@ -55,6 +58,13 @@ export class ChallengeService {
   readonly direction = signal<SerraDirection>('down');
   readonly roadHud = signal<ReturnType<MountainRoute['telemetry']>>(null);
   readonly mountainReady = signal(false);
+  readonly online = inject(RaceRoom);
+  /** The menu shows the online rooms. */
+  readonly multiplayer = signal(false);
+  readonly raceMode = this.mode.asReadonly();
+  readonly place = computed(() => this.mountain().name);
+  readonly course = computed(() => ({ track: this.track(), direction: this.direction() }));
+  readonly ready = this.mountainReady.asReadonly();
   readonly survey = computed(() => this.mountainReady() ? mountainSurvey(this.track(), this.direction()) : null);
   readonly routeInfo = computed(() => {
     const survey = this.survey();
@@ -76,6 +86,9 @@ export class ChallengeService {
   private readonly tyres = inject(TyreContactService);
   readonly ghost = inject(DriftGhost);
   readonly ranking = inject(DriftRanking);
+  private readonly race = new StageRace(this.online, this.ranking, inject(VehicleFactoryService));
+  readonly racing = this.race.on.asReadonly();
+  readonly standings = this.race.standings.asReadonly();
   readonly sectors = inject(Sectors);
   private readonly rail = new RailCrash();
   private readonly budget = () => this.catalog.rules?.garage.maxPfPerVehicle ?? 100;
@@ -86,7 +99,7 @@ export class ChallengeService {
   readonly vehicleSpec = computed(() => challengeVehicleSpec(this.catalog.specDe(this.setup.car()), this.setup.build()));
   readonly timeMs = signal(0);
   private run?: DriftRun;
-  readonly count = signal(3);
+  readonly count = signal<number | string>(3);
   readonly driftState = signal<'off' | 'on' | 'spin'>('off');
   readonly driftRatio = signal(0);
   readonly degrees = signal(0);
@@ -114,6 +127,7 @@ export class ChallengeService {
   readonly remaining = signal(0);
   readonly remainingKm = computed(() => (Math.ceil(this.remaining() / 10) / 100).toFixed(2).replace('.', ',') + ' km');
   readonly result = signal<Attempt['result']>(null);
+  readonly failure = computed(() => this.result()?.reason ?? '');
   private readonly audio = inject(AudioService);
   private readonly audioState: AudioState = {
     driving: true, speed: 0, skid: false, heat: 0, copDist: Infinity, copPan: 0, heliDist: Infinity, heliPan: 0,
@@ -134,6 +148,18 @@ export class ChallengeService {
   private readonly keys: Record<string, boolean> = {};
   private countdown = 3;
   private accum = 0;
+
+  constructor() {
+    this.online.started.subscribe(race => { if (this.screen() !== 'closed') this.start(race); });
+    this.online.lost.subscribe(() => { if (this.racing()) this.open(); });
+    effect(() => { if (this.screen() !== 'closed') this.online.car(this.setup.car()); });
+    effect(() => {
+      const room = this.online.room();
+      if (!room || this.screen() !== 'list') return;
+      this.chooseTrack(room.track as DriftTrack);
+      this.chooseDirection(room.direction);
+    }, { allowSignalWrites: true });
+  }
 
   chooseTrack(track: DriftTrack): void {
     if (this.track() === track || !this.modeTracks().includes(track)) return;
@@ -187,15 +213,21 @@ export class ChallengeService {
   close(): void {
     this.ghost.clear();
     this.clearCar();
+    this.online.leave();
+    this.multiplayer.set(false);
     this.notice.set('');
     this.audio.aplicarPausa(this.settings.isPaused());
     this.setup.stock();
     this.screen.set('closed');
   }
 
-  start(): void {
-    if (!this.mountainReady() || this.ghost.loading() || !this.vehicleEntry()) return;
+  /** A solo run, or a place on the start line of an online race. */
+  start(race?: RaceView): void {
+    const me = race && this.online.racer();
+    if (race && !(me && this.mountainReady())) return this.online.out();
+    if (!this.mountainReady() || (this.ghost.loading() && !race) || !this.vehicleEntry()) return;
     this.clearCar();
+    if (me) this.setup.select(me.carId);
     this.stage = mountainStage(this.track(), this.direction(), this.graphics.mat, this.forest);
     const route = this.stage.route.course;
     this.notice.set('');
@@ -219,19 +251,20 @@ export class ChallengeService {
     const { id, livery } = this.vehicleEntry();
     this.run = new DriftRun(this.stage.route, id, this.vehicleSpec(), this.settings.keyboardThrottle(), livery, runSurface(this.track()), this.tyres);
     const { car } = this.run;
-    this.ranking.start({ track: this.track(), direction: this.direction(), carId: id }, this.setup.levels(), this.run);
+    if (race && me) this.race.start(race, me, this.run, this.stage.route, this.pavement.height, scene);
+    this.ranking.start({ ...this.course(), carId: id }, this.setup.levels(), this.run, race?.greenAt, race && (() => this.online.out()));
     this.sectors.start({ track: this.track(), direction: this.direction() }, (track, ms) => ghostSplits(route, track, ms));
     this.timeMs.set(0);
     this.roadHud.set(this.stage.route.telemetry(...route.start));
     this.factory.createMesh(car, this.graphics.scene);
     const road = this.tyres.forces(this.run);
     if (road) this.effects.attach(scene, car, road, this.pavement, this.run.rally ? 'rally' : 'street');
-    this.ghost.attach(scene);
+    if (!race) this.ghost.attach(scene);
     this.camera.restore(this.graphics);
     this.graphics.updateCamera(1, car.pos.x, car.pos.y, 0, 0, false, car.angle, car.roadY, car.roadY, false, car);
     this.accum = 0;
-    this.countdown = 3;
-    this.count.set(3);
+    this.countdown = race ? 0 : 3;
+    this.count.set(race ? '' : 3);
     this.remaining.set(route.length);
     this.driftState.set('off');
     this.driftPoints.set(0);
@@ -269,6 +302,7 @@ export class ChallengeService {
   }
 
   private clearCar(): void {
+    this.race.clear();
     this.rail.reset();
     this.ghost.detach();
     this.spectators?.detach();
@@ -290,6 +324,12 @@ export class ChallengeService {
     this.run = undefined;
     this.markers = undefined;
     this.clearKeys();
+  }
+
+  /** An online race goes on without the window: the car only loses its driver. */
+  blur(): void {
+    if (this.racing()) this.clearKeys();
+    else this.pause();
   }
 
   pause(): void {
@@ -337,12 +377,14 @@ export class ChallengeService {
   }
 
   frame(dt: number, headlamps?: number): void {
-    const run = this.run;
-    if (!this.stage || !run || this.screen() === 'paused') return;
+    const { run, race } = this, racing = this.racing();
+    if (!this.stage || !run || (this.screen() === 'paused' && !racing)) return;
     const { car, attempt, controls } = run;
-    if (this.screen() === 'drive' && !document.hidden) {
-      const quality = this.settings.quality();
+    // An online race never pauses: its menu opens over the moving car.
+    if (this.screen() !== 'result' && !document.hidden) {
+      const quality = this.settings.quality(), running = !attempt.result;
       this.accum += dt;
+      if (racing) this.accum = race.owed(run);
       while (this.accum >= CONFIG.FIXED_DT && !attempt.result) {
         this.accum -= CONFIG.FIXED_DT;
         if (this.countdown > 0) {
@@ -352,6 +394,7 @@ export class ChallengeService {
         }
         const key = encodeKeys(this.keys, run.throttle.manual, mouseSteering.drive(gamepad.drive));
         run.tick(key);
+        race.report(run);
         if (this.sectors.run(run)) this.audio.blip('checkpoint');
         if (run.rally?.snap) {
           this.audio.tapeSnap(run.rally.snap, run.rally.snapSide);
@@ -370,6 +413,7 @@ export class ChallengeService {
         playerWallEffects(car, run.impact, this.graphics, this.audio, !!run.rally);
         if (!run.rally) this.rail.hit(run, this.stage.mesh, this.stage.route, this.graphics, this.audio);
       }
+      if (racing && running) race.referee(run);
       this.timeMs.set(run.timeMs);
       this.boost.set(controls.boost);
       this.boostExhausted.set(controls.boostExhausted);
@@ -400,7 +444,8 @@ export class ChallengeService {
         this.screen.set('result');
       }
     }
-    if (this.screen() === 'drive') {
+    const live = this.screen() !== 'result';
+    if (live) {
       const state = this.audioState;
       state.boosting = controls.boosting;
       state.speed = car.speed;
@@ -408,7 +453,7 @@ export class ChallengeService {
       state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.powertrain, attempt.time);
       this.audio.update(dt, state);
     }
-    const driving = this.screen() === 'drive' && !document.hidden && !run.fall;
+    const driving = live && !document.hidden && !run.fall;
     car.syncMesh(this.factory.lampMatTail, this.factory.lampMatBrake, dt);
     this.rail.place(car);
     this.effects.draw(dt, driving);
@@ -420,14 +465,15 @@ export class ChallengeService {
         fog.followRoute(background, sceneInk.inkNight.value, car.pos.x, car.pos.y);
       }
     }
-    this.ghost.draw(run.ticks, car);
+    if (racing) this.count.set(race.draw(dt, run, this.graphics.activeCamera));
+    else this.ghost.draw(run.ticks, car);
     updateNeon(car, dt, this.wheelSurface);
     this.roadHud.set(this.stage.route.telemetry(car.pos.x, car.pos.y, car));
     this.stage.update(car.pos.x, car.pos.y, attempt.gate);
     if (run.rally) updateTape(this.stage.mesh, run.rally.broken, run.ticks);
     this.stage.advanceWind?.(dt);
     this.graphics.updateFx(dt);
-    if (controls.boosting && this.screen() === 'drive') fireNitroExhaust(car, this.graphics);
+    if (controls.boosting && live) fireNitroExhaust(car, this.graphics);
     if (!this.rail.watch(this.graphics, dt, car)) {
       this.graphics.updateCamera(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, car.roadY, false, car);
     }

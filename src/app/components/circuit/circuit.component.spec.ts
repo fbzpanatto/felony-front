@@ -25,7 +25,7 @@ describe('Circuit menu', () => {
       { username: 'Pilot', carId: 'superbike', timeMs: 140167 },
     ]));
     const rooms = jasmine.createSpy('rooms').and.returnValue(of({ mine: 'QWERT', rooms: [
-      { code: 'ASDFG', host: 'Caio', laps: 10, players: 4, racing: true },
+      { code: 'ASDFG', track: 'interlagos', direction: 'down', host: 'Caio', laps: 10, players: 4, racing: true },
     ] }));
     const getIcon = jasmine.createSpy('getIcon').and.returnValue('data:,');
     TestBed.configureTestingModule({ imports: [CircuitComponent], providers: [
@@ -122,7 +122,7 @@ describe('Circuit menu', () => {
     expect(panel.querySelector('app-circuit-room')!.textContent).toContain('Entre na sua conta para correr online.');
     expect(panel.querySelector('.primary')).toBeNull();
     const players = ['Ana', 'Bia'].map((name, seat) => ({ seat, name, carId: 'bavarian', ready: false, away: false }));
-    const room = { you: 0, host: 0, code: 'ABCDE', laps: 5, listed: true, players, race: null };
+    const room: RoomView = { you: 0, host: 0, code: 'ABCDE', track: 'interlagos', direction: 'down', laps: 5, listed: true, players, race: null };
     const show = (patch: Partial<RoomView>) => {
       game.online.room.set({ ...room, ...patch });
       fixture.detectChanges();
@@ -157,7 +157,7 @@ describe('Circuit menu', () => {
     panel.querySelector<HTMLButtonElement>('.kept button')!.click();
     expect(join.calls.allArgs().map(([code]) => code)).toEqual(['ASDFG', 'QWERT']);
     const players = ['Ana', 'Bia'].map((name, seat) => ({ seat, name, carId: 'bavarian', ready: false, away: seat === 1 }));
-    const room = { you: 0, host: 0, code: 'ABCDE', laps: 5, listed: true, players, race: null };
+    const room: RoomView = { you: 0, host: 0, code: 'ABCDE', track: 'interlagos', direction: 'down', laps: 5, listed: true, players, race: null };
     game.online.room.set(room);
     fixture.detectChanges();
     expect(panel.querySelector('.rooms')).toBeNull();
@@ -169,7 +169,7 @@ describe('Circuit menu', () => {
     game.online.room.set({ ...room, you: 1 });
     fixture.detectChanges();
     expect(panel.querySelectorAll('app-circuit-room li button, .listed').length).toBe(0);
-    expect(rooms).toHaveBeenCalledTimes(1);
+    expect(rooms).toHaveBeenCalledOnceWith('circuit');
     game.online.room.set(null);
   });
 

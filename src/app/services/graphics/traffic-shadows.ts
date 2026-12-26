@@ -27,6 +27,10 @@ const bike = silhouette(
 );
 const material = new THREE.MeshBasicMaterial();
 
+type ShadowCaster = Pick<Vehicle, 'mesh' | 'spec'>;
+/** Rivals of an online race: they cast a shadow without being traffic. */
+export const rivalCasters = new Set<ShadowCaster>();
+
 export class TrafficShadows {
   private readonly pool: THREE.Mesh[] = [];
   private readonly bounds = new THREE.Sphere();
@@ -46,10 +50,11 @@ export class TrafficShadows {
     this.count = 0;
     const trafficMoved = this.updateList(this.traffic, scene, player, frustum);
     const policeMoved = this.updateList(this.police, scene, player, frustum);
-    return trafficMoved || policeMoved || previous !== this.count;
+    const rivalsMoved = this.updateList(rivalCasters, scene, player, frustum);
+    return trafficMoved || policeMoved || rivalsMoved || previous !== this.count;
   }
 
-  private updateList(cars: readonly Vehicle[] | undefined, scene: THREE.Scene, player: THREE.Group | null, frustum: THREE.Frustum): boolean {
+  private updateList(cars: Iterable<ShadowCaster> | undefined, scene: THREE.Scene, player: THREE.Group | null, frustum: THREE.Frustum): boolean {
     if (!cars) return false;
     let changed = false;
     for (const { mesh, spec } of cars) {

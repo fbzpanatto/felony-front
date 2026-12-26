@@ -12,9 +12,4 @@ button:is(:hover, [aria-pressed=true]) .pattern { opacity: 1; }
 @media (max-width: 740px) { .route figure svg { height: 112px; } }
 
 .race-clock.late strong { color: #ff5b5b; }
-.penalty { color: var(--gold); font-size: 1.35em; margin-block: .3em; }
 .road-hud { grid-template-columns: auto; }
-.modes { flex: 1; max-width: 340px; }
-.modes button { min-height: 34px; }
-.race { width: min(820px, 100%); text-align: center; }
-.road-hud app-race-board { margin-top: .6em; }

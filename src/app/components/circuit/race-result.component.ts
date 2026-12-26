@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RACE_COLORS } from '../../services/challenges/circuit/circuit-race';
 import { circuitVehicles } from '../../services/challenges/circuit/circuit-vehicles';
-import { CircuitService } from '../../services/challenges/circuit/circuit.service';
+import { RaceHost } from '../../services/challenges/circuit/race-host';
 import type { RacerView } from '../../services/challenges/circuit/race-room.service';
 import { raceTime } from '../../services/challenges/drift-ranking';
 
@@ -16,16 +16,18 @@ import { raceTime } from '../../services/challenges/drift-ranking';
       <p role="status">{{ race.over ? 'Corrida encerrada' : online.reconnecting() ? 'Reconectando à sala…' : 'Aguardando os outros pilotos' }}</p>
       <div class="scroll">
         <table>
-          <thead><tr><th></th><th>Piloto</th><th>Voltas</th><th>Tempo</th><th>Melhor volta</th><th>Anuladas</th></tr></thead>
+          <thead><tr><th></th><th>Piloto</th>@if (circuit()) { <th>Voltas</th> }<th>Tempo</th>@if (circuit()) { <th>Melhor volta</th><th>Anuladas</th> }</tr></thead>
           <tbody>
-            @for (racer of race.racers; track racer.seat) {
+            @for (racer of rows(); track racer.seat) {
               <tr [class.me]="racer.seat === online.room()?.you">
                 <td>{{ $index + 1 }}</td>
                 <th scope="row" [style.border-left-color]="colors[racer.slot]">{{ racer.name }}<small>{{ names.get(racer.carId) }}</small></th>
-                <td>{{ racer.laps }}/{{ race.total }}</td>
+                @if (circuit()) { <td>{{ racer.laps }}/{{ race.total }}</td> }
                 <td>{{ total(racer) }}</td>
-                <td>{{ racer.best === null ? '—' : time(racer.best) }}</td>
-                <td>{{ racer.invalid || '—' }}</td>
+                @if (circuit()) {
+                  <td>{{ racer.best === null ? '—' : time(racer.best) }}</td>
+                  <td>{{ racer.invalid || '—' }}</td>
+                }
               </tr>
             }
           </tbody>
@@ -36,16 +38,24 @@ import { raceTime } from '../../services/challenges/drift-ranking';
   styleUrl: './race-result.component.scss',
 })
 export class RaceResultComponent {
-  private readonly game = inject(CircuitService);
+  private readonly game = inject(RaceHost);
   readonly online = this.game.online;
   readonly race = computed(() => this.online.room()?.race);
+  /** Cars still on track follow the live order: the server only knows the laps it checked. */
+  readonly rows = computed(() => {
+    const race = this.race();
+    if (!race || race.over) return race?.racers ?? [];
+    const place = new Map(this.game.standings().map(({ racer }, i) => [racer.seat, i]));
+    return [...race.racers].sort((a, b) => (place.get(a.seat) ?? 0) - (place.get(b.seat) ?? 0));
+  });
+  readonly circuit = computed(() => this.game.raceMode() === 'circuit');
   readonly time = raceTime;
   readonly colors = RACE_COLORS;
   readonly names = new Map<string, string>(circuitVehicles.map(car => [car.id, car.name]));
   readonly title = computed(() => {
     const race = this.race(), me = this.online.racer();
     if (!race || !me) return '';
-    if (this.game.health.hpPercentage() <= 0) return 'Carro destruído';
+    if (this.game.failure()) return this.game.failure();
     if (me.out) return 'Fora da corrida';
     if (!me.done && !race.over) return 'Conferindo a chegada';
     return race.racers.indexOf(me) + 1 + 'º lugar';

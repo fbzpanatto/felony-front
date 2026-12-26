@@ -99,3 +99,9 @@ footer button { min-width: 200px; }
 .key span:nth-child(2)::before { background: ui.$ice; }
 .key span:nth-child(3)::before { background: ui.$gold; }
 .key span:last-child::before { background: white; border-radius: 0; }
+
+.modes { flex: 1; max-width: 340px; }
+.modes button { min-height: 34px; }
+.race { width: min(820px, 100%); text-align: center; }
+.race .primary + button { margin-left: 8px; }
+app-circuit-room .pair { margin: 10px 0; }

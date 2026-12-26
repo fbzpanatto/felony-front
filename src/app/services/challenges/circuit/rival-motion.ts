@@ -47,6 +47,9 @@ export class RivalMotion {
   z: number;
   angle: number;
   steer = 0;
+  /** Metres a second, and the pull of the bend in g, positive to the left. */
+  speed = 0;
+  side = 0;
   /** The pose on screen, and the newest one received. */
   private shown?: Track;
   private latest?: Track;
@@ -85,6 +88,8 @@ export class RivalMotion {
     this.z = now.z + error.z;
     this.angle = now.angle + error.angle;
     this.steer = latest.pose.steer;
+    this.speed = Math.hypot(latest.pose.vx, latest.pose.vz);
+    this.side += (this.speed * latest.turn / 9.81 - this.side) * (1 - keep);
     return clock - latest.pose.clock < STALE_MS;
   }
 }

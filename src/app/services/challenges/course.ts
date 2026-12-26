@@ -20,6 +20,8 @@ export interface Course extends Challenge {
 }
 
 export const RANK_LIMIT_MS = 600_000;
+/** An online race waits longer for the slow cars. */
+export const RACE_LIMIT_MS = 900_000;
 export const MEDALS = ['Bronze', 'Prata', 'Ouro'] as const;
 
 export function stars(course: Challenge, value: number): number {

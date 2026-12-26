@@ -4,6 +4,7 @@ import '../../src/app/services/challenges/mountain/campos-fixture';
 import { mountainRoute } from '../../src/app/services/challenges/mountain/campos-route';
 import { rallyTracks, runSurface, tracks, type DriftTrack } from '../../src/app/services/challenges/mountain/mountain-tracks';
 import { RANK_LIMIT_MS } from '../../src/app/services/challenges/course';
+import { lineUp } from '../../src/app/services/challenges/mountain/start-line';
 import { DriftRun, buttons } from '../../src/app/services/challenges/drift-run';
 import { driftBuild } from '../../src/app/services/challenges/drift-build';
 import { challengeVehicleSpec } from '../../src/app/services/challenges/challenge-vehicle';
@@ -19,10 +20,11 @@ const tight = track !== 'sp123';
 const cruise = tight ? 21 : 60;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-function drive(direction: 'up' | 'down', carId: 'bavarian' | 'interceptor-c5' | 'delta' | 'escort') {
+function drive(direction: 'up' | 'down', carId: 'bavarian' | 'interceptor-c5' | 'delta' | 'escort', grid?: { slot: number; cars: number }) {
   const spec = challengeVehicleSpec(factorySpec(carId, CONFIG.VEHICLES[carId]), driftBuild(carId, levels));
   const route = mountainRoute(track, direction);
   const run = new DriftRun(route, carId, spec, throttle, undefined, runSurface(track));
+  if (grid) lineUp(route, run, grid.slot, grid.cars);
   const points: Point[] = [route.course.start, ...route.course.gates];
   const gap = (i: number) => Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
   const heading = (i: number) => Math.atan2(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
@@ -67,3 +69,8 @@ const cars = rally ? ['delta', 'escort'] as const : ['bavarian', 'interceptor-c5
 const recordings = cars.flatMap(car => (rally ? ['down'] as const : ['down', 'up'] as const).map(dir => drive(dir, car)));
 writeFileSync(`tools/drift/${track}-recordings.json`, JSON.stringify(recordings, null, 2) + '\n');
 for (const { body, expected } of recordings) console.log(body.carId, body.direction, expected);
+// One run from the outer place of a full start line stands for the online races of every stage.
+if (track === 'haruna') {
+  const grid = { slot: 0, cars: 8 };
+  writeFileSync('tools/drift/race-recording.json', JSON.stringify({ grid, ...drive('down', 'bavarian', grid) }, null, 2) + '\n');
+}

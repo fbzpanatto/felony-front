@@ -16,17 +16,26 @@ import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
 import { DriftMeterComponent } from '../hud/drift-meter/drift-meter.component';
 import { PauseMenuComponent } from '../hud/pause-menu/pause-menu.component';
 import { GameStateService } from '../../services/game-state.service';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterRender, computed, inject, signal, viewChild } from '@angular/core';
 import { ChallengeService } from '../../services/challenges/challenge.service';
-import { MEDALS, RANK_LIMIT_MS } from '../../services/challenges/course';
+import { MEDALS, RACE_LIMIT_MS, RANK_LIMIT_MS } from '../../services/challenges/course';
+import { RaceHost } from '../../services/challenges/circuit/race-host';
+import type { DriftTrack } from '../../services/challenges/mountain/mountain-tracks';
+import type { SerraDirection } from '../../services/challenges/mountain/campos-data';
+import { CircuitRoomComponent } from '../circuit/circuit-room.component';
+import { RaceBoardComponent } from '../circuit/race-board.component';
+import { RaceResultComponent } from '../circuit/race-result.component';
 
 @Component({
   selector: 'app-challenges',
   standalone: true,
-  imports: [CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent, SectorSplitComponent],
+  imports: [CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent, SectorSplitComponent,
+    CircuitRoomComponent, NgTemplateOutlet, RaceBoardComponent, RaceResultComponent],
   templateUrl: './challenges.component.html',
   styleUrl: './challenges.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [{ provide: RaceHost, useExisting: ChallengeService }],
 })
 export class ChallengesComponent {
   readonly game = inject(ChallengeService);
@@ -35,12 +44,17 @@ export class ChallengesComponent {
   readonly formatPoints = new Intl.NumberFormat('pt-BR').format;
   readonly weights = scoreWeights;
   readonly breakdown = computed(() => driftBreakdown(this.game.driftCredit(), this.game.speedCredit(), this.game.timeCredit()));
-  readonly limit = RANK_LIMIT_MS;
+  readonly limit = computed(() => this.game.racing() ? RACE_LIMIT_MS : RANK_LIMIT_MS);
   readonly medals = MEDALS;
   get setup() { return this.game.setup; }
   readonly tracks = computed(() => this.game.modeTracks().map(id => ({ id, ...tracks[id] })));
   readonly rally = computed(() => this.game.mode() === 'rally');
   readonly attributes = driftStats;
+  /** In a room only the host picks the course, for everyone. */
+  readonly choosing = computed(() => {
+    const { online } = this.game;
+    return !online.room() || (online.hosting() && !online.underway());
+  });
   private readonly icons = inject(CarIconService);
   readonly carIcon = computed(() => {
     this.icons.iconRendered();
@@ -96,8 +110,22 @@ export class ChallengesComponent {
     });
   }
 
+  /** The course of a room changes here once the server says so. */
+  pick(track: DriftTrack, direction: SerraDirection): void {
+    const { game } = this;
+    if (track === game.track() && direction === game.direction()) return;
+    if (game.online.room()) return game.online.choose({ track, direction });
+    game.chooseTrack(track);
+    game.chooseDirection(direction);
+  }
+
+  quit(): void {
+    this.game.online.out();
+    this.game.open();
+  }
+
   @HostListener('window:blur')
-  blur(): void { this.game.pause(); }
+  blur(): void { this.game.blur(); }
 
   @HostListener('window:keyup', ['$event'])
   up(event: KeyboardEvent): void { this.game.key(event, false, this.controls.translate(event.code)); }
@@ -116,7 +144,7 @@ export class ChallengesComponent {
       else this.game.open();
       return;
     }
-    if (code === 'KeyR' && this.game.screen() !== 'list') this.game.start();
+    if (code === 'KeyR' && this.game.screen() !== 'list' && !this.game.racing()) this.game.start();
     else this.game.key(event, true, code);
   }
 }

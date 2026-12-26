@@ -1,10 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { DriftApiService, type DriftBoard, type DriftBody, type DriftResult } from '../api/drift-api.service';
 import { AuthService } from '../auth.service';
-import { RANK_LIMIT_MS } from './course';
+import { RACE_LIMIT_MS, RANK_LIMIT_MS } from './course';
 import type { Allocation } from './drift-build';
 import type { DriftRun } from './drift-run';
 import { rallyTracks } from './mountain/mountain-tracks';
+
+const RETRY_MS = 2000;
 
 export function raceTime(ms: number): string {
   const min = Math.floor(ms / 60000);
@@ -21,10 +23,13 @@ export class DriftRanking {
   readonly revision = signal(0);
   private owner?: string;
   private body?: DriftBody;
+  private refused?: () => void;
 
-  start(board: DriftBoard, levels: Allocation, run: DriftRun): void {
+  /** `race` is the green light of an online race; `refused` hears that the server did not accept its run. */
+  start(board: DriftBoard, levels: Allocation, run: DriftRun, race?: number, refused?: () => void): void {
     this.owner = this.auth.usuario()?.id;
-    this.body = this.owner ? { ...board, levels, throttle: run.throttle, inputs: '' } : undefined;
+    this.body = this.owner ? { ...board, levels, throttle: run.throttle, inputs: '', race } : undefined;
+    this.refused = refused;
     this.message.set('');
     this.retry.set(false);
   }
@@ -36,12 +41,12 @@ export class DriftRanking {
   }
 
   append(key: string, run: DriftRun): void {
-    if (run.timeMs >= RANK_LIMIT_MS) this.body = undefined;
+    if (run.timeMs >= (this.body?.race ? RACE_LIMIT_MS : RANK_LIMIT_MS)) this.body = undefined;
     if (this.body) this.body.inputs += key;
   }
 
   finish(run: DriftRun): void {
-    if (run.timeMs >= RANK_LIMIT_MS) {
+    if (run.timeMs >= RANK_LIMIT_MS && !this.body?.race) {
       this.message.set('Fora do ranking. Termine em menos de 10 minutos.');
       return;
     }
@@ -61,11 +66,18 @@ export class DriftRanking {
         this.revision.update(n => n + 1);
         if (this.body !== body) return;
         const mark = (r: DriftResult) => (rallyTracks.has(body.track) ? '' : r.score + ' pts em ') + raceTime(r.timeMs);
-        this.message.set('Validado · ' + mark(result) + (best ? ' · Melhor no ranking · ' + mark(best) : ' · Fora do top 100'));
+        this.message.set('Validado · ' + mark(result) + (best ? ' · Melhor no ranking · ' + mark(best) : result.timeMs < RANK_LIMIT_MS ? ' · Fora do top 100' : ' · Fora do ranking'));
       },
       error: (error: { status: number }) => {
         if (this.body !== body) return;
-        this.retry.set(!error.status || error.status >= 500 || error.status === 429);
+        const again = !error.status || error.status >= 500 || error.status === 429;
+        if (body.race && again) {
+          this.message.set('Sem conexão · tentando de novo');
+          setTimeout(() => { if (this.body === body) this.submit(); }, RETRY_MS);
+          return;
+        }
+        this.refused?.();
+        this.retry.set(again);
         this.message.set(this.retry() ? 'Falha ao salvar o resultado.' : 'Corrida não validada pelo servidor.');
       },
     });
