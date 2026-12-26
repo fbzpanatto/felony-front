@@ -112,7 +112,7 @@ export class SaoPauloStream {
       const support = new TownDeck();
       for (const index of road.spans) support.add(road.sections[index], road.sections[index+1]);
       yield* townPavement(group, road, support, this.portal, undefined, this.materials['apron'] as THREE.MeshStandardMaterial);
-      const structure = layer.level > 0 ? yield* deckStructure(road, ground.floor, [pack, ...this.world.levels.filter(l => l.level < layer.level)]) : tunnelLiner(layer.spans(own), new Set(nearby), pack, ceiling);
+      const structure = layer.level > 0 ? yield* deckStructure(road, ground.floor, [pack, ...this.world.levels.filter(l => l.level < layer.level)]) : tunnelLiner(layer.spans(own), new Set(nearby), pack, ceiling, this.world.roofed);
       if (structure) group.add(structure);
       this.world.decks.set(own, support);
       this.world.barriers.set(own, rails);

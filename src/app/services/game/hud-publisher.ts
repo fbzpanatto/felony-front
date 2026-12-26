@@ -51,6 +51,7 @@ export class HudPublisher {
     heat: 0,
     skid: false,
     boosting: false,
+    tunnel: false,
     proceduralEngine: undefined as ProceduralEngineTelemetry | undefined,
   };
 
@@ -146,6 +147,7 @@ export class HudPublisher {
     // Distâncias do HUD a partir de quem o jogador É agora: a pé, a pessoa (px/pz do topo do
     // quadro), não o carro estacionado — o E em casa (garagem) lê nearestHomeDist daqui.
     this.updateHudDistances(px, pz);
+    this._audioCtx.tunnel = !!this.city.town?.inTunnel(px, this.roadY(), pz);
     this.fillHudState(px, pz, pCx, pCy, hudDt);
     this.gameState.update(this._hudState);
   }
@@ -273,9 +275,10 @@ export class HudPublisher {
     return out;
   }
 
+  private roadY(): number { return this.host.onFoot ? this.foot.footY : this.host.player.roadY; }
+
   private publishStreetName(x: number, z: number): void {
-    const y = this.host.onFoot ? this.foot.footY : this.host.player.roadY;
-    const span = this.city.town?.streetAt(x, y, z) ?? null;
+    const span = this.city.town?.streetAt(x, this.roadY(), z) ?? null;
     if (span?.road === this.streetSpan?.road) return;
     this.streetSpan = span;
     this.gameState.streetName.set(span ? span.road.name ?? (span.way > 0 ? 'via OSM ' : 'conector ') + Math.abs(span.way) : null);

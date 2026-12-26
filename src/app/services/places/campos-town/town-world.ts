@@ -38,6 +38,8 @@ export class TownWorld implements PlaceRoad {
   private readonly townEnd: number;
   private readonly corridor = new Set<number>();
   private readonly packs: readonly TownPack[];
+  /** Streets with a tunnel roof built over them. */
+  readonly roofed = new WeakSet<TownSpan>();
   private reference = NaN;
 
   constructor(readonly pack: TownPack, readonly origin: TownOrigin = CAMPOS_TOP, readonly route: RealRoad | null = mountain(),
@@ -100,6 +102,18 @@ export class TownWorld implements PlaceRoad {
     best.score = Infinity;
     for (const pack of this.packs) pack.nearestSpan(worldX - x, worldY - y, worldZ - z, best);
     return best.span;
+  }
+
+  /** A world point under a tunnel roof, not on the ground above it. */
+  inTunnel(worldX: number, worldY: number, worldZ: number): boolean {
+    const x = worldX - this.origin.x, y = worldY - this.origin.y, z = worldZ - this.origin.z;
+    const s = this.streetAt(worldX,worldY,worldZ);
+    if (s && this.roofed.has(s)) {
+      const t = MathUtils.clamp(((x-s.x)*s.dx + (z-s.z)*s.dz) * s.invLengthSq, 0, 1);
+      return Math.abs(y - s.y - t*s.dy) < DROP;
+    }
+    const near = this.route?.sample(x,z);
+    return near?.structure === 'tunnel' && near.offset <= near.radius + RAIL_OFFSET && Math.abs(y - near.height) < DROP;
   }
 
   atHeight(worldY: number) {

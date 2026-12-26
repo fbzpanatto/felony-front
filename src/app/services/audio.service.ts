@@ -12,6 +12,7 @@ import { playTrafficHorn, playVehicleHorn } from './audio/vehicle-horn';
 import { RallyCrowd, type CrowdSound } from './audio/rally-crowd';
 import type { Powertrain } from './powertrain-physics';
 import { PowertrainService } from './powertrain.service';
+import { TunnelEcho } from './audio/tunnel-echo';
 import { TyreNoise, type TyreSound } from './audio/tyre-noise';
 
 export interface AudioState {
@@ -25,6 +26,7 @@ export interface AudioState {
 
   skid: boolean;
   boosting?: boolean;
+  tunnel?: boolean;
   proceduralEngine?: ProceduralEngineTelemetry;
 }
 
@@ -41,6 +43,9 @@ export class AudioService {
   private proceduralEngine: ProceduralEngine | undefined;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** Everything heard on the road. Music and menu blips go straight to the master, so they never echo. */
+  private world: GainNode | null = null;
+  private echo?: TunnelEcho;
   private ready = false;
   private sirenOsc!: OscillatorNode;
   private sirenGain!: GainNode;
@@ -178,19 +183,22 @@ export class AudioService {
       this.master = this.ctx.createGain();
       this.master.gain.value = this.soundEnabled() ? MASTER_VOLUME : 0;
       this.master.connect(this.ctx.destination);
+      this.world = this.ctx.createGain();
+      this.world.connect(this.master);
+      this.echo = new TunnelEcho(this.ctx, this.world, this.master);
 
       this.noiseBuf = makeNoise(this.ctx);
 
-      this.proceduralEngine = new ProceduralEngine(this.ctx, this.master);
+      this.proceduralEngine = new ProceduralEngine(this.ctx, this.world);
 
       this.sirenGain = this.ctx.createGain(); this.sirenGain.gain.value = 0;
       this.sirenOsc = this.ctx.createOscillator(); this.sirenOsc.type = 'triangle';
       this.sirenPan = this.ctx.createStereoPanner();
-      this.sirenOsc.connect(this.sirenGain); this.sirenGain.connect(this.sirenPan); this.sirenPan.connect(this.master);
+      this.sirenOsc.connect(this.sirenGain); this.sirenGain.connect(this.sirenPan); this.sirenPan.connect(this.world);
       this.sirenOsc.start();
 
       ({ filter: this.skidFilter, gain: this.skidGain } =
-        loopedNoise(this.ctx, this.noiseBuf, 'bandpass', 2600, this.master, 1.4));
+        loopedNoise(this.ctx, this.noiseBuf, 'bandpass', 2600, this.world, 1.4));
 
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = this.musicEnabled() ? 0.9 : 0;
@@ -198,10 +206,10 @@ export class AudioService {
 
       // Som sibilante de jato de ar/nitro
       ({ gain: this.boostGain } =
-        loopedNoise(this.ctx, this.noiseBuf, 'highpass', 3500, this.master));
-      ({ filter: this.windFilter, gain: this.windGain } = loopedNoise(this.ctx, this.noiseBuf, 'lowpass', 400, this.master, 0.8));
+        loopedNoise(this.ctx, this.noiseBuf, 'highpass', 3500, this.world));
+      ({ filter: this.windFilter, gain: this.windGain } = loopedNoise(this.ctx, this.noiseBuf, 'lowpass', 400, this.world, 0.8));
 
-      this.ambience = new PursuitAmbience(this.ctx, this.master, this.noiseBuf);
+      this.ambience = new PursuitAmbience(this.ctx, this.world, this.noiseBuf);
       this.ready = true;
       void loadMusicSamples(this.ctx).then(samples => { this.musicSamples = samples; }, () => {});
       this.startMusic();
@@ -241,7 +249,7 @@ export class AudioService {
 
   horn(dist: number, temper: number, type: VehicleType) {
     if (!this.canPlay()) return;
-    playTrafficHorn(this.master!, dist, temper, type);
+    playTrafficHorn(this.world!, dist, temper, type);
   }
 
   workshopTool(): void {
@@ -265,19 +273,19 @@ export class AudioService {
   }
 
   gutter(power: number) {
-    if (this.canPlay()) playGutter(this.ctx!, this.master!, this.noiseBuf, power);
+    if (this.canPlay()) playGutter(this.ctx!, this.world!, this.noiseBuf, power);
   }
 
   tapeSnap(power: number, side: number) {
-    if (this.canPlay()) playTapeSnap(this.ctx!, this.master!, this.noiseBuf, power, side);
+    if (this.canPlay()) playTapeSnap(this.ctx!, this.world!, this.noiseBuf, power, side);
   }
 
   scrape(power: number, soil: boolean) {
-    if (this.canPlay()) playScrape(this.ctx!, this.master!, this.noiseBuf, power, soil);
+    if (this.canPlay()) playScrape(this.ctx!, this.world!, this.noiseBuf, power, soil);
   }
 
   kerb(power: number, side: number, front: boolean) {
-    if (this.canPlay()) playKerb(this.ctx!, this.master!, this.noiseBuf, power, side, front);
+    if (this.canPlay()) playKerb(this.ctx!, this.world!, this.noiseBuf, power, side, front);
   }
 
   stopRoadSounds(): void {
@@ -286,9 +294,9 @@ export class AudioService {
   }
 
   prepareCrowd(): void {
-    if (this.crowd || this.loadingCrowd || !this.ctx || !this.master) return;
+    if (this.crowd || this.loadingCrowd || !this.ctx || !this.world) return;
     this.loadingCrowd = true;
-    void RallyCrowd.load(this.ctx, this.master)
+    void RallyCrowd.load(this.ctx, this.world)
       .then(crowd => { this.crowd = crowd; })
       .catch(error => console.warn('Fafe crowd unavailable', error))
       .finally(() => { this.loadingCrowd = false; });
@@ -302,22 +310,22 @@ export class AudioService {
   tyreNoise(wheels: readonly TyreSound[], speed: number): void {
     if (!wheels.length || !this.canPlay() || this.pausado) return this.tyres?.stop();
     if (!this.tyres && !wheels.some(w => w.intensity)) return;
-    (this.tyres ??= new TyreNoise(this.ctx!, this.master!)).update(wheels, speed);
+    (this.tyres ??= new TyreNoise(this.ctx!, this.world!)).update(wheels, speed);
   }
 
   crash(power: number) {
     if (!this.canPlay()) return;
-    playCrash(this.ctx!, this.master!, this.noiseBuf, power);
+    playCrash(this.ctx!, this.world!, this.noiseBuf, power);
   }
 
   whoosh(power: number) {
     if (!this.canPlay()) return;
-    playWhoosh(this.ctx!, this.master!, this.noiseBuf, power);
+    playWhoosh(this.ctx!, this.world!, this.noiseBuf, power);
   }
 
   explosion() {
     if (!this.canPlay()) return;
-    playExplosion(this.ctx!, this.master!, this.noiseBuf);
+    playExplosion(this.ctx!, this.world!, this.noiseBuf);
   }
 
   private readonly instruments = inject(PowertrainService);
@@ -348,6 +356,8 @@ export class AudioService {
     this.proceduralEngine?.update(engine ?? null, t);
     const revs = engine ? clamp(engine.rpm / Math.max(1, this.instruments.redline()), 0, 1) : 0;
 
+    this.echo?.set(!!s.tunnel);
+
     const near = s.copDist;
     const sirenAllowed = s.heat >= 1;
     const want = (sirenAllowed && near < 120) ? Math.max(0, 0.077 * (1 - near / 120)) : 0;
@@ -374,7 +384,7 @@ export class AudioService {
 
     if (s.boosting && !this.wasBoosting) {
       // Pssht! Explosão inicial da válvula do nitro (Fast & Furious style)
-      playNitroBurst(this.ctx, this.master!, this.noiseBuf);
+      playNitroBurst(this.ctx, this.world!, this.noiseBuf);
     }
     this.wasBoosting = !!s.boosting;
     if (s.boosting !== this.lastBoosting) {
@@ -412,7 +422,7 @@ export class AudioService {
   }
 
   playHorn(type: VehicleType) {
-    if (!this.ctx || !this.master) return;
-    playVehicleHorn(this.master, type, 0.72, 0.26);
+    if (!this.ctx || !this.world) return;
+    playVehicleHorn(this.world, type, 0.72, 0.26);
   }
 }

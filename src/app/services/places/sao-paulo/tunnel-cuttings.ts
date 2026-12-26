@@ -280,7 +280,7 @@ export function* carveTerrain(geometry: THREE.BufferGeometry, cuts: readonly Tow
 
 /** Walls and roof along the covered tunnel spans of a tile, so the mouth and the inside read as a tunnel. */
 export function tunnelLiner(spans: Iterable<TownSpan>, opened: ReadonlySet<TownSpan>, ground: TownPack,
-  ceiling: (x: number, z: number) => number = () => Infinity): THREE.Mesh | null {
+  ceiling: (x: number, z: number) => number = () => Infinity, roofed?: WeakSet<TownSpan>): THREE.Mesh | null {
   const out: number[] = [];
   const surface = (x: number, z: number, y: number) => {
     const owner = ground.tile(Math.round(x/W), Math.round(z/D));
@@ -297,6 +297,7 @@ export function tunnelLiner(spans: Iterable<TownSpan>, opened: ReadonlySet<TownS
       return surface(s.x + t * s.dx + nx * r, s.z + t * s.dz + nz * r, y) - y - SLAB;
     };
     if (Math.min(above(0, 0), above(.5, 0), above(1, 0)) < ROOF_MIN) continue;
+    roofed?.add(s);
     // On a hillside the roof comes down to the ground on the low side.
     const top = (t: number, side: number) => Math.min(above(t, side), above(.5, side), above(t, 0), MOUTH);
     const lower = [0, 1].map(t => Math.max(0, ...ACROSS_ROOF.map(f => MathUtils.lerp(top(t, -1), top(t, 1), (f + 1) / 2) - above(t, f))));

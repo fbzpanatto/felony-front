@@ -71,6 +71,8 @@ export class TownPlace {
 
   streetAt(x: number, y: number, z: number) { return this.at(x,z)?.streetAt(x,y,z) ?? null; }
 
+  inTunnel(x: number, y: number, z: number) { return !!this.at(x,z)?.inTunnel(x,y,z); }
+
   pursuitAt(x: number, z: number) {
     // Hand over within the shared stretch of SP-123, away from the interchange.
     if (z > TOP.z + 12000 || !this.stream?.world.covers(x,z)) return;

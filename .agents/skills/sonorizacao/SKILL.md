@@ -20,6 +20,12 @@ src/app/services/game/hud-publisher.ts sends ground speed magnitude to the speed
 
 src/app/services/audio/procedural-engine.ts sends rpm and load to the worklet. Powertrain steps the one VirtualTransmission of the car at the fixed tick; the physics, the dial (PowertrainService) and the engine voice only read it. VirtualTransmission owns upshifts, kickdown, coasting, reverse and load cuts for every vehicle. public/pvae/charger-engine.js passes the vehicle ID to the shared DSP in public/pvae/charger-dsp.js. Keep car-specific values in the catalog and change these consumers only for a new shared behavior.
 
+## Route a new sound
+
+src/app/services/audio.service.ts has two buses. Connect anything heard on the road (engine, tyres, sirens, horns, hits) to `world`. Connect music, menu blips and workshop sounds to `master`. Only `world` feeds the echo in src/app/services/audio/tunnel-echo.ts, so a road sound sent to `master` stays dry inside tunnels.
+
+The echo follows `AudioState.tunnel`. The open world reads `TownWorld.inTunnel`, which uses the mountain route's `structure` and the São Paulo spans that got a roof in `tunnelLiner`. Mountain challenges read the route's `structure`. On the way out only the send closes, so the tail rings off instead of being cut.
+
 ## Verify
 
 Run src/app/services/audio/virtual-transmission.spec.ts for launch, stock and tuned gear reachability, lift, power reapplication, reverse and downshift blips. It discovers procedural profiles from the catalog. Add a vehicle-specific assertion when a signature shift or sound needs one.

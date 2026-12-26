@@ -450,6 +450,7 @@ export class ChallengeService implements RaceHost {
       state.boosting = controls.boosting;
       state.speed = car.speed;
       state.skid = this.tyres.skid(run);
+      state.tunnel = this.stage.route.sample(car.pos.x, car.pos.y).structure === 'tunnel';
       state.proceduralEngine = this.audio.vehicleTelemetry(car, controls.powertrain, attempt.time);
       this.audio.update(dt, state);
     }
