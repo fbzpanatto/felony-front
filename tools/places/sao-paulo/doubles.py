@@ -150,6 +150,17 @@ def drop_stubs(edges: list[Edge], points: dict, ways: dict, keep: set[int]) -> t
     return [e for e in edges if e not in drop], dropped
 
 
+def drop_returns(edges: list[Edge], keep: set[int]) -> tuple[list[Edge], int]:
+    """Drop one-way streets that only lead back to where they came from: no car can turn round at their end."""
+    onward = defaultdict(set)
+    for e in edges:
+        onward[e.a].add(e.b)
+        if not e.one_way:
+            onward[e.b].add(e.a)
+    kept = [e for e in edges if not e.one_way or e.b in keep or onward[e.b] - {e.a}]
+    return kept, len(edges) - len(kept)
+
+
 def _self_check() -> None:
     ways = {1: {'tags': {'highway': 'trunk', 'lanes': '5', 'oneway': 'yes'}}, 2: {'tags': {'highway': 'residential'}},
             3: {'tags': {'highway': 'residential'}}, 4: {'tags': {'highway': 'residential', 'oneway': 'yes'}}}
@@ -162,6 +173,8 @@ def _self_check() -> None:
     stub = [Edge(3, 5, 8, False)]
     kept, n = drop_stubs(avenue + [Edge(3, 7, 5, False), Edge(3, 5, 10, False)] + stub, points, ways, set())
     assert n == 1 and stub[0] not in kept, 'a branch dying inside the avenue goes'
+    back = Edge(4, 2, 5, True)
+    assert drop_returns(avenue + [back, Edge(4, 5, 2, True)], {10})[0] == avenue + [Edge(4, 5, 2, True)], 'a way in and back out goes'
 
 
 _self_check()

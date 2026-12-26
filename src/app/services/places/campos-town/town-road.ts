@@ -2,12 +2,14 @@ import { pacer } from '../../city/street-pacer';
 import { markingGapSteps, TownEdgePaint } from './town-markings';
 import { TownGrade } from './town-grade';
 import { tip, TownCorners } from './town-corners';
+import { drawOutline, type Paving } from './town-outline';
 import { roundInnerKerbs } from './town-cross-sections';
 import { TILE_WIDTH_M as W, TILE_DEPTH_M as D } from '../../../models/world-descriptor';
 import { MathUtils, Vector2, Vector3 } from 'three';
 import { EDGE_INSET, LANE_WIDTH, RAIL_OFFSET, type RoadSection } from '../real-road/real-road';
 import { ENTRANCE_SPLIT as SPLIT, type TownPack, type TownSpan, type TownTile } from './town-pack';
 import type { EdgePaint } from '../real-road/road-border';
+import type { TownDeck } from './town-deck';
 import type { TownBarriers } from './town-walls';
 
 const sides = [-1, 1] as const;
@@ -38,7 +40,7 @@ function continuation(links: TownSpan[], span: TownSpan, node: number) {
   return other && straightest(other) === span ? other : undefined;
 }
 
-function endpoint(pack: TownPack, span: TownSpan, end: boolean, gaps: ReadonlyMap<number, number>, summit?: RoadSection) {
+export function endpoint(pack: TownPack, span: TownSpan, end: boolean, gaps: ReadonlyMap<number, number>, summit?: RoadSection) {
   const node = end ? span.b : span.a;
   const own = pack.connections.get(node)!, joint = pack.joints.get(node);
   const links = joint ? [...own, ...joint] : own;
@@ -79,7 +81,7 @@ function pavementBands(p: Vector3, tx: number, tz: number, radius: number, grade
   return radius > 8 ? 24 : 12;
 }
 
-function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>, span: TownSpan, length: number, index: number, count: number, grade: TownGrade): RoadSection {
+export function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>, span: TownSpan, length: number, index: number, count: number, grade: TownGrade): RoadSection {
   const t = index / count;
   const p = a.p.clone().lerp(b.p, t * t * (3 - 2 * t))
     .addScaledVector(a.tangent, length * t * (1 - t) ** 2)
@@ -105,6 +107,16 @@ function section(a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>,
   return { p, tx: tangent.x, tz: tangent.z, radius, meters, layout, divider, trackWeight, pavementBands: bands, leftCut: 0, rightCut: 0 };
 }
 
+export function sectionCount(span: TownSpan, a: ReturnType<typeof endpoint>, b: ReturnType<typeof endpoint>): number {
+  const length = 1 / Math.sqrt(span.invLengthSq);
+  // A short survey span can turn tens of degrees; the outer kerb would fan out in coarse steps.
+  const turn = Math.acos(MathUtils.clamp((a.tangent.x*b.tangent.x + a.tangent.z*b.tangent.z) /
+    Math.hypot(a.tangent.x, a.tangent.z) / Math.hypot(b.tangent.x, b.tangent.z), -1, 1));
+  // Only a fan tighter than the road half width: a gentler span pivots its inner kerb on a shared point.
+  const fan = length < turn * Math.min(a.radius, b.radius) ? Math.ceil(turn / KERB_STEP) : 0;
+  return Math.max(Math.ceil(length / (span.road.junction === 'roundabout' ? .7 : 1.25)), fan);
+}
+
 export interface TownRoad {
   level: (x: number, z: number, near?: number) => number;
   flatWalk: boolean;
@@ -112,9 +124,14 @@ export interface TownRoad {
   spans: number[];
   caps: Map<number, RoadSection>;
   forks: RoadSection[][];
+  /** Asphalt that no street strip covers. */
+  paving?: Readonly<Paving>;
   parapet: (x: number, z: number) => number;
   edgeLine: (s: RoadSection, side: -1 | 1) => EdgePaint;
   walkWidth: (s: RoadSection, side: -1 | 1) => number;
+  /** Sections whose own height is final. */
+  settled?: (s: RoadSection) => boolean;
+  lines?: boolean;
   laneCount: (s: RoadSection) => number;
   stripe: (s: RoadSection, offset: number) => boolean;
   paved: (x: number, z: number) => boolean;
@@ -138,24 +155,20 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
   let work = 0;
   const gaps = yield* markingGapSteps(pack);
   const near = pack.spans(tile);
+  const outline = tile.outline && (tile.outline[pack.level] ?? { kerbs: [], paving: [] });
   for (const span of pack.spans(tile, CONTEXT)) {
     const x = span.x + span.dx / 2, z = span.z + span.dz / 2;
     const local = x >= tile.minX && x < tile.minX + W && z >= tile.minZ && z < tile.minZ + D;
     const outside = (reach: number) => x < tile.minX - reach || x > tile.minX + W + reach || z < tile.minZ - reach || z > tile.minZ + D + reach;
     // Kerb rounding reads its neighbours, so both tiles of a seam must see the same street around it.
     const context = !near.has(span) || outside(halo);
-    if (outside(halo + CONTEXT)) continue;
+    if (outside(halo + CONTEXT) || outline && !local) continue;
     if (++work % 8 === 0) yield;
     const a = endpoint(pack, span, false, gaps, summit), b = endpoint(pack, span, true, gaps, summit);
     const fork = span.road === pack.manifest.roads[229002366] ? forks[0]
       : span.road === pack.manifest.roads[258848034] ? forks[1] : undefined;
     const length = 1 / Math.sqrt(span.invLengthSq);
-    // A short survey span can turn tens of degrees; the outer kerb would fan out in coarse steps.
-    const turn = Math.acos(MathUtils.clamp((a.tangent.x*b.tangent.x + a.tangent.z*b.tangent.z) /
-      Math.hypot(a.tangent.x, a.tangent.z) / Math.hypot(b.tangent.x, b.tangent.z), -1, 1));
-    // Only a fan tighter than the road half width: a gentler span pivots its inner kerb on a shared point.
-    const fan = length < turn * Math.min(a.radius, b.radius) ? Math.ceil(turn / KERB_STEP) : 0;
-    const count = Math.max(Math.ceil(length / (span.road.junction === 'roundabout' ? .7 : 1.25)), fan);
+    const count = sectionCount(span, a, b);
     let prev = section(a, b, span, length, 0, count, grade);
     const run = [prev];
     if (span.road.junction !== 'roundabout') runs.push(run);
@@ -164,7 +177,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       continue;
     }
     if (local) sections.push(prev);
-    if (local && a.junction && prev.radius > (caps.get(span.a)?.radius ?? 0)) caps.set(span.a, prev);
+    if (!outline && local && a.junction && prev.radius > (caps.get(span.a)?.radius ?? 0)) caps.set(span.a, prev);
     for (let i = 1; i <= count; i++) {
       const next = section(a, b, span, length, i, count, grade);
       if (local) {
@@ -178,8 +191,19 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       pending.push([prev, next, local, !!fork && prev.p.z > -73, span.road.lanes === 4]);
       prev = next;
     }
-    if (local && b.junction && prev.radius > (caps.get(span.b)?.radius ?? 0)) caps.set(span.b, prev);
+    if (!outline && local && b.junction && prev.radius > (caps.get(span.b)?.radius ?? 0)) caps.set(span.b, prev);
   }
+  const drawn = {
+    sections, spans, caps, forks, parapet: (x: number, z: number) => pack.parapet(x,z),
+    laneCount: (s: RoadSection) => widths.get(s)!.road.lanes, laneWidth: (s: RoadSection) => widths.get(s)?.laneWidth ?? 0,
+    paved: (x: number, z: number) => pack.clearance(x, z) <= 0,
+    // Streets laid over each other (an avenue merged onto its midline beside its own carriageways) paint once.
+    stripe: (s: RoadSection, offset: number) => {
+      const span = widths.get(s);
+      return !span || !pack.paintedOver(s.p.x + s.tz*offset, s.p.z - s.tx*offset, span);
+    },
+  };
+  if (outline) return { ...drawn, level: grade.at, flatWalk: true, ...yield* drawOutline(outline, sections, spans, barriers, grade.at) };
   yield* roundInnerKerbs(runs);
   const pause = pacer();
   for (const [a, b, local, median, boulevard] of pending) {
@@ -249,12 +273,13 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
     if (Math.abs(z) > 8 || Math.abs(x) > summit.radius + RAIL_OFFSET + 1.5) return y;
     return MathUtils.lerp(summit.p.y,y,MathUtils.smoothstep(Math.abs(x*summit.tx+z*summit.tz),0,6));
   } : grade.at;
-  return { level, flatWalk: !pack.campos, sections, spans, skipEdge, caps, forks, walkWidth, edgeLine, parapet: (x,z) => pack.parapet(x,z),
-    laneCount: s => widths.get(s)!.road.lanes, laneWidth: s => widths.get(s)?.laneWidth ?? 0,
-    paved: (x, z) => pack.clearance(x, z) <= 0,
-    // Streets laid over each other (an avenue merged onto its midline beside its own carriageways) paint once.
-    stripe: (s, offset) => {
-      const span = widths.get(s);
-      return !span || !pack.paintedOver(s.p.x + s.tz*offset, s.p.z - s.tx*offset, span);
-    } };
+  return { ...drawn, level, flatWalk: !pack.campos, skipEdge, walkWidth, edgeLine };
+}
+
+/** Wheel support along every strip of a road. */
+export function carry(deck: TownDeck, road: TownRoad) {
+  for (const k of road.spans) {
+    const a = road.sections[k];
+    deck.add(a, road.sections[k + 1], road.paving && road.skipEdge(a, 1) ? 0 : undefined);
+  }
 }

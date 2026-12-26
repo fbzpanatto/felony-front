@@ -16,7 +16,7 @@ import { onChunkView } from '../../graphics/chunk-view-cull';
 import { pavementFinish } from './pavement-finish';
 import { grassBank, illustrateGravel, openVerges, RALLY_LABEL } from './rally-gravel';
 import { GuardBeam, serraBeam } from './guard-beam';
-import { bridgeBarrier, kerb, kerbFace, sidewalk, streetHeight, walk, type EdgePaint, type StripCut, type WalkAccess } from './road-border';
+import { bridgeBarrier, kerb, kerbFace, sidewalk, streetHeight, walk, type EdgePaint, type StreetHeights, type StripCut, type WalkAccess } from './road-border';
 import type { GuardPost } from './guard-post';
 import { fafeLandscape, fafeMeadow, roadside, woodland } from './fafe-landscape';
 import { highwayTrees, mountainTrees, rallyTrees, type MountainForest } from '../campos-town/mountain-forest';
@@ -193,14 +193,12 @@ function bandEdge(radius: number, n: number, divisions: number, bands: number) {
 }
 
 export function* pavementSteps(road: Pick<RealRoad, 'sections'> & { vergeWidth?: number }, spans: readonly number[], skipEdge?: EdgeSkip,
-  streets?: {
+  streets?: StreetHeights & {
     access?: WalkAccess;
     edgeLine?: (s: RoadSection, side: -1 | 1) => EdgePaint;
     parapet?: (x: number, z: number) => number;
     laneWidth: (section: RoadSection) => number;
     walkWidth: (section: RoadSection, side: -1 | 1) => number;
-    level?: (x: number, z: number, near?: number) => number;
-    flatWalk?: boolean;
     stripe?: (section: RoadSection, offset: number) => boolean;
   }, gravel = false) {
   const beam = new GuardBeam();
@@ -240,15 +238,16 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'> & { vergeWidth?:
       right - s.divider, s.meters, paint ? 1 : b, layer);
   }
   function paintPair(s: RoadSection, paint: EdgePaint, side: number) {
+    const level = streets?.settled?.(s) ? undefined : streets?.level;
     for (const offset of [-.07 * side, .07 * side]) {
       const x = paint.x + paint.nx * offset, z = paint.z + paint.nz * offset;
-      vertices.push(x, (streets?.level?.(x,z,s.p.y) ?? s.p.y) + .025, z);
+      vertices.push(x, (level?.(x,z,s.p.y) ?? s.p.y) + .025, z);
       white.toArray(colors, colors.length);
     }
     uv!.push(s.meters, 0, s.meters, 0);
   }
   const pause = pacer();
-  for (const i of spans) {
+  for (const [n, i] of spans.entries()) {
     if (pause()) yield;
     const a: RoadSection = road.sections[i], b: RoadSection = road.sections[i + 1];
     const laneWidth = streets?.laneWidth(a) ?? LANE_WIDTH;
@@ -333,7 +332,9 @@ export function* pavementSteps(road: Pick<RealRoad, 'sections'> & { vergeWidth?:
       if (a.layout.structure === 'bridge' && !streets?.parapet) {
         bridgeBarrier(a,b,side,strip);
       } else if (streets) {
-        sidewalk(a,b,side,strip,streets.walkWidth,streets.parapet,streets.access);
+        const runs = (step: -1 | 1) => spans[n + step] === i + step && !skipEdge?.(road.sections[i + step], side);
+        sidewalk(a,b,side,strip,streets.walkWidth,streets.parapet,streets.access,
+          streets.lines ? [...runs(-1) ? [] : ['start' as const], ...runs(1) ? [] : ['end' as const]] : undefined);
       } else {
         beam.add(a,b,side);
         strip(outerA, outerA, outerB, outerB, shoulder, side > 0 ? 0 : -1, side > 0 ? -1 : 0);

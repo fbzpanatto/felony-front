@@ -38,7 +38,8 @@ export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: 
   yield;
   const fork = forkMarkings(road.forks, road.level);
   if (fork) meshes.push(fork);
-  const vertices: number[] = [], indices: number[] = [], colors: number[] = [];
+  const vertices: number[] = [...road.paving?.vertices ?? []], indices: number[] = [...road.paving?.indices ?? []], colors: number[] = [];
+  for (let k = 0; k < vertices.length; k += 3) asphalt.toArray(colors, k);
   for (const { p, radius } of road.caps.values()) {
     const base = vertices.length / 3;
     vertices.push(p.x, road.level(p.x,p.z,p.y), p.z);
@@ -59,7 +60,11 @@ export function* townPavementMeshes(road: TownRoad, support: TownDeck, access?: 
       }
     }
   }
-  if (indices.length) meshes.push(surface(vertices, indices, colors));
+  if (indices.length) {
+    const open = surface(vertices, indices, colors);
+    if (road.paving) (open.geometry.getAttribute('normal').array as Float32Array).set(road.paving.normals);
+    meshes.push(open);
+  }
   for (const mesh of meshes) yield* support.addSurface(mesh.geometry, asphalt);
   return meshes;
 }

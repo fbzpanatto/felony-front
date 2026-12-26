@@ -37,6 +37,7 @@ export function* deckStructure(road: TownRoad, floor: (x: number, z: number) => 
       if (side > 0) quad(out, ta, la, lb, tb);
       else quad(out, ta, tb, lb, la);
     }
+    if (!road.skipEdge(a, 1)) continue;
     const length = Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z);
     for (let at = PIER_SPACING_M - run; at < length; at += PIER_SPACING_M) {
       const t = at / length, x = a.p.x + (b.p.x - a.p.x) * t, z = a.p.z + (b.p.z - a.p.z) * t;

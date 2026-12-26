@@ -26,7 +26,8 @@ const { outputFiles } = buildSync({
     export { TownWorld } from './places/campos-town/town-world';
     export { TownDeck } from './places/campos-town/town-deck';
     export { TownBarriers } from './places/campos-town/town-walls';
-    export { townRoad } from './places/campos-town/town-road';
+    export { carry, townRoad } from './places/campos-town/town-road';
+    export { townPavementMeshes } from './places/campos-town/town-pavement';
     export { pursuitSteps } from './places/campos-town/town-pursuit';
     export { StreetRouteField } from './police/street/street-route';
     export { driveTo } from './traffic/street/street-driver';
@@ -54,8 +55,8 @@ const { outputFiles } = buildSync({
     export { VehiclePool } from './traffic/vehicle-pool';
     export { StreetSense } from './police/street/street-sense';
     export { onOtherLanes, openSeams, SeamBarriers } from './places/sao-paulo/level-seams';
-    export { cuttingWalls, linedBeside, openCuttings, sunken } from './places/sao-paulo/tunnel-cuttings';
-    export { deckCeiling } from './places/sao-paulo/deck-ground';
+    export { tunnelEdges, tunnelSite } from './places/sao-paulo/tunnel-edges';
+    export { tunnelWalls } from './places/sao-paulo/tunnel-walls';
     export { TownGrade } from './places/campos-town/town-grade';
   ` },
   platform: 'node', bundle: true, format: 'cjs', write: false, tsconfig: path.join(root, 'tsconfig.app.json'),

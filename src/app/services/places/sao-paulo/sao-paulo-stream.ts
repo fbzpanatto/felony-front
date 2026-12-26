@@ -14,16 +14,18 @@ import type { TownPack } from '../campos-town/town-pack';
 import { TownGrade } from '../campos-town/town-grade';
 import { deckStructure } from './sao-paulo-decks';
 import { onOtherLanes, openSeams, SeamBarriers } from './level-seams';
-import { deckCeiling, sinkUnderDecks } from './deck-ground';
-import { carveTerrain, cuttingWalls, linedBeside, openCuttings, sunken, tunnelLiner } from './tunnel-cuttings';
+import { sinkUnderDecks } from './deck-ground';
+import { carveTerrain, cutHole } from './cut-ground';
+import { tunnelEdges, tunnelSite } from './tunnel-edges';
+import { tunnelWalls } from './tunnel-walls';
 import { townPavement } from '../campos-town/town-pavement';
-import { townRoad } from '../campos-town/town-road';
+import { carry, townRoad } from '../campos-town/town-road';
 import { townTexture } from '../campos-town/town-surface';
 import { townWaterMesh } from '../campos-town/town-water-mesh';
 import { halfKey, type TownWorld } from '../campos-town/town-world';
 import type { StreetTileLanes } from '../../traffic/street/lane-graph';
 import { loadSaoPaulo, saoPauloTrafficSteps } from './sao-paulo-world';
-const KEEP = 2, DECK_REACH = 20, TRAFFIC_BUDGET_MS = 3;
+const KEEP = 2, TRAFFIC_BUDGET_MS = 3;
 
 type Entry = { i: number; j: number; group: THREE.Group; overlay: THREE.Texture; material: THREE.Material };
 
@@ -80,7 +82,7 @@ export class SaoPauloStream {
     const streets = openSeams(pack, tile, yield* townRoad(pack, tile, edges, undefined, this.world.grade), open);
     yield;
     const deck = new TownDeck();
-    for (const index of streets.spans) deck.add(streets.sections[index], streets.sections[index+1]);
+    carry(deck, streets);
     group.add(ground.mesh);
     roadView(group, ground.mesh);
     const water = yield* townWaterMesh(this.world.water, tile, ground.mesh.geometry);
@@ -89,15 +91,12 @@ export class SaoPauloStream {
       roadView(group, water);
     }
     yield;
-    const nearby = openCuttings(pack, this.world.levels, i, j);
-    const shallow = nearby.filter(s => !sunken(s, ground.floor));
-    const lined = linedBeside(nearby, this.world.levels, i, j);
-    yield* carveTerrain(ground.mesh.geometry, nearby.filter(s => !shallow.includes(s)), pack, ground.floor, lined);
-    const decks = this.world.levels.filter(l => l.level > 0).flatMap(l => [...l.spans(l.tile(i,j)!, DECK_REACH)]);
-    const ceiling = deckCeiling([...decks, ...shallow]);
-    yield* sinkUnderDecks(ground.mesh.geometry, ceiling);
-    const walls = cuttingWalls(openCuttings(pack, this.world.levels, i, j, 0), nearby, pack, this.world.levels, ground.floor, edges, ceiling, lined);
-    if (walls) group.add(walls);
+    const site = tunnelSite(pack, this.world.levels, i, j, ground.floor);
+    // Before the cut: lowering its small triangles afterwards would tear them off the large ones beside them.
+    yield* sinkUnderDecks(ground.mesh.geometry, site.limit);
+    const tunnels = yield* tunnelEdges(site);
+    const hole = cutHole(site, tunnels);
+    if (hole) yield* carveTerrain(ground.mesh.geometry, hole);
     const surfaces = yield* townPavement(group, streets, deck, this.portal, { weight: () => 0, floor: ground.floor, footed: true }, this.materials['apron'] as THREE.MeshStandardMaterial);
     yield* townSidewalks(this.sidewalks, group, surfaces[0]?.geometry, this.world, deck, edges);
     this.world.decks.set(tile, deck);
@@ -110,10 +109,14 @@ export class SaoPauloStream {
       const road = openSeams(layer, own, yield* townRoad(layer, own, rails, undefined, this.grades.get(layer)), open);
       if (!road.spans.length) continue;
       const support = new TownDeck();
-      for (const index of road.spans) support.add(road.sections[index], road.sections[index+1]);
+      carry(support, road);
       yield* townPavement(group, road, support, this.portal, undefined, this.materials['apron'] as THREE.MeshStandardMaterial);
-      const structure = layer.level > 0 ? yield* deckStructure(road, ground.floor, [pack, ...this.world.levels.filter(l => l.level < layer.level)]) : tunnelLiner(layer.spans(own), new Set(nearby), pack, ceiling, this.world.roofed);
-      if (structure) group.add(structure);
+      if (layer.level < 0) {
+        for (const mesh of tunnelWalls(layer, site, tunnels, edges, this.world.roofed)) group.add(mesh);
+      } else {
+        const structure = yield* deckStructure(road, ground.floor, [pack, ...this.world.levels.filter(l => l.level < layer.level)]);
+        if (structure) group.add(structure);
+      }
       this.world.decks.set(own, support);
       this.world.barriers.set(own, rails);
       yield;

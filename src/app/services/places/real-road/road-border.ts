@@ -24,11 +24,19 @@ const base = new Color(0x77746e);
 const cement = new Color(0xa6a59f);
 const coping = new Color(0xc5c3b8);
 
+export interface StreetHeights {
+  level?: (x: number, z: number, near?: number) => number;
+  flatWalk?: boolean;
+  /** Sections whose own height is final. */
+  settled?: (section: RoadSection) => boolean;
+  /** Kerbs come as whole lines, and a parapet closes where its line starts and ends. */
+  lines?: boolean;
+}
+
 /** Street height at an offset of a section. A flat walk keeps the height of its kerb. */
-export function streetHeight(s: RoadSection, offset: number,
-                             streets?: { level?: (x: number, z: number, near?: number) => number; flatWalk?: boolean }): number {
+export function streetHeight(s: RoadSection, offset: number, streets?: StreetHeights): number {
   const edge = s.radius + RAIL_OFFSET;
-  if (!streets?.level || Math.abs(offset) > edge + 1.5) return s.p.y;
+  if (!streets?.level || Math.abs(offset) > edge + 1.5 || streets.settled?.(s)) return s.p.y;
   const at = streets.flatWalk ? MathUtils.clamp(offset,-edge,edge) : offset;
   return streets.level(s.p.x + s.tz*at, s.p.z - s.tx*at, s.p.y);
 }
@@ -60,7 +68,7 @@ function bankBase(s: RoadSection, edge: number, side: -1 | 1, access?: WalkAcces
 
 export function sidewalk(a: RoadSection, b: RoadSection, side: -1 | 1, strip: Strip,
                          width: (s: RoadSection, side: -1 | 1) => number,
-                         parapet?: (x: number, z: number) => number, access?: WalkAccess) {
+                         parapet?: (x: number, z: number) => number, access?: WalkAccess, ends: readonly ('start' | 'end')[] = []) {
   const x = side * (a.radius + RAIL_OFFSET), z = side * (b.radius + RAIL_OFFSET);
   const u = x + side * width(a,side), v = z + side * width(b,side);
   const lip = side * .19;
@@ -104,4 +112,10 @@ export function sidewalk(a: RoadSection, b: RoadSection, side: -1 | 1, strip: St
   strip(x,x,z,z,cement,.16,.16+h,side < 0,.16,.16+k);
   strip(x,x+rail,z,z+rail,coping,.16+h,.16+h,side < 0,.16+k,.16+k);
   strip(x+rail,x+rail,z+rail,z+rail,base,.16+h,.15,side < 0,.16+k,.15);
+  for (const close of ends) {
+    const at = close === 'start' ? 0 : 1, cut: StripCut = { from: at, to: at, close, wall: cement };
+    if (!(at ? k : h)) continue;
+    strip(x,x+rail,z,z+rail,coping,.16+h,.16+h,side < 0,.16+k,.16+k,coping,cut);
+    strip(x+rail,u,z+rail,v,walk,ya,ya,side < 0,yb,yb,walk,cut);
+  }
 }

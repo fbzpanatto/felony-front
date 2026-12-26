@@ -29,13 +29,13 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
       if (pack.level && !pack.spans(own).size) continue;
       const rails = new api.SeamBarriers(pack, others), deck = new api.TownDeck();
       const built = api.openSeams(pack, own, api.drain(api.townRoad(pack, own, rails, undefined, pack.level ? grades.get(pack) : cityWorld.grade)), api.onOtherLanes(pack, others));
-      for (const k of built.spans) deck.add(built.sections[k], built.sections[k + 1]);
+      api.carry(deck, built);
+      api.drain(api.townPavementMeshes(built, deck));
       cityWorld.barriers.set(own, rails);
       cityWorld.decks.set(own, deck);
     }
-    const near = api.openCuttings(ground, levels, i, j), shallow = near.filter(s => !api.sunken(s, floor));
-    const decks = levels.filter(l => l.level > 0).flatMap(l => [...l.spans(l.tile(i, j), 20)]);
-    api.cuttingWalls(api.openCuttings(ground, levels, i, j, 0), near, ground, levels, floor, cityWorld.barriers.get(tile), api.deckCeiling([...decks, ...shallow]), api.linedBeside(near, levels, i, j));
+    const site = api.tunnelSite(ground, levels, i, j, floor), edges = api.drain(api.tunnelEdges(site));
+    for (const layer of levels) if (layer.level < 0 && layer.spans(layer.tile(i, j)).size) api.tunnelWalls(layer, site, edges, cityWorld.barriers.get(tile));
   }
   function mountAround(x, z) {
     if (!cityWorld.covers(x, z)) return;

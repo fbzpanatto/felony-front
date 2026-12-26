@@ -5,10 +5,10 @@ type Spot = { readonly name: string; readonly x: number; readonly z: number; rea
 
 export const SAO_PAULO_SPOTS: Readonly<Record<'portal' | 'bandeiras' | 'luz' | 'minhocao' | 'cha' | 'pacaembu' | 'masp' | 'ibirapuera', Spot>> = {
   portal: { name: 'Marginal · SP-070', x: -40, z: 0 },
-  bandeiras: { name: 'Ponte das Bandeiras', x: -1720, z: -346 },
+  bandeiras: { name: 'Ponte das Bandeiras', x: -1720, z: -346, level: 1 },
   luz: { name: 'Estação da Luz', x: -2230, z: 1498 },
   minhocao: { name: 'Minhocão', x: -4005, z: 1663, level: 1 },
-  cha: { name: 'Viaduto do Chá', x: -2543, z: 2720, level: 1 },
+  cha: { name: 'Viaduto do Chá', x: -2543, z: 2720, level: 2 },
   pacaembu: { name: 'Pacaembu', x: -5276, z: 2940 },
   masp: { name: 'MASP', x: -4309, z: 4446 },
   ibirapuera: { name: 'Ibirapuera', x: -4500, z: 7350 },

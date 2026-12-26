@@ -27,6 +27,11 @@ function streetPack(folder, name, data) {
     const { sources, ...properties } = data.properties;
     return { ...data, properties };
   }
+  // Kerbs are drawn and collided with in the client only.
+  if (data.outline) {
+    const { outline, ...tile } = data;
+    return tile;
+  }
   return data;
 }
 

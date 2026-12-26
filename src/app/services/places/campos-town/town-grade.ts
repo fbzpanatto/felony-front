@@ -33,7 +33,7 @@ export class TownGrade {
     // Neighbouring strips and faces share their vertices, so most lookups repeat a recent one.
     const slot = (Math.imul(x*1024, 73856093) ^ Math.imul(z*1024, 19349663)) >>> 20 << 2, last = this.recent;
     if (last[slot] === x && last[slot+1] === z && last[slot+2] === near) return last[slot+3];
-    const [own, all] = this.pack.levels(x,z,near), bent = Math.abs(own - all);
+    const [own, all, guests] = this.pack.levels(x,z,near), bent = Math.max(Math.abs(own - all), guests);
     const y = bent > .1 ? own : MathUtils.lerp(this.blended(x,z), own, bent / .1);
     last[slot] = x;
     last[slot+1] = z;

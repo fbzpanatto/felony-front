@@ -20,6 +20,17 @@ Crumpled kerbs in a new place show up as kinks at junction mouths, dents along a
 - **Gate.** `check-world.cjs` must pass after each step. The failures that catch these mistakes are the Tranchesi truck markings (outer kerb cut), unmatched street edges (seam or tangent drift), missing vehicle barriers (hidden or duplicated segments), narrow painted sections, paint crossing a lane, and roundabout asphalt misses (nose paving holes).
 - **Server parity.** Campos kerbs, corner arcs and their barriers are built only on the client (`townRoad`, `TownCorners`). The street worker does not import them. Recheck this before you assume a kerb edit is visual-only in a new place, and follow the urbanismo parity steps if the worker consumes the edges.
 
+## Kerbs around the union of the streets
+
+Building kerbs street by street and repairing each corner never ends in a dense city: every rule for a mouth, a nose or a fork makes a new exception. São Paulo lays them out offline around the union of all pavements instead (`kerb_outline.py`, drawn by `town-outline.ts`). Campos keeps the kerbs it was measured with.
+
+- **Smooth the land, not the kerb.** Take the area between the streets, round its corners and noses, fill slits, dents and bumps, and pave what is left over (`kerb_region.py`). A kerb can then only move away from the lanes.
+- **One kerb, one owner.** Where a street runs on at another level, each point belongs to the level whose road is nearest, and the two halves are moved together at the end (`kerb_ends.py`).
+- **Open a kerb out before a wider street.** Spread the step over some metres of the narrower street (`kerb_flares.py`), and share the room where two streets do it towards each other.
+- **Height belongs to the kerb too.** Spread a step between two streets along the corner, and give the asphalt in the gutter the height of its kerb, or the two part.
+- **A walk is as wide as its land allows.** Stop it at the middle of the land, so two walks never cross.
+- **Measure the turn per metre.** Resample each line at 1 m and list turns over 75° and lines that turn back within 4 m. Look at the worst in photos: most are the noses of narrow islands, which are right.
+
 ## Sidewalks and low walls
 
 A sidewalk or low wall that looks folded like paper has one of the causes below. Fix each one where it starts. `tools/places/sao-paulo/scan-walks.cjs` lists folded pieces, tilted pieces and loose bits of kerb.

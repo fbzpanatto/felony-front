@@ -1,13 +1,13 @@
 import { capivariGateMargin, squareSiteAt } from './square-sites';
 import { openCorners, THROUGH_COS } from './town-junctions';
-import { StreetBlend } from './street-blend';
-import { TownSeams } from './town-seams';
+import { STREET_REACH, StreetBlend } from './street-blend';
 import { alignSplits, smoothAlignment } from './town-alignment';
 import { easeFrom, easeWidths, taperSplits, widenTurns } from './town-turns';
 import { BANK_REACH, bankHeight, TERRACE_REACH, terraceHeight, type Terrace } from './town-earthworks';
 import { entranceLane, entranceFlare } from './town-entrance';
 import { avenueSections, type AvenueSection } from './town-avenues';
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils } from 'three';
+import type { TileOutline } from './town-outline';
 import { EDGE_INSET, LANE_WIDTH } from '../real-road/real-road';
 import { TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 
@@ -60,6 +60,8 @@ export interface TownTile {
   readonly h: readonly number[];
   readonly roads: readonly Row[];
   readonly terraces?: readonly Terrace[];
+  /** By level. A place without it gets its kerbs from its street edges. */
+  readonly outline?: Readonly<Record<number, TileOutline>>;
 }
 
 export interface TownSpan {
@@ -98,8 +100,7 @@ export class TownPack {
   private readonly tiles = new Map<number, TownTile>();
   private readonly circles = new Set<number>();
   private readonly flatEnds = new Map<TownSpan, number>();
-  readonly starts = new TownSeams();
-  private readonly blend = new StreetBlend();
+  private readonly blend: StreetBlend;
   readonly connections = new Map<number, TownSpan[]>();
   /** Spans of other levels that meet this one at a node; filled by `joinLevels`. */
   readonly joints = new Map<number, TownSpan[]>();
@@ -115,6 +116,8 @@ export class TownPack {
               readonly level = 0) {
     if (!TOWN_PLACES.includes(manifest.place) || manifest.version !== 1) throw new Error('Unsupported town pack ' + manifest.place);
     this.campos = manifest.place === 'campos-town';
+    // Where kerbs are laid out offline, a wall between two roads leaves each just room for its own kerb.
+    this.blend = new StreetBlend(this.campos ? 1 : .45);
     const avenues = widths.boulevardLane ? avenueSections(tiles, manifest.capivariAxis) : undefined;
     const spans: TownSpan[] = [];
     for (const tile of tiles) {
@@ -362,34 +365,38 @@ export class TownPack {
     return this.levels(x,z,near)[0];
   }
 
-  /** That height, and the plain blend of all the streets around the point. */
-  levels(x: number, z: number, near: number): [number, number] {
-    this.gather(x,z);
+  /** That height, the plain blend of all the streets of this level around the point, and how much other levels have a say in the first. */
+  levels(x: number, z: number, near: number): [own: number, all: number, guests: number] {
+    this.blend.clear();
+    this.gather(x,z,this);
     const all = this.blended(x,z);
-    if (Number.isNaN(near)) return [all, all];
-    const own = this.blend.letGo(near) ? this.blended(x,z) : all;
-    return [own + this.starts.rise(x,z,near,this.ownLevel), all];
+    if (Number.isNaN(near)) return [all, all, 0];
+    // Where a road changes level both packs draw a part of the asphalt, so both must ask the same streets.
+    let more = false;
+    for (const other of this.siblings) more = this.gather(x,z,other) || more;
+    return this.blend.letGo(near,this.level) || more ? [this.blended(x,z), all, this.blend.guests(this.level)] : [all, all, 0];
   }
 
-  private readonly ownLevel = (x: number, z: number, near: number): number => {
-    this.gather(x,z);
-    this.blend.letGo(near);
-    return this.blended(x,z);
-  };
-
-  private gather(x: number, z: number): void {
-    this.blend.clear();
-    for (const s of this.cells.get(key(Math.floor(x/CELL), Math.floor(z/CELL))) ?? []) {
+  private gather(x: number, z: number, from: TownPack): boolean {
+    let found = false;
+    for (const s of from.cells.get(key(Math.floor(x/CELL), Math.floor(z/CELL))) ?? []) {
       const rx = x - s.x, rz = z - s.z;
       const projection = (rx*s.dx + rz*s.dz) * s.invLengthSq;
       const t = MathUtils.clamp(projection,0,1);
       const d2 = (rx-t*s.dx)**2 + (rz-t*s.dz)**2;
       const radius = MathUtils.lerp(s.radius,s.endRadius,t);
-      const w = Math.max(0, 1 - d2 / (radius+6)**2)**3 / (4+d2);
+      const w = Math.max(0, 1 - d2 / (radius+STREET_REACH)**2)**3 / (4+d2);
       if (!w) continue;
-      const extension = projection !== t && this.degree.get(t === 0 ? s.a : s.b) === 2 ? projection-t : 0;
-      this.blend.add(w, Math.sqrt(d2)-radius, s.y + (t+extension)*s.dy);
+      const extension = projection !== t && from.arms(t === 0 ? s.a : s.b) === 2 ? projection-t : 0;
+      this.blend.add(w, Math.sqrt(d2)-radius, s.y + (t+extension)*s.dy, from.level);
+      found = true;
     }
+    return found;
+  }
+
+  /** How many streets of all levels meet at a node. */
+  private arms(node: number): number {
+    return (this.degree.get(node) ?? 0) + (this.joints.get(node)?.length ?? 0);
   }
 
   private blended(x: number, z: number): number {
@@ -452,10 +459,7 @@ export class TownPack {
 
 export const seamKey = (x: number, z: number) => Math.round(x * 20) + ',' + Math.round(z * 20);
 
-/** Direction and grade per metre of a span away from one of its nodes. */
-const leaving = (s: TownSpan, node: number) => new Vector3(s.dx, s.dy, s.dz).multiplyScalar((s.a === node ? 1 : -1) * Math.sqrt(s.invLengthSq));
-
-/** A road that changes level keeps its direction, width and height across the seam. */
+/** A road that changes level keeps its direction and width across the seam. */
 export function joinLevels(packs: readonly TownPack[]) {
   for (const pack of packs) pack.siblings = packs.filter(p => p !== pack);
   for (const pack of packs) for (const node of pack.connections.keys()) {
@@ -468,11 +472,5 @@ export function joinLevels(packs: readonly TownPack[]) {
     if (others.length === 1 && pack.connections.get(node)!.length === 1) {
       easeFrom(pack.connections, node, s, others[0].a === node ? others[0].radius : others[0].endRadius);
     }
-    // The pack nearest to the ground draws a level change as its own streets ask, and the others start from there.
-    const host = packs.filter(p => p.connections.has(node)).reduce((a, b) => Math.abs(b.level) < Math.abs(a.level) ? b : a);
-    if (host === pack) continue;
-    const out = leaving(s, node), back = host.connections.get(node)!.map(o => leaving(o, node)).reduce((a, b) => b.dot(out) < a.dot(out) ? b : a);
-    const way = back.dot(out) < 0 ? out.clone().sub(back).setY(0).normalize() : out;
-    pack.starts.add({ x, y: s.y + t * s.dy, z, tx: way.x, tz: way.z, slope: out.y, radius: t ? s.endRadius : s.radius, host: (...at) => host.streetLevel(...at) });
   }
 }

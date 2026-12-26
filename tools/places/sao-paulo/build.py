@@ -28,14 +28,16 @@ from rings import even_rings  # noqa: E402
 from mouth_heights import level_mouths  # noqa: E402
 from level_assignment import assign_levels  # noqa: E402
 from side_heights import level_sides  # noqa: E402
-from doubles import drop_doubles, drop_stubs  # noqa: E402
+from doubles import drop_doubles, drop_returns, drop_stubs  # noqa: E402
 from spurs import SPUR_M, prune_spurs  # noqa: E402
 from islets import simplify_islets  # noqa: E402
+from lakes import dug  # noqa: E402
 from osm_tags import lanes, layer  # noqa: E402
 
 geo = town.geo
 PLACE = 'sao-paulo'
 EDGE_BLEND_M = 60
+SPACINGS = 3
 CACHE = geo.CACHE / 'sao-paulo/overpass.json'
 OUT = geo.ROOT / 'public/assets/places/sao-paulo/v1'
 BBOX = (-23.602, -46.676, -23.505, -46.612)
@@ -244,7 +246,8 @@ def main() -> None:
     print(f'{collapsed} small islets collapsed into one junction, {dropped} leftover blocks opened')
     edges, doubles = drop_doubles(edges, points, ways, set(PORTALS))
     edges, stubs = drop_stubs(edges, points, ways, set(PORTALS))
-    print(f'{doubles} streets drawn inside a wider parallel street dropped, {stubs} dead-end stubs into a street dropped')
+    edges, returns = drop_returns(edges, set(PORTALS))
+    print(f'{doubles} streets drawn inside a wider parallel street dropped, {stubs} dead-end stubs into a street and {returns} one-way ways back dropped')
     rounded = round_bends(edges, points, PORTALS, PERIMETER)
     print(f'{even_rings(rounded, points, ways)} roundabout nodes evened out')
     town.align_roundabouts(rounded, points, ways)
@@ -254,11 +257,16 @@ def main() -> None:
     xyz = town.profile(dem, points, sampled, ways, at=heights, anchor=PORTAL_IN, anchor_height=float(heights(dem, anchor[0], -anchor[1])[0]))
     print(f'{level_sides(sampled, ways, xyz)} street samples brought level with the street beside them')
     decked = {n for e in sampled if layer(ways[e.way]['tags']) for n in (e.a, e.b)}
-    surface = street_level(heights, dem, {n: p for n, p in xyz.items() if n not in decked})
     before = {n: y for n, (_, y, _) in xyz.items()}
-    bridges, lifted, steep = structures(sampled, ways, xyz, surface)
+    scenery = features(ways, points)
+    # Each solve shows where a ramp needs its own height; the roads beside it make room there, and the next solve uses it.
+    for _ in range(SPACINGS):
+        solved = dict(xyz)
+        surface = street_level(heights, dem, {n: p for n, p in xyz.items() if n not in decked})
+        bridges, lifted, steep = structures(sampled, ways, solved, dug(surface, scenery))
+        print(f'{clear_sides(sampled, ways, xyz, solved, lifted)} street samples moved sideways off roads at another height')
+    xyz = {n: (x, solved[n][1], z) for n, (x, _, z) in xyz.items()}
     print(f'{len(steep)} structures need ramps beyond their own length', *steep[:8], sep='\n  ')
-    print(f'{clear_sides(sampled, ways, xyz)} street samples moved off bridges and tunnels beside them')
     print(f'{level_mouths(sampled, ways, xyz)} side streets kept level across the street they meet')
     # A ramp that barely moved still carries the ground: left out, a street in a shallow dip looked like a trench.
     kept = {n for n in lifted - decked if abs(xyz[n][1] - before[n]) < 100}
@@ -291,7 +299,7 @@ def main() -> None:
     manifest = dict(version=1, place=PLACE, edgeCount=len(edges), sources=sources,
                     credits=['© OpenStreetMap contributors (ODbL)', 'Mapzen Terrain Tiles / AWS Open Data (Terrarium)'],
                     transform=dict(epsg=31983, utmOrigin=[EAST, NORTH], altitudeOffsetM=alt, localAxes=['east', 'up', 'south']),
-                    access=[dict(node=PORTAL, ref='SP-070'), dict(node=PORTAL_IN, ref='SP-070')], pois=pois(), roads=streets, features=features(ways, points),
+                    access=[dict(node=PORTAL, ref='SP-070'), dict(node=PORTAL_IN, ref='SP-070')], pois=pois(), roads=streets, features=scenery,
                     roadColumns=['way', 'from', 'to', 'x1', 'y1', 'z1', 'x2', 'y2', 'z2'], coordinateUnit='cm',
                     terrain=dict(stepM=STEP, unit='dm', cols=geo.GRID_COLS, rows=geo.GRID_ROWS),
                     tiles=[dict(i=i, j=j, gzipBytes=sizes[f't_{i}_{j}.json']) for i, j in tiles])

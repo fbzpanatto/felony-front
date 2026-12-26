@@ -9,14 +9,16 @@ const CELL = 16;
 interface Strip {
   a: RoadSection;
   b: RoadSection;
+  verge: number;
 }
 
 export class TownDeck {
   private readonly cells = new Map<number, Strip[]>();
 
-  add(a: RoadSection, b: RoadSection) {
+  /** Without a `verge` the strip ends at its asphalt, and the kerb beside it brings its own gutter. */
+  add(a: RoadSection, b: RoadSection, verge = RAIL_OFFSET) {
     const pad = Math.max(a.radius, b.radius) + RAIL_OFFSET;
-    const strip = { a, b };
+    const strip = { a, b, verge };
     for (let i = Math.floor((Math.min(a.p.x,b.p.x)-pad)/CELL); i <= (Math.max(a.p.x,b.p.x)+pad)/CELL; i++) {
       for (let j = Math.floor((Math.min(a.p.z,b.p.z)-pad)/CELL); j <= (Math.max(a.p.z,b.p.z)+pad)/CELL; j++) {
         const key = railCellKey(i, j);
@@ -54,14 +56,14 @@ export class TownDeck {
     const bucket = this.cells.get(railCellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
     let y = -Infinity;
     if (!bucket) return y;
-    for (const { a, b } of bucket) {
+    for (const { a, b, verge } of bucket) {
       const start = (x - a.p.x) * a.tx + (z - a.p.z) * a.tz;
       const end = (x - b.p.x) * b.tx + (z - b.p.z) * b.tz;
       if (start < 0 || end > 0 || start === end) continue;
       const t = start / (start - end);
       const dx = x - a.p.x - (b.p.x - a.p.x) * t;
       const dz = z - a.p.z - (b.p.z - a.p.z) * t;
-      const radius = a.radius + (b.radius - a.radius) * t + shoulder;
+      const beyond = Math.min(shoulder, verge), radius = a.radius + (b.radius - a.radius) * t + beyond;
       if (dx * dx + dz * dz > radius * radius) continue;
       const level = a.p.y + (b.p.y - a.p.y) * t;
       if (level > ceiling) continue;
@@ -71,7 +73,7 @@ export class TownDeck {
       const side = Math.sign(dx*nx + dz*nz);
       const scale = Math.sqrt(nx*nx + nz*nz);
       if (!scale) continue;
-      const offset = Math.abs(dx*nx + dz*nz) / (scale * scale) - radius + shoulder;
+      const offset = Math.abs(dx*nx + dz*nz) / (scale * scale) - radius + beyond;
       if (offset <= 0) {
         if (contact) contact.asphalt = true;
         hit.offset = -Infinity;
