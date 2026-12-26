@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { DriveCamera } from './drive-camera';
-import type { MouseRange } from './mouse-steering';
+import { MOUSE_DEFAULT, type MousePreference } from './mouse-steering';
 
 export type ControlAction = 'throttle' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro' | 'gearUp' | 'gearDown'
   | 'foot' | 'horn' | 'limiter' | 'phone' | 'map' | 'neon' | 'pause' | 'restart' | 'respawn'
@@ -107,8 +107,8 @@ function loadBindings(): Record<ControlAction, string> {
 @Injectable({ providedIn: 'root' })
 export class ControlsService {
   readonly camera = new DriveCamera();
-  readonly mouseRange = signal<MouseRange>(0);
-  readonly mouseChanges = new Subject<MouseRange>();
+  readonly mouse = signal(MOUSE_DEFAULT);
+  readonly mouseChanges = new Subject<MousePreference>();
   readonly mouseSave = signal<'session' | 'saving' | 'saved' | 'failed'>('session');
   readonly bindings = signal<Readonly<Record<ControlAction, string>>>(loadBindings());
   private physical = this.lookup();
@@ -117,10 +117,12 @@ export class ControlsService {
   /** Kind of the pad in use, so settings show and remap the right layout. */
   readonly padKind = signal<PadKind>('standard');
 
-  setMouseRange(range: MouseRange): void {
-    if (this.mouseRange() === range && this.mouseSave() !== 'failed') return;
-    this.mouseRange.set(range);
-    this.mouseChanges.next(range);
+  setMouse(change: Partial<MousePreference>): void {
+    const now = this.mouse(), next = { ...now, ...change };
+    const same = next.enabled === now.enabled && next.range === now.range && next.deadZone === now.deadZone && next.lines === now.lines;
+    if (same && this.mouseSave() !== 'failed') return;
+    this.mouse.set(next);
+    this.mouseChanges.next(next);
   }
 
   /** Returns the action left without any button, if the change took its last one. */
@@ -163,7 +165,7 @@ export class ControlsService {
   }
 
   resetDefaults(): void {
-    this.setMouseRange(0);
+    this.setMouse(MOUSE_DEFAULT);
     this.save({ ...CONTROL_DEFAULTS });
     this.savePad({ ...PAD_DEFAULTS });
     this.saveMouse({});

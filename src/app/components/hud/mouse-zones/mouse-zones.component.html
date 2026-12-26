@@ -1,0 +1,16 @@
+@if (visible()) {
+  <div class="zones" aria-hidden="true" [style.--dead.%]="50 * wheel.dead()" [style.--full.%]="50 * wheel.full()" [style.--pointer]="wheel.pointer()" [style.--turn]="wheel.turn()">
+    <div class="side left"></div>
+    <div class="side right"></div>
+    <div class="dead"></div>
+    <div class="fill" [class.to-left]="wheel.turn() < 0"></div>
+    @for (mark of marks(); track $index) { <div class="mark" [style.left.%]="mark.left"><span>{{ mark.label }}°</span></div> }
+    <div class="tags">
+      <span class="to-left">◀ ESQUERDA</span>
+      <span>{{ deadZone() ? 'ZONA MORTA ' + deadZone() + '%' : 'CENTRO' }}</span>
+      <span class="to-right">DIREITA ▶</span>
+    </div>
+    <div class="cursor"></div>
+    <div class="value"><small>{{ side() }}</small>{{ degrees() }}°</div>
+  </div>
+}

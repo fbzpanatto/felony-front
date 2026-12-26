@@ -41,8 +41,8 @@ export class PlayerApiService {
     return this.http.get<ApiPlayerState>(`${this.base}/player/state`);
   }
 
-  setMouseRange(mouseRange: import('../game/mouse-steering').MouseRange): Observable<void> {
-    return this.http.put<void>(`${this.base}/player/mouse-steering`, { mouseRange });
+  setMouse({ enabled, range, deadZone, lines }: import('../game/mouse-steering').MousePreference): Observable<void> {
+    return this.http.put<void>(`${this.base}/player/mouse-steering`, { mouseRange: enabled ? range : 0, deadZone, lines });
   }
 
   setDriveCamera(camera: import('../game/drive-camera').DriveCameraPreference): Observable<void> {

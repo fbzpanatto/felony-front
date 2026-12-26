@@ -57,7 +57,7 @@ line { stroke: #fffd; stroke-width: 1.6; }
   display: flex; align-items: center; justify-content: center; width: 100%; gap: 5cqw; padding: 4px 8px;
   background: #10151ef2; border: 1px solid #596170; font-size: max(9px, 5cqw); pointer-events: none;
   svg { width: 9cqw; fill: none; stroke: white; stroke-width: 2.5; .index { stroke: var(--lime); stroke-width: 4; } }
-  b { width: 4ch; text-align: right; color: var(--lime); }
+  b { width: 5ch; text-align: right; color: var(--lime); }
   [role=meter] { position: relative; flex: 1; height: 4px; background: #fff4; }
   [role=meter]::before, i { content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); height: 10px; width: 2px; background: white; }
   i { height: 12px; width: 5px; background: var(--lime); box-shadow: 0 0 0 1px #10151e; }

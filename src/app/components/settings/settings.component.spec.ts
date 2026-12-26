@@ -7,7 +7,7 @@ import { perfEnable, perfIsOn } from '../../models/perf-probe';
 import { SettingsComponent } from './settings.component';
 
 describe('Camera settings', () => {
-  it('enables mouse steering at 900 degrees, changes the travel and resets it', () => {
+  it('enables mouse steering, changes the dead zone and resets it', () => {
     TestBed.configureTestingModule({
       imports: [SettingsComponent],
       providers: [
@@ -22,15 +22,17 @@ describe('Camera settings', () => {
     fixture.detectChanges();
     const panel = fixture.nativeElement as HTMLElement;
     const toggle = panel.querySelector<HTMLButtonElement>('#controls-panel .setting-row')!;
-    const options = () => panel.querySelectorAll<HTMLButtonElement>('[aria-labelledby="mouse-range-name"] button');
+    const options = () => panel.querySelectorAll<HTMLButtonElement>('[aria-labelledby="mouse-zone-name"] button');
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     expect(options().length).toBe(0);
     toggle.click();
     fixture.detectChanges();
-    expect(fixture.componentInstance.controls.mouseRange()).toBe(900);
+    expect(fixture.componentInstance.controls.mouse()).toEqual({ enabled: true, range: 900, deadZone: 10, lines: true });
     options()[0].click();
     fixture.detectChanges();
-    expect(fixture.componentInstance.controls.mouseRange()).toBe(360);
+    expect(fixture.componentInstance.controls.mouse().deadZone).toBe(5);
+    panel.querySelector<HTMLButtonElement>('[aria-labelledby="mouse-range-name"] button')!.click();
+    expect(fixture.componentInstance.controls.mouse().range).toBe(360);
     expect(options()[0].getAttribute('aria-pressed')).toBe('true');
     expect(Storage.prototype.setItem).not.toHaveBeenCalled();
     panel.querySelector<HTMLButtonElement>('#controls-panel .reset-btn')!.click();

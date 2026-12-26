@@ -185,7 +185,10 @@ export interface ApiBuildResponse {
 }
 
 export interface ApiGarage {
-  mouseRange?: import('../game/mouse-steering').MouseRange;
+  /** 0 = the mouse does not steer. */
+  mouseRange?: number;
+  mouseDeadZone?: number;
+  mouseLines?: boolean;
   camera?: import('../game/drive-camera').DriveCameraPreference;
   slots: { purchased: number; max: number };
   slotPrice: number | null;

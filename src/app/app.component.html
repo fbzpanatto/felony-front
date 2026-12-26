@@ -6,6 +6,7 @@
   </div>
 } @else {
   @if (!carregando()) {
+    <app-mouse-zones />
     @if (challenges.screen() !== 'closed') {
       <app-challenges />
     } @else if (circuit.screen() !== 'closed') {

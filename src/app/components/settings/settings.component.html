@@ -111,33 +111,68 @@
         <section id="controls-panel" role="tabpanel" aria-labelledby="controls-tab" class="preferences-panel">
           <div class="settings-section">
             <h2 class="section-title">DIREÇÃO</h2>
-            <button type="button" class="setting-row" [disabled]="!mouseSupported && !controls.mouseRange()"
-                    [attr.aria-pressed]="!!controls.mouseRange()" (click)="controls.setMouseRange(controls.mouseRange() ? 0 : 900)">
+            <button type="button" class="setting-row" [disabled]="!mouseSupported && !controls.mouse().enabled"
+                    [attr.aria-pressed]="controls.mouse().enabled" (click)="controls.setMouse({ enabled: !controls.mouse().enabled })">
               <span class="row-text">
                 <span class="row-name">MOUSE COMO VOLANTE</span>
                 <span class="row-desc">
                   @if (mouseSupported) {
-                    Clique no jogo e mova o mouse para os lados. O volante mantém o ângulo quando você para. Clique de novo para centralizar.
+                    A tela é dividida ao meio. Quanto mais longe do meio, mais o volante vira. Clique no jogo para começar e para voltar ao centro.
                   } @else {
                     Este navegador não permite capturar o mouse.
                   }
                 </span>
               </span>
-              <span class="toggle" [class.on]="!!controls.mouseRange()"><span class="knob"></span></span>
+              <span class="toggle" [class.on]="controls.mouse().enabled"><span class="knob"></span></span>
             </button>
-            @if (controls.mouseRange(); as range) {
-              <div class="steer-linearity" role="group" aria-labelledby="mouse-range-name" aria-describedby="mouse-range-help">
-                <span class="row-name" id="mouse-range-name">CURSO DO VOLANTE</span>
-                <span class="row-desc" id="mouse-range-help">{{ range / 2 }}° para cada lado. Um curso maior dá mais precisão e exige mais movimento do mouse.</span>
-                <div class="quality-options">
-                  @for (degrees of mouseRanges; track degrees) {
-                    <button type="button" class="quality-option" [class.active]="range === degrees"
-                            [attr.aria-pressed]="range === degrees" (click)="controls.setMouseRange(degrees)">
-                      <span class="q-name">{{ degrees }}°</span>
-                    </button>
-                  }
+            @if (controls.mouse(); as mouse) {
+              @if (mouse.enabled) {
+                <div class="steer-linearity" role="group" aria-labelledby="mouse-range-name" aria-describedby="mouse-range-help">
+                  <span class="row-name" id="mouse-range-name">CURSO DO VOLANTE PARA CADA LADO</span>
+                  <span class="row-desc" id="mouse-range-help">Menos graus: vira tudo com pouco movimento. Mais graus: mais precisão. Em 540° o giro máximo fica na borda da tela.</span>
+                  <div class="quality-options">
+                    @for (degrees of mouseRanges; track degrees) {
+                      <button type="button" class="quality-option" [class.active]="mouse.range === degrees"
+                              [attr.aria-pressed]="mouse.range === degrees" (click)="controls.setMouse({ range: degrees })">
+                        <span class="q-name">{{ degrees / 2 }}°</span>
+                      </button>
+                    }
+                  </div>
                 </div>
-              </div>
+                <button type="button" class="setting-row" [attr.aria-pressed]="!!mouse.deadZone"
+                        (click)="controls.setMouse({ deadZone: mouse.deadZone ? 0 : 10 })">
+                  <span class="row-text">
+                    <span class="row-name">ZONA MORTA</span>
+                    <span class="row-desc">No meio da tela o volante fica reto.</span>
+                  </span>
+                  <span class="toggle" [class.on]="!!mouse.deadZone"><span class="knob"></span></span>
+                </button>
+                @if (mouse.deadZone) {
+                  <div class="steer-linearity" role="group" aria-labelledby="mouse-zone-name" aria-describedby="mouse-zone-help">
+                    <span class="row-name" id="mouse-zone-name">TAMANHO DA ZONA MORTA</span>
+                    <span class="row-desc" id="mouse-zone-help">Quanto de cada lado, contando a partir do meio.</span>
+                    <div class="quality-options">
+                      @for (percent of mouseDeadZones; track percent) {
+                        <button type="button" class="quality-option" [class.active]="mouse.deadZone === percent"
+                                [attr.aria-pressed]="mouse.deadZone === percent" (click)="controls.setMouse({ deadZone: percent })">
+                          <span class="q-name">{{ percent }}%</span>
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+                <div class="zone-preview" aria-hidden="true">
+                  <span [style.width.%]="(100 - mouse.deadZone) * mouse.range / 2160">◀ {{ mouse.range / 2 }}°</span><i [style.width.%]="mouse.deadZone"></i><span [style.width.%]="(100 - mouse.deadZone) * mouse.range / 2160">{{ mouse.range / 2 }}° ▶</span>
+                </div>
+                <button type="button" class="setting-row" [attr.aria-pressed]="mouse.lines"
+                        (click)="controls.setMouse({ lines: !mouse.lines })">
+                  <span class="row-text">
+                    <span class="row-name">LINHAS NA TELA</span>
+                    <span class="row-desc">Mostrar as áreas transparentes enquanto você dirige.</span>
+                  </span>
+                  <span class="toggle" [class.on]="mouse.lines"><span class="knob"></span></span>
+                </button>
+              }
             }
           </div>
           <div class="settings-section">
@@ -245,7 +280,7 @@
             @case ('saving') { SALVANDO DIREÇÃO POR MOUSE… }
             @case ('saved') { DIREÇÃO POR MOUSE SALVA NA CONTA. }
             @case ('failed') { NÃO FOI POSSÍVEL SALVAR A DIREÇÃO POR MOUSE.
-              <button class="reset-btn" (click)="controls.setMouseRange(controls.mouseRange())">TENTAR DE NOVO</button> }
+              <button class="reset-btn" (click)="controls.setMouse({})">TENTAR DE NOVO</button> }
           }
         </span>
       } @else {

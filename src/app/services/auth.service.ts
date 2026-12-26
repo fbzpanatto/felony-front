@@ -1,3 +1,4 @@
+import { MOUSE_DEFAULT } from './game/mouse-steering';
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { Observable, tap, firstValueFrom } from 'rxjs';
 import { AuthApiService } from './api/auth-api.service';
@@ -120,7 +121,7 @@ export class AuthService {
   private avancarSessao(): void {
     this.isTester.set(false);
     this.controls.camera.load();
-    this.controls.mouseRange.set(0);
+    this.controls.mouse.set(MOUSE_DEFAULT);
     this.controls.mouseSave.set('session');
     this.geracaoSessao++;
     this.refreshEmAndamento = null;

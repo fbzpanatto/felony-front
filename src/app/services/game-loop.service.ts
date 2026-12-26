@@ -132,10 +132,10 @@ export class GameLoopService extends GameSession {
     gamepad.poll(navigator.getGamepads?.() ?? [], !focused ? 'off' : play ? 'play' : 'menu', driving, dt, this.padPort);
     document.documentElement.classList.toggle('gamepad', gamepad.active);
     mouseButtons.setEnabled(focused && play && !this.collectibles.picking());
-    const range = this.controls.mouseRange();
-    const pointer = focused && (challenge ? challenge.screen() === 'drive' && !!range
+    const mouse = this.controls.mouse().enabled ? this.controls.mouse() : undefined;
+    const pointer = focused && (challenge ? challenge.screen() === 'drive' && !!mouse
       : this.streetInputAllowed() && !this.collectibles.picking() && !this.homeVisit.inside());
-    this.graphics.setMouseLook(pointer, challenge || !this.onFoot ? range : 0);
+    this.graphics.setMouseLook(pointer, challenge || !this.onFoot ? mouse : undefined);
   }
 
   /** Closes the top screen directly: Escape would also leave the run behind it. */

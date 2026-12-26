@@ -13,7 +13,7 @@ import { MIN_PERSPECTIVE_ZOOM, MOUNTAIN_FAR, MountainCamera, minimumDriveElevati
 import { THIRD_PERSON_FAR, ThirdPersonCamera } from './third-person-camera';
 import { CockpitCamera, CockpitCar } from './cockpit-camera';
 import { HOOD_SHINE, playerShine } from './anime-coat';
-import { mouseSteering, type MouseRange } from '../game/mouse-steering';
+import { mouseSteering, type MousePreference } from '../game/mouse-steering';
 
 const MIN_CAMERA_ZOOM = 0.30;
 const THREAT_SHIFT_MAX = 7;
@@ -171,7 +171,7 @@ export abstract class CameraRig {
     let dragged = false;
     canvas.addEventListener('pointerdown', (e) => {
       if (!e.isPrimary || e.button !== 0) return;
-      if (mouseSteering.range()) return mouseSteering.center();
+      if (mouseSteering.preference()) return mouseSteering.center();
       dragPointer = e.pointerId;
       this.draggingOrbit = this.mountainYaw !== undefined;
       dragX = e.clientX;
@@ -185,7 +185,7 @@ export abstract class CameraRig {
       }
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (mouseSteering.range() || e.pointerId !== dragPointer || !(e.buttons & 1)) return;
+      if (mouseSteering.preference() || e.pointerId !== dragPointer || !(e.buttons & 1)) return;
       dragged ||= Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 5;
       const yaw = (e.clientX - dragX) * 0.006;
       const pitch = (e.clientY - dragY) * 0.006;
@@ -202,12 +202,12 @@ export abstract class CameraRig {
     };
     const lockLook = () => this.requestMouseLook();
     canvas.addEventListener('click', lockLook);
-    canvas.addEventListener('dblclick', () => { if (!mouseSteering.range()) this.recenterCamera(); });
+    canvas.addEventListener('dblclick', () => { if (!mouseSteering.preference()) this.recenterCamera(); });
     window.addEventListener('keydown', lockLook);
-    document.addEventListener('pointerlockchange', () => mouseSteering.configure(mouseSteering.range(), document.pointerLockElement === canvas));
+    document.addEventListener('pointerlockchange', () => mouseSteering.configure(mouseSteering.preference(), document.pointerLockElement === canvas));
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas || (!e.movementX && !e.movementY)) return;
-      if (mouseSteering.range()) return mouseSteering.move(e.movementX);
+      if (mouseSteering.preference()) return mouseSteering.move(e.movementX);
       this.rotateCamera(e.movementX * 0.003, e.movementY * 0.003);
     });
     canvas.addEventListener('pointerup', (e) => {
@@ -231,10 +231,10 @@ export abstract class CameraRig {
     });
   }
 
-  setMouseLook(wanted: boolean, range: MouseRange = 0): void {
+  setMouseLook(wanted: boolean, preference?: MousePreference): void {
     this.mouseLookWanted = wanted;
     const locked = document.pointerLockElement === this.renderer.domElement;
-    mouseSteering.configure(wanted ? range : 0, locked);
+    mouseSteering.configure(wanted ? preference : undefined, locked);
     if (!wanted && locked) document.exitPointerLock();
   }
   private requestMouseLook(): void {

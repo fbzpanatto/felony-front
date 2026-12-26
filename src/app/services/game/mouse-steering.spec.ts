@@ -3,48 +3,72 @@ import { DriftRun, encodeKeys, splitInputs } from '../challenges/drift-run';
 import { camposRoute } from '../challenges/mountain/campos-route';
 import '../challenges/mountain/campos-fixture';
 import { DriveControls } from './drive-controls';
-import { MOUSE_RANGES, MouseSteering } from './mouse-steering';
+import { MOUSE_DEAD_ZONES, MOUSE_RANGES, MouseSteering, type MousePreference } from './mouse-steering';
 
 describe('Mouse steering', () => {
   const pad = { steer: .4, throttle: .7, brake: .1 };
+  const on: MousePreference = { enabled: true, range: 1080, deadZone: 0, lines: true };
   let wheel: MouseSteering;
 
   beforeEach(() => { wheel = new MouseSteering(); });
 
-  it('uses the full travel in either direction, holds still and reverses immediately at the stops', () => {
-    for (const range of MOUSE_RANGES) {
-      wheel.configure(range, true);
-      wheel.move(range / 4);
-      expect(wheel.drive()?.steer).toBe(-.5);
-      for (let i = 0; i < 120; i++) expect(wheel.drive()?.steer).toBe(-.5);
-      wheel.move(range);
-      expect(wheel.drive()?.steer).toBe(-1);
-      wheel.move(-1);
-      expect(wheel.angle()).toBe(range / 2 - 1);
-      wheel.move(-range);
+  it('maps each half of the screen to full lock and stops at the edges', () => {
+    wheel.configure(on, true);
+    wheel.move(250, 1000);
+    for (let i = 0; i < 120; i++) expect(wheel.drive()?.steer).toBe(-.5);
+    wheel.move(9000, 1000);
+    expect(wheel.drive()?.steer).toBe(-1);
+    wheel.move(-250, 1000);
+    expect(wheel.drive()?.steer).toBe(-.5);
+    wheel.move(-9000, 1000);
+    expect(wheel.drive()?.steer).toBe(1);
+    wheel.center();
+    expect(wheel.drive()?.steer).toBe(0);
+  });
+
+  it('stays straight inside the dead zone and leaves it from zero, still reaching full lock', () => {
+    for (const deadZone of MOUSE_DEAD_ZONES) {
+      wheel.configure({ ...on, deadZone }, true);
+      wheel.move(deadZone * 5, 1000);
+      expect(wheel.drive()?.steer).toBeCloseTo(0, 9);
+      wheel.move(1, 1000);
+      expect(wheel.turn()).toBeGreaterThan(0);
+      expect(wheel.turn()).toBeLessThan(.01);
+      wheel.move(-9000, 1000);
       expect(wheel.drive()?.steer).toBe(1);
-      wheel.center();
-      expect(wheel.angle()).toBe(0);
     }
   });
 
-  it('only owns steering during capture and clears the angle on unlock, pause or exit', () => {
+  it('reaches full lock sooner with less travel, clear of any dead zone, and reverses at once', () => {
+    for (const range of MOUSE_RANGES) for (const deadZone of [0, ...MOUSE_DEAD_ZONES] as const) {
+      wheel.configure({ ...on, range, deadZone }, true);
+      const full = deadZone / 100 + (1 - deadZone / 100) * range / 1080;
+      wheel.move(1000 * full / 2 - 1, 1000);
+      expect(wheel.turn()).toBeLessThan(1);
+      wheel.move(9000, 1000);
+      expect(wheel.angle()).toBeCloseTo(range / 2, 9);
+      wheel.move(-1, 1000);
+      expect(wheel.turn()).toBeLessThan(1);
+    }
+  });
+
+  it('only owns steering during capture and centers on unlock, pause or exit', () => {
     expect(wheel.drive(pad)).toBe(pad);
-    wheel.configure(900, false);
-    wheel.move(300);
+    wheel.configure(on, false);
+    wheel.move(300, 1000);
     expect(wheel.drive()).toBeUndefined();
-    wheel.configure(900, true);
-    wheel.move(-90);
-    wheel.configure(900, true);
+    wheel.configure(on, true);
+    wheel.move(-100, 1000);
+    wheel.configure(on, true);
     expect(wheel.drive(pad)).toEqual({ steer: .2, throttle: .7, brake: .1 });
     expect(pad.steer).toBe(.4);
-    wheel.configure(900, false);
+    wheel.configure(on, false);
     expect(wheel.drive(pad)).toBe(pad);
-    wheel.configure(900, true);
-    expect(wheel.angle()).toBe(0);
-    wheel.move(40);
-    wheel.configure(0, true);
-    expect(wheel.angle()).toBe(0);
+    wheel.configure(on, true);
+    expect(wheel.pointer()).toBe(0);
+    wheel.move(40, 1000);
+    wheel.configure(undefined, true);
+    expect(wheel.pointer()).toBe(0);
     expect(wheel.drive()).toBeUndefined();
   });
 
@@ -52,8 +76,8 @@ describe('Mouse steering', () => {
     const controls = new DriveControls();
     const settings = { keyboardThrottle: () => ({ linearity: 0, saturation: 80 }) };
     const player = { drifting: false, usesDriftBrake: true };
-    wheel.configure(900, true);
-    wheel.move(225);
+    wheel.configure(on, true);
+    wheel.move(250, 1000);
     controls.read(.5, { KeyW: true }, false, settings, player, wheel.drive());
     expect(controls.input).toEqual({ steer: -.5, throttle: .8, brake: 0, handbrake: false });
     controls.read(1, { KeyA: true, KeyS: true }, false, settings, player, wheel.drive());
@@ -66,10 +90,10 @@ describe('Mouse steering', () => {
   it('replays mouse and keyboard together through the existing analog format', () => {
     const start = () => new DriftRun(camposRoute(), 'kanjo', VEHICLE_SPECS.kanjo, { linearity: 0, saturation: 100 });
     const live = start(), replay = start();
-    wheel.configure(900, true);
+    wheel.configure(on, true);
     let recording = '';
     for (let i = 0; i < 120; i++) {
-      wheel.move(i < 60 ? -1 : 2);
+      wheel.move(i < 60 ? -1 : 2, 900);
       const tick = encodeKeys({ KeyW: true }, false, wheel.drive());
       live.tick(tick);
       recording += tick;
@@ -84,7 +108,7 @@ describe('Mouse steering', () => {
     const settings = { keyboardThrottle: () => ({ linearity: 0, saturation: 100 }) };
     const player = { drifting: true, usesDriftBrake: true };
     const keys = new DriveControls(), mouse = new DriveControls();
-    wheel.configure(900, true);
+    wheel.configure(on, true);
     for (const KeyW of [true, true, true, false, false, true]) {
       keys.read(.03, { KeyW }, false, settings, player);
       mouse.read(.03, { KeyW }, false, settings, player, wheel.drive());

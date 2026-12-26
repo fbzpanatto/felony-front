@@ -6,7 +6,7 @@ import { QualityLevel } from '../../models/types';
 import { CONTROL_DEFAULTS, CONTROL_LABELS, ControlAction, ControlsService, keyLabel, mouseLabel, padLabel } from '../../services/game/controls.service';
 import { gamepad } from '../../services/game/gamepad';
 import { mouseButtons } from '../../services/game/mouse-buttons';
-import { MOUSE_RANGES } from '../../services/game/mouse-steering';
+import { MOUSE_DEAD_ZONES, MOUSE_RANGES } from '../../services/game/mouse-steering';
 
 interface QualityOption {
   level: QualityLevel;
@@ -51,6 +51,7 @@ export class SettingsComponent implements OnDestroy {
   readonly padWaiting = signal<ControlAction | null>(null);
   readonly steerLinearities = [0, 25, 50, 75, 100];
   readonly mouseRanges = MOUSE_RANGES;
+  readonly mouseDeadZones = MOUSE_DEAD_ZONES;
   readonly mouseSupported = typeof HTMLCanvasElement.prototype.requestPointerLock === 'function';
   readonly padControls = [
     { keys: ['Analógico esquerdo'], action: 'Virar / andar / escolher nos menus' },

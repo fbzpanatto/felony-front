@@ -7,6 +7,7 @@ import { AuthService } from '../auth.service';
 import { CollectiblesService } from '../collectibles.service';
 import { ControlsService } from '../game/controls.service';
 import type { DriveCameraPreference } from '../game/drive-camera';
+import { MOUSE_DEFAULT, type MousePreference } from '../game/mouse-steering';
 import { GarageService } from '../garage.service';
 import { MissionService } from '../mission.service';
 import { PlayerSyncService } from '../player-sync.service';
@@ -16,12 +17,12 @@ describe('Driving preferences', () => {
   let auth: AuthService;
   let sync: PlayerSyncService;
   let saves: Subject<void>[];
-  let ranges: number[];
+  let mice: MousePreference[];
   let cameras: DriveCameraPreference[];
 
   beforeEach(() => {
     saves = [];
-    ranges = [];
+    mice = [];
     cameras = [];
     spyOn(Storage.prototype, 'setItem');
     spyOn(Storage.prototype, 'removeItem');
@@ -32,7 +33,7 @@ describe('Driving preferences', () => {
       } },
       { provide: PlayerApiService, useValue: {
         getPlayerState: () => of({
-          garage: { mouseRange: 540, camera: { view: 3, follow: false } },
+          garage: { mouseRange: 540, mouseDeadZone: 20, mouseLines: false, camera: { view: 3, follow: false } },
           wallet: { cash: 0, banked: 0 }, missions: [],
         }),
         setDriveCamera: (camera: DriveCameraPreference) => {
@@ -41,9 +42,9 @@ describe('Driving preferences', () => {
           saves.push(save);
           return save;
         },
-        setMouseRange: (range: number) => {
+        setMouse: (mouse: MousePreference) => {
           const save = new Subject<void>();
-          ranges.push(range);
+          mice.push(mouse);
           saves.push(save);
           return save;
         },
@@ -90,31 +91,32 @@ describe('Driving preferences', () => {
   });
 
   it('keeps guest settings transient and restores the account choice without saving it again', async () => {
-    controls.setMouseRange(900);
+    controls.setMouse({ enabled: true });
     expect(controls.mouseSave()).toBe('session');
     auth.login('guest@example.invalid', 'test').subscribe();
     await sync.hidratar();
-    expect(controls.mouseRange()).toBe(540);
-    expect(ranges).toEqual([]);
+    expect(controls.mouse()).toEqual({ enabled: true, range: 540, deadZone: 20, lines: false });
+    expect(mice).toEqual([]);
     auth.logout();
-    expect(controls.mouseRange()).toBe(0);
+    expect(controls.mouse()).toEqual(MOUSE_DEFAULT);
   });
 
   it('serializes quick changes and discards queued saves after logout', async () => {
     auth.login('guest@example.invalid', 'test').subscribe();
-    controls.setMouseRange(900);
-    controls.setMouseRange(360);
-    expect(ranges).toEqual([900]);
+    controls.setMouse({ enabled: true });
+    controls.setMouse({ deadZone: 30 });
+    const first = { ...MOUSE_DEFAULT, enabled: true }, second = { ...first, deadZone: 30 as const };
+    expect(mice).toEqual([first]);
     await sync.hidratar();
-    expect(controls.mouseRange()).toBe(360);
+    expect(controls.mouse()).toEqual(second);
     saves[0].next();
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(ranges).toEqual([900, 360]);
-    controls.setMouseRange(720);
+    expect(mice).toEqual([first, second]);
+    controls.setMouse({ lines: false });
     auth.logout();
     saves[1].next();
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(ranges).toEqual([900, 360]);
+    expect(mice).toEqual([first, second]);
     expect(controls.mouseSave()).toBe('session');
   });
 });

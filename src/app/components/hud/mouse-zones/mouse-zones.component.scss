@@ -1,0 +1,18 @@
+@use '../../../styles/menu-ui' as ui;
+.zones { position: fixed; inset: 0; overflow: hidden; pointer-events: none; color: #f4f5f7; font: 700 11px 'Chakra Petch', Arial, sans-serif; letter-spacing: .12em; text-shadow: 0 1px 4px #000; }
+.zones > * { position: absolute; }
+.side { top: 0; bottom: 0; width: calc(var(--full) - var(--dead)); }
+.left { left: calc(50% - var(--full)); background: linear-gradient(90deg, #43c9ff24, #43c9ff08); }
+.right { right: calc(50% - var(--full)); background: linear-gradient(270deg, #ffb23f24, #ffb23f08); }
+.dead { top: 0; bottom: 0; left: calc(50% - var(--dead) - 1px); right: calc(50% - var(--dead) - 1px); background: #ffffff12; border: solid #ffffff80; border-width: 0 1px; }
+.mark { top: 0; bottom: 0; border-left: 1px dashed #ffffff40; span { position: absolute; bottom: 10px; right: 6px; letter-spacing: 0; } }
+.fill { top: 0; bottom: 0; left: calc(50% + var(--dead)); width: calc(var(--full) - var(--dead)); background: #{ui.$lime}1f; transform-origin: 0 50%; transform: scaleX(var(--turn));
+  &.to-left { left: calc(50% - var(--full)); transform-origin: 100% 50%; transform: scaleX(calc(-1 * var(--turn))); } }
+.tags { top: 20px; left: 50%; display: grid; grid-template-columns: repeat(3, 150px); transform: translateX(-50%); text-align: center; }
+.to-left { color: #9be3ff; }
+.to-right { color: #ffd08a; }
+.cursor { top: 0; bottom: 0; left: calc(50% - 1.5px); width: 3px; background: ui.$lime; box-shadow: 0 0 10px #{ui.$lime}90; transform: translateX(calc(var(--pointer) * 50vw)); }
+.value { top: 30%; left: 50%; width: 110px; margin-left: -55px; padding: 7px 0; background: #0c1119e6; border-left: 3px solid ui.$lime; text-align: center; font-size: 24px; font-style: italic; letter-spacing: 0;
+  transform: translateX(clamp(60px - 50vw, var(--pointer) * 50vw, 50vw - 60px)) skewX(-8deg);
+  small { display: block; color: ui.$lime; font-size: 10px; font-style: normal; letter-spacing: .14em; }
+}

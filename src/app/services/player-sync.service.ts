@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { catchError, concatMap, EMPTY, filter, firstValueFrom, map, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlsService } from './game/controls.service';
-import { MOUSE_RANGES, type MouseRange } from './game/mouse-steering';
+import { MOUSE_DEAD_ZONES, MOUSE_DEFAULT, MOUSE_RANGES, type MousePreference } from './game/mouse-steering';
 import { PlayerApiService } from './api/player-api.service';
 import { AuthService } from './auth.service';
 import { GarageService } from './garage.service';
@@ -52,25 +52,25 @@ export class PlayerSyncService {
       takeUntilDestroyed(),
     ).subscribe();
     this.controls.mouseChanges.pipe(
-      map(range => {
+      map(preference => {
         this.mouseSession = this.auth.sessaoAtual;
         const save = this.auth.autenticado();
         this.controls.mouseSave.set(save ? 'saving' : 'session');
-        return { range, session: this.mouseSession, save };
+        return { preference, session: this.mouseSession, save };
       }),
-      concatMap(({ range, session, save }) => this.saveMouseRange(range, session, save)),
+      concatMap(({ preference, session, save }) => this.saveMouse(preference, session, save)),
       takeUntilDestroyed(),
     ).subscribe();
   }
 
-  private async saveMouseRange(range: MouseRange, session: number, save: boolean): Promise<void> {
+  private async saveMouse(preference: MousePreference, session: number, save: boolean): Promise<void> {
     if (!save || session !== this.auth.sessaoAtual) return;
     let saved = false;
     try {
-      await firstValueFrom(this.api.setMouseRange(range).pipe(timeout(12000)));
+      await firstValueFrom(this.api.setMouse(preference).pipe(timeout(12000)));
       saved = true;
     } catch {}
-    if (session === this.auth.sessaoAtual && range === this.controls.mouseRange()) {
+    if (session === this.auth.sessaoAtual && preference === this.controls.mouse()) {
       this.controls.mouseSave.set(saved ? 'saved' : 'failed');
     }
   }
@@ -92,7 +92,13 @@ export class PlayerSyncService {
       }
       if (this.mouseSession !== session) {
         this.mouseSession = session;
-        this.controls.mouseRange.set(MOUSE_RANGES.find(range => range === state.garage.mouseRange) ?? 0);
+        const { mouseRange, mouseDeadZone, mouseLines } = state.garage;
+        this.controls.mouse.set({
+          enabled: !!mouseRange,
+          range: MOUSE_RANGES.find(range => range === mouseRange) ?? MOUSE_DEFAULT.range,
+          deadZone: ([0, ...MOUSE_DEAD_ZONES] as const).find(zone => zone === mouseDeadZone) ?? MOUSE_DEFAULT.deadZone,
+          lines: mouseLines ?? MOUSE_DEFAULT.lines,
+        });
         this.controls.mouseSave.set('saved');
       }
       // Carteira (servidor é a fonte da verdade do dinheiro).
