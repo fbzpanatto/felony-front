@@ -116,6 +116,10 @@ export const CONFIG = {
   DRIFT_NEUTRAL: 1.05,
   DRIFT_TURN_IN: 1.95,
   DRIFT_COUNTER: -0.4,
+  /** Share of the front wheels' real direction that drags the nose in a slide; 0 = the stick asks for an angle. */
+  DRIFT_FRONT_PULL: 0,
+  DRIFT_FRONT_HOLD: 0.27,
+  DRIFT_FRONT_RESPONSE: 4 / 3,
   /** Hardest a slide bends the car's path, against the tyre's own grip. */
   DRIFT_PATH_GRIP: 1.5,
   DRIFT_HOOK_SLIP: 10 * Math.PI / 180,

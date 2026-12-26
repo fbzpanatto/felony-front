@@ -93,6 +93,7 @@ export class DevMenuComponent implements OnDestroy {
   readonly driftFeels = [
     { id: 'before', name: 'Antes', detail: 'Teclado instantâneo e rodada sem aviso' },
     { id: 'now', name: 'Agora · em ajuste', detail: 'Rampa no teclado e 0,4 s para corrigir antes de rodar' },
+    { id: 'counter', name: 'Contra-esterço · teste', detail: 'Centro abre a traseira; vire para fora para segurar o drift' },
   ] as const;
   readonly shadows = [
     { id: 'fixed', name: 'Original', detail: 'Luz fixa, limite nítido' },
