@@ -1,1 +1,1 @@
-export const STREET_VERSION = '02c2ef9c07c7d8b35b081fd2';
+export const STREET_VERSION = '5fc512c7320588d1097bdae9';
