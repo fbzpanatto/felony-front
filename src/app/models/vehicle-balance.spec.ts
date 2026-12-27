@@ -1,6 +1,7 @@
 import { factorySpec } from '../services/api/vehicle-spec';
 import { realTopSpeed } from './vehicle-physics';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { applyPartMods } from './part';
 import type { VehicleSpec, VehicleType } from './types';
 import { Vehicle } from './vehicle';
@@ -37,6 +38,7 @@ function drift(car: Vehicle): number {
 }
 
 describe('Vehicle handling balance', () => {
+  useBaseDrift();
   it('turns in faster with the stock Tofu mass than with a heavier identical chassis', () => {
     const tofu = atSpeed('tofu86', 12);
     const heavier = atSpeed('tofu86', 12, { ...tofu.spec, mass: 1.35 });

@@ -91,9 +91,10 @@ export class DevMenuComponent implements OnDestroy {
   readonly driftFeel = driftFeel;
   readonly setDriftFeel = setDriftFeel;
   readonly driftFeels = [
-    { id: 'before', name: 'Antes', detail: 'Teclado instantâneo e rodada sem aviso' },
-    { id: 'now', name: 'Agora · em ajuste', detail: 'Rampa no teclado e 0,4 s para corrigir antes de rodar' },
-    { id: 'counter', name: 'Contra-esterço · teste', detail: 'Centro abre a traseira; vire para fora para segurar o drift' },
+    { id: 'now', name: 'Antigo', detail: 'O drift do jogo até o Pêndulo firme entrar' },
+    { id: 'pendulum', name: 'Pêndulo', detail: 'Carro pesado, entra devagar e joga o peso na troca de lado' },
+    { id: 'swift', name: 'Pêndulo rápido', detail: 'O mesmo traçado, ganhando velocidade e com mais pneu' },
+    { id: 'weighty', name: 'Pêndulo firme · no jogo', detail: 'O rápido sem tranco: trocar de lado leva tempo e custa velocidade' },
   ] as const;
   readonly shadows = [
     { id: 'fixed', name: 'Original', detail: 'Luz fixa, limite nítido' },

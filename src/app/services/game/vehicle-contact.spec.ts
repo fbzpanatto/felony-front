@@ -72,7 +72,10 @@ describe('Campos vehicle contact', () => {
         v.step(CONFIG.FIXED_DT, { ...ctl, throttle: 0, brake: 1 }, true, v.roadGrade);
         expect(v.speed).toBeLessThan(speed);
         if (v === player) {
-          v.step(CONFIG.FIXED_DT, { ...ctl, handbrake: true }, true, v.roadGrade);
+          for (let i = 0; i < (kmh >= 60 ? 60 : 1) && !v.drifting; i++) {
+            v.step(CONFIG.FIXED_DT, { ...ctl, handbrake: true }, true, v.roadGrade);
+            support(v);
+          }
           if (kmh >= 60) expect(v.drifting).toBeTrue();
         }
         support(v);

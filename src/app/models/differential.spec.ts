@@ -2,6 +2,7 @@ import { factorySpec } from '../services/api/vehicle-spec';
 import { PART_BY_ID } from '../services/garage/parts-catalog';
 import { desbloqueiosDoAvancado, setupPadrao } from './car-setup';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { differentialLock } from './differential';
 import { rearWheelspin } from './drift-wheelspin';
 import { applyPartMods } from './part';
@@ -41,6 +42,7 @@ function corner(type: Car, lock: number, speed: number, steer: number, throttle:
 }
 
 describe('Workshop differential', () => {
+  useBaseDrift();
   it('maps diffLock only with the unlocking part and keeps 50 neutral', () => {
     const unlocked = desbloqueiosDoAvancado({ suspension: 0, tire: 3, gearbox: 0, brake: 0 });
     const locked = desbloqueiosDoAvancado({ suspension: 0, tire: 0, gearbox: 0, brake: 0 });

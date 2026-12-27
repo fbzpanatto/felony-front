@@ -1,5 +1,6 @@
 import { factorySpec } from '../services/api/vehicle-spec';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { DriftDynamics } from './drift-dynamics';
 import { Vehicle } from './vehicle';
 
@@ -39,6 +40,7 @@ function sideChange(type: 'bavarian' | 'tofu86', kmh: number): number {
 }
 
 describe('Organic City stock drift', () => {
+  useBaseDrift();
   for (const type of ['bavarian', 'tofu86'] as const) {
     it(`does not flick the ${type} across quicker as it slows`, () => {
       const fast = sideChange(type, 80);

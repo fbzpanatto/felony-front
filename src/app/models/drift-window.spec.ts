@@ -2,6 +2,7 @@ import { factorySpec } from '../services/api/vehicle-spec';
 import { steering } from '../services/game/gamepad';
 import { Powertrain } from '../services/powertrain-physics';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import type { VehicleType } from './types';
 import { wrapAngle } from './utils';
 import { Vehicle } from './vehicle';
@@ -53,6 +54,7 @@ class Slide {
 }
 
 describe('drift stick window', () => {
+  useBaseDrift();
   for (const { type, surface, offroad } of roads) {
     it(`holds a readable angle across the middle of the stick with ${type} on ${surface}`, () => {
       let previous = 0;

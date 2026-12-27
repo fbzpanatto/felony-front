@@ -1,4 +1,5 @@
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { factorySpec } from '../services/api/vehicle-spec';
 import { driftLateralSpeed } from './drift-axles';
 import { Vehicle } from './vehicle';
@@ -6,6 +7,7 @@ import { Vehicle } from './vehicle';
 const dt = CONFIG.FIXED_DT;
 
 describe('Drift axle grip', () => {
+  useBaseDrift();
   function corner(kmh: number, pedal: number, counter: number, side: number, frames: number) {
     const customSpec = factorySpec('tofu86', CONFIG.VEHICLES.tofu86);
     const car = new Vehicle('player', 'tofu86', 0, { customSpec });

@@ -2,6 +2,7 @@ import { factorySpec } from '../services/api/vehicle-spec';
 import { ChassisSuspension } from './suspension/chassis';
 import { WheelDynamics } from './suspension/wheel-dynamics';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import type { VehicleRole, VehicleType } from './types';
 import { Vehicle } from './vehicle';
 import type { RoadForces, VehicleControls } from './vehicle-physics';
@@ -23,6 +24,7 @@ function run(car: Vehicle, input: Partial<VehicleControls>, ticks: number, road?
 }
 
 describe('Tyre grip budget', () => {
+  useBaseDrift();
   it('splits grip between braking and cornering, and leaves straight braking whole', () => {
     const turned = (brake: number) => {
       const car = run(rolling('bavarian', 28), { steer: 1 }, 40);

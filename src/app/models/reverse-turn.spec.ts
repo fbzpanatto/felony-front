@@ -26,7 +26,7 @@ describe('Reverse turn', () => {
       }
       expect(-direction * car.angle).toBeCloseTo(Math.PI, 0);
       expect(car.speed).toBeGreaterThan(5);
-      car.step(dt, launch, true);
+      for (let i = 0; i < 1 / dt && !car.drifting; i++) car.step(dt, launch, true);
       expect(car.drifting).toBeTrue();
     });
   }

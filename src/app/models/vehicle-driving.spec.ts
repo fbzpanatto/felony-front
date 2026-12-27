@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { attachTrailer, followTrailer, uncoupleTrailer } from '../services/traffic/trailer';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { ORGANIC_FACTORY_SPECS } from './organic-vehicle-balance';
 import { Vehicle } from './vehicle';
 
 describe('Vehicle driving', () => {
+  useBaseDrift();
   const reverse = { throttle: 0, brake: 1, steer: 1, handbrake: false };
   const accelerate = { throttle: 1, brake: 0, steer: 0, handbrake: false };
   const space = { ...accelerate, steer: 1, handbrake: true };

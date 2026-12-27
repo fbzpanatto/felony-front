@@ -1,10 +1,12 @@
 import { factorySpec } from '../services/api/vehicle-spec';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { Vehicle } from './vehicle';
 
 const dt = CONFIG.FIXED_DT;
 
 describe('Drift exit', () => {
+  useBaseDrift();
   it('straightens the body no faster than the exit slip rate after a front-drive slide ends', () => {
     const car = new Vehicle('player', 'kansainx', 0xffffff);
     car.speed = 25;

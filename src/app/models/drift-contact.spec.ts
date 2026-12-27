@@ -1,8 +1,10 @@
 import { Vector2 } from 'three';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { Vehicle } from './vehicle';
 
 describe('Drift contact recovery', () => {
+  useBaseDrift();
   const normal = new Vector2(-1, 0);
   const held = { throttle: 1, brake: 0, steer: 0, handbrake: true };
   const dt = CONFIG.FIXED_DT;

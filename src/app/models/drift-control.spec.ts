@@ -3,6 +3,7 @@ import { challengeVehicleSpec } from '../services/challenges/challenge-vehicle';
 import { driftBuild, empty } from '../services/challenges/drift-build';
 import { DriveControls } from '../services/game/drive-controls';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { Vehicle } from './vehicle';
 
 type Car = 'apex' | 'tofu86';
@@ -49,6 +50,7 @@ function radius(type: Car, kmh: number, input: { pedal: number } | { heldFrames:
 
 for (const type of ['apex', 'tofu86'] as const) {
   describe(type + ' drift control', () => {
+    useBaseDrift();
     it('tightens the radius through the upper pedal range with steady countersteer', () => {
       for (const kmh of [70, 90]) {
         let previous = radius(type, kmh, { pedal: 0.7 });

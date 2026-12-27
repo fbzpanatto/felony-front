@@ -17,7 +17,7 @@ const levels = { maxSpeed: 10, accel: 30, brake: 0, control: 60, hp: 0, mass: 0 
 const throttle = { linearity: 0, saturation: 100 };
 const rally = rallyTracks.has(track);
 const tight = track !== 'sp123';
-const cruise = tight ? 21 : 60;
+const cruise = tight ? 25 : 60;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function drive(direction: 'up' | 'down', carId: 'bavarian' | 'interceptor-c5' | 'delta' | 'escort', grid?: { slot: number; cars: number }) {
@@ -55,7 +55,7 @@ function drive(direction: 'up' | 'down', carId: 'bavarian' | 'interceptor-c5' | 
       turn = Math.max(turn, Math.abs(wrap(heading(k + 1) - heading(index))));
     }
     const target = rally ? rallySpeed(index) : Math.max(9, cruise * (1 - turn / 1.6));
-    const brake = tight && turn > .27 && Math.abs(error) > .07 && car.speed > 13;
+    const brake = tight && turn > .27 && Math.abs(error) > .07 && car.speed > 13 && Math.abs(car.slipAngle) < .3;
     const mask = (brake ? 16 : 0) | (car.speed < target ? 1 : car.speed > target + 2 ? 2 : 0) | (Math.abs(error) > 0.03 ? error > 0 ? 4 : 8 : 0);
     inputs += buttons[mask];
     run.tick(buttons[mask]);

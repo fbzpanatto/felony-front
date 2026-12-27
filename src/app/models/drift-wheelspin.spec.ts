@@ -1,6 +1,7 @@
 import { factorySpec } from '../services/api/vehicle-spec';
 import { PART_BY_ID } from '../services/garage/parts-catalog';
 import { CONFIG } from './constants';
+import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { rearWheelspin } from './drift-wheelspin';
 import { applyPartMods } from './part';
 import { Vehicle } from './vehicle';
@@ -21,6 +22,7 @@ function drift(pedal: (frame: number) => number, type: 'tofu86' | 'sedan' = 'tof
 }
 
 describe('Throttle control in a drift', () => {
+  useBaseDrift();
   it('recovers on lift and sustains progressively more angle with power', () => {
     expect(drift(() => 0).drifting).toBeFalse();
     let previous = 0;

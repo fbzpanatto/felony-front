@@ -1,0 +1,265 @@
+import { CONFIG } from '../constants';
+import { differentialPowerSlip } from '../differential';
+import { driftBrakeShare } from '../drift-axles';
+import { clamp } from '../utils';
+import type { Vehicle } from '../vehicle';
+import { terrainGrip } from '../vehicle-longitudinal';
+import { axleGrip, VehiclePhysics, type VehicleControls, type VehicleDriveAdapter, type WheelContact } from '../vehicle-physics';
+import { updateRoll } from '../vehicle-suspension';
+import { DRIFT_MODES, type DriftMode } from './drift-modes';
+
+export type { VehicleControls, VehicleDriveAdapter } from '../vehicle-physics';
+
+const TICKS = 2;
+const GRAVITY = 9.81;
+const DEG = Math.PI / 180;
+/** Catalog grip above this belongs to chase cars and would never slide. */
+const MOST_GRIP = 1.05;
+const SLIDE_ON = 10 * DEG;
+const SLIDE_OFF = 5 * DEG;
+/** Past this the car has turned around: still sliding, but no longer a drift. */
+const TURNED = 100 * DEG;
+/** Slide angle where the wheel is fully in slide steering. */
+const OPEN = 20 * DEG;
+const GRIP_SLIP = 8 * DEG;
+/** In a slide the stick trims the angle in proportion; its last stretch throws the wheel across to change sides. */
+const FINE = 0.6;
+const THROW_FROM = 0.7;
+const THROW = 30 * DEG;
+const REAR_SOFT = 9 * DEG;
+const SETTLE = 0.2;
+/** A car still swinging faster than this (rad/s) is changing sides, not gripping. */
+const CALM = 0.15;
+/** Metres a tyre rolls to build its push, so a slow car never grabs all at once. */
+const BUILD_UP = 0.7;
+/** Fastest the line travelled may turn, rad/s, and the tightest circle a crawling car can slide, m. */
+const LINE_TURN = 1.5;
+const LINE_RADIUS = 3.5;
+/** Swing calming added as the car crawls to a stop: full at rest (per second), gone at this speed (m/s). */
+const STOP_CALM = 9;
+const STOP_SPEED = 5;
+/** The rear tyres hold until the slide has opened this far, more the faster the car goes (per m/s); once loose they need a moment to bite again. */
+const LOOSE_FROM = 3.5 * DEG;
+const LOOSE_PACE = 0.2 * DEG;
+const LOOSE_RANGE = 9 * DEG;
+/** A tyre that never let go holds this much more than one already sliding. */
+const HELD_GRIP = 0.2;
+const LOOSE_RATE = 10;
+/** Per second: a spinning tyre barely bites, a rolling one does at once. */
+const SPIN_BITE = 0.3;
+const ROLL_BITE = 4;
+/** Weight the front takes per m/s² of braking, and how fast it moves, per second. */
+const NOSE_LOAD = 0.035;
+const NOSE_RATE = 7;
+const LOCKED_GRIP = 0.8;
+/** Forward push a loose, spinning tyre loses, so full throttle holds the slide instead of launching the car sideways. */
+const SPIN_LOSS = 0.4;
+/** Tightest circle the body itself can spin in, m: a car coming to rest stops turning with it. */
+const BODY_RADIUS = 1.6;
+/** From this angle on the body is turned back, so the car never swaps ends; per second² for each radian past it. */
+const WALL = 70 * DEG;
+const WALL_PULL = 45;
+/** Share of the engine always felt at once where `ease` holds the rest back. */
+const READY = 0.4;
+/** Speeds where `tempo` and `tempoFast` hold, m/s. */
+const TEMPO_SLOW = 30 / 3.6;
+const TEMPO_FAST = 100 / 3.6;
+/** Between these wheelbases, m, `long` comes in: only the longest cars reach it. */
+const LONG_FROM = 2.9;
+const LONG_TO = 3.1;
+/** How much more the wheel straightens itself with the foot off the pedal. */
+const LIFT_FOLLOW = 0.6;
+/** Engine share of the rear axle in a slide. A real front-driven car would only pull itself straight, so it borrows some here. */
+const REAR_DRIVE = { rwd: 1, awd: 0.9, fwd: 0.8 } as const;
+/** A slide lives down to a walking pace, m/s; below it the tyres just roll. */
+const CRAWL = 1.2;
+
+/**
+ * The player's drift, and its trials in the dev menu. Only a held handbrake lets the tail go; from then until the car grips again the body moves
+ * by what its tyres push, spin included, with no hand-over at a big angle. Every other car keeps the base physics.
+ */
+export class DriftModePhysics extends VehiclePhysics {
+  private engaged = false;
+  private turn = 0;
+  private spin = 0;
+  private loose = 0;
+  private settled = 0;
+  private nose = 0;
+  private front = 0;
+  private rear = 0;
+  private gain = 0;
+
+  override resetDrift(): void {
+    super.resetDrift();
+    this.engaged = false;
+  }
+
+  override step(vehicle: Vehicle, wheels: readonly WheelContact[], dt: number, ctl: VehicleControls, isOnRoad: boolean,
+    grade: number, adapter?: VehicleDriveAdapter): number {
+    const mode = vehicle.role === 'player' && vehicle.spec.cls === 'car' ? DRIFT_MODES[CONFIG.DRIFT_MODE] : undefined;
+    if (!mode || dt <= 0) {
+      this.engaged = false;
+      return super.step(vehicle, wheels, dt, ctl, isOnRoad, grade, adapter);
+    }
+    const free = vehicle.traumaTimer <= 0 && vehicle.driftSpinT <= 0, fast = vehicle.speed >= CONFIG.DRIFT_MIN_SPEED;
+    if (!this.engaged && free && fast && ctl.handbrake && !this.driftContact.blocked) this.engage();
+    if (this.engaged && free && !(mode.yields && this.driftContact.blocked)) return this.slide(mode, vehicle, wheels, dt, ctl, isOnRoad, grade, adapter);
+    this.engaged = false;
+    return super.step(vehicle, wheels, dt, ctl.handbrake && fast ? { ...ctl, handbrake: false } : ctl, isOnRoad, grade, adapter);
+  }
+
+  private engage(): void {
+    this.engaged = true;
+    this.turn = this.steeringYawRate;
+    this.spin = this.loose = this.settled = this.nose = this.front = this.rear = this.gain = 0;
+  }
+
+  private slide(mode: DriftMode, vehicle: Vehicle, wheels: readonly WheelContact[], dt: number, ctl: VehicleControls, isOnRoad: boolean,
+    grade: number, adapter?: VehicleDriveAdapter): number {
+    const { spec, wheelbase } = vehicle, road = adapter?.road, locked = ctl.handbrake && road?.rearGrip !== 0;
+    const offroad = adapter?.offroad ?? this.offroadFraction(vehicle, wheels, isOnRoad), axles = axleGrip(road);
+    const surface = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1) * axles;
+    const hold = Math.min(MOST_GRIP, spec.maxLateralG || 0.8) * surface * GRAVITY;
+    this.driftContact.step(dt);
+
+    let fx = Math.sin(vehicle.angle), fz = Math.cos(vehicle.angle);
+    // Walls, nitro and gears change `speed` between ticks; the slide keeps its direction and takes the new pace.
+    const ground = vehicle.vel.length(), pace = vehicle.drifting && ground > 1 ? vehicle.speed / ground : 1;
+    // Speeds over `tempo`, forces over its square and time times it give the same line, driven faster.
+    const brisk = clamp((ground - TEMPO_SLOW) / (TEMPO_FAST - TEMPO_SLOW), 0, 1);
+    const tempo = mode.tempo + (mode.tempoFast - mode.tempo) * brisk, force = 1 / (tempo * tempo);
+    let forward = (vehicle.vel.x * fx + vehicle.vel.y * fz) * pace / tempo, side = (vehicle.vel.x * fz - vehicle.vel.y * fx) * pace / tempo;
+    const time = dt * tempo, twist = (road?.yawRate ?? 0) / tempo, climb = GRAVITY * grade * force;
+    this.turn /= tempo;
+
+    const brake = ctl.brake ? driftBrakeShare(clamp(ctl.brake, 0, 1), vehicle.slipAngle) : 1;
+    const engine = this.engine(vehicle, dt, ctl, grade, offroad, surface, locked, brake, adapter), along = engine.along * force, drive = engine.drive * force;
+    const bank = ((road?.lateral ?? 0) + (vehicle.gutter?.lateral ?? 0)) * force, half = wheelbase / 2;
+    const frontHold = hold * (0.5 + this.nose) * (1 + brake) / 2 * (road ? road.frontGrip / axles : 1);
+    const rearHold = hold * (0.5 - this.nose) * (road ? road.rearGrip / axles : 1);
+    const pedal = locked ? 0 : ctl.throttle * (ctl.gearDrive ?? 1), rearDrive = REAR_DRIVE[spec.drivetrain ?? 'rwd'];
+    this.spin += (pedal - this.spin) * (1 - Math.exp(-time / mode.spinLag));
+    const open = clamp((Math.abs(vehicle.slipAngle) - LOOSE_FROM - LOOSE_PACE * vehicle.speed / tempo) / LOOSE_RANGE, 0, 1);
+    const powered = 1 - (1 - Math.min(1, this.spin)) ** mode.early;
+    this.loose += (open - this.loose) * (1 - Math.exp(-(open > this.loose ? LOOSE_RATE : SPIN_BITE + (ROLL_BITE - SPIN_BITE) * (1 - powered)) * time));
+    // Workshop parts against the factory car: a drift tyre lets the tail out, a locked differential breaks it under power.
+    const loosened = mode.parts * clamp(1 - spec.driftGrip / (CONFIG.VEHICLES[vehicle.type]?.driftGrip || spec.driftGrip || 1), -0.6, 0.6);
+    const lock = spec.drivetrain === 'fwd' ? 0 : mode.parts * (spec.differentialLock ?? 0) * rearDrive;
+    const grip = (1 + HELD_GRIP * (1 - this.loose) - mode.power * differentialPowerSlip(lock) * this.loose * powered) * (1 - loosened);
+    const follow = mode.follow + (1 - mode.follow) * LIFT_FOLLOW * (locked ? 0 : 1 - powered);
+    this.steerWheel(mode, follow, vehicle, time, ctl.steer, forward, side + half * this.turn, hold, THROW * (1 - mode.tame * brisk));
+    const thrust = Math.min(drive * rearDrive, rearHold) * (1 - SPIN_LOSS * this.loose * powered), frontDrive = drive * (1 - rearDrive);
+    const sin = Math.sin(vehicle.steer), cos = Math.cos(vehicle.steer), step = time / TICKS;
+    const surge = ctl.brake ? 0 : mode.surge * engine.drive * force * pedal * Math.max(0, 1 - ground / mode.top) * (mode.ease > 0 ? this.loose : 1);
+    // The pedal gives back what the slide costs; off it, a faster tempo still slows no harder than the line it came from.
+    const spared = ctl.brake ? 0 : Math.max(pedal, 1 - force);
+    const drag = locked ? mode.drag : 1, inertia = locked ? mode.inertia * (mode.pivot + (1 - mode.pivot) * Math.min(1, brisk * 2)) * (1 - mode.long * clamp((wheelbase - LONG_FROM) / (LONG_TO - LONG_FROM), 0, 1)) : mode.inertia * (1 + mode.heft * brisk);
+    let push = 0, path = 0;
+    for (let i = 0; i < TICKS; i++) {
+      const pacing = Math.max(1, Math.hypot(forward, side)), nose = side + half * this.turn, tail = side - half * this.turn;
+      const frontSlip = Math.atan2(nose * cos - forward * sin, Math.max(1, forward * cos + nose * sin)), rearSlip = Math.atan2(tail, Math.max(1, forward));
+      const build = 1 - Math.exp(-pacing * step / BUILD_UP), lean = 1 - Math.exp(-pacing * step / (BUILD_UP + mode.lean * pacing)), rub = LOCKED_GRIP * rearHold / Math.max(1, Math.hypot(forward, tail));
+      const gripping = (mode.rear * Math.tanh(rearSlip / REAR_SOFT) + mode.dig * Math.sin(rearSlip)) * grip;
+      this.front += (-mode.front * frontHold * Math.tanh(frontSlip / mode.frontSoft) - this.front) * lean;
+      this.rear += ((locked ? -rub * tail : -rearHold * gripping) - this.rear) * build;
+
+      const turning = this.front * cos + frontDrive * sin;
+      push = frontDrive * cos - this.front * sin * drag + (locked ? -rub * forward * drag : thrust) + along * forward / pacing;
+      let pull = turning + this.rear + along * side / pacing + bank;
+      const lost = -(push * forward + pull * side) / pacing - climb - mode.bleed;
+      if (lost > 0 && spared > 0) {
+        const kept = lost * spared * (1 - mode.scrub * Math.min(1, Math.abs(this.turn - path)));
+        push += kept * forward / pacing;
+        pull += kept * side / pacing;
+      }
+      push += surge * forward / pacing;
+      pull += surge * side / pacing;
+      if (mode.ease > 0) {
+        // Tyres that grip for a moment, or a wheel that straightens, must not hand over the whole engine at once.
+        const felt = (push * forward + pull * side) / pacing, base = Math.max(this.gain, READY * drive);
+        this.gain = felt > base ? base + (felt - base) * (1 - Math.exp(-step / mode.ease)) : felt;
+        push -= (felt - this.gain) * forward / pacing;
+        pull -= (felt - this.gain) * side / pacing;
+      }
+      const wanted = (pull * forward - push * side) / (pacing * pacing);
+      const most = Math.min(LINE_TURN, pacing / LINE_RADIUS, mode.bite * hold * force / pacing), calm = mode.calm + STOP_CALM * Math.max(0, 1 - Math.hypot(forward, side) / STOP_SPEED);
+      path = clamp(wanted, -most, most);
+      push += (wanted - path) * side;
+      pull -= (wanted - path) * forward;
+
+      const turn = this.turn + twist, before = forward;
+      forward += (push + turn * side) * step;
+      side += (pull - turn * before) * step;
+      const slip = Math.atan2(-side, forward), over = slip - clamp(slip, -WALL, WALL);
+      this.turn += ((turning - this.rear) / (half * inertia) - calm * (this.turn - path) - WALL_PULL * over) * step;
+      this.turn = clamp(this.turn, -pacing / BODY_RADIUS, pacing / BODY_RADIUS);
+    }
+    const load = clamp(-(push + climb) * NOSE_LOAD * spec.hgt / wheelbase, -0.12, 0.12);
+    this.nose += (load - this.nose) * (1 - Math.exp(-NOSE_RATE * time));
+
+    const startAngle = vehicle.angle;
+    vehicle.angle += (this.turn + twist) * time;
+    const swinging = locked || Math.abs(this.turn - path) > CALM;
+    this.turn *= tempo;
+    forward *= tempo;
+    side *= tempo;
+    fx = Math.sin(vehicle.angle);
+    fz = Math.cos(vehicle.angle);
+    vehicle.speed = Math.hypot(forward, side);
+    vehicle.lateral = side;
+    vehicle.slipAngle = Math.atan2(-side, forward);
+    vehicle.vel.set(fx * forward + fz * side, fz * forward - fx * side);
+    vehicle.driftThrottle = this.spin;
+    this.publish(mode, vehicle, dt, swinging, forward);
+    updateRoll(vehicle, path * tempo, false, dt);
+
+    const x = vehicle.pos.x + vehicle.vel.x * dt, z = vehicle.pos.y + vehicle.vel.y * dt;
+    if (adapter?.canMove && !adapter.canMove(x, z, vehicle.angle)) {
+      vehicle.angle = startAngle;
+      return 0;
+    }
+    vehicle.pos.set(x, z);
+    return Math.abs(vehicle.speed) * dt;
+  }
+
+  /** Engine, brakes, air and slope from the shared model, without the drag it charges for a slide: here the tyres charge it. */
+  private engine(vehicle: Vehicle, dt: number, ctl: VehicleControls, grade: number, offroad: number, surface: number, locked: boolean,
+    brakeShare: number, adapter?: VehicleDriveAdapter): { along: number; drive: number } {
+    const { drifting, steer, speed } = vehicle;
+    vehicle.drifting = false;
+    vehicle.steer = 0;
+    this.longitudinal.brakeShare = brakeShare;
+    this.longitudinal.step(vehicle, dt, locked ? { ...ctl, handbrake: false, throttle: 0 } : ctl, grade, offroad, surface, false, adapter?.random ?? Math.random, adapter?.road);
+    vehicle.drifting = drifting;
+    vehicle.steer = steer;
+    if (drifting) vehicle.wheelspin = 0;
+    const drive = vehicle.driveForce / vehicle.mass;
+    return { drive, along: (vehicle.speed - speed) / dt - drive };
+  }
+
+  /** The wheel turns with the hands and, in a slide, partly by itself towards where the car travels, as caster does. */
+  private steerWheel(mode: DriftMode, follow: number, vehicle: Vehicle, dt: number, stick: number, forward: number, nose: number, hold: number, reachOut: number): void {
+    const open = clamp(Math.abs(vehicle.slipAngle) / OPEN, 0, 1);
+    const push = Math.abs(stick), hand = mode.hand * push ** (1 + FINE) + reachOut * (Math.max(0, push - THROW_FROM) / (1 - THROW_FROM)) ** 2;
+    const corner = Math.min(mode.lock, Math.atan(hold * vehicle.wheelbase / Math.max(1, forward * forward)) + GRIP_SLIP);
+    const target = follow * open * Math.atan2(nose, Math.max(1, forward)) + stick * corner * (1 - open) + Math.sign(stick) * hand * open;
+    const reach = mode.turnRate * dt;
+    vehicle.steer += clamp(clamp(target, -mode.lock, mode.lock) - vehicle.steer, -reach, reach);
+  }
+
+  /** Publishes the slide to the rest of the game and ends it once the tyres hold again. */
+  private publish(mode: DriftMode, vehicle: Vehicle, dt: number, swinging: boolean, forward: number): void {
+    const angle = Math.abs(vehicle.slipAngle);
+    vehicle.drifting = angle < TURNED && angle > (vehicle.drifting ? SLIDE_OFF : SLIDE_ON);
+    vehicle.driftSide = vehicle.drifting ? Math.sign(vehicle.slipAngle) : 0;
+    vehicle.driftCarry = vehicle.drifting ? 1 : 0;
+    this.steeringYawRate = this.turn;
+    this.recoverGrip = CONFIG.GRIP_DRIFT * mode.landing;
+    this.settled = angle > SLIDE_OFF || swinging ? 0 : this.settled + dt;
+    if (this.settled < SETTLE && vehicle.speed > CRAWL) return;
+    this.driftRecoverT = CONFIG.DRIFT_GRIP_RECOVER;
+    this.engaged = vehicle.drifting = false;
+    vehicle.driftCarry = vehicle.driftSide = 0;
+    vehicle.speed = forward;
+  }
+}

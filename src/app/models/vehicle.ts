@@ -5,7 +5,7 @@ import { VEHICLE_PAINTS } from './vehicle-paints';
 import { BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from './constants';
 import { stepImpactSlide, stepSpin } from './vehicle-impact';
 import { ReverseTurn } from './reverse-turn';
-import { VehiclePhysics, type VehicleControls, type VehicleDriveAdapter } from './vehicle-physics';
+import { DriftModePhysics, type VehicleControls, type VehicleDriveAdapter } from './drift-modes/drift-mode-physics';
 import { GutterContact, type GutterProbe } from './gutter';
 import { VehicleVisuals, type VehicleEngineEffects } from './vehicle-visuals';
 import { DriverProfile, GridNode, PoliceUnitKind, VehicleRole, VehicleSpec, VehicleType } from './types';
@@ -192,7 +192,7 @@ export class Vehicle {
   /** Ângulo (rad) em que este carro roda no drift — muda com pneu e acerto. */
   public get driftSpinSlip(): number { return this.physics.driftSpinSlip(this); }
   private readonly reverseTurn = new ReverseTurn();
-  private readonly physics = new VehiclePhysics();
+  private readonly physics = new DriftModePhysics();
   public traumaTimer: number = 0;
   public impactRollingSpeed: number | null = null;
   public get impactSliding(): boolean { return this.impactRollingSpeed !== null; }
