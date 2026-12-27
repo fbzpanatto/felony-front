@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 module.exports = function convoy({ api, paths, cases, setup, place, dt }) {
   const material = new api.MeshBasicMaterial();
   const graphics = { geo: { box: new api.BoxGeometry() }, mat: { dark: material, metal: material, neonRed: material },
-    tex: { glow: new api.Texture() } };
+    tex: { glow: new api.Texture() }, searchlight: { update() {}, clear() {} } };
   const start = cases.find(([lane, ,exit]) => lane.length > 210 && exit.length > 75);
   const route = start.slice();
   const random = api.mulberry32(94621);

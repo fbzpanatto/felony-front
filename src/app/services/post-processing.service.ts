@@ -206,7 +206,8 @@ export class PostProcessingService {
     this.regularRatio = undefined;
   }
 
-  render(delta: number): void {
+  /** `after` runs once the picture is done, with the materials still in the same style. */
+  render(delta: number, after?: () => void): void {
     setCharacterStyle(this.scene, this.active && this.visualStyle() === 'anime');
     if (this.active && this.pixelArt()) {
       if (this.regularRatio === undefined) {
@@ -219,6 +220,7 @@ export class PostProcessingService {
       const pixels = this.pixels ??= new PixelArtPass();
       pixels.speedBlur(this.speedBlurLevel(), this.speedBlurPass.uniforms['center'].value);
       pixels.render(this.renderer, this.scene, this.camera, this.night, this.pixelSettings());
+      after?.();
       perfEnd('post.scene', start);
       return;
     }
@@ -227,12 +229,14 @@ export class PostProcessingService {
     if (!this.active || (!anime && !this.hasActivePasses())) {
       const start = perfBegin();
       this.renderer.render(this.scene, this.camera);
+      after?.();
       perfEnd('post.scene', start);
       return;
     }
     this.gradePass.uniforms['seed'].value = (this.gradePass.uniforms['seed'].value + 1) % 997;
     if (!anime) {
       this.composer.render(delta);
+      after?.();
       return;
     }
     this.animePass.prepare(this.camera, this.composer.readBuffer, this.night, this.renderer.toneMappingExposure);
@@ -245,6 +249,7 @@ export class PostProcessingService {
     blend.blending = THREE.CustomBlending;
     try {
       this.composer.render(delta);
+      after?.();
     } finally {
       blend.blending = previous;
       camposAnime.value = 0;

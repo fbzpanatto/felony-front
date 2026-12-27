@@ -70,6 +70,11 @@ void main() {
   float car = clamp((source.a - glass * ${panelTag}. - ${panelTag / 2}.) / ${panelTag / 2}.,0.,1.);
   glass *= car;
   float band = steps(y, mix(9., 7., car));
+  // Mirrors carry a picture this pass has already painted.
+  if (source.a < 0.) {
+    gl_FragColor = vec4(clamp(source.rgb, 0., 1.), 1.);
+    return;
+  }
   if (depth >= 1.) {
     gl_FragColor = vec4(clamp(skyPaint(rgb, y, band), 0., 1.), 1.);
     return;

@@ -170,8 +170,7 @@ export abstract class CameraRig {
     const dragStart = new THREE.Vector2();
     let dragged = false;
     canvas.addEventListener('pointerdown', (e) => {
-      if (!e.isPrimary || e.button !== 0) return;
-      if (mouseSteering.preference()) return mouseSteering.center();
+      if (!e.isPrimary || e.button !== 0 || mouseSteering.preference()) return;
       dragPointer = e.pointerId;
       this.draggingOrbit = this.mountainYaw !== undefined;
       dragX = e.clientX;

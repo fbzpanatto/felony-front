@@ -1,8 +1,6 @@
 import { Color, MathUtils, Matrix4, Vector3, type Scene } from 'three';
-import type { Vehicle } from '../../models/vehicle';
 import { CAMPOS_TOP, cityBoundsM } from '../../models/world-descriptor';
-import { cabinLamps, LAMPS, type RearCar } from '../vehicles/cockpit/cabin-kit';
-import { REAR_CARS } from '../vehicles/cockpit/mirror';
+import { cabinLamps, LAMPS } from '../vehicles/cockpit/cabin-kit';
 import { sceneInk } from './anime-light';
 import { SerraFog } from './campos-atmosphere';
 import { highwaySkyWeight } from './highway-sky';
@@ -11,8 +9,6 @@ import { windows } from './reflected-lights';
 import { renderOrigin } from './render-origin';
 import type { SirenLight } from './siren-light';
 
-/** Farthest car a mirror still shows (m), and the farthest patrol, which is worth seeing earlier. */
-const REAR_VIEW = 70, PATROL_VIEW = 130;
 const CITY_EDGE = 500;
 /** Reach of each lamp inside the cabin (m). */
 const REACH = { siren: 26, street: 17, beam: 60 } as const;
@@ -30,59 +26,27 @@ export function cityShare(x: number, z: number): number {
 
 const WARM = new Color(1.5, 1.02, 0.5), BEAM = new Color(1.25, 1.2, 1.05);
 
-/** Gathers what the driver sees in the mirrors and which lamps reach the cabin. */
+/** Gathers the lamps outside that reach the cabin. */
 export class CabinSurroundings {
-  readonly behind: RearCar[] = [];
   place = 0;
-  private readonly slots = Array.from({ length: REAR_CARS }, () => ({ at: new Vector3(), paint: new Color(), siren: new Color() }));
   private readonly inverse = new Matrix4();
   private readonly spot = new Vector3();
-  private readonly near: { car: Vehicle; z: number; rank: number }[] = [];
   private fresh = true;
 
   /** The next look settles at once instead of fading from the last place. */
   reset(): void {
     this.fresh = true;
-    this.behind.length = 0;
     cabinLamps.count.value = 0;
   }
 
-  look(cabin: Matrix4, scene: Scene, focus: Vector3, dt: number, traffic?: readonly Vehicle[], police?: readonly Vehicle[],
-    sirens?: SirenLight, incoming?: IncomingHeadlights): void {
+  look(cabin: Matrix4, scene: Scene, focus: Vector3, dt: number, sirens?: SirenLight, incoming?: IncomingHeadlights): void {
     this.inverse.copy(cabin).invert();
     const { fog } = scene, x = focus.x, z = focus.z;
-    // The highway paints hills over the edge of the city, and the mirrors follow the sky the driver sees.
+    // The highway paints hills over the edge of the city, and it has no lamp posts there.
     const place = fog instanceof SerraFog ? +(fog.horizon === 'city') : cityShare(x, z) * (1 - highwaySkyWeight(scene, x, z));
     this.place = this.fresh ? place : MathUtils.damp(this.place, place, 1.2, dt);
     this.fresh = false;
-    this.cars(cabin, scene, traffic, police);
     this.lamps(focus, sirens, incoming);
-  }
-
-  private cars(cabin: Matrix4, scene: Scene, traffic?: readonly Vehicle[], police?: readonly Vehicle[]): void {
-    this.near.length = 0;
-    const [ax, , az] = cabin.elements.slice(8, 11);
-    for (const cars of [police, traffic]) for (const car of cars ?? []) {
-      const { mesh } = car;
-      if (!mesh?.visible || mesh.parent !== scene) continue;
-      const { elements } = mesh.matrixWorld;
-      // Cars driving away on the other side would show their tail; the mirrors only know faces.
-      if (elements[8] * ax + elements[10] * az < 0.2) continue;
-      const { x, z } = this.spot.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(this.inverse);
-      const far = cars === police ? PATROL_VIEW : REAR_VIEW;
-      if (z > -3 || z < -far || Math.abs(x) > 3 - z * 0.6) continue;
-      this.near.push({ car, z, rank: -z * (cars === police ? 0.4 : 1) });
-    }
-    this.near.sort((a, b) => a.rank - b.rank).splice(REAR_CARS);
-    this.near.sort((a, b) => a.z - b.z);
-    this.behind.length = this.near.length;
-    for (const [i, { car }] of this.near.entries()) {
-      const slot = this.slots[i], glow = car.sirenGlow;
-      slot.at.setFromMatrixPosition(car.mesh.matrixWorld).applyMatrix4(this.inverse);
-      slot.paint.setHex(car.color ?? 0x8a94a6);
-      if (glow?.visible) slot.siren.copy(glow.material.color).multiplyScalar(glow.material.opacity);
-      this.behind[i] = glow?.visible ? slot : { at: slot.at, paint: slot.paint };
-    }
   }
 
   private lamps(focus: Vector3, sirens?: SirenLight, incoming?: IncomingHeadlights): void {

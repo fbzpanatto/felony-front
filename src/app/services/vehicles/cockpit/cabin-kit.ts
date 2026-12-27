@@ -6,14 +6,7 @@ import { dropDegenerate, loftSurface, makeMesh, roundCorners } from '../stylized
 import type { Pt, Pt3 } from '../stylized/types';
 import type { DashReadings } from '../../powertrain.service';
 import { brushTile } from './cabin-paint';
-
-/** A car seen in the mirrors, in the cabin's own space. */
-export interface RearCar {
-  readonly at: THREE.Vector3;
-  readonly paint: THREE.Color;
-  /** Light bar of the police at this instant. */
-  readonly siren?: THREE.Color;
-}
+import type { Mirror } from './mirror';
 
 /** What the car is doing, for the parts of the cabin that move. */
 export interface CabinFrame extends DashReadings {
@@ -28,21 +21,15 @@ export interface CabinFrame extends DashReadings {
   /** Push felt by loose things, to the left and to the nose (m/s²). */
   readonly side: number;
   readonly push: number;
-  readonly heading: number;
   /** 0 by day, 1 at night. */
   readonly night: number;
-  /** 1 with the sun low in the sky. */
-  readonly sunset: number;
-  /** 0 in the countryside, 1 in the city. */
-  readonly place: number;
-  /** The farthest first. */
-  readonly behind: readonly RearCar[];
 }
 
 /** Built in the car's own space at rest: x to the driver's left, y up from the road, z to the nose. */
 export interface Cabin {
   readonly root: THREE.Group;
   readonly eye: THREE.Vector3;
+  readonly mirrors: readonly Mirror[];
   /** Repaints the parts that share the body colour. */
   dress(color: number): void;
   update(frame: CabinFrame): void;
@@ -53,6 +40,15 @@ export type RoofPlate = readonly [number, number, number, number];
 
 const CREASE = 0.7;
 const SHADOW_CLEARANCE = 6;
+
+/** Vertex step for a lit part of the cabin: the shadow lookup starts above the car, past its own hull. */
+export const clearOwnShadow = (vertexShader: string): string => vertexShader.replace('#include <shadowmap_vertex>', `
+  #include <shadowmap_vertex>
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    mat4 sunMap = directionalShadowMatrix[0];
+    vDirectionalShadowCoord[0].z -= ${SHADOW_CLEARANCE}. * length(vec3(sunMap[0].z, sunMap[1].z, sunMap[2].z));
+  #endif
+`);
 
 /** A rectangle of the painted sheet in pixels: x, y, width, height. */
 export type Rect = readonly [number, number, number, number];
@@ -188,15 +184,8 @@ export function cabinMaterial([height, front, rear, half]: RoofPlate, sheetMap: 
     shader.uniforms['lampCount'] = cabinLamps.count;
     shader.uniforms['lampAt'] = cabinLamps.at;
     shader.uniforms['lampTint'] = cabinLamps.tint;
-    shader.vertexShader = 'varying vec3 vSpot;\n' + shader.vertexShader
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vSpot = transformed;')
-      .replace('#include <shadowmap_vertex>', `
-      #include <shadowmap_vertex>
-      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-        mat4 sunMap = directionalShadowMatrix[0];
-        vDirectionalShadowCoord[0].z -= ${SHADOW_CLEARANCE}. * length(vec3(sunMap[0].z, sunMap[1].z, sunMap[2].z));
-      #endif
-    `);
+    shader.vertexShader = 'varying vec3 vSpot;\n' + clearOwnShadow(shader.vertexShader)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vSpot = transformed;');
     shader.fragmentShader = `
       uniform mat4 cabinView; uniform sampler2D brushMap; varying vec3 vSpot;
       uniform int lampCount; uniform vec4 lampAt[${LAMPS}]; uniform vec3 lampTint[${LAMPS}];

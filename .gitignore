@@ -63,6 +63,7 @@
 !.claude/skills/urbanismo
 !.claude/skills/otimizar
 !.claude/skills/unificar-ruas
+!.claude/skills/interior-carro
 .agents/*
 !.agents/skills/
 .agents/skills/*
@@ -76,6 +77,7 @@
 !.agents/skills/urbanismo/
 !.agents/skills/otimizar/
 !.agents/skills/unificar-ruas/
+!.agents/skills/interior-carro/
 
 # Historical composite includes an external photograph without redistribution permission.
 /docs/vehicle-production/evidence/compact89/2026-11-11/reference-before-after.png

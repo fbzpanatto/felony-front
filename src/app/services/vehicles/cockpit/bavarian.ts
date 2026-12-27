@@ -4,6 +4,7 @@ import { Pt, Pt3, SIDES } from '../stylized/types';
 import { ART, bavarianArt } from './bavarian-art';
 import { CABIN_ORDER, Cabin, CabinBin, cabinMaterial, creased, facing, knob, openDeck, pad, pipe, sheet, solid, trimBar } from './cabin-kit';
 import { POD_SIZE, cluster, pod } from './instruments';
+import { type Mirror, mirror, mirrorRim } from './mirror';
 import { windscreen } from './windscreen';
 
 const C = {
@@ -218,16 +219,22 @@ function addFloor(bin: CabinBin): void {
 
 const MIRROR = facing([0, 1.272, 0.12], 0.33, -0.06);
 
-function addMirror(bin: CabinBin): void {
-  bin.add(pad(0.262, 0.076, 0.022, 0.03, 0.006).translate(0, 0, -0.004).applyMatrix4(MIRROR), C.foam);
+function addMirror(bin: CabinBin): Mirror {
+  bin.add(pad(0.258, 0.072, 0.022, 0.03, 0.006).translate(0, 0, -0.004).applyMatrix4(MIRROR), C.deep);
+  bin.add(mirrorRim(0.25, 0.064, 0.025, 0.007, 0.013, 0).applyMatrix4(MIRROR), C.foam);
   bin.add(pipe([[0, 1.29, 0.135], [0, 1.355, 0.15]], 0.011, 2), C.foam);
+  const place = MIRROR.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0085));
+  return mirror({ wide: 0.245, tall: 0.059, corner: 0.0225, place, aim: [0, -0.04, -1], view: 43, clear: 1, drop: 0.1 });
 }
 
-function mirrorGlass(w: number, h: number, place: THREE.Matrix4): THREE.BufferGeometry {
-  return sheet(12, 6, (u, v) => {
-    const x = u * 2 - 1, y = 1 - v * 2;
-    return [x * w / 2 * (1 - 0.1 * y ** 4), y * h / 2 * (1 - 0.22 * x ** 6), 0.008];
-  }).applyMatrix4(place);
+/** The housing belongs to the imported body, whose flat back takes a deep rim with the glass loose in it. */
+function addDoorMirror(bin: CabinBin, s: number): Mirror {
+  const housing = facing([s * 0.9, 1.012, 0.35], -s * 0.464);
+  bin.add(mirrorRim(0.172, 0.086, 0.024, 0.013, 0.02).applyMatrix4(housing), C.foam);
+  bin.add(pad(0.176, 0.09, 0.004, 0.024, 0.001).applyMatrix4(housing), C.deep);
+  // The driver has turned the glass inside its housing, so it stands closer to the rim on the side of the car.
+  const place = housing.multiply(new THREE.Matrix4().makeRotationY(-s * 0.06).setPosition(0, 0, 0.0085));
+  return mirror({ wide: 0.165, tall: 0.079, corner: 0.021, place, aim: [s * 0.14, -0.05, -1], view: 34, outside: true });
 }
 
 /** Wish ribbons tied to the mirror, as in half the cars of the country. They hang from the origin. */
@@ -298,7 +305,7 @@ export function buildBavarianCabin(): Cabin {
     addSeat(bin, s * SEAT_X);
   }
   addFloor(bin);
-  addMirror(bin);
+  const mirrors = [addMirror(bin), ...SIDES.map(s => addDoorMirror(bin, s))];
   const place = facing([SEAT_X, 0.918, 0.478], 0, 0.27);
   root.add(solid(bin, material));
 
@@ -314,26 +321,21 @@ export function buildBavarianCabin(): Cabin {
   const charm = new THREE.Group();
   charm.position.set(0, 1.236, 0.118);
   charm.add(ribbons(material));
-  const mirrors = [
-    { view: art.inside, glass: mirrorGlass(0.246, 0.062, MIRROR) },
-    { view: art.outside, glass: mirrorGlass(0.158, 0.084, facing([0.9, 1.018, 0.35], -0.464, 0)) },
-  ];
   const screen = windscreen(), gauge = pod();
   gauge.root.applyMatrix4(POD);
-  root.add(...mirrors.map(({ view, glass }) => new THREE.Mesh(glass, view.material)), openDeck(0.755, 0.72, 0.9, -1.2), column, panel.root, gauge.root, charm, ...screen.meshes);
+  root.add(...mirrors.flatMap(({ glass, camera }) => [glass, camera]), openDeck(0.755, 0.72, 0.9, -1.2), column, panel.root, gauge.root, charm, ...screen.meshes);
   // Meshes only: the order of a Group outranks the order of every mesh outside it.
   root.traverse(part => { if (part instanceof THREE.Mesh && part.renderOrder === 0) part.renderOrder = CABIN_ORDER; });
 
   const swing = new THREE.Vector2();
   return {
-    root, eye: new THREE.Vector3(SEAT_X, 1.175, -0.27), dress: art.dress,
+    root, eye: new THREE.Vector3(SEAT_X, 1.175, -0.27), mirrors, dress: art.dress,
     update: frame => {
       const { dt, steer, side, push } = frame;
       wheel.rotation.z += (steer * 4.2 - wheel.rotation.z) * (1 - Math.exp(-14 * dt));
       panel.show(frame);
       gauge.show(frame);
       screen.show(frame);
-      for (const { view } of mirrors) view.show(frame);
       const step = Math.min(dt, 0.05), hang = charm.rotation;
       swing.x += (3 * side - 60 * hang.z - 3.4 * swing.x) * step;
       swing.y += (-3 * push - 60 * hang.x - 3.4 * swing.y) * step;

@@ -5,10 +5,12 @@ import type { Vehicle } from '../../models/vehicle';
 import { dashInView, dashReadings, engineDial } from '../powertrain.service';
 import { cabinView, SHELL_ORDER, type Cabin } from '../vehicles/cockpit/cabin-kit';
 import { cabinOf } from '../vehicles/cockpit/cabins';
+import { GLASS_LAYER } from '../vehicles/cockpit/mirror';
 import { sceneInk } from './anime-light';
 import { CabinSurroundings } from './cabin-surroundings';
 import { HoodCamera, HoodCar } from './hood-camera';
 import type { IncomingHeadlights } from './incoming-headlights';
+import { RearView } from './rear-view';
 import type { SirenLight } from './siren-light';
 
 export type CockpitCar = HoodCar & Partial<Pick<Vehicle, 'type' | 'steer' | 'color'>>;
@@ -16,8 +18,6 @@ export type CockpitCar = HoodCar & Partial<Pick<Vehicle, 'type' | 'steer' | 'col
 const DOWN = 0.05;
 /** Hardest push the loose parts feel, so a crash or a teleport does not throw them (m/s²). */
 const PUSH_MAX = 14;
-/** The cameras only draw layer 0. Hiding the glass by layer leaves the car's shadow hull as it was. */
-const GLASS_LAYER = 1;
 /** The cabin rattles around a still eye: metres and radians for each unit of shake. */
 const RATTLE = 0.0055, RATTLE_TURN = 0.006, SHAKE_MAX = 1.6;
 
@@ -31,6 +31,7 @@ export class CockpitCamera extends HoodCamera {
   private vz = 0;
   private rattle = 0;
   private readonly around = new CabinSurroundings();
+  readonly rear = new RearView();
 
   get inside(): boolean {
     return !!this.cabin;
@@ -49,13 +50,14 @@ export class CockpitCamera extends HoodCamera {
     for (const part of this.shell) part.renderOrder = 0;
     this.shell = [];
     this.cabin = this.glass = undefined;
+    this.rear.clear();
     this.around.reset();
     dashInView.set(false);
   }
 
-  /** Reads the cars behind and the lamps outside once they stand where this frame draws them. */
-  look(scene: Scene, focus: Vector3, dt: number, traffic?: readonly Vehicle[], police?: readonly Vehicle[], sirens?: SirenLight, incoming?: IncomingHeadlights): void {
-    if (this.cabin) this.around.look(this.cabin.root.matrixWorld, scene, focus, dt, traffic, police, sirens, incoming);
+  /** Reads the lamps outside once they stand where this frame draws them. */
+  look(scene: Scene, focus: Vector3, dt: number, sirens?: SirenLight, incoming?: IncomingHeadlights): void {
+    if (this.cabin) this.around.look(this.cabin.root.matrixWorld, scene, focus, dt, sirens, incoming);
   }
 
   override follow(car: CockpitCar, vx: number, vz: number, dt: number, nitro: boolean, shaking = 0): void {
@@ -79,9 +81,9 @@ export class CockpitCamera extends HoodCamera {
     cabin.update({
       dt, steer: car.steer ?? 0, kmh: Math.hypot(vx, vz) * CONFIG.MS_TO_KMH, ...engineDial,
       side: clamp(ax * cos - az * sin, -PUSH_MAX, PUSH_MAX), push: clamp(ax * sin + az * cos, -PUSH_MAX, PUSH_MAX),
-      heading: Math.atan2(sin, cos), night: sceneInk.inkNight.value, sunset: sceneInk.inkLowSun.value,
-      ...dashReadings, place: this.around.place, behind: this.around.behind,
+      night: sceneInk.inkNight.value, ...dashReadings,
     });
+    this.rear.aim(cabin, this);
     this.shake(cabin, this.still.matches ? 0 : Math.min(shaking, SHAKE_MAX), dt);
   }
 

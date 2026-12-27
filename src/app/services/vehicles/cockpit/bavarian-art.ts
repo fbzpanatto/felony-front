@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { BAVARIAN_SPECIAL } from '../../../models/vehicle-paints';
 import { SHEET, type Rect } from './cabin-kit';
 import { type Brush, CHALK, LIME, NIGHT, RED, dice, lettering, mark, painted, repaint, shape, slashes, strokes } from './cabin-paint';
-import { type Mirror, type MirrorView, mirror, rearRoad } from './mirror';
 
 /** Where each picture sits on the painted sheet. */
 export const ART = {
@@ -210,44 +209,8 @@ function roof(c: Brush, tone: Coat, w: number, h: number): void {
   }
 }
 
-/** Inside mirror: rear window frame, roll cage and wing over the road behind. */
-function rearWindow(c: Brush): void {
-  const w = 512, h = 128;
-  // The wing sits low, so it never hides the light bar of a patrol.
-  shape(c, '#101727', [[104, 90], [408, 90], [416, 99], [96, 99]]);
-  for (const s of [-1, 1]) shape(c, '#101727', [[256 + s * 84, 96], [256 + s * 94, 96], [256 + s * 98, 114], [256 + s * 86, 114]]);
-  c.fillStyle = '#131b2d';
-  c.beginPath();
-  c.rect(0, 0, w, h);
-  c.moveTo(108, 14);
-  c.quadraticCurveTo(256, 4, 404, 14);
-  c.lineTo(462, 104);
-  c.quadraticCurveTo(256, 118, 50, 104);
-  c.closePath();
-  c.fill('evenodd');
-  c.strokeStyle = '#c9d3e4';
-  c.lineWidth = 9;
-  for (const s of [-1, 1]) {
-    c.beginPath();
-    c.moveTo(256 + s * 216, h);
-    c.lineTo(256 + s * 176, 6);
-    c.stroke();
-  }
-}
-
-/** Door mirror: the car's own flank on the inner side. */
-function flank(c: Brush, tone: Coat): void {
-  const w = 512, h = 128;
-  shape(c, tone.base, [[w, 34], [424, 58], [404, 82], [418, h], [w, h]]);
-  if (tone.slash) shape(c, tone.slash, [[w, 74], [440, 88], [428, 104], [w, 100]]);
-  shape(c, NIGHT, [[w, 14], [436, 48], [424, 58], [w, 34]]);
-}
-
-const INSIDE: MirrorView = { centre: 0.5, horizon: 0.58, wide: 1.07, tall: 4.3, x: 0, share: 0.42 };
-const OUTSIDE: MirrorView = { centre: 0.62, horizon: 0.61, wide: 1.3, tall: 2.45, x: 0.9, share: 0.3 };
-
 /** Every picture of the cabin. `dress` paints the ones that show the car's colour again. */
-export function bavarianArt(): { sheet: THREE.CanvasTexture; inside: Mirror; outside: Mirror; dress(color: number): void } {
+export function bavarianArt(): { sheet: THREE.CanvasTexture; dress(color: number): void } {
   let worn = BAVARIAN_SPECIAL;
   const cabin = (c: Brush): void => {
     const tone = coat(worn);
@@ -262,15 +225,12 @@ export function bavarianArt(): { sheet: THREE.CanvasTexture; inside: Mirror; out
     framed(c, ART.body, (w, h) => { c.fillStyle = tone.base; c.fillRect(0, 0, w, h); });
   };
   const sheet = painted(...SHEET, cabin);
-  const inside = mirror(c => rearRoad(c, [170, 342], [-40, 552]), rearWindow, INSIDE);
-  const outside = mirror(c => rearRoad(c, [226, 366], [-60, 520], 78), c => flank(c, coat(worn)), OUTSIDE);
   return {
-    sheet, inside, outside,
+    sheet,
     dress: color => {
       if (color === worn) return;
       worn = color;
       repaint(sheet, cabin);
-      outside.repaint();
     },
   };
 }

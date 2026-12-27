@@ -210,7 +210,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.shadowViewMoved = false;
     const drawStart = perfBegin();
     const pixelArt = this.post.enabled && this.post.pixelArt();
-    this.chunkViewCull.hide(this.scene, this.activeCamera, this.chaseView ? undefined : this.camFocus, pixelArt, anime);
+    this.chunkViewCull.hide(this.scene, this.activeCamera, this.chaseView ? undefined : this.camFocus, pixelArt, anime, this.camHood?.rear.views);
     try {
       const focus = vehicle?.mesh.position ?? this.camFocus;
       const distance = !vehicle && subject ? subject.mesh.position.distanceToSquared(focus) : 0;
@@ -218,7 +218,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       this.reflections.focus.copy(focus);
       this.reflections.service.update(services, focus);
       this.reflections.siren.update(police, focus, this.scene);
-      this.camHood?.look(this.scene, focus, dt, traffic, police, this.reflections.siren, incoming);
+      this.camHood?.look(this.scene, focus, dt, this.reflections.siren, incoming);
       if (subject) maskWheels(subject.wheels);
       this.contact.begin(this.scene);
       this.contact.add(subject, distance);
@@ -232,7 +232,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       this.trafficEffects(police, vehicle, pixelArt, anime);
       this.contact.submit();
       this.lampHalo.submit(this.scene);
-      this.post.render(dt);
+      this.post.render(dt, this.camHood?.rear.job(this.renderer, this.scene, this.chunkViewCull));
     } finally {
       if (anime) this.sun.intensity = this._daylight.sunPower;
       this.pixelWheels.restore();
@@ -251,7 +251,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       if (!mesh?.visible || mesh.parent !== this.scene || mesh === player?.mesh || !car.body?.visible) continue;
       const p = mesh.position;
       const distance = p.distanceToSquared(focus);
-      if (distance >= 64 ** 2 || !this.batchCull.inView(p.x, p.y, p.z, car.spec.len)) continue;
+      if (distance >= 64 ** 2 || !(this.batchCull.inView(p.x, p.y, p.z, car.spec.len) || this.camHood?.rear.sees(p, car.spec.len))) continue;
       maskWheels(car.wheels);
       if (distance < 42 ** 2) {
         this.contact.add(car, distance);

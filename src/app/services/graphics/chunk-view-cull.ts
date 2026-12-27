@@ -2,13 +2,21 @@ import * as THREE from 'three';
 import { STATIC_SHADOW } from './shadow-cache';
 
 type ViewUpdate = (camera: THREE.Camera, frustum: THREE.Frustum, offset: THREE.Vector3, focus: THREE.Vector3 | undefined, frame: number, scene: THREE.Scene, view: ChunkViewCull) => void;
-type ViewEnd = (camera: THREE.Camera, frustum: THREE.Frustum, anime: boolean) => void;
+type ViewEnd = (camera: THREE.Camera, frustum: Sight, anime: boolean) => void;
 const completed = new WeakMap<THREE.Scene, Set<ViewEnd>>();
+const tiny = new WeakMap<THREE.Scene, Set<THREE.Object3D>>();
 
 export function afterChunkViews(scene: THREE.Scene, callback: ViewEnd) {
   const callbacks = completed.get(scene) ?? new Set<ViewEnd>();
   callbacks.add(callback);
   completed.set(scene, callbacks);
+}
+
+/** For parts too small to tell apart in a mirror. */
+export function skipInMirrors(scene: THREE.Scene, part: THREE.Object3D): void {
+  const parts = tiny.get(scene) ?? new Set<THREE.Object3D>();
+  parts.add(part);
+  tiny.set(scene, parts);
 }
 
 const updates = new WeakMap<THREE.Object3D, ViewUpdate[]>();
@@ -44,7 +52,26 @@ export function refreshTileViews(root: THREE.Group) {
 export const VIEW_MARGIN = 8;
 
 const _vp = new THREE.Matrix4();
-const _frustum = new THREE.Frustum();
+
+/** The main view plus what the mirrors see, so one round of updates fills the instance lists for both. */
+export class Sight extends THREE.Frustum {
+  behind: readonly THREE.Frustum[] = [];
+
+  override intersectsBox(box: THREE.Box3): boolean {
+    if (super.intersectsBox(box)) return true;
+    for (const view of this.behind) if (view.intersectsBox(box)) return true;
+    return false;
+  }
+
+  override intersectsSphere(sphere: THREE.Sphere): boolean {
+    if (super.intersectsSphere(sphere)) return true;
+    for (const view of this.behind) if (view.intersectsSphere(sphere)) return true;
+    return false;
+  }
+}
+
+const ALONE: readonly THREE.Frustum[] = [];
+const _frustum = new Sight();
 
 /**
  * Hides static roots (city chunks) whose bounds miss the camera, for the main pass only:
@@ -83,13 +110,14 @@ export class ChunkViewCull {
   pixelArt = false;
   anime = false;
 
-  hide(scene: THREE.Scene, camera: THREE.Camera, focus?: THREE.Vector3, pixelArt = false, anime = false): void {
+  hide(scene: THREE.Scene, camera: THREE.Camera, focus?: THREE.Vector3, pixelArt = false, anime = false, behind = ALONE): void {
     this.pixelArt = pixelArt;
     this.anime = anime;
     this.frame++;
     camera.updateMatrixWorld();
     _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_vp, camera.coordinateSystem);
+    _frustum.behind = behind;
     for (const root of this.staticRoots(scene)) {
       if (!root.visible) continue;
       const box = this.boundsOf(root);
@@ -105,6 +133,16 @@ export class ChunkViewCull {
       this.hidePart(root);
     }
     completed.get(scene)?.forEach(finish => finish(camera, _frustum, anime));
+  }
+
+  /** Leaves only what one more camera sees of this frame. `show` brings everything back. */
+  narrow(view: THREE.Frustum): void {
+    for (const root of this.roots) {
+      if (!root.visible) continue;
+      const box = this.boundsOf(root);
+      if (!box.isEmpty() && !view.intersectsBox(box)) this.hidePart(root);
+    }
+    if (this.scene) tiny.get(this.scene)?.forEach(part => this.hidePart(part));
   }
 
   hidePart(part: THREE.Object3D): void {

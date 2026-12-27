@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ChunkViewCull, mountStaticTile } from './chunk-view-cull';
+import { ChunkViewCull, mountStaticTile, skipInMirrors } from './chunk-view-cull';
 import { STATIC_SHADOW } from './shadow-cache';
 
 function chunkAt(x: number): THREE.Group {
@@ -25,6 +25,24 @@ describe('ChunkViewCull', () => {
     scene.updateMatrixWorld(true);
     return { scene, near, far, dynamic };
   }
+
+  it('keeps what a mirror sees, then leaves only that for its picture', () => {
+    const { scene, near, far, dynamic } = setup(), cull = new ChunkViewCull(), back = camera.clone();
+    back.position.x = 500;
+    back.updateMatrixWorld();
+    const mirror = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(back.projectionMatrix, back.matrixWorldInverse));
+    const shown = () => [near, far, dynamic].map(part => part.visible);
+    skipInMirrors(scene, dynamic);
+    cull.hide(scene, camera, undefined, false, false, [mirror]);
+    expect(shown()).toEqual([true, true, true]);
+    cull.narrow(mirror);
+    expect(shown()).toEqual([false, true, false]);
+    cull.show();
+    expect(shown()).toEqual([true, true, true]);
+    cull.hide(scene, camera);
+    expect(shown()).toEqual([true, false, true]);
+    cull.show();
+  });
 
   it('updates fixed tiles on mount and forced rebases, including hidden shadow casters and raycasts', () => {
     const scene = new THREE.Scene();
