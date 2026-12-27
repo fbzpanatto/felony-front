@@ -2,14 +2,14 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal, HostListe
 import { AudioService } from '../../services/audio.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { GameStateService } from '../../services/game-state.service';
-import { QualityLevel } from '../../models/types';
+import type { QualityChoice } from '../../services/game/auto-quality';
 import { CONTROL_DEFAULTS, CONTROL_LABELS, ControlAction, ControlsService, keyLabel, mouseLabel, padLabel } from '../../services/game/controls.service';
 import { gamepad } from '../../services/game/gamepad';
 import { mouseButtons } from '../../services/game/mouse-buttons';
 import { MOUSE_DEAD_ZONES, MOUSE_RANGES } from '../../services/game/mouse-steering';
 
 interface QualityOption {
-  level: QualityLevel;
+  level: QualityChoice;
   name: string;
   desc: string;
 }
@@ -64,15 +64,18 @@ export class SettingsComponent implements OnDestroy {
   private readonly gameLoop = inject(GameLoopService);
 
   public readonly qualityOptions: readonly QualityOption[] = [
+    { level: 'auto', name: 'AUTOMÁTICA', desc: 'O jogo usa o melhor visual que roda liso na sua máquina' },
     { level: 'low', name: 'BAIXA', desc: 'Máxima performance' },
     { level: 'medium', name: 'MÉDIA', desc: 'Equilíbrio entre visual e FPS' },
     { level: 'high', name: 'ALTA', desc: 'Melhores gráficos' },
   ];
 
   /** `gameState.quality` é publicado em caixa alta — é o que o streaming da cidade lê. */
-  public readonly currentQuality = computed(() => this.gameState.quality().toLowerCase() as QualityLevel);
+  private readonly level = computed(() => this.gameState.quality().toLowerCase());
+  public readonly currentQuality = computed(() => this.gameState.qualityAuto() ? 'auto' : this.level());
+  public readonly autoLevel = computed(() => this.qualityOptions.find(opt => opt.level === this.level())?.name.toLowerCase());
 
-  public setQuality(level: QualityLevel): void {
+  public setQuality(level: QualityChoice): void {
     this.gameLoop.setQualityLevel(level);
   }
 

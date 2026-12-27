@@ -171,6 +171,7 @@ export class GameLoopService extends GameSession {
       this.city.town?.passengers?.hide();
       this.pedestrians.hide();
       challenge.frame(dt, this.sky.challengeLight());
+      if (challenge.screen() === 'drive') this.quality.track(dt, false);
       perfFrameEnd(this.graphics.renderInfo);
       return;
     }
@@ -218,7 +219,7 @@ export class GameLoopService extends GameSession {
       this.foot.tickAbandoned(dt);
       this.hud.tickMinimap(dt);
 
-      this.quality.track(dt, this.elapsed);
+      if (!this.clock.paused) this.quality.track(dt, this.state === 'MENU' || this.heat === 0);
       const _pg = perfBegin();
       this.foot.updateJackingBar();
       this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(),

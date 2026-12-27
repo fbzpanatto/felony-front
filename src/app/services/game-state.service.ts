@@ -215,6 +215,7 @@ export class GameStateService {
   }
 
   public quality = signal('HIGH');
+  public qualityAuto = signal(false);
   
   public isGameOver = signal(false);
   public gameOverReason = signal('');

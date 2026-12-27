@@ -20,7 +20,7 @@ import { VehicleCollisions } from './vehicle-collisions';
 import { OnFoot } from './on-foot';
 import { ServiceZones } from './zones';
 import { LoopClock } from './loop-clock';
-import { AutoQuality, QUALITY_LEVELS } from './auto-quality';
+import { AutoQuality, type QualityChoice } from './auto-quality';
 import { SkyClock } from './sky-clock';
 import { PlayerDriving, DriveInput } from './player-driving';
 import { ridePlaceRoad, setPlaceRoad } from './place-support';
@@ -49,7 +49,7 @@ import { RunService } from '../run.service';
 import { PlayerSyncService } from '../player-sync.service';
 import { PlayerApiService } from '../api/player-api.service';
 import { Vehicle, realTopSpeed } from '../../models/vehicle';
-import { QualityLevel, VehicleType } from '../../models/types';
+import { VehicleType } from '../../models/types';
 import { ApiRunTickResponse } from '../api/api.types';
 import { alignTrailer, canCouple, coupleTrailer, uncoupleTrailer } from '../traffic/trailer';
 
@@ -172,12 +172,11 @@ export abstract class LoopRuntime {
   }
 
   /**
-   * Qualidade gráfica escolhida nas Configurações da tela inicial. Passa pelo
-   * `AutoQuality` de propósito: é o mesmo caminho dos atalhos 1/2/3, então a
-   * escolha desliga o auto-ajuste e fica salva para a próxima sessão.
+   * Qualidade gráfica escolhida nas Configurações: um nível fixo desliga o
+   * ajuste automático e fica salvo; `auto` devolve a escolha ao jogo.
    */
-  public setQualityLevel(level: QualityLevel): void {
-    this.quality.setLevel(QUALITY_LEVELS.indexOf(level), level);
+  public setQualityLevel(choice: QualityChoice): void {
+    this.quality.choose(choice);
   }
 
   protected readonly challenges = inject(ChallengeService);

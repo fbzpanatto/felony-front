@@ -57,10 +57,11 @@
           @for (opt of qualityOptions; track opt.level) {
             <button class="quality-option"
                     [class.active]="currentQuality() === opt.level"
+                    [class.wide]="opt.level === 'auto'"
                     [attr.aria-pressed]="currentQuality() === opt.level"
                     (click)="setQuality(opt.level)">
               <span class="q-name">{{ opt.name }}</span>
-              <span class="q-desc">{{ opt.desc }}</span>
+              <span class="q-desc">{{ opt.desc }}{{ opt.level === 'auto' && currentQuality() === 'auto' ? ' · agora: ' + autoLevel() : '' }}</span>
             </button>
           }
         </div>
