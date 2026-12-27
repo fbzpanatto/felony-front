@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { DriveCamera } from './drive-camera';
 import { MOUSE_DEFAULT, type MousePreference } from './mouse-steering';
@@ -39,6 +39,9 @@ export const PAD_DEFAULTS: Readonly<Record<PadKind, ButtonLayout>> = {
   nintendo: { ...STANDARD_PAD, 4: 'handbrake', 5: 'nitro', 6: 'gearDown', 7: 'gearUp' },
 };
 
+// With the mouse as the wheel, its buttons are the pedals.
+const STEER_BUTTONS: ButtonLayout = { 0: 'throttle', 2: 'brake' };
+
 // Keys owned by features that read the raw key and cannot be remapped.
 const RESERVED = new Set(['Escape', 'Tab', 'Digit0', 'Minus', 'Equal', 'KeyO',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftRight']);
@@ -49,6 +52,7 @@ const DEFAULT_CODES = new Set(Object.values(CONTROL_DEFAULTS));
 const BINDINGS_KEY = 'game_controls';
 const PAD_KEY = 'game_pad_buttons';
 const MOUSE_KEY = 'game_mouse_buttons';
+const STEER_MOUSE_KEY = 'game_mouse_buttons_steering';
 const PAD_BUTTON_COUNT = 17;
 const MOUSE_NAMES = ['Esquerdo', 'Meio (roda)', 'Direito', 'Lateral de trás', 'Lateral da frente'];
 
@@ -58,11 +62,11 @@ function validLayout(layout: unknown, count: number): ButtonLayout | undefined {
     Number(button) >= 0 && Number(button) < count && ACTIONS.includes(action as ControlAction)));
 }
 
-function loadMouse(): ButtonLayout {
+function loadMouse(key: string): ButtonLayout | undefined {
   try {
-    return validLayout(JSON.parse(localStorage.getItem(MOUSE_KEY) ?? 'null'), MOUSE_NAMES.length) ?? {};
+    return validLayout(JSON.parse(localStorage.getItem(key) ?? 'null'), MOUSE_NAMES.length);
   } catch {
-    return {};
+    return undefined;
   }
 }
 
@@ -113,7 +117,10 @@ export class ControlsService {
   readonly bindings = signal<Readonly<Record<ControlAction, string>>>(loadBindings());
   private physical = this.lookup();
   readonly padLayouts = signal(loadPad());
-  readonly mouseLayout = signal(loadMouse());
+  private readonly plainButtons = signal(loadMouse(MOUSE_KEY) ?? {});
+  private readonly steerButtons = signal(loadMouse(STEER_MOUSE_KEY));
+  /** Buttons shown and remapped in settings: the mouse as the wheel has its own set. */
+  readonly mouseLayout = computed(() => this.mouseButtons(this.mouse().enabled));
   /** Kind of the pad in use, so settings show and remap the right layout. */
   readonly padKind = signal<PadKind>('standard');
 
@@ -131,6 +138,11 @@ export class ControlsService {
     const next = assign(this.padLayouts()[kind], action, button);
     this.savePad({ ...this.padLayouts(), [kind]: next });
     return owner && !Object.values(next).includes(owner) ? owner : undefined;
+  }
+
+  mouseButtons(steering: boolean): ButtonLayout {
+    const plain = this.plainButtons();
+    return steering ? this.steerButtons() ?? { ...plain, ...STEER_BUTTONS } : plain;
   }
 
   /** The button an action already has clears it, giving the button back to the camera. */
@@ -169,11 +181,14 @@ export class ControlsService {
     this.save({ ...CONTROL_DEFAULTS });
     this.savePad({ ...PAD_DEFAULTS });
     this.saveMouse({});
+    this.steerButtons.set(undefined);
+    try { localStorage.removeItem(STEER_MOUSE_KEY); } catch {}
   }
 
   private saveMouse(next: ButtonLayout): void {
-    this.mouseLayout.set(next);
-    try { localStorage.setItem(MOUSE_KEY, JSON.stringify(next)); } catch {}
+    const steering = this.mouse().enabled;
+    (steering ? this.steerButtons : this.plainButtons).set(next);
+    try { localStorage.setItem(steering ? STEER_MOUSE_KEY : MOUSE_KEY, JSON.stringify(next)); } catch {}
   }
 
   private savePad(next: Record<PadKind, ButtonLayout>): void {

@@ -15,6 +15,7 @@ import { ControlsService } from './controls.service';
 import { gamepad } from './gamepad';
 import { sendKey } from './gamepad-menu';
 import { mouseButtons } from './mouse-buttons';
+import { mouseSteering } from './mouse-steering';
 
 declare const FELONY_DEV_SERVE: boolean;
 const SHOW_KEYS = typeof FELONY_DEV_SERVE !== 'undefined' && FELONY_DEV_SERVE;
@@ -77,7 +78,7 @@ export class KeyBindings {
     if (win) mouseButtons.install(win, {
       key: sendKey,
       bindings: () => this.controls.bindings(),
-      buttons: () => this.controls.mouseLayout(),
+      buttons: () => this.controls.mouseButtons(!!mouseSteering.preference()),
       used: () => gamepad.keyboardUsed(),
     });
     win?.addEventListener('keydown', (e) => this.onKeyDown(e));

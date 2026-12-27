@@ -1,8 +1,9 @@
 import { ControlsService } from './controls.service';
 
 describe('ControlsService', () => {
-  beforeEach(() => localStorage.removeItem('game_controls'));
-  afterEach(() => localStorage.removeItem('game_controls'));
+  const clear = () => ['game_controls', 'game_mouse_buttons', 'game_mouse_buttons_steering'].forEach(key => localStorage.removeItem(key));
+  beforeEach(clear);
+  afterEach(clear);
 
   it('refuses keys the browser takes while driving', () => {
     const controls = new ControlsService();
@@ -21,6 +22,23 @@ describe('ControlsService', () => {
     expect(controls.mouseLayout()).toEqual({});
     expect(controls.rebindPad('camera', 0, 'standard')).toBe('handbrake');
     expect(controls.rebindPad('nitro', 7, 'standard')).toBeUndefined();
+  });
+
+  it('gives the steering mouse its own pedals and leaves the normal buttons and the gear keys alone', () => {
+    const controls = new ControlsService();
+    controls.rebindMouse('horn', 0);
+    controls.rebindMouse('nitro', 3);
+    controls.setMouse({ enabled: true });
+    expect(controls.mouseLayout()).toEqual({ 0: 'throttle', 2: 'brake', 3: 'nitro' });
+    expect([controls.bindings().gearUp, controls.bindings().gearDown]).toEqual(['KeyX', 'KeyZ']);
+    controls.rebindMouse('throttle', 0);
+    const reloaded = new ControlsService();
+    expect(reloaded.mouseLayout()).toEqual({ 0: 'horn', 3: 'nitro' });
+    reloaded.setMouse({ enabled: true });
+    expect(reloaded.mouseLayout()).toEqual({ 2: 'brake', 3: 'nitro' });
+    reloaded.resetDefaults();
+    reloaded.setMouse({ enabled: true });
+    expect(reloaded.mouseLayout()).toEqual({ 0: 'throttle', 2: 'brake' });
   });
 
   it('swaps a rebound key and frees the old default', () => {
