@@ -67,7 +67,7 @@ describe('Campos distant relief', () => {
     expect(mesh.castShadow).toBeFalse();
   });
 
-  it('draws beyond the chase camera without moving its clip plane or reuploading a fixed view', () => {
+  it('draws beyond the chase camera without moving its clip plane or reuploading a fixed view, and shows in the mirrors', () => {
     const scene = new T.Scene();
     scene.position.set(-CAMPOS_TOP.x,0,-CAMPOS_TOP.z);
     const mesh = townRelief(hillside(),scene);
@@ -82,14 +82,25 @@ describe('Campos distant relief', () => {
     expect(count).toBeLessThan(geo.index!.count);
     const index = geo.index!;
     const pos = geo.getAttribute('position');
-    const xs = Array.from(index.array.slice(0,count), n => pos.getX(n));
-    expect(Math.max(...xs)).toBeGreaterThan(1000);
-    expect(Math.max(...xs)).toBeLessThan(2500);
+    const reach = () => Math.max(...Array.from(index.array.slice(0,geo.drawRange.count), n => pos.getX(n)));
+    expect(reach()).toBeGreaterThan(1000);
+    expect(reach()).toBeLessThan(2500);
     const version = index.version;
     view.show();
     view.hide(scene,camera);
     expect(camera.far).toBe(220);
     expect(index.version).toBe(version);
+    view.show();
+    camera.lookAt(-800,CAMPOS_TOP.y,0);
+    view.hide(scene,camera);
+    expect(reach()).toBeLessThan(300);
+    view.show();
+    const mirror = new ThirdPersonCamera(16/9);
+    mirror.position.copy(camera.position);
+    mirror.lookAt(800,CAMPOS_TOP.y,0);
+    mirror.updateMatrixWorld();
+    view.hide(scene,camera,undefined,false,false,[new T.Frustum().setFromProjectionMatrix(mirror.projectionMatrix.clone().multiply(mirror.matrixWorldInverse))]);
+    expect(reach()).toBeGreaterThan(1000);
     view.show();
     view.hide(scene,new T.OrthographicCamera());
     expect(mesh.visible).toBeFalse();

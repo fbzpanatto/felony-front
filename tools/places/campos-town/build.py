@@ -22,6 +22,7 @@ from vidal_access import agripino_bend, vidal_crossing, vidal_frontage, yamaguch
 from through_streets import adhemar_access, irineu_junction
 from street_links import street_links
 from street_profile import junction_limits, smooth_deck
+from leftovers import tidy
 from neighborhood import monte_rosa, neighborhood_crossings
 from network import APPROACH, JOIN, PERIMETER, PORTAL, Edge, Point, inside, select
 
@@ -255,8 +256,6 @@ def main() -> None:
     seam = min(xyz) - 1
     sampled = neighborhood_crossings(sampled, xyz)
     monte_rosa(sampled, xyz)
-    tiles = terrain(dem, partition(sampled, xyz, skip, seam))
-    sampled = [e for e in sampled if e.way not in skip]
     fields = ('name', 'ref', 'highway', 'surface', 'bridge', 'tunnel', 'layer', 'junction', 'maxspeed')
     streets = {}
     for wid, _, _, one_way in edges:
@@ -268,6 +267,10 @@ def main() -> None:
         tags = ways[wid]['tags']
         streets[wid] = {k: tags[k] for k in fields if k in tags}
         streets[wid].update(oneWay=one_way, lanes=1 if one_way else 2, inferredLanes='lanes' not in tags)
+    sampled = tidy([e for e in sampled if e.way not in skip], xyz, streets)
+    used = {e.way for e in sampled}
+    streets = {wid: street for wid, street in streets.items() if wid in used}
+    tiles = terrain(dem, partition(sampled, xyz, set(), seam))
     girardi_frontage(tiles, tile)
     vidal_frontage(tiles, tile)
     place_terraces(tiles, streets, ways, points, barriers, tile, terrain_profile)

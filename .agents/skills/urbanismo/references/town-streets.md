@@ -21,6 +21,25 @@ Lessons from the Campos do Jordão and São Paulo packs. Code paths point at `to
 - In the playable world, use the shared mountain pavement geometry and derive rail collision and wheel support from its cross sections. A road painted onto terrain is only a survey preview. Check both ends and the midpoint of each rail for interference with another street. Keep the highway portal open and route streets through the town.
 - For Campos vegetation, use the DEM to vary the mix of open high ground, mixed woodland and araucarias. Treat the distribution as an artistic approximation. Reuse pilot trunk and leaf meshes, replace existing tree slots and compare triangles and draw calls per sector against the original placement. See `town-forest.ts` and `tools/places/campos-town/check-forest.cjs`.
 
+## Leftovers of the survey at game width
+
+A survey centerline looks clean on its own. Once every street has its playable width, short pieces of it turn into defects that the driver reads as mistakes. Clean them in the road graph, before terrain and lots.
+
+- **Shared forks.** Two streets that leave a junction at a shallow angle share one wide slab for tens of metres. Let the straighter one run on alone and move the junction to where the other can leave at an open angle (about 50 degrees). Treat a fork as shared when the pavements overlap for more than 30 m.
+- **Fingers.** A street that runs out and comes back against its own kerb looks like a dead stub. Cut across with one open bend where the legs are still about 27 m apart. Check the height first: a real hillside hairpin has legs at different levels and must stay.
+- **Loops to nowhere.** A short side street that only reaches its own tiny turning loop goes away. Keep a turning bulb at the end of a long street with homes on it. Check the slope before joining it to a neighbor.
+- **Crumb islands.** Collapse a triangle whose island is smaller than about 100 square metres into one junction. When a side is one-way or belongs to a larger crossing, drop the link that repeats a turn instead. To confirm nothing was missed, walk every closed ring of streets in the finished graph and list the ones with no free ground inside at game width. Skip real roundabouts and their splitter islands. A local rule that ignores one-way links passes its own test and still leaves these.
+- **One-way hooks.** Where a link lets a one-way street turn back onto a neighbor beside the main merge, keep only one of the two joints. Dropping the merge and making the link two-way gives a plain T that every vehicle can take. Dropping the link would leave a turn too sharp to drive.
+- **Streets against a widened avenue.** An avenue that grows to four lanes swallows the edge of the street beside it and leaves one crumb of kerb. The spacing rule misses it when it assumes the normal two-lane width. Move the bend of the smaller street aside so the strip between them stays continuous.
+- **Twin streets.** Two two-way streets need about 2.5 m between their pavements for a continuous median. With less, the median breaks into slivers. Push both apart along the whole stretch and ease the shift out over 30 m or more.
+- **Small roundabouts.** A ring under about 10 m of radius has no room for a kerbed island and leaves a bare hole. Grow it to the size of its neighbors.
+- **Folds in height.** Limit the change of slope between samples (5 percent works at 10 m). Smooth plain nodes only, and hold junctions. Drive one wheel along every lane at the real wheel height and compare folds before and after: the center line hides steps that a wheel feels.
+- **Hanging noses.** The two arms of a moved fork part slowly, so a height difference between them leaves the island nose without ground. Keep the arms within 5 percent of the gap between them until they stand 24 m apart.
+
+A cleaner shape can close a turn. A lane curve that spans a junction ignores the kerb, and a curve that crosses the kerb counts as blocked, so traffic never takes that turn and no scanner reports it. After changing junctions, compare the old and new lane graphs by movement (where a vehicle came from and where it went), once with the car radius and once with the bus radius. Compare the size of the connected network a bus can use as well: one closed turn on a main avenue can cut off a whole district while the total count improves. Then drive the opened turns with `heavy-turns.cjs`.
+
+Review the result from above at a fixed scale, one tile picture per case, with the lane axes drawn over the asphalt. The owner spots a pointless shape in such a sheet in seconds, while scanners only report what they were written to find.
+
 ## Roadside earthworks
 
 - Check the back and sides of each terrace against surrounding road decks, even when the survey looks level. Relocate or skip sites where the bank cannot fit. Smooth only the bank, with matching samples across tile boundaries. Compare actual rendered seam vertices and roadside slopes. Keep the original road grades during a terrain-only pass. Use `check-touge.cjs` to protect sustained descents and compare the same bends from both driving and overhead cameras.

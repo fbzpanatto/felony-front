@@ -3,7 +3,9 @@ const path = require('node:path');
 const { buildSync } = require('esbuild');
 const out = path.join(__dirname, 'out');
 fs.mkdirSync(out, { recursive: true });
-const outfile = path.join(out, 'scan-kinks.cjs');
+// SHARD=k/n checks one part of the tiles, so that parts can run at the same time.
+const [shard, shards] = (process.env.SHARD ?? '0/1').split('/').map(Number), part = shards > 1 ? `-${shard}` : '';
+const outfile = path.join(out, `scan-kinks${part}.cjs`);
 buildSync({
   stdin: {
     contents: `
@@ -36,7 +38,7 @@ let joints = 0;
 const inside = (tile, [x, z]) => x >= tile.minX && x < tile.minX + 480 && z >= tile.minZ && z < tile.minZ + 360;
 const heading = s => Math.atan2(s.v[1] - s.u[1], s.v[0] - s.u[0]);
 const turnOf = (p, s) => { let d = heading(s) - heading(p); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d * 180 / Math.PI; };
-for (const tile of tiles) {
+for (const tile of tiles.slice(tiles.length * shard / shards, tiles.length * (shard + 1) / shards)) {
   const road = drain(townRoad(pack, tile, new TownBarriers(), world.route.sections[1], world.grade));
   const next = new Map(), prev = new Map(), all = [];
   const key = ([x, z]) => Math.round(x * 100) + ',' + Math.round(z * 100);
@@ -171,5 +173,5 @@ const kinds = {};
 for (const f of found) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;
 console.log(`joints ${joints}`, JSON.stringify(kinds));
 found.sort((a, b) => b.score - a.score);
-if (process.argv.includes('--json')) fs.writeFileSync(path.join(out, 'kinks.json'), JSON.stringify(found));
+if (process.argv.includes('--json')) fs.writeFileSync(path.join(out, `kinks${part}.json`), JSON.stringify(found));
 for (const k of found.slice(0, Number(process.argv[2] ?? 40))) console.log(JSON.stringify(k));

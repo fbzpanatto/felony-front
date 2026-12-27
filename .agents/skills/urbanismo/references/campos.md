@@ -23,6 +23,21 @@ Paths start at the project root. Town runtime files below live in `src/app/servi
 - Where a dual carriageway meets a wider avenue (Yamaguchi and Tamagushi into Avenida Doutor Januário Miraglia at 506,-494), `alignSplits` in `town-alignment.ts` eases each one-way half out to the avenue edge over 32 m. Without it the south kerb dents in an S and the island nose pinches. It also eases three parallel splits (-782,-1421; 4172,-3643; 4285,-3680) and skips `ENTRANCE_SPLIT`. Police routes pass through the original node via `pack.anchors`. It runs in the `TownPack` constructor, so the server's world build gets the same axes.
 - Debug a specific nose by logging, for each trim attempt, which `bend` exit rejected it. Strip the logging before running `check-world`. A failed radius probe on a narrow fork means the paving reach is too short. It does not mean the cut is wrong.
 
+## Cleaning the road graph
+
+- `leftovers.py` runs last on the sampled roads in `build.py`, before terrain. It calls `twin_streets.py` (reviewed spare links, streets surveyed twice, small rings, medians) and `shared_forks.py`. `street_net.py` holds the graph and the easing of bends, slopes and folds. The reviewed list raises an error when the survey changes, so recheck the junction instead of deleting the entry.
+- A moved junction keeps its survey id. A new junction on a sample needs a positive id, because the validator requires exactly two arms on negative ids.
+- The street manifest is built before the cleaning, since a pair of one-way lanes can become one two-way street. Ways that lose all their edges must leave the manifest.
+- A grass sliver inside a median opening came from the filling strip in `town-road.ts`, which tried only its narrowest width in Campos. It now tries the same widths as São Paulo.
+- The build is deterministic. Before changing it, run it once on a copy and compare with the published pack. Then pickle the roads just before the terrain step and iterate on the graph alone, which takes seconds instead of minutes.
+- `scan-kinks.cjs` and `check-paving.cjs` accept `SHARD=k/n`. Run the parts side by side and compare defects by location, not by count.
+- `keepOffKerb` in `town-arc.ts` bows a junction turn away from the kerb. It touches only turns that crossed it, and only where the network has one ground level (`net.grade`), so São Paulo keeps its own curves.
+- `BUS_FORK` in `leftovers.py` stays where the survey puts it. Moved, it cut the bus line between Comércio and Alameda.
+- Reviewed links and the Júlio Ribeiro bend are named at the top of `twin_streets.py`. Add new one-way cases there.
+- Joining two pieces of a street shifts every lot along it, and a shelter stands on its lot. Galerias moved 28 m onto a slope that is only accepted within 8 m of a line stop, so move the stop first and check the shelter after.
+- Lots follow the streets, and shelters follow the lots. After any street change, compare the standing shelters with `BUS_STOPS` in `bus-line.ts`: a lost shelter leaves a stop without its queue, and a new one stands empty. Check that every stop marked `wide` still has a route at the bus radius.
+- Lane ids are numbered from the pack, so a street change moves the ids in `tools/street-authority/campos.test.cjs`, `payload.contract.ts` and the backend's `street-observations.spec.ts`. The vehicle type comes from the id: pick a new id that gives the type the test needs.
+
 ## Lots, furniture and rendering
 
 - Check `terraces.py`, `town-lots.ts`, `town-houses.ts` and `check-houses.cjs` for road-class exclusions, inaccessible frontages and fallback bias. Preserve anchors, reserve neighboring roads and inspect both sides of divided avenues. Use the optimized GLB catalog and existing instancing, collision, shadow and streaming paths.

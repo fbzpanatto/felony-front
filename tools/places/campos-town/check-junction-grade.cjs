@@ -14,7 +14,7 @@ module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, to
     const tile = pack.tile(i,j);
     const meshes = mount(tile);
     if (i === 0 && j === 0) {
-      const x = -118.28543, z = -146.75652;
+      const x = -79, z = -143.5;
       const ray = new THREE.Raycaster(new THREE.Vector3(x,100,z), new THREE.Vector3(0,-1,0));
       const asphalt = (x,z) => {
         ray.ray.origin.set(x,100,z);
@@ -45,7 +45,7 @@ module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, to
       const curb = () => {
         const samples = [];
         const deck = world.decks.get(tile);
-        for (const [x,z] of [[-209.32664,-157.41379],[-209.54365,-156.90841],[-209.78038,-156.35708]]) {
+        for (const [x,z] of [[-210.02014,-155.79839],[-210.19928,-155.38122],[-210.47388,-154.74168]]) {
           car.pos.set(CAMPOS_TOP.x+x,CAMPOS_TOP.z+z);
           world.support(car);
           const hit = { offset: -Infinity, nx: 0, nz: 0 };
@@ -106,6 +106,8 @@ module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, to
   assert(!pack.manifest.roads[976608477]);
   assert(pack.clearance(1164,-2081,22) > 4, 'Andrade dogleg remains');
   assert(pack.clearance(4059,-795,20) > -5, 'Tight Baumgart apex');
+  assert(pack.clearance(3520,-3429,26) > 20, 'Folded street against its own kerb');
+  assert(pack.clearance(3585,-2498,26) > 5, 'Turning loop to nowhere');
   for (const id of [335537356,335713091,2641611444,2735021134]) {
     for (const arm of pack.connections.get(id)) {
       const forward = arm.a === id;

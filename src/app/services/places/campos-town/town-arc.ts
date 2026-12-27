@@ -32,3 +32,59 @@ export function roundTurn(draft: Draft): void {
   tx.push(bx);
   tz.push(bz);
 }
+
+const KERB_LIMIT_M = 1.2, KERB_ROOM_M = 1.9, STEP_M = 1.5;
+
+/** A turn that cuts a corner over the kerb bows back onto the pavement. */
+export function keepOffKerb(draft: Draft, clearance: (x: number, z: number) => number): void {
+  if (draft.xs.every((x, i) => clearance(x, draft.zs[i]) <= -KERB_LIMIT_M)) return;
+  const { xs, zs } = resample(draft);
+  const last = xs.length-1;
+  const pushX = new Float64Array(last+1), pushZ = new Float64Array(last+1);
+  for (let pass = 0, clear = false; pass < 80 && !clear; pass++) {
+    clear = true;
+    for (let i = 1; i < last; i++) {
+      const x = xs[i]+pushX[i], z = zs[i]+pushZ[i];
+      const gap = clearance(x,z), over = gap+KERB_ROOM_M;
+      if (over < .05) continue;
+      clear = false;
+      const gx = clearance(x+.2,z)-gap, gz = clearance(x,z+.2)-gap, slope = Math.hypot(gx,gz);
+      if (slope < 1e-6) continue;
+      pushX[i] -= over*gx/slope;
+      pushZ[i] -= over*gz/slope;
+    }
+    if (clear) break;
+    for (const push of [pushX,pushZ,pushX,pushZ]) {
+      const before = push.slice();
+      for (let i = 1; i < last; i++) push[i] = (before[i-1]+2*before[i]+before[i+1])/4;
+    }
+  }
+  const tx = [draft.tx[0]], tz = [draft.tz[0]];
+  for (let i = 1; i < last; i++) {
+    xs[i] += pushX[i];
+    zs[i] += pushZ[i];
+  }
+  for (let i = 1; i < last; i++) {
+    const dx = xs[i+1]-xs[i-1], dz = zs[i+1]-zs[i-1], length = Math.hypot(dx,dz) || 1;
+    tx.push(dx/length);
+    tz.push(dz/length);
+  }
+  tx.push(draft.tx.at(-1)!);
+  tz.push(draft.tz.at(-1)!);
+  Object.assign(draft,{ xs, zs, tx, tz });
+}
+
+function resample({ xs, zs }: Draft): { xs: number[]; zs: number[] } {
+  const reach = [0];
+  for (let i = 1; i < xs.length; i++) reach.push(reach[i-1]+Math.hypot(xs[i]-xs[i-1],zs[i]-zs[i-1]));
+  const length = reach.at(-1)!, steps = Math.max(4,Math.ceil(length/STEP_M));
+  const outX: number[] = [], outZ: number[] = [];
+  for (let k = 0, i = 1; k <= steps; k++) {
+    const at = length*k/steps;
+    while (i < xs.length-1 && reach[i] < at) i++;
+    const u = (at-reach[i-1])/(reach[i]-reach[i-1] || 1);
+    outX.push(xs[i-1]+(xs[i]-xs[i-1])*u);
+    outZ.push(zs[i-1]+(zs[i]-zs[i-1])*u);
+  }
+  return { xs: outX, zs: outZ };
+}

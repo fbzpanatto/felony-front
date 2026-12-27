@@ -2,7 +2,7 @@ import { animeTreeCards } from './anime-tree-cards';
 import { registerCampos } from '../../graphics/campos-anime';
 import * as T from 'three';
 import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
-import { afterChunkViews } from '../../graphics/chunk-view-cull';
+import { afterChunkViews, skipInMirrors } from '../../graphics/chunk-view-cull';
 import { RELIEF_RANGE as RANGE, reliefMaterial, reliefProjection, reliefView } from './valley-haze';
 import type { ForestAssets } from './forest-assets';
 import { forestHandoff } from './forest-sector';
@@ -61,7 +61,16 @@ export function townRelief(pack: TownPack, scene: T.Scene) {
   mesh.renderOrder = 9900;
   scene.add(mesh);
 
-  const offset = new T.Vector3(), eye = new T.Vector3(), forward = new T.Vector3();
+  const offset = new T.Vector3(), eye = new T.Vector3();
+  const inView = ({ planes }: T.Frustum, { center, radius }: T.Sphere): boolean => {
+    // The near plane looks straight ahead.
+    const depth = point.subVectors(center, eye).dot(planes[5].normal);
+    if (depth + radius < 105 || depth - radius >= RANGE) return false;
+    point.addVectors(center, offset);
+    // The four side planes apply to both cameras. The chase camera clips the street at 220 m.
+    for (let i = 0; i < 4; i++) if (planes[i].distanceToPoint(point) < -radius) return false;
+    return true;
+  };
   afterChunkViews(scene, (camera, frustum) => {
     mesh.visible = false;
     if (!(camera instanceof T.PerspectiveCamera)) return;
@@ -71,15 +80,9 @@ export function townRelief(pack: TownPack, scene: T.Scene) {
     reliefView.origin.value.copy(offset);
     eye.subVectors(camera.position, offset);
     if (!pack.tile(Math.round(eye.x/W), Math.round(eye.z/D))) return;
-    camera.getWorldDirection(forward);
     let changed = false;
     for (const block of blocks) {
-      const { center, radius } = block.sphere;
-      const depth = point.subVectors(center, eye).dot(forward);
-      let visible = depth + radius >= 105 && depth - radius < RANGE;
-      point.addVectors(center, offset);
-      // The four side planes apply to both cameras. The chase camera clips the street at 220 m.
-      for (let i = 0; visible && i < 4; i++) visible = frustum.planes[i].distanceToPoint(point) >= -radius;
+      const visible = inView(frustum, block.sphere) || frustum.behind.some(view => inView(view, block.sphere));
       if (visible === block.visible) continue;
       block.visible = visible;
       changed = true;
@@ -124,6 +127,7 @@ export function farForest(relief: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, as
       if (anime) ink ??= animeTreeCards({ streetFar: relief.material.uniforms['streetFar'], ...forestHandoff });
       mesh.material = anime ? ink! : material;
     });
+    skipInMirrors(relief.parent, mesh);
   }
   mesh.name = 'Campos · Far forest';
   mesh.frustumCulled = false;

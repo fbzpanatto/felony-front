@@ -1,6 +1,6 @@
 import { measureClearance } from './town-clearance';
 import type { TownNetwork } from './town-network';
-import { roundTurn } from './town-arc';
+import { keepOffKerb, roundTurn } from './town-arc';
 import { APPROACH, junctionPairs, TURN_RADIUS } from './town-junctions';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import { MathUtils } from 'three';
@@ -111,12 +111,13 @@ function lane(road: Approach, id: number, net: TownNetwork): StreetPath {
   return path;
 }
 
-function connect(a: StreetPath, b: StreetPath, id: number, junction: number): StreetPath | null {
+function connect(a: StreetPath, b: StreetPath, id: number, junction: number, net: TownNetwork): StreetPath | null {
   const angle = a.angle.at(-1)!, exit = b.angle[0];
   const draft = hermite('connector', a.edgeId, junction, a.rank, Math.min(a.speedLimit,b.speedLimit),
     a.xs.at(-1)!, a.zs.at(-1)!, Math.sin(angle), Math.cos(angle),
     b.xs[0], b.zs[0], Math.sin(exit), Math.cos(exit));
   roundTurn(draft);
+  if (net.grade) keepOffKerb(draft, (x, z) => net.clearance(x-net.origin.x, z-net.origin.z));
   const path = finish(draft, id, []);
   if (!path) return null;
   path.succ = path.prefer = Int32Array.of(b.id);
@@ -175,7 +176,7 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
       const next: number[] = [];
       for (const target of exits(id)) {
         if (target >= roads.length) continue;
-        const turn = connect(paths[id], paths[target], paths.length, junctions.length);
+        const turn = connect(paths[id], paths[target], paths.length, junctions.length, net);
         // Coincident one-way endpoints cannot carry a zero-length reversal.
         if (!turn && Math.cos(paths[id].angle.at(-1)! - paths[target].angle[0]) < 0) continue;
         if (turn) {

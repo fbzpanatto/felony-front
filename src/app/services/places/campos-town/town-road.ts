@@ -231,7 +231,7 @@ export function* townRoad(pack: TownPack, tile: TownTile, barriers: TownBarriers
       // City avenues run closer together than a kerbed median needs: the strip widens until it reaches the other side.
       // A deck has nothing under a median that a wall cuts short: there the strip narrows until it fits.
       let walled = false;
-      for (const radius of pack.campos ? [narrow] : pack.level > 0 ? [narrow, 1.4, 2.1, 1.1, .8, .51] : [narrow, 1.4, 2.1]) {
+      for (const radius of pack.level > 0 ? [narrow, 1.4, 2.1, 1.1, .8, .51] : [narrow, 1.4, 2.1]) {
         const fill = (s: RoadSection) => {
           const r = side * (s.radius + radius - .18);
           const p = new Vector3(s.p.x + s.tz*r, s.p.y - .035, s.p.z - s.tx*r);
