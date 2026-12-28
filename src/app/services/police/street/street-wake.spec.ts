@@ -23,7 +23,8 @@ describe('the line the player drove', () => {
     const city = { isOnRoad: (x: number) => Math.abs(x) < half, collideBuildings: () => null };
     const walls = new StreetWallSight(city);
     spyOn(walls, 'blocked').and.returnValue(false);
-    const nav = { paths: [], chaseCap: () => 45, railSpeed: () => 45 } as unknown as StreetNavigation;
+    const list: StreetCop[] = [];
+    const nav = { paths: [], list, chaseCap: () => 45, railSpeed: () => 45 } as unknown as StreetNavigation;
     const aim = { x: 0, z: 0 };
     const other = (x: number, z: number, speed: number): Vehicle => {
       const v = new Vehicle('traffic', 'sedan', 0);
@@ -34,7 +35,7 @@ describe('the line the player drove', () => {
       return v;
     };
     const drive = (...neighbors: Vehicle[]): boolean => wake.join(sc, ctx) && wake.drive(sc, ctx, nav, neighbors, walls, city, aim);
-    return { sc, player, ctx, aim, other, drive, walls };
+    return { sc, player, ctx, aim, other, drive, walls, list };
   }
 
   it('is followed at full speed with no lane under it', () => {
@@ -80,6 +81,49 @@ describe('the line the player drove', () => {
       expect(sc.onRail).toBe(bound);
       expect(sc.trackingRoad).toBeFalse();
     }
+  });
+
+  describe('with another cruiser on it', () => {
+    function mate(at: { x: number; z: number; speed: number; aimX: number }) {
+      const run = setup();
+      const other = new StreetCop();
+      other.car = new Vehicle('police', 'interceptor', 0);
+      other.car.pos.set(at.x, at.z);
+      other.car.vel.set(0, at.speed);
+      other.car.speed = at.speed;
+      other.mode = 'chase';
+      other.aimX = at.aimX;
+      other.aimZ = at.z + 20;
+      run.list.push(run.sc, other);
+      return { ...run, joined: run.drive(other.car) };
+    }
+
+    it('keeps off the line the one ahead is moving to', () => {
+      const crossing = mate({ x: 3, z: 6, speed: 25, aimX: 0 }), steady = mate({ x: 3, z: 6, speed: 25, aimX: 3 });
+      expect(crossing.joined && steady.joined).toBeTrue();
+      expect(Math.abs(steady.sc.wakeLine)).toBeLessThan(0.7);
+      expect(crossing.sc.wakeLine > 1 || crossing.sc.wakeLine < -1 || crossing.sc.want < 25).toBeTrue();
+      expect(crossing.sc.want).toBeGreaterThan(20);
+    });
+
+    it('does not cut across one coming up beside it', () => {
+      const { sc } = mate({ x: 2.4, z: -3, speed: 28, aimX: 2.4 });
+      expect(sc.wakeLine).toBeLessThan(1);
+      expect(sc.want).toBeGreaterThan(sc.car.speed);
+    });
+
+    it('leaves a stopped one room to back out', () => {
+      const { sc, list, drive } = setup(undefined, 1.2);
+      sc.car.speed = 4;
+      sc.car.vel.set(0, 4);
+      const other = new StreetCop();
+      other.car = new Vehicle('police', 'interceptor', 0);
+      other.car.pos.set(0, sc.car.halfLen + other.car.halfLen + 6);
+      other.mode = 'chase';
+      list.push(sc, other);
+      expect(drive(other.car)).toBeTrue();
+      expect(sc.want).toBe(0);
+    });
   });
 
   it('ignores a flick of the wheel and still brakes for a corner', () => {

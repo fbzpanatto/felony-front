@@ -36,6 +36,12 @@ const EAGER = 6;
 const SPEED_PRICE = 1.5;
 const MIN_REACH = 4;
 const PAST_M = 8;
+const STOP_GAP = 1.5;
+/** Left behind a stopped cruiser, so that it can back out of what stopped it. */
+const BACKOUT_GAP = 7;
+const STOPPED_SPEED = 3;
+const YIELD_S = 1;
+const YIELD_LIFT = 2;
 const PACES = [1.3, 1, 0.7] as const;
 const NOBODY: readonly Vehicle[] = [];
 const LINES = [0, 1.6, -1.6, 3.2, -3.2, 4.8, -4.8, 6.4, -6.4] as const;
@@ -54,7 +60,8 @@ export class StreetWake {
   private from = 0;
   private to = 0;
   private readonly others: Vehicle[] = [];
-  private readonly ahead: { side: number; width: number; gap: number; pace: number }[] = [];
+  private readonly ahead: { from: number; to: number; gap: number; pace: number; room: number; floor: number }[] = [];
+  private readonly mates = new Map<Vehicle, StreetCop>();
   private readonly point = new CorridorPoint();
   private readonly corridor = new PursuitCorridor();
   private readonly spot = { car: undefined! as Vehicle, s: 0, seg: 0, grip: 1 };
@@ -174,7 +181,7 @@ export class StreetWake {
     if (late < -CHECK_S || Number.isNaN(sc.wakeLine) || late > CHECK_S / 2 || late >= 0 && this.looked !== ctx.time) {
       this.looked = ctx.time;
       sc.wakeCheck = ctx.time + CHECK_S;
-      const line = this.freeLine(sc, road, start, Math.min(reach, road.length - s - c.halfLen - 1), neighbors, ctx, walls, city);
+      const line = this.freeLine(sc, road, start, Math.min(reach, road.length - s - c.halfLen - 1), neighbors, ctx, walls, city, nav.list);
       sc.wakeClear = line !== undefined;
       if (line !== undefined) sc.wakeLine = line;
     }
@@ -221,31 +228,45 @@ export class StreetWake {
   }
 
   private freeLine(sc: StreetCop, road: Track, start: number, reach: number, neighbors: readonly Vehicle[], ctx: PoliceContext, walls: StreetWallSight,
-                   city: Pick<StreetPoliceDeps['city'], 'isOnRoad'>): number | undefined {
-    const c = sc.car, { corridor, spot, others } = this;
+                   city: Pick<StreetPoliceDeps['city'], 'isOnRoad'>, list: readonly StreetCop[]): number | undefined {
+    const c = sc.car, { corridor, spot, others, mates } = this;
     const hx = Math.sin(c.angle), hz = Math.cos(c.angle);
     let left = -Infinity, right = Infinity;
     others.length = this.ahead.length = 0;
+    mates.clear();
+    for (const mate of list) mates.set(mate.car, mate);
     for (const v of neighbors) {
       const dx = v.pos.x - c.pos.x, dz = v.pos.y - c.pos.y;
       const along = dx * hx + dz * hz, side = dz * hx - dx * hz, width = (c.spec.wid + v.spec.wid) / 2;
       const gap = Math.abs(along) - c.halfLen - v.halfLen, room = Math.abs(side) - width;
       if (v === c) continue;
       // A car already alongside only closes its own side.
-      if (gap < 0 && room > -0.3 && room < SIDE_ROOM + 0.1) {
-        if (side > 0) right = start + 0.2;
-        else left = start - 0.2;
-        continue;
+      const mate = mates.get(v), leads = along > 0 || along === 0 && v.id < c.id;
+      const beside = gap < 0 && room > -0.3 && room < SIDE_ROOM + 0.1;
+      if (beside || mate && !leads && gap < STOP_GAP + YIELD_S * Math.max(0, v.speed - c.speed) && room > 0) {
+        const free = Math.max(0.2, room - SIDE_ROOM);
+        if (side > 0) right = Math.min(right, start + free);
+        else left = Math.max(left, start - free);
+        if (!mate || !leads) continue;
       }
       // The cruiser in front holds its line and the one behind goes round it.
       if (v.role === 'police' && along <= 0 && (gap >= 0 || room < 0)) continue;
       if (Math.hypot(dx, dz) > reach + 2 * FORECAST_HORIZON * v.speed + 12) continue;
       others.push(v);
-      if (along <= 0) continue;
-      this.point.seg = spot.seg;
-      this.point.sample(road, Math.min(road.length, spot.s + along), 0);
-      const { x, z, fx, fz } = this.point;
-      this.ahead.push({ side: (v.pos.y - z) * fx - (v.pos.x - x) * fz, width: width + SIDE_ROOM, gap, pace: v.vel.x * fx + v.vel.y * fz });
+      if (!leads) continue;
+      const at = this.sideOf(road, along, v.pos.x, v.pos.y), pace = v.vel.x * this.point.fx + v.vel.y * this.point.fz;
+      // A cruiser ahead owns the line it is moving to, not only the one it is on.
+      let next = at;
+      if (mate?.mode === 'chase' && v.speed > STOPPED_SPEED) {
+        const ax = mate.aimX - v.pos.x, az = mate.aimZ - v.pos.y, travel = v.speed * YIELD_S, u = Math.min(1, travel / (Math.hypot(ax, az) || 1));
+        next = this.sideOf(road, along + travel * u, v.pos.x + ax * u, v.pos.y + az * u);
+      }
+      this.ahead.push({
+        from: Math.min(at, next) - width - SIDE_ROOM, to: Math.max(at, next) + width + SIDE_ROOM, gap, pace,
+        room: mate && v.speed < STOPPED_SPEED ? BACKOUT_GAP : STOP_GAP,
+        // Falling in behind a cruiser that moves takes a lift, not an emergency stop.
+        floor: mate && v.speed >= STOPPED_SPEED ? pace - YIELD_LIFT : 0,
+      });
     }
     corridor.ignore = ctx.player;
     const held = sc.wakeClear ? sc.wakeLine : 0;
@@ -264,12 +285,12 @@ export class StreetWake {
       const line = i < 0 ? start : LINES[i]!;
       if (line < left || line > right) continue;
       let risk = 0, follow = Infinity;
-      for (const { side, width, gap, pace } of this.ahead) {
-        if (Math.abs(line - side) >= width) continue;
+      for (const { from, to, gap, pace, room, floor } of this.ahead) {
+        if (line <= from || line >= to) continue;
         // The sweep sees a second and a half; the other side of the road needs longer to leave again.
         if (pace < -3) risk = Math.max(risk, (ONCOMING_S - gap / (Math.max(5, c.speed) - pace)) * RISK_PRICE);
         // Two cars at one speed never meet in the sweep. Room to react is what keeps the nose off the bumper when the first one brakes.
-        else follow = Math.min(follow, Math.sqrt(Math.max(0, pace * Math.abs(pace) + brake * (gap - 1.5 - c.speed * REACTION_S))));
+        else follow = Math.min(follow, Math.max(floor, Math.sqrt(Math.max(0, pace * Math.abs(pace) + brake * (gap - room - c.speed * REACTION_S)))));
       }
       const shift = Math.abs(line - start), swerve = Math.sqrt(6 * shift / g);
       for (const pace of PACES) {
@@ -297,6 +318,14 @@ export class StreetWake {
       }
     }
     return best;
+  }
+
+  /** Side of the road line a point falls on, `ahead` metres from the cruiser. */
+  private sideOf(road: Track, ahead: number, x: number, z: number): number {
+    const { point, spot } = this;
+    point.seg = spot.seg;
+    point.sample(road, Math.min(road.length, spot.s + ahead), 0);
+    return (z - point.z) * point.fx - (x - point.x) * point.fz;
   }
 
   /** Speed for the bends of the player's line, from `skip` metres ahead. */

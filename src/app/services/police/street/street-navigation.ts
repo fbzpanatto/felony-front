@@ -69,7 +69,7 @@ export class StreetNavigation {
     private readonly deps: StreetPoliceDeps,
     private readonly classes: CopClasses,
     private readonly sense: StreetSense,
-    private readonly list: readonly StreetCop[],
+    readonly list: readonly StreetCop[],
     private readonly walls: StreetWallSight,
     private readonly containment: StreetContainment,
     readonly aim: AimPoint,
