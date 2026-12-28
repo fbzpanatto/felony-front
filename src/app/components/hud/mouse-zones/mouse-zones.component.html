@@ -14,3 +14,18 @@
     <div class="value"><small>{{ side() }}</small>{{ degrees() }}°</div>
   </div>
 }
+@if (inSight()) {
+  <div class="wheel" role="meter" aria-label="Volante" [attr.aria-valuemin]="-wheel.preference()!.range / 2" [attr.aria-valuemax]="wheel.preference()!.range / 2"
+       [attr.aria-valuenow]="wheel.angle()">
+    <svg viewBox="-12 -12 24 24" aria-hidden="true" [style.transform]="'rotate(' + wheel.angle() + 'deg)'">
+      <circle class="edge" r="9.6"/><circle r="9.6"/>
+      <path d="M-9.4 -1.8 Q0 -4.6 9.4 -1.8 M0 -2.6 V9.4"/><path class="index" d="M-2.2 -9.6 H2.2"/>
+    </svg>
+    @if (wheel.captured()) { <b>{{ degrees() }}°</b> } @else { <b class="ask">CLIQUE PARA DIRIGIR</b> }
+  </div>
+  @if (wheel.captured()) {
+    <svg class="arrow" viewBox="0 0 16 22" aria-hidden="true" [style.left]="'min(' + (50 + 50 * wheel.pointer()) + '%, 100% - 24px)'" [style.top]="'min(' + 100 * wheel.height() + '%, 100% - 34px)'">
+      <path d="M1 1 V17.4 L5 13.7 L7.7 20.3 L10.9 19 L8.2 12.5 H13.6 Z"/>
+    </svg>
+  }
+}

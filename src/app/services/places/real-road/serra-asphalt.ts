@@ -70,6 +70,17 @@ export const serraAsphalt = `
     vec3 skyBounce = mix(inkFill,inkKey,.58 * inkLowSun);
     vec3 asphalt = roadBase * (pigment + dryLight * vec3(1.64, 2.06, 2.10) * skyBounce);
 
+    if (placeConcrete > 0.) {
+      // Cast slabs: pale, stained along the tyre tracks, with a sawn joint every six metres.
+      float slab = fract(metres.y / 6.);
+      float joint = 1. - smoothstep(.004, .004 + .7 * fwidth(metres.y / 6.) + .004, min(slab, 1. - slab));
+      float pour = fract(sin(floor(metres.y / 6.) * 12.99 + step(0., metres.x) * 4.1) * 43758.5);
+      vec3 concrete = vec3(.262, .268, .262) * (.88 + .15 * pour + 1.3 * paint + .2 * mottling - .22 * track);
+      concrete = mix(concrete, vec3(.052, .078, .058), .5 * smoothstep(.02, .24, patches.g + .3 * grain.g));
+      concrete *= 1. - .62 * joint;
+      asphalt = mix(asphalt, concrete * (1. + .5 * dryLight) * mix(vec3(1.), skyBounce, .4), placeConcrete);
+    }
+
     float verge = smoothstep(radius - .87, radius, across + .52 * grain.g + .24 * drag.r);
     asphalt = mix(asphalt, vec3(.208, .139, .081), verge * (.68 + .33 * tooth.r));
     float approach = smoothstep(0., 20., metres.y);

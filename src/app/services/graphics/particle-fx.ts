@@ -134,6 +134,8 @@ export class ParticleFx {
     this.marksMesh = new THREE.InstancedMesh(this.ctx.geo['quad'], this.ctx.mat['tireMark'], count);
     this.marksMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.marksMesh.frustumCulled = false;
+    // The first skid would otherwise add the colours and need a second shader.
+    this.marksMesh.setColorAt(0, new THREE.Color());
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < count; i++) this.marksMesh.setMatrixAt(i, zero);
     this.marksMesh.instanceMatrix.needsUpdate = true;
@@ -464,7 +466,7 @@ export class ParticleFx {
       this._dummyPart.position.set(p.x, p.y, p.z);
       if (p.shape === 'spark') {
         const horizontal = Math.hypot(p.vx, p.vz);
-        const length = Math.min(.53, Math.hypot(horizontal, p.vy) * .039);
+        const length = Math.min(Math.max(.53, p.scale * 14), Math.hypot(horizontal, p.vy) * Math.max(.039, p.scale));
         this._dummyPart.rotation.set(-Math.atan2(p.vy, horizontal), Math.atan2(p.vx, p.vz), 0, 'YXZ');
         this._dummyPart.scale.set(p.scale, p.scale, Math.max(p.scale, length));
       } else {

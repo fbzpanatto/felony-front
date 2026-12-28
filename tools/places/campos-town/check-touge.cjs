@@ -2,9 +2,9 @@ const assert = require('node:assert/strict');
 
 // Compare sustained drops between surveyed nodes, independent of the number of arc samples.
 const runs = [
-  [268122219, 2734782614, 2734782701, .10],
+  [268122219, 2734782626, 2734782701, .10],
   [740589256, 2377098291, 2377098457, .10],
-  [384888780, 3882446229, 3882446192, .09],
+  [384888780, 3882446228, 3882446193, .09],
 ];
 
 module.exports = function checkTouge(pack, tiles) {

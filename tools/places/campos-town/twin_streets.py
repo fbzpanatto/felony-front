@@ -6,6 +6,8 @@ from street_net import Net, fade, nearest, relax
 
 MEDIAN_M, NEAR_FORK_M, EASE_M, PUSH_M = 2.5, 45., 34., 3.4
 SMALL_RING_M, RING_M, CELL = 9., 10.8, 24
+# town-avenues.ts draws these ways this wide. The streets beside them step aside alone.
+AVENUES, AVENUE_M = {229002365, 229002381, 266394049, 266695406, 268467815, 30403611, 519773166, 763738179, 1125486177}, 12.18
 PROSPERO, PROSPERO_TWIN, PROSPERO_END, PROSPERO_NEXT = 234057827, 976570067, 2423624405, 2720146396
 DEODORO_TWIN, DEODORO_START, DEODORO_END = 902898380, 902893105, 8386017644
 # Reviewed junctions only: the two ends and the way of a link that repeats a turn the crossing already offers.
@@ -157,7 +159,7 @@ def _squeezed(net: Net) -> dict[int, tuple[float, float]]:
         grid[int((x + u) / 2 // CELL), int((z + w) / 2 // CELL)].append(e)
     shift = {}
     for n, links in net.links.items():
-        if any(net.ring(e) for e in links):
+        if any(net.ring(e) or e.way in AVENUES for e in links):
             continue
         (x, z), near = net.at(n), None
         for own in links:
@@ -170,7 +172,8 @@ def _squeezed(net: Net) -> dict[int, tuple[float, float]]:
                             continue
                         a, b = net.at(e.a), net.at(e.b)
                         other = dist(a, b)
-                        gap = nearest((x, z), (a, b))[0] - net.half(own) - net.half(e)
+                        avenue = e.way in AVENUES
+                        gap = nearest((x, z), (a, b))[0] - net.half(own) - (AVENUE_M if avenue else net.half(e))
                         if gap >= MEDIAN_M - .05 or gap < -5 or abs(net.y(n) - net.y(e.a)) > 1.5:
                             continue
                         if abs((q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1])) < .93 * length * other:
@@ -180,7 +183,7 @@ def _squeezed(net: Net) -> dict[int, tuple[float, float]]:
                             continue
                         t = max(0., min(1., ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / other ** 2))
                         dx, dz = x - a[0] - t * (b[0] - a[0]), z - a[1] - t * (b[1] - a[1])
-                        away, step = hypot(dx, dz), min(PUSH_M, (MEDIAN_M - gap) / 2)
+                        away, step = hypot(dx, dz), min(PUSH_M, (MEDIAN_M - gap) / (1 if avenue else 2))
                         if n not in shift or step > hypot(*shift[n]):
                             shift[n] = dx / away * step, dz / away * step
     return shift

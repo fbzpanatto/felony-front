@@ -9,6 +9,9 @@ describe('The world in the mirrors', () => {
   beforeAll(() => {
     car.position.set(40, 3, -70);
     car.rotation.y = 0.8;
+    // The cabin is shared, and another spec may have left it seated in its own car.
+    cabin.root.position.set(0, 0, 0);
+    cabin.root.rotation.set(0, 0, 0);
     car.add(cabin.root, eye);
     eye.position.copy(cabin.eye);
     eye.rotation.y = Math.PI;

@@ -19,3 +19,9 @@ html.gamepad :focus {
 @keyframes menu-in {
   from { opacity: 0; transform: translateY(8px); }
 }
+/* The mouse wheel sits at the bottom centre: what lives there makes room for it. */
+body:has(app-mouse-zones .wheel) {
+  app-drift-meter { bottom: 112px; }
+  .pressed-keys { bottom: 34px; left: calc(50% - 130px); }
+  app-challenges app-dev-menu { left: calc(50% - 170px); }
+}

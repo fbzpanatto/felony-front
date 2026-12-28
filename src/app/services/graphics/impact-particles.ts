@@ -11,11 +11,40 @@ export interface ImpactSite {
   slide: number;
   wall: boolean;
   soil?: boolean;
+  /** Metal grinding along the wall: only a stream of sparks, spread over this many metres of the car's side. */
+  grind?: number;
 }
 
 type Emit = (x: number, y: number, z: number, hex: number, groundY: number) => Particle;
 
+const HOT = [0xfff3d0, 0xffd27a, 0xffa23c] as const;
+const GRIND_RATE = .3;
+
+function emitGrind({ x, z, floor, nx, nz, slide, grind = 0 }: ImpactSite, quality: number, emit: Emit): void {
+  const pace = Math.abs(slide), wanted = quality * Math.min(9, 2 + pace * GRIND_RATE);
+  const count = Math.floor(wanted + Math.random());
+  for (let i = 0; i < count; i++) {
+    const back = (Math.random() - .5) * grind;
+    const p = emit(x - nz * back + nx * .05, .38 + Math.random() * .36, z + nx * back + nz * .05, HOT[Math.floor(Math.random() * HOT.length)], floor);
+    // Left behind by the car at part of its speed, thrown off the wall and up.
+    const carried = slide * (.2 + Math.random() * .5), away = .2 + Math.random() * Math.random() * (1.5 + pace * .1);
+    p.vx = nx * away - nz * carried;
+    p.vz = nz * away + nx * carried;
+    p.vy = .2 + Math.random() * (1.2 + pace * .08);
+    p.grav = -9.81;
+    p.maxLife = p.life = .18 + Math.random() * .42;
+    p.scale = .06 + Math.random() * .05;
+    p.spin = 0;
+    p.glow = 2.2;
+    p.shape = 'spark';
+  }
+}
+
 export function emitImpact(site: ImpactSite, quality: number, emit: Emit): void {
+  if (site.grind !== undefined) {
+    if (quality > 0) emitGrind(site, quality, emit);
+    return;
+  }
   const { x, z, floor, nx, nz, speed, slide, wall, soil } = site;
   if (speed < 2 || quality <= 0) return;
   const energy = Math.min(1, speed / 28);

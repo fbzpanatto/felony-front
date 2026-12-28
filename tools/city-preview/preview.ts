@@ -77,7 +77,6 @@ if (legacy) {
   lights.hemi.color.setHex(daylight.sky);
   lights.hemi.groundColor.setHex(daylight.ground);
   lights.hemi.intensity = daylight.ambient;
-  lights.moonFill.intensity = 0;
 }
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);

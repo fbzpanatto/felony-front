@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { loftSurface } from '../stylized/kit';
 import { Pt, Pt3, SIDES } from '../stylized/types';
 import { ART, bavarianArt } from './bavarian-art';
-import { CABIN_ORDER, Cabin, CabinBin, cabinMaterial, creased, facing, knob, openDeck, pad, pipe, sheet, solid, trimBar } from './cabin-kit';
+import { CABIN_ORDER, Cabin, CabinBin, cabinMaterial, creased, facing, knob, pad, pipe, sheet, solid, trimBar } from './cabin-kit';
 import { POD_SIZE, cluster, pod } from './instruments';
 import { type Mirror, mirror, mirrorRim } from './mirror';
 import { windscreen } from './windscreen';
@@ -121,12 +121,21 @@ function addPillarsAndRoof(bin: CabinBin): void {
     return THREE.MathUtils.lerp(skin, 1.38 - 0.136 * x ** 2, THREE.MathUtils.smoothstep(z, -0.25, 0.1));
   };
   bin.paint(sheet(16, 12, (u, v) => {
-    const z = 0.1 - 1.4 * v, x = (0.5 - u) * 2 * (0.52 - 0.08 * THREE.MathUtils.smoothstep(z, -0.15, 0.1));
+    const z = 0.12 - 1.42 * v, x = (0.5 - u) * 1.06;
     return [x, roof(x, z), z];
   }), ART.roof);
-  bin.add(trimBar([[-0.565, 1.27, 0.165], [-0.54, 1.306, 0.122], [-0.42, 1.346, 0.112], [0, 1.37, 0.138], [0.42, 1.346, 0.112], [0.54, 1.306, 0.122], [0.565, 1.27, 0.165]], 0.036, 0.02, [0, 1, 0.4], 30), C.foam);
+  bin.add(trimBar([[-0.51, 1.31, 0.107], [-0.42, 1.336, 0.1], [0, 1.37, 0.124], [0.42, 1.346, 0.098], [0.521, 1.302, 0.115]], 0.036, 0.02, [0, 1, 0.4], 30), C.foam);
   for (const s of SIDES) {
-    bin.paint(trimBar([[s * 0.725, 0.96, 0.6], [s * 0.69, 1.052, 0.48], [s * 0.645, 1.142, 0.36], [s * 0.594, 1.232, 0.23], [s * 0.545, 1.32, 0.07], [s * 0.52, 1.342, 0]], 0.046, 0.026, [s, 0.35, 0.35], 14), ART.body);
+    // Every edge is a straight line in space, so the driver sees a straight pillar however far each end is. The top ends above the roof skin.
+    const line = ([ax, ay, az]: Pt3, [bx, by, bz]: Pt3) => (v: number): Pt3 => [s * (ax + (bx - ax) * v), ay + (by - ay) * v, az + (bz - az) * v];
+    const inner = line([0.718, 0.96, 0.6], [0.462, 1.409, -0.038]), outer = line([0.753, 0.9675, 0.57], [0.53, 1.393, -0.07]);
+    bin.paint(sheet(8, 10, (u, v) => {
+      const [ax, ay, az] = inner(v), [bx, by, bz] = outer(v), crown = 0.01 * Math.sin(Math.PI * u);
+      return [ax + (bx - ax) * u - s * crown * 0.5, ay + (by - ay) * u, az + (bz - az) * u - crown];
+    }), ART.body);
+    const seal = (edge: (v: number) => Pt3, width: number): void => bin.add(trimBar([edge(0), edge(0.5), edge(1)], width, 0.01, [s, 0.35, 0.35], 6, 8), C.foam);
+    seal(line([0.707, 0.96, 0.605], [0.466, 1.409, -0.033]), 0.02);
+    seal(line([0.759, 0.9675, 0.575], [0.536, 1.393, -0.065]), 0.014);
     bin.add(trimBar([[s * 0.525, 1.335, 0.05], [s * 0.525, 1.34, -0.35], [s * 0.515, 1.335, -0.8], [s * 0.49, 1.3, -1.25]], 0.045, 0.03, [s, 0.5, 0], 10), C.foam);
     bin.paint(trimBar([[s * 0.715, 0.95, -0.66], [s * 0.665, 1.08, -0.66], [s * 0.61, 1.2, -0.655], [s * 0.525, 1.335, -0.64]], 0.11, 0.03, [s, 0.3, 0]), ART.body);
     bin.paint(trimBar([[s * 0.7, 0.95, -1.47], [s * 0.64, 1.12, -1.42], [s * 0.54, 1.29, -1.28]], 0.24, 0.03, [s, 0.4, 0]), ART.body);
@@ -138,7 +147,8 @@ function addCage(bin: CabinBin): void {
   const tube = (points: readonly Pt3[], radius = 0.019, steps = 1, color: number = C.cage): void => bin.add(pipe(points, radius, steps, 10), color);
   for (const s of SIDES) {
     tube([[s * 0.625, 0.3, -0.8], [s * 0.625, 0.95, -0.8], [s * 0.57, 1.17, -0.8], [s * 0.455, 1.332, -0.8]], 0.02, 10);
-    tube([[s * 0.66, 0.3, 0.44], [s * 0.667, 0.9, 0.47], [s * 0.64, 1.06, 0.37], [s * 0.58, 1.19, 0.2], [s * 0.505, 1.3, 0.025], [s * 0.475, 1.325, -0.12], [s * 0.455, 1.335, -0.8]], 0.0115, 26);
+    // Points close to both ends keep the curve straight between them, up the middle of the pillar.
+    tube([[s * 0.66, 0.3, 0.44], [s * 0.673, 0.93, 0.47], [s * 0.6648, 0.95, 0.4462], [s * 0.5162, 1.31, 0.0181], [s * 0.508, 1.33, -0.006], [s * 0.478, 1.336, -0.12], [s * 0.455, 1.335, -0.8]], 0.0115, 36);
     tube([[s * 0.65, 0.74, 0.44], [s * 0.63, 0.42, -0.8]]);
     tube([[s * 0.65, 0.4, 0.44], [s * 0.63, 0.72, -0.8]]);
   }
@@ -234,7 +244,7 @@ function addDoorMirror(bin: CabinBin, s: number): Mirror {
   bin.add(pad(0.176, 0.09, 0.004, 0.024, 0.001).applyMatrix4(housing), C.deep);
   // The driver has turned the glass inside its housing, so it stands closer to the rim on the side of the car.
   const place = housing.multiply(new THREE.Matrix4().makeRotationY(-s * 0.06).setPosition(0, 0, 0.0085));
-  return mirror({ wide: 0.165, tall: 0.079, corner: 0.021, place, aim: [s * 0.14, -0.05, -1], view: 34, outside: true });
+  return mirror({ wide: 0.165, tall: 0.079, corner: 0.021, place, aim: [s * 0.14, -0.088, -1], view: 34, outside: true });
 }
 
 /** Wish ribbons tied to the mirror, as in half the cars of the country. They hang from the origin. */
@@ -323,7 +333,7 @@ export function buildBavarianCabin(): Cabin {
   charm.add(ribbons(material));
   const screen = windscreen(), gauge = pod();
   gauge.root.applyMatrix4(POD);
-  root.add(...mirrors.flatMap(({ glass, camera }) => [glass, camera]), openDeck(0.755, 0.72, 0.9, -1.2), column, panel.root, gauge.root, charm, ...screen.meshes);
+  root.add(...mirrors.flatMap(({ glass, camera }) => [glass, camera]), column, panel.root, gauge.root, charm, ...screen.meshes);
   // Meshes only: the order of a Group outranks the order of every mesh outside it.
   root.traverse(part => { if (part instanceof THREE.Mesh && part.renderOrder === 0) part.renderOrder = CABIN_ORDER; });
 

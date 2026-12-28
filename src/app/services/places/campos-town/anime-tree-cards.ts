@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { sceneInk } from '../../graphics/anime-light';
+import { placeTones, placeUniforms } from '../../graphics/serra-place';
 import { foliageShadow, foliageVertex, vegetationAtmosphere, vegetationLight, vegetationShadow, vegetationUniforms } from '../../graphics/vegetation-light';
 import { TREE_PITCHES, TREE_SPAN, TREE_VIEWS, townTreeAtlas } from './anime-tree-atlas';
 import { RELIEF_RANGE, reliefProjection } from './valley-haze';
@@ -27,7 +28,8 @@ export function animeTreeCards(horizon?: Horizon): T.ShaderMaterial {
     lights: !horizon,
     uniforms: {
       ...T.UniformsUtils.clone(T.UniformsLib.fog),
-      atlas: { value: townTreeAtlas() },
+      atlas: { get value() { return townTreeAtlas(); } },
+      ...placeUniforms,
       ...(horizon ? sceneInk : vegetationUniforms()),
       ...(horizon ? { streetFar: horizon.streetFar, origin: {value: horizon.origin}, reach: horizon.reach } : {}),
     },
@@ -63,7 +65,7 @@ export function animeTreeCards(horizon?: Horizon): T.ShaderMaterial {
         firstUv = (tile + vec2(base.x,row.x+anchor.x))/grid;
         nextUv = (tile + vec2(base.x+1.,row.y+anchor.y))/grid;
         visibility = vec2(instanceMatrix[2].w,1.-smoothstep(270.,300.,instanceMatrix[1].z));
-        tint = mix(vec3(1.),instanceColor,.34);
+        tint = instanceColor;
         vec3 offset = right * position.x * instanceMatrix[1].w + up * position.y;
         vec4 mvPosition = modelViewMatrix * vec4(center + offset * size * ${TREE_SPAN},1.);
         distanceM = -mvPosition.z;
@@ -79,6 +81,7 @@ export function animeTreeCards(horizon?: Horizon): T.ShaderMaterial {
       #include <fog_pars_fragment>
       ${horizon ? '' : vegetationShadow}
       ${vegetationLight}
+      ${placeTones}
       uniform sampler2D atlas;
       vec4 rowSample(float y) {
         vec4 a = texture2D(atlas,vec2(firstUv.x,y));
@@ -98,7 +101,9 @@ export function animeTreeCards(horizon?: Horizon): T.ShaderMaterial {
         float bark = smoothstep(-.006,.004,trunk.x);
         vec3 wood = mix(vec3(.042,.016,.009),vec3(.205,.077,.021),bark);
         wood *= 1. - .44 * smoothstep(.10,.24,trunk.y);
-        vec3 paint = mix(leaf,wood,smoothstep(.03,.13,(ink.r-ink.g)/ink.a)) * tint;
+        leaf = mix(leaf,vec3(placeLight(leaf)),placeWeight) * mix(vec3(1.),tint,mix(.34,1.,placeWeight));
+        wood *= mix(vec3(1.),tint,.34 * (1. - placeWeight));
+        vec3 paint = mix(leaf,wood,smoothstep(.03,.13,(ink.r-ink.g)/ink.a));
         float exposure = .78 + .22 * smoothstep(-.38,.51,trunk.x * 2.);
         paint = litVegetation(paint,exposure * ${horizon ? '1.' : 'vegetationSun()'});
         ${vegetationAtmosphere}

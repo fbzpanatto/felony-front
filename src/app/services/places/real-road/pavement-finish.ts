@@ -1,5 +1,6 @@
 import { pixelAsphaltSurface } from '../../graphics/pixel-surface';
 import { bindSceneInk } from '../../graphics/anime-light';
+import { bindPlace } from '../../graphics/serra-place';
 import * as THREE from 'three';
 import { LANE_WIDTH } from './real-road';
 import { serraAsphalt, serraShoulder } from './serra-asphalt';
@@ -101,12 +102,18 @@ export function pavementFinish(base: THREE.MeshStandardMaterial, serra = false, 
   if (serra) material.customProgramCacheKey = () => gravel ? 'rallyGravel' : 'serraAsphalt';
   material.onBeforeCompile = shader => {
     if (serra) bindSceneInk(shader);
+    if (serra) bindPlace(shader);
     shader.uniforms['aggregateMap'] = { value: aggregateMap };
     shader.uniforms['laneWidth'] = { value: LANE_WIDTH };
     shader.vertexShader = 'attribute vec4 pavement; varying vec4 vPavement;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vPavement = pavement;');
     shader.fragmentShader = 'uniform sampler2D aggregateMap; uniform float laneWidth; varying vec4 vPavement;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + (gravel ? gravelFinish : serra ? mountainFinish : highwayFinish));
+    if (gravel) {
+      shader.vertexShader = 'attribute float relief; varying float vRelief;\n' + shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vRelief = relief;');
+      shader.fragmentShader = 'varying float vRelief;\n' + shader.fragmentShader;
+    }
     shader.fragmentShader = dryPavement(shader.fragmentShader);
     pixelAsphaltSurface(shader, 'vPavement.w > 0. ? 1. : 0.');
   };

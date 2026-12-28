@@ -49,6 +49,7 @@ import { VehicleContact, visibleParkedCar } from './graphics/vehicle-contact';
 import { PlayerMarker } from './graphics/player-marker';
 import { SightLines } from './graphics/sight-lines';
 import { TrafficTexturePrewarm } from './graphics/traffic-texture-prewarm';
+import { warmShadersWith } from './graphics/tile-shaders';
 import { drivenAxle, sliding } from '../models/drift-wheelspin';
 import type { Vehicle } from '../models/vehicle';
 import { CameraRig } from './graphics/camera-rig';
@@ -76,9 +77,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   readonly sightLines = new SightLines();
   private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
-  private moonFill!: THREE.DirectionalLight;
   private hemiBase = new THREE.Vector3();
-  private moonFillBase = new THREE.Vector3();
   private readonly pixelWheels = new PixelWheels();
   private readonly pixelLife = new PixelLife();
   private readonly reflections = new PlayerReflections(streetSirens);
@@ -132,9 +131,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.hemi = lights.hemi;
     this.sun = lights.sun;
     this.shadowCache.install(this.renderer, this.sun, this.scene, this.chunkViewCull);
-    this.moonFill = lights.moonFill;
     this.hemiBase.copy(this.hemi.position);
-    this.moonFillBase.copy(this.moonFill.position);
 
     this.initCamera();
 
@@ -153,15 +150,14 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.skyMat = sky.skyMat;
     this.skyDome = sky.skyDome;
 
-    const envScene = new THREE.Scene();
-    envScene.add(this.skyDome.clone());
     this.skyDome.frustumCulled = false;
     this.scene.add(this.skyDome);
     this.scene.add(this.pixelLife.points);
-    void this.assets.applyEnvironment(this.renderer, this.scene, undefined, envScene);
 
     this.fx.init();
     this.post.init(this.renderer, this.scene, this.activeCamera);
+    warmShadersWith(this.scene, part => this.post.precompile(part, this.activeCamera));
+    this.lampHalo.mount(this.scene);
     this.initPopupContainer();
     this.setQuality('low');
   }
@@ -296,8 +292,6 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.sun.intensity = d.sunPower;
     this.sun.shadow.intensity = 1;
     this.sun.shadow.radius = 2;
-    this.moonFill.intensity = 0;
-    this.scene.environmentIntensity = 0;
     pilotNightUniforms.uRooms.value = pilotRooms(gameTime);
     pilotNightUniforms.uStreet.value = d.street;
     updateCityNightMaterials(this.mat, d.street);
@@ -330,7 +324,6 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.scene.updateMatrix();
     this.shadowCache.rebase(this.scene, this.chunkViewCull);
     pinLightToWorld(this.hemi, this.hemiBase, renderOrigin);
-    pinLightToWorld(this.moonFill, this.moonFillBase, renderOrigin);
     worldOriginUniform.value.set(renderOrigin.x, 0, renderOrigin.z, haussmannOriginSeed(renderOrigin.x, renderOrigin.z));
     this.scene.updateMatrixWorld(true);
     this.sun.shadow.updateMatrices(this.sun);

@@ -4,6 +4,7 @@ import { TyrePhysics } from '../tyre-physics';
 import { defaultTerrain } from '../../terrain-physics';
 import type { TyreContact } from '../tyre-contact';
 import { Ground } from '../tyre-grip';
+import type { RoadRelief } from '../../places/real-road/rally-relief';
 
 export const FAFE_VERGE = 2.5;
 export const FAFE_TAPE = 1.5;
@@ -13,12 +14,12 @@ export function panelId(meters: number, side: number) {
   return Math.floor(meters / PANEL_LENGTH) * 2 + Number(side > 0);
 }
 
-type Surface = Pick<RealRoad, 'surfaceSample'> & { tarmac?: (meters: number) => boolean };
+type Surface = Pick<RealRoad, 'surfaceSample'> & { tarmac?: (meters: number) => boolean; relief?: RoadRelief };
 
 export function rallySurface(route: Surface, x: number, z: number, patch = 0, terrain = defaultTerrain) {
-  const { offset, radius, along, height } = route.surfaceSample(x, z);
+  const { offset, side = 0, radius, along, height } = route.surfaceSample(x, z);
   const finish = terrain.road(offset, radius, !!route.tarmac?.(along), patch);
-  return { finish, height, relief: true };
+  return { finish, height: height + (route.relief?.(along, side * offset) ?? 0), relief: true };
 }
 
 export class FafeContact {
@@ -28,8 +29,8 @@ export class FafeContact {
   snapSide = 0;
   private cooldown = 0;
 
-  constructor(private readonly car: Vehicle, private readonly road: RealRoad, tarmac: Surface['tarmac'], private readonly tyres = new TyrePhysics()) {
-    const surface = { surfaceSample: road.surfaceSample, tarmac };
+  constructor(private readonly car: Vehicle, private readonly road: RealRoad, { tarmac, relief }: Pick<Surface, 'tarmac' | 'relief'>, private readonly tyres = new TyrePhysics()) {
+    const surface = { surfaceSample: road.surfaceSample, tarmac, relief };
     this.forces = tyres.contact(car, (x, z, patch) => rallySurface(surface, x, z, patch, tyres.terrain));
   }
 

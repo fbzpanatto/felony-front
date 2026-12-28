@@ -37,6 +37,9 @@ Paths start at the project root. Town runtime files below live in `src/app/servi
 - Joining two pieces of a street shifts every lot along it, and a shelter stands on its lot. Galerias moved 28 m onto a slope that is only accepted within 8 m of a line stop, so move the stop first and check the shelter after.
 - Lots follow the streets, and shelters follow the lots. After any street change, compare the standing shelters with `BUS_STOPS` in `bus-line.ts`: a lost shelter leaves a stop without its queue, and a new one stands empty. Check that every stop marked `wide` still has a route at the bus radius.
 - Lane ids are numbered from the pack, so a street change moves the ids in `tools/street-authority/campos.test.cjs`, `payload.contract.ts` and the backend's `street-observations.spec.ts`. The vehicle type comes from the id: pick a new id that gives the type the test needs.
+- Lane smoothing can create the kink it should remove: a point held by the kerb stays while its neighbours cut in. `lane` in `town-traffic.ts` undoes such a move, but only in bends under `EASY_BEND_M`. Applied to every bend it cost trucks 14 km of streets. After any change there, compare the lanes each vehicle type gains and loses, not only the total.
+- Rebuilding a bend renumbers its survey points. Checks that name a point in the middle of a street must accept a missing one or use its position.
+- Hole and kerb scans that work tile by tile give false alarms within a few metres of a tile seam. Draw the spot with its neighbours before fixing anything.
 
 ## Lots, furniture and rendering
 
