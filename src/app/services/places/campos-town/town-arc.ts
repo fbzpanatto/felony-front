@@ -34,7 +34,7 @@ export function roundTurn(draft: Draft): void {
 }
 
 export const KERB_LIMIT_M = 1.2;
-const KERB_ROOM_M = 1.9, STEP_M = 1.5, LINE_ROOM_M = .5, FINE_M = .25;
+const KERB_ROOM_M = 1.9, SOFT_PASSES = 80, PASSES = 160, STEP_M = 1.5, LINE_ROOM_M = .5, FINE_M = .25;
 
 /** Whether a line also stays clear of every kerb between its points. Clearance changes by at most a metre per metre, so open road is crossed in long steps. */
 export function clearLine({ xs, zs }: { xs: ArrayLike<number>; zs: ArrayLike<number> }, clearance: (x: number, z: number) => number): boolean {
@@ -55,20 +55,28 @@ export function keepOffKerb(draft: Draft, clearance: (x: number, z: number) => n
   const { xs, zs } = resample(draft);
   const last = xs.length-1;
   const pushX = new Float64Array(last+1), pushZ = new Float64Array(last+1);
-  for (let pass = 0, clear = false; pass < 80 && !clear; pass++) {
-    clear = true;
+  const gaps = new Float64Array(last+1);
+  for (let pass = 0; pass < PASSES; pass++) {
+    let worst = -Infinity;
+    for (let i = 1; i < last; i++) worst = Math.max(worst, gaps[i] = clearance(xs[i]+pushX[i],zs[i]+pushZ[i]));
+    // Full smoothing can hold a sharp corner over the kerb. Only a turn still too close to it goes on, with less.
+    if (worst < (pass < SOFT_PASSES ? .05-KERB_ROOM_M : -KERB_LIMIT_M)) break;
     for (let i = 1; i < last; i++) {
-      const x = xs[i]+pushX[i], z = zs[i]+pushZ[i];
-      const gap = clearance(x,z), over = gap+KERB_ROOM_M;
+      const gap = gaps[i], over = gap+KERB_ROOM_M;
       if (over < .05) continue;
-      clear = false;
-      const gx = clearance(x+.2,z)-gap, gz = clearance(x,z+.2)-gap, slope = Math.hypot(gx,gz);
+      const x = xs[i]+pushX[i], z = zs[i]+pushZ[i];
+      let gx = clearance(x+.2,z)-gap, gz = clearance(x,z+.2)-gap, slope = Math.hypot(gx,gz);
+      // Halfway between two kerbs only the way back tells which one is near.
+      if (slope < 1e-6) {
+        gx = gap-clearance(x-.2,z);
+        gz = gap-clearance(x,z-.2);
+        slope = Math.hypot(gx,gz);
+      }
       if (slope < 1e-6) continue;
       pushX[i] -= over*gx/slope;
       pushZ[i] -= over*gz/slope;
     }
-    if (clear) break;
-    for (const push of [pushX,pushZ,pushX,pushZ]) {
+    for (const push of pass < SOFT_PASSES ? [pushX,pushZ,pushX,pushZ] : [pushX,pushZ]) {
       const before = push.slice();
       for (let i = 1; i < last; i++) push[i] = (before[i-1]+2*before[i]+before[i+1])/4;
     }
