@@ -4,14 +4,14 @@ import { vegetationLight } from '../../graphics/vegetation-light';
 import type { DriftTrack } from './mountain-tracks';
 
 type Pigment = readonly [number, number, number];
-/** `fallen` leaves share the stretch of road around the car. `lobed` is the share of maple leaves among the plain oval ones. */
+/** `airborne` leaves are a rare accent, because the owner wants the eye on the heaps by the rails. `fallen` ones share the stretch of road around the car. `lobed` is the share of maple leaves among the plain oval ones. */
 export interface Shed { airborne: number; fallen: number; size: number; lobed: number; pigments: readonly Pigment[] }
 
 export const sheds: Partial<Record<DriftTrack, Shed>> = {
   // Maple, larch and beech in November.
-  haruna: { airborne: 1000, fallen: 4200, size: .135, lobed: .6, pigments: [[.66, .045, .022], [.84, .2, .025], [.92, .47, .05], [.74, .1, .024]] },
+  haruna: { airborne: 100, fallen: 4200, size: .135, lobed: .6, pigments: [[.66, .045, .022], [.84, .2, .025], [.92, .47, .05], [.74, .1, .024]] },
   // Tibouchina petals and a few leaves of the wet forest.
-  rastro: { airborne: 440, fallen: 1300, size: .11, lobed: 0, pigments: [[.4, .1, .66], [.52, .17, .74], [.17, .36, .07]] },
+  rastro: { airborne: 45, fallen: 1300, size: .11, lobed: 0, pigments: [[.4, .1, .66], [.52, .17, .74], [.17, .36, .07]] },
 };
 
 /** Which way the car points, for its headlights. The leaves are placed in metres from the car. */
