@@ -2,6 +2,7 @@ import type { Vehicle } from '../../../models/vehicle';
 import { curveLookahead } from '../../../models/curve-lookahead';
 import { openRacingLine } from './bend-pass';
 import { SoloTrail } from './solo-trail';
+import { StreetWake } from './street-wake';
 import { CONVOY_APPROACH, convoyExit } from './pursuit-convoy';
 import { PursuitFlank, straightExit } from './pursuit-flank';
 import { CONFIG } from '../../../models/constants';
@@ -57,6 +58,7 @@ export class StreetNavigation {
   railAimDistance = 0;
   pilot?: SoloTrail;
   readonly trail = new SoloTrail(TEAM_TRAIL_M);
+  readonly wake = new StreetWake();
   get solo(): boolean { return !!this.pilot; }
   set solo(active: boolean) { this.pilot = active ? new SoloTrail() : undefined; }
   playerTop = 0;
@@ -80,6 +82,7 @@ export class StreetNavigation {
   reset(): void {
     this.pilot?.clear();
     this.trail.clear();
+    this.wake.clear();
     this.routeLook = 0;
     this.flank.reset();
     this.routeFrame = undefined;
@@ -91,7 +94,7 @@ export class StreetNavigation {
   useGraph(graph = this.deps.graph, sameWorld = false): void {
     if (graph === this.graph) return;
     const previous = this.paths;
-    if (!sameWorld) { this.pilot?.clear(); this.trail.clear(); }
+    if (!sameWorld) { this.pilot?.clear(); this.trail.clear(); this.wake.clear(); }
     else this.pilot?.recovery.reset();
     this.graph = graph;
     this.paths = graph.paths;
@@ -354,12 +357,12 @@ export class StreetNavigation {
 
   recordTrail(player: Vehicle, seen: boolean): void {
     if (this.pilot) return;
-    if (seen) this.trail.record(player);
-    else if (this.sense.trailCold()) this.trail.clear();
+    if (seen) { this.trail.record(player); this.wake.record(player); }
+    else if (this.sense.trailCold()) { this.trail.clear(); this.wake.clear(); }
   }
 
   followTrail(sc: StreetCop): void {
-    if (!sc.onRail || this.paths[sc.path]!.length - sc.s > TRAIL_EXIT_M) return;
+    if (!sc.onRail && !sc.trackingRoad || this.paths[sc.path]!.length - sc.s > TRAIL_EXIT_M) return;
     const exit = this.trailExit(sc, this.paths[sc.path]!);
     if (exit >= 0 && exit !== sc.next) this.chooseNext(sc);
   }
