@@ -282,7 +282,9 @@ export class TownPack {
       const wider = Math.max(s.radius, s.endRadius);
       if (wider < width || wider === width && s.way > own.way) continue;
       const rx = x - s.x, rz = z - s.z;
-      const t = MathUtils.clamp((rx * s.dx + rz * s.dz) * s.invLengthSq, 0, 1);
+      const at = (rx * s.dx + rz * s.dz) * s.invLengthSq, t = MathUtils.clamp(at, 0, 1);
+      // The same street goes on under another way ID: a stretch ahead of the point lies after it, not over it.
+      if (wider === width && at !== t) continue;
       if (Math.hypot(rx - t * s.dx, rz - t * s.dz) < MathUtils.lerp(s.radius, s.endRadius, t) - s.laneWidth / 2) return true;
     }
     return false;
