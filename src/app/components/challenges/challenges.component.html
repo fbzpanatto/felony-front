@@ -104,6 +104,7 @@
               <p class="metrics">{{ game.vehicleSpec().drivetrain }} · {{ dyno().speed }} km/h · 0–100 em {{ dyno().time }}</p>
             </div>
           </div>
+          <app-race-hour />
           <div class="between">
             <strong>{{ setup.remaining() }} PF livres</strong>
             <button class="reset" (click)="setup.stock()">Voltar ao original</button>

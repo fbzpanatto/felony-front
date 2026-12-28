@@ -5,6 +5,7 @@ import { fieldMap } from '../../graphics/land-cover';
 import { valleyLight } from '../../graphics/drive-sky';
 import { inkUniforms, sceneInk } from '../../graphics/anime-light';
 import { placeUniforms } from '../../graphics/serra-place';
+import { canopyMap } from './canopy-map';
 import { cloudSheet, placeRelief } from './place-relief';
 
 export const RELIEF_RANGE = 2400;
@@ -73,7 +74,7 @@ export function reliefMaterial(range: number, stageOffset?: T.Vector3) {
       valleyLight,
       ...sceneInk,
       camposAnime: stageOffset ? { value: 1 } : camposAnime,
-      ...(stageOffset ? { ...placeUniforms, stageOffset: { value: stageOffset }, stageDensity: { value: 0 } } : {}),
+      ...(stageOffset ? { ...placeUniforms, stageOffset: { value: stageOffset }, stageDensity: { value: 0 }, canopy: canopyMap } : {}),
       pixelValley: pixelCoat
     },
     vertexShader: `

@@ -7,6 +7,7 @@ import { reliefMaterial, RELIEF_RANGE } from '../../places/campos-town/valley-ha
 import * as THREE from 'three';
 import { dressPlace } from '../../graphics/serra-place';
 import { farGround, farSlopes, farTrees, REACH, TILE, watcher } from './far-view';
+import { CANOPY_REACH, canopyTile } from './canopy-trees';
 import { serraLeaves } from './serra-leaves';
 import { roadsideProps } from './roadside-props';
 import { mountainOrigin, type SerraDirection } from './campos-data';
@@ -109,6 +110,11 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     ridges.material = painted;
   });
   const grounds = new Map<THREE.Material, THREE.Material>();
+  // Campos and Fafe keep their own open hills.
+  const wooded = !!assets && (track === 'haruna' || track === 'rastro');
+  const canopies = new Map<string, THREE.InstancedMesh | undefined>(), forest = new THREE.Group();
+  forest.name = 'Serra · Encostas';
+  onChunkView(forest, (_, __, ___, ____, _____, ______, view) => { forest.visible = view.anime; });
   const pending = new Map<string, THREE.Group>();
   const spare: THREE.BufferGeometry[] = [];
   const previews: Preview[] = [];
@@ -159,6 +165,30 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     surface.computeBoundingSphere();
   }
 
+  /** Plants the slopes around a tile. The one under the car never shows any. */
+  function* canopySteps(cx: number, cz: number) {
+    if (!wooded) return;
+    for (let i = cx - CANOPY_REACH; i <= cx + CANOPY_REACH; i++) for (let j = cz - CANOPY_REACH; j <= cz + CANOPY_REACH; j++) {
+      const key = i + ',' + j;
+      if (canopies.has(key) || (i === cx && j === cz)) continue;
+      canopies.set(key, canopyTile(terrain, tracks[track].label, i, j, route.horizonAt));
+      yield;
+    }
+  }
+
+  function showCanopy(cx: number, cz: number) {
+    drain(canopySteps(cx, cz));
+    forest.clear();
+    for (const [key, tile] of canopies) {
+      const [i, j] = key.split(',').map(Number), away = Math.max(Math.abs(i - cx), Math.abs(j - cz));
+      if (away > CANOPY_REACH + 2) {
+        tile?.dispose();
+        canopies.delete(key);
+      } else if (tile && away && away <= CANOPY_REACH) forest.add(tile);
+    }
+    mesh.add(forest);
+  }
+
   function* prepare(cx: number, cz: number, surface: THREE.BufferGeometry) {
     yield* horizon(cx, cz, surface);
     yield;
@@ -168,6 +198,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
       pending.set(key, yield* tileSteps(i, j, key));
       yield;
     }
+    yield* canopySteps(cx, cz);
   }
 
   function cancel() {
@@ -263,6 +294,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
       tiles.set(key, tile);
       mesh.add(tile);
     }
+    if (wooded) showCanopy(cx, cz);
     refreshTileViews(mesh);
     while (tiles.size > (2 * REACH + 1) * (2 * REACH + 3)) {
       const [key, tile] = tiles.entries().next().value!;

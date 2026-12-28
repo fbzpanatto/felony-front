@@ -1,3 +1,4 @@
+import { CANOPY_TILE, SLIM } from './canopy-map';
 import { placeTones } from '../../graphics/serra-place';
 
 /** Lifts the lowland to a flat bank of cloud once it is far enough not to touch the road. */
@@ -12,19 +13,16 @@ export const cloudSheet = `
 export const placeRelief = `
   ${placeTones}
   varying vec2 cloudBank;
-  // Nearest crown: offset from its centre in crown widths, then its own dice.
-  vec3 nearestCrown(vec2 p) {
-    vec2 corner = floor(p - .5);
-    vec3 nearest = vec3(9.,9.,0.);
-    for (int i = 0; i < 4; ++i) {
-      vec2 cell = corner + vec2(i & 1,i >> 1);
-      vec3 dice = fract(vec3(cell.xyx) * vec3(.1031,.1030,.0973));
-      dice += dot(dice,dice.yzx + 33.33);
-      vec2 seed = fract((dice.xx + dice.yz) * dice.zy);
-      vec2 offset = p - cell - .2 - .6 * seed;
-      if (dot(offset,offset) < dot(nearest.xy,nearest.xy)) nearest = vec3(offset,fract(seed.x * 7.31 + seed.y));
-    }
-    return nearest;
+  uniform sampler2D canopy;
+  /** The drawn forest, standing upright on the two steep planes and laid flat on the valley floor. */
+  vec4 canopyAt(vec3 site, vec3 normal, float dice) {
+    vec3 at = site / ${CANOPY_TILE.toFixed(1)};
+    vec3 side = abs(normal) * vec3(1.,.62,1.) + .16 * (dice - .5) * vec3(1.,0.,-1.);
+    side = max(side - .82 * max(side.x,max(side.y,side.z)),0.);
+    side /= side.x + side.y + side.z;
+    // Both the flat and the upright sheets run a little faster than the height, as slopes are longer than they are tall.
+    return side.x * texture2D(canopy,vec2(at.z,1.25 * at.y)) + side.z * texture2D(canopy,vec2(at.x + .37,1.25 * at.y))
+      + side.y * texture2D(canopy,at.xz + .61);
   }
   float townLight(vec2 site, float size) {
     vec2 cell = floor(site / size), spot = fract(site / size) - .5;
@@ -41,21 +39,35 @@ export const placeRelief = `
     vec2 uv = (site.xz + site.y * vec2(.42,-.51)) * .0014;
     vec4 field = texture2D(fields,uv), stand = texture2D(fields,uv * 3.4 + .021 * field.rg);
     vec4 crowns = texture2D(fields,uv * 11.3 + .05 * stand.rg);
-    vec2 tree = site.xz / 13.;
-    vec3 crown = nearestCrown(tree);
-    float detail = 1. - smoothstep(.22,.8,max(length(dFdx(tree)),length(dFdy(tree))));
-    detail *= .3 + .7 * day;
-    float brush = dot(stand,vec4(.3,.24,.16,.06)) + dot(crowns.rgb,vec3(.12,.1,.08));
-    float sun = dot(normal,inkDirection) * sqrt(inkEnergy.x);
-    float lit = smoothstep(.02,.86,.75 * sun + .26 + (brush - .5) * .8);
-    lit += detail * (.3 + .55 * dot(crown.xy,normalize(inkDirection.xz + 1e-4)) - 1.5 * dot(crown.xy,crown.xy));
-    float bands = .58 * smoothstep(.16,.3,lit) + .42 * smoothstep(.55,.68,lit);
-    float turn = mix(.5 + 1.5 * (stand.g - .5),step(.5,.3 + .4 * crown.z + 1.1 * (stand.g - .4)),.8 * detail);
-    vec3 leaf = mix(placeHills[1],placeHills[2],clamp(turn,0.,1.));
+    vec4 tree = canopyAt(site,normal,stand.r);
+    float detail = 1. - smoothstep(900.,4200.,distanceM);
+    float power = sqrt(inkEnergy.x);
+    float sun = dot(normal,inkDirection) * power;
+    // Light on the hill, then on each crown: its open top, the side that faces the sun and the strokes of its leaves.
+    float hill = smoothstep(-.12,.5,sun + .3 * (stand.g - .5));
+    vec3 across = abs(normal.x) > abs(normal.z) ? vec3(0.,0.,1.) : vec3(1.,0.,0.);
+    float facing = (tree.a - .5) * 2. * dot(across,inkDirection);
+    float open = tree.g * (.8 + .4 * facing);
+    float tone = tree.r + .2 * facing + .12 * (tree.g - .5);
+    float dice = tree.b, slim = 1. - step(mix(${SLIM.haruna.toFixed(2)},${SLIM.rastro.toFixed(2)},placeLowland.y),dice);
+    float turn = clamp(.5 + 1.5 * (stand.g - .5) + .7 * (dice - .5),0.,1.);
+    vec3 leaf = mix(placeHills[1],placeHills[2],turn);
+    if (placeLowland.y > 0.) {
+      leaf = mix(leaf,placeBloom * .42,step(.955 - .05 * step(.55,stand.b),dice));
+      leaf = mix(leaf,placeHills[2] * vec3(1.35,1.05,.8),slim);
+    } else {
+      leaf = mix(leaf,mix(placeHills[3],placeHills[2] * vec3(1.1,1.15,.8),step(.62,fract(dice * 9.))),slim);
+    }
+    leaf *= mix(1.15,1.75,placeLowland.y);
+    vec3 deep = placeHills[0] * .7;
+    vec3 paint = mix(deep,leaf * .5,smoothstep(.2,.34,tone));
+    paint = mix(paint,leaf,smoothstep(.42,.56,tone));
+    paint = mix(paint,leaf * 1.45 + vec3(.03,.035,.004),smoothstep(.7,.82,tone));
+    paint = mix(deep,paint,smoothstep(.02,.5,open));
+    float bands = hill * mix(.62,smoothstep(.12,.5,open) * smoothstep(.25,.6,tone),.35 + .65 * detail);
     float cliff = smoothstep(.46,.66,1. - normal.y + .3 * (stand.b - .5));
-    float evergreen = smoothstep(.5,.57,.62 * field.b + .38 * stand.r + .16 * detail * (crown.z - .5));
-    leaf = mix(leaf,placeHills[3],placeLowland.y > 0. ? cliff : evergreen);
-    vec3 paint = mix(placeHills[0],leaf,bands) * mix(inkFill * inkEnergy.y,inkKey,bands * sqrt(inkEnergy.x));
+    if (placeLowland.y > 0.) paint = mix(paint,placeHills[3] * (.5 + 1.1 * crowns.g),cliff);
+    paint *= mix(inkFill * vec3(.62,.82,.8) * inkEnergy.y,inkKey,bands * power);
 
     float low = (1. - placeLowland.y) * smoothstep(120.,-60.,site.y - placeLowland.x + 130. * (stand.g - .5));
     float town = smoothstep(.44,.6,.65 * field.r + .35 * stand.g);

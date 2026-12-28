@@ -29,11 +29,11 @@ export const rastroForest: TreeRule = (plants, origin = { x: 0, y: 0, z: 0 }) =>
   const rim = MathUtils.smoothstep(y - origin.y, -230, -40);
   if (roll < rim * (.16 + .3 * wood)) return plants.treeAt(0, x, y - .4, z, yaw, height * 1.62 + .4, dye(.6, 1, .72, light));
   const palm = chance(x + 57, z);
-  if (palm < .2 - .1 * rim) return plants.treeAt(1, x, y - .2, z, yaw, 4.6 * size + height * 1.02, dye(.92, 1, .9, light));
+  if (palm < .2 - .1 * rim) return plants.treeAt(1, x, y - .2, z, yaw, 4.6 * size + height * 1.02, dye(.5, 1.12, .42, light));
   if (palm > .93 - .1 * wood) return plants.treeAt(2, x, y, z, yaw, 2.5 * size + height * .74, dye(1.75, .46, 2.35, light));
   const pale = hue > .9;
   plants.treeAt(2, x, y - .3, z, yaw, 3.5 * size + height * (1.02 + .3 * hue),
-    pale ? dye(.94, 1.28, .95, light) : dye(.26 + .24 * hue, .98 + .16 * hue, .5 + .16 * wood, light));
+    pale ? dye(.66, 1.34, .4, light) : dye(.26 + .24 * hue, .98 + .16 * hue, .5 + .16 * wood, light));
 };
 
 /** Pampas plumes, crimson dodan shrubs and dark andesite. */

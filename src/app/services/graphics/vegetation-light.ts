@@ -14,7 +14,7 @@ export const vegetationHaze = `
   #ifdef USE_FOG
     vec3 air = mix(vec3(.06,.12,.159),vec3(.008,.019,.048),inkNight);
     air = mix(air,placeAir * .42,placeWeight * (1. - inkNight));
-    gl_FragColor.rgb = mix(gl_FragColor.rgb,air,(.34*smoothstep(60.,200.,vFogDepth) + .44*smoothstep(200.,520.,vFogDepth)) * (1. - .55*placeWeight));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb,air,(.34*smoothstep(60.,200.,vFogDepth) + .44*smoothstep(200.,520.,vFogDepth)) * (1. - .85*placeWeight));
   #endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

@@ -21,6 +21,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterRender, computed, inject, signal, viewChild } from '@angular/core';
 import { ChallengeService } from '../../services/challenges/challenge.service';
 import { MEDALS, RACE_LIMIT_MS, RANK_LIMIT_MS } from '../../services/challenges/course';
+import { RaceHourComponent } from './race-hour.component';
 import { RaceHost } from '../../services/challenges/circuit/race-host';
 import type { DriftTrack } from '../../services/challenges/mountain/mountain-tracks';
 import type { SerraDirection } from '../../services/challenges/mountain/campos-data';
@@ -31,7 +32,7 @@ import { RaceResultComponent } from '../circuit/race-result.component';
 @Component({
   selector: 'app-challenges',
   standalone: true,
-  imports: [DevMenuComponent, CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent, SectorSplitComponent,
+  imports: [DevMenuComponent, CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent, RaceHourComponent, SectorSplitComponent,
     CircuitRoomComponent, NgTemplateOutlet, RaceBoardComponent, RaceResultComponent],
   templateUrl: './challenges.component.html',
   styleUrl: './challenges.component.scss',

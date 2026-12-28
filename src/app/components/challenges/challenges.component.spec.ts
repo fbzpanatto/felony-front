@@ -95,7 +95,7 @@ describe('Drift menu', () => {
     fixture.detectChanges();
     expect(game.vehicleEntry().id).toBe('kanjo');
     const stock = game.vehicleSpec();
-    const accel = panel.querySelectorAll<HTMLInputElement>('input[type=range]')[1];
+    const accel = panel.querySelectorAll<HTMLInputElement>('.level input')[1];
     accel.value = '50';
     accel.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -184,6 +184,24 @@ describe('Drift menu', () => {
     fixture.detectChanges();
     expect(panel.querySelector<HTMLButtonElement>('.primary')!.disabled).toBeTrue();
     game.online.room.set(null);
+  });
+
+  it('lets the player pick the hour of the run and return to the one of the track', () => {
+    const fixture = menu(jasmine.createSpy('leaders').and.returnValue(of([])), jasmine.createSpy('ghost'));
+    const { game } = fixture.componentInstance;
+    game.open('drift');
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('app-race-hour');
+    const slider = panel.querySelector('input')!, presets = Array.from(panel.querySelectorAll('button'));
+    expect(panel.querySelector('output')!.textContent).toBe('15:00');
+    slider.value = '19.5';
+    slider.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect([game.hour(), panel.querySelector('output')!.textContent]).toEqual([19.5, '19:30']);
+    presets.find(button => button.textContent === 'Noite')!.click();
+    expect(game.stageHour()).toBe(22);
+    presets.find(button => button.textContent === 'Da pista')!.click();
+    expect(game.hour()).toBeNull();
   });
 
   it('keeps a driver who fell in the room, with the way back and the way out', () => {

@@ -3,6 +3,7 @@ import { valleyLight } from '../../graphics/drive-sky';
 import { placeTones } from '../../graphics/serra-place';
 import { animeTreeCards } from '../../places/campos-town/anime-tree-cards';
 import type { Tree } from '../../places/campos-town/forest-planting';
+import { canopyMap } from '../../places/campos-town/canopy-map';
 import { forestHandoff } from '../../places/campos-town/forest-sector';
 import { placeRelief } from '../../places/campos-town/place-relief';
 import { reliefPaint } from '../../places/campos-town/valley-haze';
@@ -22,7 +23,13 @@ export function farTrees(trees: readonly Tree[]): T.InstancedMesh | undefined {
   const crowns = trees.filter(tree => tree.model < 3 && !tree.low);
   if (!crowns.length) return;
   cards ??= animeTreeCards({ ...forestHandoff, rim });
-  const mesh = new T.InstancedMesh(quad, cards, crowns.length), matrix = new T.Matrix4();
+  const mesh = cardMesh(crowns, cards);
+  mesh.name = 'Serra · Mata distante';
+  return mesh;
+}
+
+export function cardMesh(crowns: readonly Tree[], material: T.ShaderMaterial): T.InstancedMesh {
+  const mesh = new T.InstancedMesh(quad, material, crowns.length), matrix = new T.Matrix4();
   for (const [i, tree] of crowns.entries()) {
     matrix.makeRotationY(tree.yaw).setPosition(tree.base);
     // The card shader reads atlas row, height, girth and coverage from the unused parts of the basis.
@@ -35,7 +42,6 @@ export function farTrees(trees: readonly Tree[]): T.InstancedMesh | undefined {
     mesh.setMatrixAt(i, matrix);
     mesh.setColorAt(i, tree.tone);
   }
-  mesh.name = 'Serra · Mata distante';
   mesh.computeBoundingSphere();
   return mesh;
 }
@@ -77,7 +83,7 @@ export function farGround(near: T.MeshStandardMaterial, relief: T.ShaderMaterial
   material.onBeforeCompile = (shader, renderer) => {
     near.onBeforeCompile(shader, renderer);
     Object.assign(shader.uniforms, {
-      valleyLight, watcher, stageRim: rim, stageHorizon: relief.uniforms['horizon'], stageDensity: relief.uniforms['stageDensity'],
+      valleyLight, watcher, canopy: canopyMap, stageRim: rim, stageHorizon: relief.uniforms['horizon'], stageDensity: relief.uniforms['stageDensity'],
     });
     shader.vertexShader = 'uniform vec3 watcher;\nattribute vec2 farSlope;\nvarying vec3 vFar;\nvarying vec2 cloudBank;\n'
       + shader.vertexShader.replace('#include <project_vertex>', `
