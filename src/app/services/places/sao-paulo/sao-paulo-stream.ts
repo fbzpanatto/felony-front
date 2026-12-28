@@ -26,7 +26,7 @@ import { townWaterMesh } from '../campos-town/town-water-mesh';
 import { halfKey, type TownWorld } from '../campos-town/town-world';
 import type { StreetTileLanes } from '../../traffic/street/lane-graph';
 import { loadSaoPaulo, saoPauloTrafficSteps } from './sao-paulo-world';
-const KEEP = 2, TRAFFIC_BUDGET_MS = 3;
+const KEEP = 2, TRAFFIC_BUDGET_MS = 6;
 
 type Entry = { i: number; j: number; group: THREE.Group; overlay: THREE.Texture; material: THREE.Material };
 

@@ -97,6 +97,8 @@ export class TownPack {
   private readonly sites = new Map<number, Terrace[]>();
   private readonly bridges = new Map<number, TownSpan[]>();
   private readonly cells = new Map<number, TownSpan[]>();
+  /** The spans of a cell whose own pavement can reach into it, listed on first use. */
+  private readonly paved = new Map<number, TownSpan[]>();
   private readonly tiles = new Map<number, TownTile>();
   private readonly circles = new Set<number>();
   private readonly flatEnds = new Map<TownSpan, number>();
@@ -293,18 +295,38 @@ export class TownPack {
   }
 
   clearance(x: number, z: number, limit = BLEND, includeCaps = false, seams: false | 'lower' | 'any' = false): number {
-    const nearby = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL), nearby = this.cells.get(key(i, j));
     if (!nearby) return limit;
-    let edge = limit;
-    for (const s of nearby) {
+    // Inside the pavement only the spans that hold the point can be nearest, and they are few.
+    const inside = this.edge(this.pavedSpans(i, j, nearby), x, z, limit, includeCaps, seams);
+    return inside < 0 ? inside : this.edge(nearby, x, z, inside, includeCaps, seams);
+  }
+
+  private pavedSpans(i: number, j: number, nearby: readonly TownSpan[]): readonly TownSpan[] {
+    const id = key(i, j);
+    let paved = this.paved.get(id);
+    if (!paved) {
+      paved = nearby.filter(({ x, z, dx, dz, radius, endRadius }) => {
+        const pad = Math.max(radius, endRadius) + .01;
+        return Math.min(x, x + dx) - pad <= (i + 1) * CELL && Math.max(x, x + dx) + pad >= i * CELL
+          && Math.min(z, z + dz) - pad <= (j + 1) * CELL && Math.max(z, z + dz) + pad >= j * CELL;
+      });
+      this.paved.set(id, paved);
+    }
+    return paved;
+  }
+
+  private edge(spans: readonly TownSpan[], x: number, z: number, edge: number, includeCaps: boolean, seams: false | 'lower' | 'any'): number {
+    for (const s of spans) {
       const rx = x - s.x, rz = z - s.z;
       const t = MathUtils.clamp((rx * s.dx + rz * s.dz) * s.invLengthSq, 0, 1);
       const d2 = (rx - t * s.dx) ** 2 + (rz - t * s.dz) ** 2;
       let gap = Math.sqrt(d2) - MathUtils.lerp(s.radius, s.endRadius, t);
+      if (gap >= edge) continue;
       // A side road ends at the ring. Its round cap must not cut the inner island.
       // An arm wider than the street it meets would bulge that street's far kerb with its round cap.
       const ring = s.road.junction !== 'roundabout' && this.circles.has(t === 0 ? s.a : s.b);
-      if (gap < edge && !includeCaps && (t === 0 || t === 1) && (ring || seams && this.endsSquare(s, t === 0 ? s.a : s.b, x, z, seams) || (this.flatEnds.get(s) ?? 0) & (t === 0 ? 1 : 2))) {
+      if (!includeCaps && (t === 0 || t === 1) && (ring || seams && this.endsSquare(s, t === 0 ? s.a : s.b, x, z, seams) || (this.flatEnds.get(s) ?? 0) & (t === 0 ? 1 : 2))) {
         const beyond = (rx*s.dx + rz*s.dz)*s.invLengthSq - t;
         gap = Math.max(gap, Math.abs(beyond)/Math.sqrt(s.invLengthSq));
       }

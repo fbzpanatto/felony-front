@@ -36,6 +36,8 @@ Culling does not remove a large surface that is in view but buried under another
 
 For São Paulo tunnels, consult the [terrain carving workflow](../../lugar-real/references/tunnel-streaming.md). Reuse signed distances within a source geometry, share midpoint results, keep precise intermediates and preserve surface roads. Publish buffers together. Check explicit destination scheduling separately from frame-driven streaming.
 
+A time budget only works when each generator step is much shorter than it. Wrap every `update` that pumps a job and compare its real time with the budget, for traffic lanes and pursuit graphs as well as visible tiles. When a step is too long, cut the work first and add `yield` points second, or the job takes longer to be ready. A job that now obeys its budget is ready later than one that overran it: measure the time until it is ready in the game and raise the budget until it matches. The lane and pavement code in `places/campos-town/` is shared with the server, so hash the finished graph of both towns before and after. The hashes must match.
+
 **Verify** compare longest step, total CPU work, destination latency and time spent waiting between yields. Check cancellation and resume, cold and warm tile entry, a fast drive, a teleport and a return trip. Compare geometry hashes and frozen frames. Reject a change that leaves the ground late or exposes partial tiles.
 
 ## FG-05 — Separate camera cuts from normal movement

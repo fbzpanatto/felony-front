@@ -168,7 +168,7 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
     ids.push(paths.length);
     arrivals.set(node, ids);
     paths.push(lane(road, paths.length, net));
-    if (paths.length % 128 === 0) yield;
+    if (paths.length % 16 === 0) yield;
   }
   for (const [node, ids] of arrivals) {
     const turns: StreetPath[] = [];
@@ -190,7 +190,7 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
     }
     conflicts(turns);
     junctions.push({ id: net.prefix + node, kind: 'junction', paths: Int32Array.from(turns, t => t.id) });
-    if (junctions.length % 16 === 0) yield;
+    yield;
   }
 
   yield* measureClearance(paths,net);
@@ -207,7 +207,7 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
       if (ids.at(-1) !== path.id) ids.push(path.id);
       cells.set(key, ids);
     }
-    if (path.id % 256 === 0) yield;
+    if (path.id % 32 === 0) yield;
   }
   for (const [key, ids] of cells) buckets.set(key, Int32Array.from(ids));
   return { paths, buckets, junctions };
