@@ -2,6 +2,7 @@ import * as T from 'three';
 import { paintBlades } from './serra-tussocks';
 import { fieldMap } from '../../graphics/land-cover';
 import { pixelClock } from '../../graphics/pixel-coat';
+import { placeTones, placeUniforms } from '../../graphics/serra-place';
 import { vegetationHaze } from '../../graphics/vegetation-light';
 import { grassLight, grassLighting, grassShadowVertex } from './serra-grass-light';
 import { breeze, slopeLight } from './serra-meadow';
@@ -32,6 +33,7 @@ function makeInk(hillside: boolean): T.ShaderMaterial {
       ...grassLighting(),
       clock: pixelClock,
       landFields: { value: fieldMap() },
+      ...placeUniforms,
     },
     vertexShader: `
       #include <fog_pars_vertex>
@@ -51,6 +53,7 @@ function makeInk(hillside: boolean): T.ShaderMaterial {
       attribute vec2 pigment;
       uniform sampler2D landFields;
       uniform float clock;
+      ${placeTones}
       varying vec3 paint;
       varying vec3 grassNormal;
       void main() {
@@ -96,7 +99,7 @@ function makeInk(hillside: boolean): T.ShaderMaterial {
         vec3 straw = mix(vec3(.072,.175,.085),vec3(.433,.632,.168),lit);
         float gleam = smoothstep(.31,.91,.72*pigment.y + .28*warmth);
         paint = mix(root,green,smoothstep(.03,.57,t));
-        paint = mix(paint,straw,(.16+.84*gleam)*smoothstep(.45,1.,t));
+        paint = placeGrass(mix(paint,straw,(.16+.84*gleam)*smoothstep(.45,1.,t)));
         vec4 mvPosition = modelViewMatrix * vec4(p,1.);
         ${grassShadowVertex}
         gl_Position = projectionMatrix * mvPosition;
@@ -104,6 +107,7 @@ function makeInk(hillside: boolean): T.ShaderMaterial {
       }`,
     fragmentShader: `
       ${grassLight}
+      ${placeTones}
       #include <fog_pars_fragment>
       varying vec3 paint;
       void main(){

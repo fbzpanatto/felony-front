@@ -7,6 +7,7 @@ import { keepsVisibleDetail, MountainCamera } from '../../graphics/mountain-came
 import * as T from 'three';
 import { afterChunkViews, onChunkView } from '../../graphics/chunk-view-cull';
 import { warmShaders } from '../../graphics/tile-shaders';
+import { serraPlace, type SerraPlace } from '../../graphics/serra-place';
 import type { ForestAssets } from './forest-assets';
 import type { Tree } from './forest-planting';
 import { treeBatch, type Plant } from './lod-batch';
@@ -55,7 +56,7 @@ class ForestFrame {
   private readonly shadow = new T.Frustum();
   private readonly projection = new T.Matrix4();
   private readonly matrix = new T.Matrix4();
-  private ink?: AnimeTreeBatch;
+  private readonly inks: Partial<Record<SerraPlace, AnimeTreeBatch>> = {};
   private grass?: ForestInstances;
   private readonly blades: Plant[] = [];
   private ground?: ForestInstances;
@@ -172,7 +173,7 @@ class ForestFrame {
   }
 
   private finish(camera: T.Camera, eye: T.Frustum) {
-    this.ink?.begin();
+    for (const ink of Object.values(this.inks)) ink.begin();
     const reuse = this.highwayOnly || camera instanceof T.PerspectiveCamera;
     this.highwayOnly = true;
     const saved = this.clipTerrain(eye);
@@ -213,10 +214,10 @@ class ForestFrame {
           this.printed.push(plant);
           continue;
         }
-        this.ink ??= new AnimeTreeBatch(this.parent);
+        const batch = this.inks[serraPlace()] ??= new AnimeTreeBatch(this.parent);
         const faces = plant.facing?.[plant.level];
         const original = faces ? faces.length / 3 : this.costs[plant.model][plant.level];
-        const extra = this.ink.costs[plant.model][plant.level] - original;
+        const extra = batch.costs[plant.model][plant.level] - original;
         const held = this.inked.get(plant.key);
         const ink = held && held.age < INK_HOLD ? held.ink : extra <= spare;
         if (list === plants) this.nextInked.set(plant.key, { ink, age: held?.ink === ink ? held.age + 1 : 0 });
@@ -226,13 +227,13 @@ class ForestFrame {
           continue;
         }
         spare -= extra;
-        this.ink.add(plant);
+        batch.add(plant);
       }
     }
     [this.inked, this.nextInked] = [this.nextInked, this.inked];
     this.nextInked.clear();
     this.groundCover();
-    this.ink?.finish();
+    this.inks[serraPlace()]?.finish();
     this.draw(this.solid, reuse);
     this.solid.length = 0;
     const levels = [0, 0, 0], bands = [[0, 0], [0, 0], [0, 0]];

@@ -1,5 +1,6 @@
 import { pixelAsphaltSurface } from '../../graphics/pixel-surface';
 import { bindSceneInk } from '../../graphics/anime-light';
+import { bindPlace } from '../../graphics/serra-place';
 import * as THREE from 'three';
 import { LANE_WIDTH } from './real-road';
 import { serraAsphalt, serraShoulder } from './serra-asphalt';
@@ -101,6 +102,7 @@ export function pavementFinish(base: THREE.MeshStandardMaterial, serra = false, 
   if (serra) material.customProgramCacheKey = () => gravel ? 'rallyGravel' : 'serraAsphalt';
   material.onBeforeCompile = shader => {
     if (serra) bindSceneInk(shader);
+    if (serra) bindPlace(shader);
     shader.uniforms['aggregateMap'] = { value: aggregateMap };
     shader.uniforms['laneWidth'] = { value: LANE_WIDTH };
     shader.vertexShader = 'attribute vec4 pavement; varying vec4 vPavement;\n' + shader.vertexShader
