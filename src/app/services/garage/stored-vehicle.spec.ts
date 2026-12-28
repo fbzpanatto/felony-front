@@ -41,12 +41,12 @@ describe('aplicarPontosPf', () => {
         const spec = { ...base };
         aplicarPontosPf(spec, { ...emptyUpgradeLevels(), grip: n, maxLateralG: n, accel: n * 2, brake: n * 2 }, type);
         const progress = ganhoPf(n * 2, 1);
-        const longitudinal = police ? 1 : 1.15;
+        const launch = police ? 1 : 1.15;
         const control = (police ? 1 : 1.2) * (1 + controlGain);
         expect(spec.grip / base.grip).toBeCloseTo(control, 10);
         expect(spec.maxLateralG / base.maxLateralG).toBeCloseTo(control, 10);
-        expect(spec.accel / base.accel).toBeCloseTo(longitudinal * (1 + 0.28 * progress), 10);
-        expect(spec.brake / base.brake).toBeCloseTo(longitudinal * (1 + 0.26 * progress), 10);
+        expect(spec.accel / base.accel).toBeCloseTo(launch * (1 + 0.28 * progress), 10);
+        expect(spec.brake / base.brake).toBeCloseTo(1 + 0.26 * progress, 10);
         expect(spec.maxSpeed).toBe(base.maxSpeed);
         expect(spec.hp).toBe(base.hp);
       }
@@ -59,7 +59,7 @@ describe('aplicarPontosPf', () => {
     const factor = 0.92;
     expect(spec.mass).toBeCloseTo(base.mass * factor, 6);
     expect(spec.accel).toBeCloseTo(base.accel * 1.15 / factor, 6);
-    expect(spec.brake).toBeCloseTo(base.brake * 1.15 / factor, 6);
+    expect(spec.brake).toBeCloseTo(base.brake / factor, 6);
     expect(spec.maxSpeed).toBe(base.maxSpeed);
   });
 
