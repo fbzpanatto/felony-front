@@ -1,4 +1,5 @@
 import { mountStaticTile } from '../../graphics/chunk-view-cull';
+import { shadersReady } from '../../graphics/tile-shaders';
 import { pauseBuild } from '../../city/street-pacer';
 import { Sidewalks } from '../../pedestrians/sidewalks';
 import { townSidewalks } from '../../pedestrians/town-sidewalks';
@@ -121,6 +122,7 @@ export class SaoPauloStream {
       this.world.barriers.set(own, rails);
       yield;
     }
+    yield* shadersReady(this.scene, group, () => this.preparing);
     return { i, j, group, overlay, material };
   }
 

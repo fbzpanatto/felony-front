@@ -134,6 +134,8 @@ export class ParticleFx {
     this.marksMesh = new THREE.InstancedMesh(this.ctx.geo['quad'], this.ctx.mat['tireMark'], count);
     this.marksMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.marksMesh.frustumCulled = false;
+    // The first skid would otherwise add the colours and need a second shader.
+    this.marksMesh.setColorAt(0, new THREE.Color());
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < count; i++) this.marksMesh.setMatrixAt(i, zero);
     this.marksMesh.instanceMatrix.needsUpdate = true;

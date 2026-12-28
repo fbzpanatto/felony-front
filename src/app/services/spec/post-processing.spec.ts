@@ -11,7 +11,7 @@ describe('PostProcessingService shader warmup', () => {
     let output: THREE.WebGLRenderTarget | null = previous;
     let finish!: (root: THREE.Object3D) => void;
     const pending = new Promise<THREE.Object3D>(resolve => { finish = resolve; });
-    const shader = { program: {}, getUniforms: jasmine.createSpy(), getAttributes: jasmine.createSpy() };
+    const shader = { program: {}, usedTimes: 1, getUniforms: jasmine.createSpy(), getAttributes: jasmine.createSpy() };
     const programs: typeof shader[] = [];
     const compileAsync = jasmine.createSpy('compileAsync').and.callFake(() => {
       expect(output).toBe(post['composer'].readBuffer);
@@ -35,6 +35,8 @@ describe('PostProcessingService shader warmup', () => {
     await ready;
     expect(shader.getUniforms).toHaveBeenCalledTimes(1);
     expect(shader.getAttributes).toHaveBeenCalledTimes(1);
+    // One more user than its materials, so unloading them never frees it.
+    expect(shader.usedTimes).toBe(2);
     post.dispose();
     previous.dispose();
   });

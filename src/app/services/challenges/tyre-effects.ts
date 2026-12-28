@@ -1,7 +1,8 @@
-import type { Scene } from 'three';
+import { Group, type Scene } from 'three';
 import { CONFIG } from '../../models/constants';
 import type { Vehicle } from '../../models/vehicle';
 import type { AudioService } from '../audio.service';
+import { warmShaders } from '../graphics/tile-shaders';
 import { CircuitImprints } from './circuit/circuit-imprints';
 import { CircuitSpray } from './circuit/circuit-spray';
 import { CircuitTrail } from './circuit/circuit-trail';
@@ -28,7 +29,10 @@ export class TyreEffects {
       ? new FafeTrail(road, this.rallySpray ??= new CircuitSpray('rally'))
       : new CircuitTrail(road, this.spray ??= new CircuitSpray(), mode === 'circuit' ? pavement : undefined);
     this.active = { car, road, pavement, trail };
-    this.imprints ??= new CircuitImprints();
+    if (!this.imprints) {
+      this.imprints = new CircuitImprints();
+      void warmShaders(scene, new Group().add(trail.spray.group, this.imprints.mesh, this.tread.sample()));
+    }
     scene.add(trail.spray.group, this.imprints.mesh);
   }
 

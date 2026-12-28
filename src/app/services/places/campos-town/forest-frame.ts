@@ -6,6 +6,7 @@ import { AnimeTreeBatch, TREE_BUDGET } from './anime-tree-batch';
 import { keepsVisibleDetail, MountainCamera } from '../../graphics/mountain-camera';
 import * as T from 'three';
 import { afterChunkViews, onChunkView } from '../../graphics/chunk-view-cull';
+import { warmShaders } from '../../graphics/tile-shaders';
 import type { ForestAssets } from './forest-assets';
 import type { Tree } from './forest-planting';
 import { treeBatch, type Plant } from './lod-batch';
@@ -76,6 +77,9 @@ class ForestFrame {
     this.facing = facingTriangles(models);
     this.costs = models.map(levels => [...levels.map(geo => geo.index!.count / 3), 2]);
     scene.add(this.parent);
+    const card = new ForestInstances(assets.quad, animeTreeCards(), 1);
+    card.setColorAt(0, new T.Color());
+    void warmShaders(scene, card);
     afterChunkViews(scene, (camera, frustum) => this.finish(camera, frustum));
   }
 

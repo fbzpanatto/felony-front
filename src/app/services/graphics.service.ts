@@ -49,6 +49,7 @@ import { VehicleContact, visibleParkedCar } from './graphics/vehicle-contact';
 import { PlayerMarker } from './graphics/player-marker';
 import { SightLines } from './graphics/sight-lines';
 import { TrafficTexturePrewarm } from './graphics/traffic-texture-prewarm';
+import { warmShadersWith } from './graphics/tile-shaders';
 import { drivenAxle, sliding } from '../models/drift-wheelspin';
 import type { Vehicle } from '../models/vehicle';
 import { CameraRig } from './graphics/camera-rig';
@@ -162,6 +163,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
 
     this.fx.init();
     this.post.init(this.renderer, this.scene, this.activeCamera);
+    warmShadersWith(this.scene, part => this.post.precompile(part, this.activeCamera));
+    this.lampHalo.mount(this.scene);
     this.initPopupContainer();
     this.setQuality('low');
   }

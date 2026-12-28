@@ -8,6 +8,8 @@ Use paths relative to `src/app/services/` unless stated otherwise. Follow each c
 
 **Do** give every slot a stationary update after the last moving or forced wide-margin frame. Account for the decrement on the first stationary frame. Preserve `SLOTS + 1` or equivalent coverage, the normal margin formula and immediate small-margin cuts from FG-05. Avoid continuous rebuilds when settled.
 
+Culling does not remove a large surface that is in view but buried under another. Look for ground, water or terrain planes that Three draws early because of a low material id and that later draws cover completely. Give such a plane a late `renderOrder`, below the relief and the sky, so the depth test rejects it. Do not sort the whole scene front to back instead: that made roads slower, because it breaks the grouping by material.
+
 **Verify** force a move, stop on each slot, then compare the final visible lists with a fresh full update. Test zoom and shadow-only casters. Check upload requests and submitted geometry after settling in `city/batch-cull.spec.ts`.
 
 ## FG-02 — Enforce the render pixel budget

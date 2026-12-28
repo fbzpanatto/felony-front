@@ -40,6 +40,11 @@ For a detached strip on a bank, trace from the receiver toward the sun. Identify
 4. Restore the previous render target immediately after starting compilation, including synchronous failures. Do not leave a temporary target active while awaiting compilation. Preserve loading cancellation, existing rig caches and texture prewarm. Check deferred uniform and attribute lookups on new programs. Yield during expensive loading work.
 5. Warm only proven missing variants. Avoid creating every light, material and vehicle combination. If the stall comes from construction or uploads, address that specific source within scope. Do not attribute a hitch to shaders from a program count alone.
 
+6. Test with truly cold caches: a new browser profile and the driver shader cache turned off. A warm cache hides most of the stall. Log each frame that links a program, the main-thread time of the shader calls and the material that asked for it. Reach every place by driving or streaming as well as by the test teleport, because each follows a different path.
+7. Look for a program that comes back. A place that unloads its last tile frees the program with it, so the next visit builds it again. A program built by `precompile` keeps one extra user and is never freed.
+8. Streamed parts wait in `shadersReady` (`graphics/tile-shaders.ts`) until their shaders are built, then join the scene. Pass `rush` whenever a caller drains the steps at once or loops on `scheduler.yield`: timers never run there, so waiting would hang the game.
+9. Prepare the object in its final state. A material swapped on the first view, instance colors added on the first use, or a sample geometry without the real attributes all select a different program, and the prepared one is wasted.
+
 **Verify** exercise `spec/post-processing.spec.ts`, relevant vehicle warmup specs and `graphics/traffic-texture-prewarm.spec.ts`. Check target restoration on failure and success, first spawn, repeat spawn, style changes and first night encounter. Compare cold loading time, first-use frame time, late programs, uploads and memory. Reject a change that merely moves the stall into an unacceptable loading delay. Use FG-16 for light-count transitions.
 
 ## FG-13 — Preserve vegetation detail while reducing overdraw and uploads
