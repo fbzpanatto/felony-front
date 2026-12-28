@@ -177,8 +177,7 @@ describe('Mountain drift', () => {
   });
 
   it('rates drift scores at the inclusive medal boundaries', () => {
-    expect(stars(course, 7999)).toBe(2);
-    expect(stars(course, 8000)).toBe(3);
+    expect(stars(course, course.targets[2] - 1)).toBe(2);
     course.targets.forEach((target, i) => expect(stars(course, target)).toBe(i + 1));
   });
 });

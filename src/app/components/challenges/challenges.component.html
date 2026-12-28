@@ -87,7 +87,7 @@
             <p>A partir de 1% do percurso, a previsão de chegada mostra o tempo total se você mantiver o ritmo médio. O bônus de tempo entra na chegada.</p>
             <p>Pesos da fórmula por metro de drift válido: drift {{ weights.drift }}%, velocidade {{ weights.speed }}% e tempo {{ weights.time }}%. A participação nos pontos varia conforme a pilotagem.</p>
           </details>
-          <p class="note">Bronze {{ rules.targets[0] }} · Prata {{ rules.targets[1] }} · Ouro {{ rules.targets[2] }}</p>
+          <p class="note">Bronze {{ formatPoints(rules.targets[0]) }} · Prata {{ formatPoints(rules.targets[1]) }} · Ouro {{ formatPoints(rules.targets[2]) }}</p>
           }
         </section>
         }

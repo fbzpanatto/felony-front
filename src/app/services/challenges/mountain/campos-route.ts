@@ -14,7 +14,7 @@ import type { Vehicle } from '../../../models/vehicle';
 
 export const driftRules: Pick<Challenge, 'goal' | 'targets'> = {
   goal: 'Drift 60% · Velocidade em drift 20% · Tempo 20%. Sem drift, zero pontos. O menor tempo desempata.',
-  targets: [1000, 2500, 8000],
+  targets: [5000, 10000, 15000],
 };
 
 export const camposChallenge: Challenge = {
