@@ -52,6 +52,20 @@ Choose species by region, altitude, moisture, exposure and land use. Change the 
 - Shape [bodywork and glass](../../../src/app/services/graphics/anime-coat.ts) with narrow horizon bands and restrained glints. Keep paint color and graphics readable. Break [water reflections](../../../src/app/services/graphics/water-surface.ts) into ripples, shoreline colors and short light streaks. Keep dry pavement, plaster and bark matte.
 - In the hood view, the paint fills the bottom of the screen. Reflections tied only to the sky sit still on a straight and slide sideways in a turn, which misleads the driver. Anchor soft shapes to the world (`overheadInk`) so they stream back along the travel direction, and weaken them on dark paint.
 
+### Choose how a surface reflects
+
+A reflection has to convince, not be correct. Before picking a technique, list what must appear in it: the player, something off screen, something that moves. A missing player in a mirror is noticed at once; on a door handle nobody sees it.
+
+A material only says that it reflects, never what. The game has no environment map, so `envMapIntensity` does nothing and high `metalness` with low `roughness` goes dark. The [GLB bench](../../../tools/glb-bench/bench.ts) does have one, so metal that shines there can die in the game: judge it with `env=0`. Give the shader something to show, or lower the metalness.
+
+| Surface | Technique | Limit |
+|---|---|---|
+| Paint, glazing, water, trim | Sky, clouds and nearby lamps computed in the shader ([anime-reflection](../../../src/app/services/graphics/anime-reflection.ts), [reflected-lights](../../../src/app/services/graphics/reflected-lights.ts)). The default: it follows the clock and draws nothing twice | Shows light, never the shape of a car, building or player |
+| Flat mirror the player reads | Second camera ([rear-view](../../../src/app/services/graphics/rear-view.ts), rules in [interior-carro](../interior-carro/SKILL.md#mirrors)) | Each mirror submits the scene again: five mirrors, six scenes. Draw only glass on screen, small, one per frame |
+| Polished floor or mirror in a small closed room | Mirrored copy of the room and of whatever moves in it, seen through the surface as a window. Not used in the game yet | Needs empty space behind the surface, doubles that room, and every moving part needs its twin |
+| Wet ground | Screen-space reflection over the shader sky. `SSRPass` is wired in the [post-processing service](../../../src/app/services/post-processing.service.ts) but switched off, and the game has no rain | Repeats only what is already on screen: it never shows the player's face, and it breaks at screen edges and behind objects. Always needs a fallback |
+| Trailer or baked texture | Ray or path tracing, offline in Blender | WebGL cannot reach the ray tracing hardware, so never plan it for gameplay |
+
 ## Carry the look across the game
 
 - **Streets and buildings.** Use local rooflines, real recesses, projecting trim and readable signs. Keep wear subordinate to lane markings. Compare [pavement](../../../src/app/services/places/real-road/pavement-finish.ts), [village surfaces](../../../src/app/services/places/campos-town/anime-village.ts) and [interior light](../../../src/app/services/interiors/room-light.ts) as applicable.
