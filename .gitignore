@@ -64,6 +64,7 @@
 !.claude/skills/otimizar
 !.claude/skills/unificar-ruas
 !.claude/skills/interior-carro
+!.claude/skills/sonorizacao
 .agents/*
 !.agents/skills/
 .agents/skills/*
