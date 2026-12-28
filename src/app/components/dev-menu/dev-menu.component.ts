@@ -3,10 +3,11 @@ import { ORIGINAL, REFINED, type PixelArtSettings } from '../../services/graphic
 import { atmosphereSettings, ORIGINAL_ATMOSPHERE, REFINED_ATMOSPHERE, type AtmosphereSettings } from '../../services/graphics/atmosphere-settings';
 import { setShadowMode, shadowMode, type ShadowTrial } from '../../services/graphics/sun-trial';
 import { driftFeel, setDriftFeel } from '../../services/game/drift-feel-trial';
+import { richSparks, wheelInSight } from '../../services/game/dev-trials';
 import { DevPoliceComponent } from './dev-police.component';
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
 import { SAO_PAULO_SPOTS, type SaoPauloSpot } from '../../services/places/sao-paulo/sao-paulo-spots';
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input, signal } from '@angular/core';
 import { PoliceService } from '../../services/police.service';
 import { TrafficService } from '../../services/traffic.service';
 import { GameLoopService } from '../../services/game-loop.service';
@@ -39,6 +40,8 @@ export class DevMenuComponent implements OnDestroy {
   public readonly open = signal(false);
   readonly showPolice = signal(false);
 
+  /** A rally stage has no city, traffic or map: only the driving is left to try. */
+  readonly drivingOnly = input(false);
   readonly tabs = ['Luz', 'Trânsito', 'Mapa', 'Pintura', 'Drift'] as const;
   readonly tab = signal<typeof this.tabs[number]>('Luz');
   readonly left = signal(false);
@@ -95,6 +98,12 @@ export class DevMenuComponent implements OnDestroy {
     { id: 'pendulum', name: 'Pêndulo', detail: 'Carro pesado, entra devagar e joga o peso na troca de lado' },
     { id: 'swift', name: 'Pêndulo rápido', detail: 'O mesmo traçado, ganhando velocidade e com mais pneu' },
     { id: 'weighty', name: 'Pêndulo firme · no jogo', detail: 'O rápido sem tranco: trocar de lado leva tempo e custa velocidade' },
+    { id: 'rally', name: 'Rali', detail: 'No cascalho, frear, jogar o carro ou acelerar solta a traseira; no asfalto, igual ao firme' },
+    { id: 'swing', name: 'Pêndulo solto', detail: 'O firme com a traseira viva: na troca de lado ela sai tanto quanto a frente' },
+  ] as const;
+  readonly trials = [
+    { on: wheelInSight, name: 'Mouse e volante à vista', detail: 'No mouse como volante, o ponteiro fica na tela e o volante vai para baixo, no centro' },
+    { on: richSparks, name: 'Faíscas no guard rail', detail: 'Raspar na mureta solta um rastro de faíscas' },
   ] as const;
   readonly shadows = [
     { id: 'fixed', name: 'Original', detail: 'Luz fixa, limite nítido' },

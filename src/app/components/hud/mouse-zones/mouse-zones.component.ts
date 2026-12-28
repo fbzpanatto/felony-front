@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed } from '@angular/core';
+import { wheelInSight } from '../../../services/game/dev-trials';
 import { mouseSteering } from '../../../services/game/mouse-steering';
 
 @Component({
@@ -10,6 +11,7 @@ import { mouseSteering } from '../../../services/game/mouse-steering';
 })
 export class MouseZonesComponent {
   readonly wheel = mouseSteering;
+  readonly inSight = computed(() => wheelInSight() && !!this.wheel.preference());
   readonly visible = computed(() => this.wheel.captured() && !!this.wheel.preference()?.lines);
   readonly deadZone = computed(() => this.wheel.preference()?.deadZone ?? 0);
   readonly degrees = computed(() => Math.round(Math.abs(this.wheel.angle())));

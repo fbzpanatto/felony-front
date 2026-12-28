@@ -95,6 +95,9 @@ describe('Campos civilian traffic', () => {
     expect(gaps.map(p => p.id)).toEqual([]);
     const outside = paths.filter(p => p.kind === 'connector' && p.turnRadius! > 0 && p.xs.some((x,i) => !world.onRoad(x,p.zs[i])));
     expect(outside.map(p => p.id)).toEqual([]);
+    // A hairpin tighter than this empties its whole street of cars.
+    const stuck = paths.filter(p => p.kind === 'lane' && !p.terminal && p.length > 400 && p.turnRadius! < minimumRadius('pickup'));
+    expect(stuck.map(p => p.edgeId)).toEqual([]);
     const swung = paths.filter(p => p.swing);
     expect(swung.length).toBeGreaterThan(0);
     expect(swung.every(p => p.kind === 'connector' && Math.sign(p.swing!) === DRIVE_SIDE && Math.abs(p.swing!) <= 2)).toBeTrue();

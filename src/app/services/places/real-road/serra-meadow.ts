@@ -83,6 +83,15 @@ export const serraMeadow = `
   meadowTone *= 1. + detailWeight * (.29*shoots.g - .38*shoots.r - .16*shoots.b);
   float blooms = (1.-shoots.a) * meadowPatch * (1.-smoothstep(.025,.09,footprint)) * (1.-shoulder);
   meadowTone = mix(meadowTone,vec3(.98,.87,.54)*canopyTint,blooms);
+  if (placeWeight > 0.) {
+    float light = placeLight(meadowTone);
+    meadowTone = placeGrass(meadowTone);
+    float cover = smoothstep(.47,.58,.46*field.b + .3*strokes.g + .24*tufts.r + .09*wild);
+    meadowTone = mix(meadowTone,placeGround[3] * (.3 + 3.1*light),.86*cover);
+    meadowTone = mix(meadowTone,placeBloom * (.45 + 1.2*light),blooms);
+    clay = placeRamp(1.9*placeLight(clay),placeSoil[0],placeSoil[1],placeSoil[2]);
+    surfaceColor = placeRamp(1.3*placeLight(surfaceColor),placeSoil[0],placeSoil[1],placeSoil[2]);
+  }
   vec3 painted = mix(meadowTone,clay,bank);
   float rock = smoothstep(.53,.85,vRock) * smoothstep(.19,.35,grade);
   surfaceColor = mix(painted,surfaceColor,.045 + .82*rock);

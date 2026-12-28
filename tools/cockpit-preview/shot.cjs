@@ -3,7 +3,7 @@
 //   node tools/cockpit-preview/shot.cjs <type> [name='{"yaw":0.8}' ...]   pictures; six standard views when none is given
 //   node tools/cockpit-preview/shot.cjs <type> --probe                    sections of the body, before modelling
 //   node tools/cockpit-preview/shot.cjs <type> --cost                     frame time with and without the interior
-// The options of a picture are the fields of `Shot` in bench.ts. GPU_ICD picks another Vulkan driver file.
+// The options of a picture are the fields of `Shot` in bench.ts, plus `pick`: pixels whose parts are listed, as [[x, y], ...]. GPU_ICD picks another Vulkan driver file.
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -87,6 +87,7 @@ async function main() {
     fs.mkdirSync(OUT, { recursive: true });
     for (const [name, options] of shots.length ? shots : Object.entries(STANDARD)) {
       await run(`bench.shoot(${JSON.stringify(options)})`);
+      for (const [x, y] of options.pick ?? []) console.log(`${name} ${x},${y}\n  ${(await run(`bench.pick(${x}, ${y})`)).join('\n  ')}`);
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       const file = path.join(OUT, `${type}-${name}.png`);
       fs.writeFileSync(file, Buffer.from(data, 'base64'));

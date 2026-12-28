@@ -66,6 +66,13 @@ export class StreetCop implements Watcher, PitCop {
   predicting = false;
   passLine = 0;
   passEntry = 0;
+  wakeS = NaN;
+  wakeLine = 0;
+  wakeSpeed = Infinity;
+  wakeCheck = 0;
+  wakeClear = false;
+  weaving = false;
+  wakeLane = false;
   want = 0;
   desire = 0;
   wallScan = 0;

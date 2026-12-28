@@ -1,16 +1,19 @@
-import { MathUtils, type Group } from 'three';
+import { MathUtils, type Group, type Object3D } from 'three';
 import type { RoadTree } from '../real-road/road-landscape';
 import type { ForestAssets } from './forest-assets';
-import type { ForestPlanting } from './forest-planting';
+import type { ForestPlanting, Tree } from './forest-planting';
 import { grove } from './town-habitat';
 
 type Origin = { x: number; y: number; z: number };
+export type TreeRule = (plants: ForestPlanting, origin?: Origin) => RoadTree;
 
 export interface MountainForest {
   assets: ForestAssets;
   origin?: Origin;
   root?: Group;
   highway?: boolean;
+  /** Draws a tile's trees past the reach of the living forest. */
+  distant?: (trees: readonly Tree[]) => Object3D | undefined;
 }
 
 export function mountainTrees(plants: ForestPlanting, origin: Origin = { x: 0, y: 0, z: 0 }): RoadTree {

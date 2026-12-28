@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { onChunkView } from '../../graphics/chunk-view-cull';
 import { terrainCover } from '../../graphics/land-cover';
+import { bindPlace } from '../../graphics/serra-place';
 import { bindSerraBrushes } from './serra-brushes';
 import { serraMeadow } from './serra-meadow';
 import type { SerraOrigin } from './serra-spot';
@@ -24,6 +25,7 @@ export function clearingMaterial(original: T.MeshStandardMaterial, pilot: boolea
   material.onBeforeCompile = (shader, r) => {
     finish.call(material, shader, r);
     bindSerraBrushes(shader);
+    bindPlace(shader);
     shader.uniforms['serraOrigin'] = { value: new T.Vector3(origin.x, origin.y ?? 0, origin.z) };
     shader.vertexShader = 'uniform vec3 serraOrigin;\n' + shader.vertexShader.replace('#include <project_vertex>', `
       vGround = position - serraOrigin;

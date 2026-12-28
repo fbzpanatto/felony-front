@@ -5,6 +5,7 @@ import type { PadDrive } from './gamepad';
 /** Wheel travel from lock to lock, in degrees. The widest one uses the whole screen. */
 export const MOUSE_RANGES = [360, 540, 720, 900, 1080] as const;
 export const MOUSE_DEAD_ZONES = [5, 10, 15, 20, 30] as const;
+const START_HEIGHT = 0.8;
 export interface MousePreference {
   readonly enabled: boolean;
   readonly range: typeof MOUSE_RANGES[number];
@@ -21,6 +22,8 @@ export class MouseSteering {
   readonly captured = signal(false);
   /** Pointer across the screen: -1 left edge, 1 right edge. */
   readonly pointer = signal(0);
+  /** Pointer down the screen, 0 = top. It steers nothing, only keeps the drawn arrow under the hand. */
+  readonly height = signal(START_HEIGHT);
   readonly dead = computed(() => (this.preference()?.deadZone ?? 0) / 100);
   /** Where full lock sits, as a share of each half. */
   readonly full = computed(() => this.dead() + (1 - this.dead()) * (this.preference()?.range ?? 1080) / 1080);
@@ -40,11 +43,13 @@ export class MouseSteering {
 
   center(): void {
     this.pointer.set(0);
+    this.height.set(START_HEIGHT);
   }
 
-  move(dx: number, width = window.innerWidth): void {
+  move(dx: number, width = window.innerWidth, dy = 0): void {
     if (!this.captured() || !Number.isFinite(dx) || width <= 0) return;
     this.pointer.set(clamp(this.pointer() + 2 * dx / width, -this.full(), this.full()));
+    if (dy) this.height.set(clamp(this.height() + dy / window.innerHeight, 0, 1));
   }
 
   drive(pad?: PadDrive): PadDrive | undefined {

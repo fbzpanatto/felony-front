@@ -1,6 +1,7 @@
 import '../../challenges/mountain/campos-fixture';
 import * as THREE from 'three';
 import { camposStage, HORIZON_RING } from '../../challenges/mountain/campos-scene';
+import { REACH } from '../../challenges/mountain/far-view';
 import type { SerraDirection } from '../../challenges/mountain/campos-data';
 
 const EXPECTED: Record<string, string> = {
@@ -37,12 +38,18 @@ function fingerprint(direction: SerraDirection, short: boolean): string {
   const [x, z] = route.points[2];
   stage.update(x, z);
   // The horizon ring depends on the optional far pack and is covered by mountain-horizon.spec.ts.
-  stage.mesh.traverse(part => {
-    if (part.name === HORIZON_RING) return;
+  // The wider scenery only adds tiles around the nine that these fingerprints were taken from.
+  const side = 2 * REACH + 1, inner = (k: number) => Math.abs(k - REACH) <= 1;
+  const tiles = stage.mesh.children.filter(part => part.name !== HORIZON_RING);
+  expect(tiles.length).toBe(side * side);
+  const core = tiles.filter((_, k) => inner(Math.floor(k / side)) && inner(k % side));
+  const { position, rotation } = stage.mesh;
+  hash.numbers([position.x, position.y, position.z, rotation.x, rotation.y, rotation.z]);
+  for (const tile of core) tile.traverse(part => {
     hash.numbers([part.position.x, part.position.y, part.position.z, part.rotation.x, part.rotation.y, part.rotation.z]);
     if (!(part instanceof THREE.Mesh)) return;
     const geometry = part.geometry as THREE.BufferGeometry;
-    for (const name of Object.keys(geometry.attributes).sort()) hash.bytes(geometry.attributes[name].array);
+    for (const name of Object.keys(geometry.attributes).sort()) if (name !== 'farSlope') hash.bytes(geometry.attributes[name].array);
     if (geometry.index) hash.bytes(geometry.index.array);
     if (part instanceof THREE.InstancedMesh) {
       hash.bytes(part.instanceMatrix.array);

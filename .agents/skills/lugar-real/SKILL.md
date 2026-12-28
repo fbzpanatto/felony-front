@@ -57,6 +57,7 @@ Stop after step 2 with a proposal of at most 12 lines for the owner, then do one
 7. **Lanes:** both carriageways into the lane atlas so traffic, police, GPS and the minimap see them; join the city or the previous place at portal keys. SP-070 is the model (`places/sp070/sp070-lanes.ts`):
    - **City join:** pass the exit to `cutBoundaryStubs` through the perimeter `exits` option, so the avenue meets both carriageways as a signalled 4-way junction. Only the border tile changes; its neighbour along the perimeter changes only that junction's degree. Remove any temporary `pushOut` exit gap once the junction exists.
    - **Keys:** at the city join use the lane-graph portal keys the city ghosts already carry; `<place>|<carriageway>|<lane>|s<k>` keys only between the place's own tiles.
+   - **Widening lanes:** a connector that spans a lane gain near a toll can be 190 m long and cross a dip. Take every height from the road itself. A straight line between its ends was 2.8 m off, and the server refuses a car 1.5 m off its lane.
    - **Heights:** `finish()` leaves `ys` at 0; fill them from the section heights, or `nearestOnPaths` loses the elevated road. Throw if `finish()` changes the point count.
    - **Far end:** use a U-turn only at a temporary highway terminus. When extending the road, preserve through successors, open the old end in mesh and collision, and verify a return route through the next place. Check both directions for dead-bound lanes.
    - **Residency:** keep every lane tile of the place resident in the atlas while the place is active (SP-070: ~543 paths), fed through the stream world's serial runner. Meshes keep their own KEEP/EVICT.
@@ -113,6 +114,13 @@ Stop after step 2 with a proposal of at most 12 lines for the owner, then do one
 - Keep the challenge survey as byte-identical input to the public pack. Load it before constructing either the challenge or the open-world mountain. Use campos-fixture only in offline tools and specs. Compare city soak output against both an isolated HEAD and the original worktree when unrelated traffic edits are present.
 - Check visibility separately from physics and navigation. `ChunkViewCull` caches bounds by scene root. Give streamed road tiles independent roots and detach them on eviction and disposal. Drive across tile and render-origin boundaries in both directions. After a jump, verify the first playable frame, then watch traffic once the atlas has loaded.
 - A ready road model does not mean the asphalt is visible. Before a long DEV teleport, finish the nearby mesh tiles, mount the site and refresh open ground. Check the first playable frame in Organic City.
+
+## Dressing a surveyed mountain
+
+- Real relief alone does not identify a place. Follow [Give each mountain its own identity](../arte/SKILL.md#give-each-mountain-its-own-identity) in the same task as the import. OSM tags such as `surface=concrete` and `lit=yes` on SC-390 supply visible evidence. Flag species or weather taken from assumption.
+- Measure heights relative to the start line before placing lowland haze, cities or cloud. The far ring reports height from that origin.
+- The streamed open world stays in the scene during a challenge, about 48 km from the drift mountains. `campos-scene.ts` hides its static roots while the stage is mounted and restores only those it hid. Any new stage seen by a camera with a long far plane needs the same. Check it by listing draws by distance, since nothing shows in the picture.
+- Prove that a visual change leaves drift replays intact: bundle `tools/drift/worker.ts` from HEAD and from the working tree and compare the bytes. Equal bytes cover the road, rails, terrain, collisions and scoring. Keep visual imports out of `campos-route.ts` and the modules it uses.
 
 ## References
 

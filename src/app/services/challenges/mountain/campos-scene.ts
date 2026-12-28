@@ -5,6 +5,10 @@ import type { ForestAssets } from '../../places/campos-town/forest-assets';
 import { onChunkView, refreshTileViews } from '../../graphics/chunk-view-cull';
 import { reliefMaterial, RELIEF_RANGE } from '../../places/campos-town/valley-haze';
 import * as THREE from 'three';
+import { dressPlace } from '../../graphics/serra-place';
+import { farGround, farSlopes, farTrees, REACH, TILE, watcher } from './far-view';
+import { serraLeaves } from './serra-leaves';
+import { roadsideProps } from './roadside-props';
 import { mountainOrigin, type SerraDirection } from './campos-data';
 import { mountainRoute } from './campos-route';
 import { switchbackTerrain } from './switchback-terrain';
@@ -15,9 +19,9 @@ import { surfaceNormals } from '../../places/real-road/surface-normals';
 import { drain, pacer } from '../../city/street-pacer';
 import { tracks, type DriftTrack } from './mountain-tracks';
 
-const TILE = 160;
 const LOOKAHEAD_GATES = 32;
-const PREPARE_MS = 1;
+/** A mountain run has no traffic or police, so the scenery ahead gets their share of the frame. */
+const PREPARE_MS = 2;
 interface Preview {
   cx: number;
   cz: number;
@@ -29,7 +33,7 @@ interface Preview {
 
 export const HORIZON_RING = 'horizon-ring';
 const CELL = 20, GROWTH = 1.12, OUTER = 47, SKIRT = 150_000;
-const SEGMENTS = 88 + 2 * OUTER, ROW = SEGMENTS + 1, HOLE0 = 32 + OUTER, HOLE1 = 56 + OUTER;
+const SEGMENTS = 88 + 2 * OUTER, ROW = SEGMENTS + 1, HOLE0 = 40 - 8 * REACH + OUTER, HOLE1 = 48 + 8 * REACH + OUTER;
 const RING = (() => {
   const ring = Array.from({ length: ROW }, (_, k) => (k - OUTER - 44) * CELL);
   for (let n = 1; n <= OUTER; n++) {
@@ -47,7 +51,8 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   const terrain = track === 'rastro' ? switchbackTerrain(route) : route;
   mesh.userData[STATIC_SHADOW] = true;
   if (route.stage) buildJumpBanks(route);
-  const wind = route.stage ? windFarm(route) : undefined;
+  const wind = route.stage ? windFarm(route) : serraLeaves(track, terrain);
+  const props = roadsideProps(track, route);
   const tiles = new Map<string, THREE.Group>();
   const chunks = roadChunks(route, (x, z) => Math.floor(x / TILE) + ',' + Math.floor(z / TILE));
   // Coarse surrounding ridges extend the view beyond the detailed roadside tiles; cells widen outward to ~40 km.
@@ -90,7 +95,9 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   ridges.name = HORIZON_RING;
   const stageOffset = new THREE.Vector3();
   let painted: THREE.ShaderMaterial | undefined;
-  onChunkView(ridges, (_, __, ___, ____, _____, scene, view) => {
+  onChunkView(ridges, (camera, _, offset, focus, __, scene, view) => {
+    if (focus) watcher.value.addVectors(focus, offset);
+    else watcher.value.copy(camera.position);
     const fog = scene.fog;
     if (!view.anime || !(fog instanceof THREE.FogExp2)) {
       ridges.material = original;
@@ -98,9 +105,10 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     }
     painted ??= reliefMaterial(RELIEF_RANGE, stageOffset);
     painted.uniforms['horizon'].value.copy(fog.color);
-    painted.uniforms['stageDensity'].value = route.stage ? -1 : fog.density;
+    painted.uniforms['stageDensity'].value = -1;
     ridges.material = painted;
   });
+  const grounds = new Map<THREE.Material, THREE.Material>();
   const pending = new Map<string, THREE.Group>();
   const spare: THREE.BufferGeometry[] = [];
   const previews: Preview[] = [];
@@ -109,7 +117,17 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
 
   function* tileSteps(i: number, j: number, key: string) {
     const tile = yield* roadTileSteps(terrain, { ix: i, iz: j, sizeX: TILE, sizeZ: TILE }, key, chunks, materials,
-      tracks[track].label, undefined, assets ? { assets, origin: mountainOrigin } : undefined, undefined, mountainOrigin);
+      tracks[track].label, undefined, assets ? { assets, origin: mountainOrigin, distant: farTrees } : undefined, undefined, mountainOrigin);
+    const [ground, ...rest] = tile.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[];
+    farSlopes(ground.geometry, i, j, route.horizonAt);
+    onChunkView(tile, (_, __, ___, ____, _____, ______, view) => {
+      for (const part of rest) if (part.name === 'Serra · Mata distante') part.visible = view.anime;
+      if (!view.anime || !painted) return;
+      const near = ground.material;
+      let far = grounds.get(near);
+      if (!far) grounds.set(near, far = farGround(near, painted));
+      ground.material = far as THREE.MeshStandardMaterial;
+    });
     const spans = chunks.spans.get(key);
     if (spans?.length) {
       yield;
@@ -127,7 +145,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
       if (!(k % 512) && pause()) yield;
       const localX = heights.getX(k), localZ = heights.getZ(k);
       const x = localX + ox, z = localZ + oz;
-      const seam = Math.max(Math.abs(localX), Math.abs(localZ)) === TILE * 1.5;
+      const seam = Math.max(Math.abs(localX), Math.abs(localZ)) === TILE * (REACH + .5);
       heights.setY(k, seam ? terrain.terrainHeight(x, z) : route.horizonAt(x, z));
     }
     if (surface === hills) heights.needsUpdate = true;
@@ -144,7 +162,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   function* prepare(cx: number, cz: number, surface: THREE.BufferGeometry) {
     yield* horizon(cx, cz, surface);
     yield;
-    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+    for (let i = cx - REACH; i <= cx + REACH; i++) for (let j = cz - REACH; j <= cz + REACH; j++) {
       const key = i + ',' + j;
       if (tiles.has(key) || pending.has(key)) continue;
       pending.set(key, yield* tileSteps(i, j, key));
@@ -162,7 +180,21 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     for (const tile of pending.values()) disposeRoadTile(tile);
     pending.clear();
   }
-  mesh.addEventListener('removed', cancel);
+  const openWorld: THREE.Object3D[] = [];
+  mesh.addEventListener('added', () => {
+    dressPlace(track === 'haruna' || track === 'rastro' ? track : 'campos');
+    // The town waits about 48 km away, still within reach of the high cameras.
+    for (const root of mesh.parent?.children ?? []) {
+      if (root === mesh || !root.visible || !root.userData[STATIC_SHADOW]) continue;
+      root.visible = false;
+      openWorld.push(root);
+    }
+  });
+  mesh.addEventListener('removed', () => {
+    cancel();
+    dressPlace('campos');
+    for (const root of openWorld.splice(0)) root.visible = true;
+  });
 
   function anticipate(gate: number) {
     if (previews.length && gate > previews[0].gate + 1) cancel();
@@ -195,7 +227,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   function update(x: number, z: number, gate?: number) {
     const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
     if (cx === lastX && cz === lastZ) {
-      if (gate !== undefined && track !== 'sp123') anticipate(gate);
+      if (gate !== undefined) anticipate(gate);
       return;
     }
     // An unpredicted crossing must still publish the entire destination on this frame.
@@ -222,7 +254,8 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     markStaticShadowDirty();
     mesh.add(ridges);
     if (wind) mesh.add(wind.root);
-    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+    if (props) mesh.add(props);
+    for (let i = cx - REACH; i <= cx + REACH; i++) for (let j = cz - REACH; j <= cz + REACH; j++) {
       const key = i + ',' + j;
       const tile = tiles.get(key) ?? pending.get(key) ?? drain(tileSteps(i, j, key));
       pending.delete(key);
@@ -231,7 +264,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
       mesh.add(tile);
     }
     refreshTileViews(mesh);
-    while (tiles.size > 25) {
+    while (tiles.size > (2 * REACH + 1) * (2 * REACH + 3)) {
       const [key, tile] = tiles.entries().next().value!;
       tiles.delete(key);
       disposeRoadTile(tile);

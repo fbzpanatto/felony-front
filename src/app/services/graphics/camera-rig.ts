@@ -206,7 +206,7 @@ export abstract class CameraRig {
     document.addEventListener('pointerlockchange', () => mouseSteering.configure(mouseSteering.preference(), document.pointerLockElement === canvas));
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas || (!e.movementX && !e.movementY)) return;
-      if (mouseSteering.preference()) return mouseSteering.move(e.movementX);
+      if (mouseSteering.preference()) return mouseSteering.move(e.movementX, window.innerWidth, e.movementY);
       this.rotateCamera(e.movementX * 0.003, e.movementY * 0.003);
     });
     canvas.addEventListener('pointerup', (e) => {

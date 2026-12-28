@@ -1,8 +1,10 @@
 import { pixelAsphaltSurface } from '../../graphics/pixel-surface';
 import { bindSceneInk } from '../../graphics/anime-light';
+import { bindPlace } from '../../graphics/serra-place';
 import * as THREE from 'three';
-import { LANE_WIDTH } from './real-road';
+import { LANE_WIDTH, RAIL_OFFSET } from './real-road';
 import { serraAsphalt, serraShoulder } from './serra-asphalt';
+import { leafLitter } from './leaf-litter';
 import { rallyGravel, rallyVerge } from './rally-gravel';
 
 function aggregate(): THREE.DataTexture {
@@ -81,9 +83,9 @@ function highwaySurface(serra: boolean, gravel = false): string {
       + 0.28 * faded + 0.29 * weathering
       - track * (0.12 + 0.29 * rubber + 0.17 * streak) - seam * 0.16;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.118, 0.101, 0.081), dust * 0.64);
-    ${gravel ? rallyGravel : serra ? serraAsphalt : ''}
+    ${gravel ? rallyGravel : serra ? serraAsphalt + leafLitter(`radius + ${RAIL_OFFSET.toFixed(2)} - across`) : ''}
   } else if (radius < -0.5 && radius > -1.5) {
-    ${serra ? `if (inkActive) { ${gravel ? rallyVerge : serraShoulder} } else` : ''}
+    ${serra ? `if (inkActive) { ${gravel ? rallyVerge : serraShoulder + leafLitter(`(1. - vPavement.z) * ${RAIL_OFFSET.toFixed(2)}`)} } else` : ''}
     diffuseColor.rgb *= 0.55 + 0.47 * grit + 0.31 * mottling;
   } else if (radius < -1.5) {
     float rim = smoothstep(0.58, 1.0, abs(vPavement.z));
@@ -101,12 +103,18 @@ export function pavementFinish(base: THREE.MeshStandardMaterial, serra = false, 
   if (serra) material.customProgramCacheKey = () => gravel ? 'rallyGravel' : 'serraAsphalt';
   material.onBeforeCompile = shader => {
     if (serra) bindSceneInk(shader);
+    if (serra) bindPlace(shader);
     shader.uniforms['aggregateMap'] = { value: aggregateMap };
     shader.uniforms['laneWidth'] = { value: LANE_WIDTH };
     shader.vertexShader = 'attribute vec4 pavement; varying vec4 vPavement;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vPavement = pavement;');
     shader.fragmentShader = 'uniform sampler2D aggregateMap; uniform float laneWidth; varying vec4 vPavement;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + (gravel ? gravelFinish : serra ? mountainFinish : highwayFinish));
+    if (gravel) {
+      shader.vertexShader = 'attribute float relief; varying float vRelief;\n' + shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vRelief = relief;');
+      shader.fragmentShader = 'varying float vRelief;\n' + shader.fragmentShader;
+    }
     shader.fragmentShader = dryPavement(shader.fragmentShader);
     pixelAsphaltSurface(shader, 'vPavement.w > 0. ? 1. : 0.');
   };

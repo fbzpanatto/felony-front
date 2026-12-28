@@ -14,6 +14,9 @@ export const forestPaint = `
     vec3 leafInk = mix(vec3(.005,.014,.023),family*vec3(.021,.068,.038),middle);
     leafInk = mix(leafInk,family*vec3(.112,.197,.057),crownLight);
     leafInk = mix(leafInk,family*vec3(.313,.38,.097),tip);
+    #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+      leafInk = mix(leafInk,.72 * placeLight(leafInk) * vColor.rgb,placeWeight);
+    #endif
     vec3 trunkInk = mix(vec3(.014,.012,.021),vec3(.149,.079,.041),smoothstep(.018,.061,light));
     trunkInk += vec3(.19,.128,.047)*smoothstep(.085,.16,light);
     float lift = camposAnime * (1. - .90 * forestNight) * (plant < 3. ? .79 : .57);
