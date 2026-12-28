@@ -245,7 +245,11 @@ describe('SP-070 pack and road', () => {
         expect(part.geometry).not.toBe(PILOT_TRUNK);
         if (part.customDepthMaterial !== assets.depth) return;
         const crown = part.geometry.getAttribute('crown');
-        for (let i = 0; i < crown.count; i += 4) models.add(crown.getZ(i) / 3);
+        for (let i = 0; i < crown.count; i += 4) {
+          // Illustrated crowns carry their atlas row as -1 - row.
+          const row = crown.getZ(i);
+          models.add((row < 0 ? -1 - row : row) / 3);
+        }
       });
       expect(models.has(1) || models.has(2)).toBeTrue();
       expect([...models].some(id => id >= 3)).toBeTrue();

@@ -45,7 +45,7 @@ describe('Organic City paint preview', () => {
       model.dispatchEvent(new Event('change'));
       fixture.detectChanges();
     };
-    expect(Array.from(model.options).map(option => option.value)).not.toContain('kanjo');
+    expect(Array.from(model.options).map(option => option.value)).not.toContain('ronin');
     select('pickup');
     const first = scene.children[0];
     expect(first.position.toArray()).toEqual([3, 0.2, 8]);

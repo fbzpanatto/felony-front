@@ -14,17 +14,19 @@ interface LoftCar {
   type: VehicleType;
   hull: HullShape;
   materials: LoftMaterials;
+  track: readonly [number, number];
 }
 
 const CARS: readonly LoftCar[] = [
-  { type: 'ronin', hull: RONIN_HULL, materials: RONIN_MATERIALS },
-  { type: 'shogun', hull: SHOGUN_HULL, materials: SHOGUN_MATERIALS },
+  // The installed Ronin GLB sets its own track: a wider one would stretch the body sideways.
+  { type: 'ronin', hull: RONIN_HULL, materials: RONIN_MATERIALS, track: [1.02, 1.04] },
+  { type: 'shogun', hull: SHOGUN_HULL, materials: SHOGUN_MATERIALS, track: [1.06, 1.09] },
 ];
 
 const inRange = (value: number, lo: number, hi: number): boolean => value >= lo - 1e-9 && value <= hi + 1e-9;
 
 describe('loft car platform', () => {
-  for (const { type, hull, materials } of CARS) {
+  for (const { type, hull, materials, track: [narrow, wide] } of CARS) {
     const spec = CONFIG.VEHICLES[type];
 
     it(`keeps ${type} on the factory arch style`, () => {
@@ -35,7 +37,7 @@ describe('loft car platform', () => {
     it(`keeps ${type} on the factory stance and proportions`, () => {
       const slot = wheelSlotsFor(type, spec)[0];
       const track = ((slot.x + slot.w * 0.12) * 2) / spec.wid;
-      expect(inRange(track, 1.06, 1.09)).withContext(`track ${track}`).toBeTrue();
+      expect(inRange(track, narrow, wide)).withContext(`track ${track}`).toBeTrue();
       expect(inRange(spec.wid / spec.len, 0.44, 0.46)).withContext('width share').toBeTrue();
       expect(inRange(hull.rockerY, 0.19, 0.22)).withContext('rockerY').toBeTrue();
       expect(inRange(hull.sectionBottom, 0.07, 0.10)).withContext('sectionBottom').toBeTrue();
