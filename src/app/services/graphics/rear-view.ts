@@ -1,4 +1,4 @@
-import { type Camera, Frustum, HalfFloatType, Matrix4, type PerspectiveCamera, type Scene, type Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { type Camera, Frustum, HalfFloatType, Matrix4, type PerspectiveCamera, type Scene, Vector2, type Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { cabinView, type Cabin } from '../vehicles/cockpit/cabin-kit';
 import type { Mirror } from '../vehicles/cockpit/mirror';
 import { animeCoat } from './anime-coat';
@@ -8,8 +8,8 @@ import type { ChunkViewCull } from './chunk-view-cull';
 import { sceneDepth } from './ground-light';
 import { renderOrigin } from './render-origin';
 
-/** Picture width for each kind of glass (px), close to the size it has on a full HD screen. */
-const WIDE = { inside: 512, outside: 256 } as const;
+/** Picture width for each kind of glass: what it takes on screen, as a share of the screen's height, up to a limit (px). */
+const WIDE = { inside: { share: 0.68, most: 512 }, outside: { share: 0.3, most: 256 } } as const;
 
 interface Picture {
   readonly raw: WebGLRenderTarget;
@@ -19,6 +19,7 @@ interface Picture {
 const matrix = new Matrix4();
 const front = new Frustum();
 const spot = new Matrix4();
+const screen = new Vector2();
 const frustumOf = (camera: Camera, out: Frustum): Frustum =>
   out.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
 
@@ -86,14 +87,14 @@ export class RearView {
     const { renderer, scene, cabin } = this;
     if (!renderer || !scene || !cabin) return;
     const i = this.turn++ % this.seen.length, mirror = this.seen[i], { camera, outside } = mirror;
-    const { raw, painted } = this.pictureOf(mirror), anime = animeCoat.value;
+    const { raw, painted } = this.pictureOf(mirror, renderer), anime = animeCoat.value;
     const { shadowMap } = renderer, castShadows = shadowMap.render, target = renderer.getRenderTarget();
     spot.copy(cabinView.value);
     cabinView.value.copy(cabin.root.matrixWorld).invert().multiply(camera.matrixWorld);
     this.cull?.narrow(this.views[i]);
     cabin.root.visible = !outside;
-    // A glass that drew itself would read the picture being written.
-    for (const { glass } of cabin.mirrors) glass.visible = false;
+    // The glasses go with the front: one that drew itself would read the picture being written.
+    cabin.front.visible = false;
     shadowMap.render = () => undefined;
     scene.matrixWorldAutoUpdate = false;
     try {
@@ -107,8 +108,7 @@ export class RearView {
       renderer.setRenderTarget(target);
       scene.matrixWorldAutoUpdate = true;
       shadowMap.render = castShadows;
-      for (const { glass } of cabin.mirrors) glass.visible = true;
-      cabin.root.visible = true;
+      cabin.front.visible = cabin.root.visible = true;
       cabinView.value.copy(spot);
     }
     const { view, painted: finished } = mirror.glass.material.uniforms;
@@ -116,15 +116,19 @@ export class RearView {
     finished.value = anime;
   };
 
-  private pictureOf(mirror: Mirror): Picture {
-    const known = this.pictures.get(mirror);
-    if (known) return known;
-    const wide = mirror.outside ? WIDE.outside : WIDE.inside, tall = Math.round(wide / mirror.camera.aspect);
-    const picture = {
-      raw: new WebGLRenderTarget(wide, tall, { type: HalfFloatType, stencilBuffer: true, depthTexture: sceneDepth(wide, tall) }),
-      painted: new WebGLRenderTarget(wide, tall, { depthBuffer: false }),
-    };
-    this.pictures.set(mirror, picture);
+  private pictureOf(mirror: Mirror, renderer: WebGLRenderer): Picture {
+    const { share, most } = mirror.outside ? WIDE.outside : WIDE.inside;
+    const wide = Math.min(most, Math.round(share * renderer.getDrawingBufferSize(screen).y)), tall = Math.round(wide / mirror.camera.aspect);
+    let picture = this.pictures.get(mirror);
+    if (!picture) {
+      picture = {
+        raw: new WebGLRenderTarget(wide, tall, { type: HalfFloatType, stencilBuffer: true, depthTexture: sceneDepth(wide, tall) }),
+        painted: new WebGLRenderTarget(wide, tall, { depthBuffer: false }),
+      };
+      this.pictures.set(mirror, picture);
+    }
+    picture.raw.setSize(wide, tall);
+    picture.painted.setSize(wide, tall);
     return picture;
   }
 }

@@ -1,5 +1,8 @@
 import { drain, pacer } from '../../city/street-pacer';
 import * as T from 'three';
+import { Sight } from '../../graphics/chunk-view-cull';
+
+const { intersectsBox: ahead } = T.Frustum.prototype;
 
 export function terrainBlocks(mesh: T.Mesh) {
   return drain(terrainBlockSteps(mesh));
@@ -54,13 +57,15 @@ export function* terrainBlockSteps(mesh: T.Mesh) {
     let changed = false;
     for (let i = 0; i < rows.length; i++) {
       box.copy(rows[i]).translate(delta);
-      const inside = eye.intersectsBox(box) || (mesh.castShadow && sun?.intersectsBox(box));
+      // A row in a mirror stays whole: drawing it costs less than testing its blocks.
+      const whole = eye instanceof Sight && eye.mirrored(box);
+      const inside = !whole && (ahead.call(eye, box) || (mesh.castShadow && sun?.intersectsBox(box)));
       const end = Math.min((i + 1) * stride, groups.length);
       for (let j = i * stride; j < end; j++) {
-        let show = 0;
+        let show = whole ? 1 : 0;
         if (inside) {
           box.copy(groups[j].box).translate(delta);
-          if (eye.intersectsBox(box) || (mesh.castShadow && sun?.intersectsBox(box))) show = 1;
+          if (ahead.call(eye, box) || (mesh.castShadow && sun?.intersectsBox(box))) show = 1;
         }
         if (show === visible[j]) continue;
         visible[j] = show;

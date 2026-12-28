@@ -4,6 +4,9 @@ import { pixelCoat } from '../../graphics/pixel-coat';
 import { fieldMap } from '../../graphics/land-cover';
 import { valleyLight } from '../../graphics/drive-sky';
 import { inkUniforms, sceneInk } from '../../graphics/anime-light';
+import { placeUniforms } from '../../graphics/serra-place';
+import { canopyMap } from './canopy-map';
+import { cloudSheet, placeRelief } from './place-relief';
 
 export const RELIEF_RANGE = 2400;
 // Roads sit in cuts below the natural relief, so ending the relief exactly at the street far plane opens a sky gap there.
@@ -71,19 +74,21 @@ export function reliefMaterial(range: number, stageOffset?: T.Vector3) {
       valleyLight,
       ...sceneInk,
       camposAnime: stageOffset ? { value: 1 } : camposAnime,
-      ...(stageOffset ? { stageOffset: { value: stageOffset }, stageDensity: { value: 0 } } : {}),
+      ...(stageOffset ? { ...placeUniforms, stageOffset: { value: stageOffset }, stageDensity: { value: 0 }, canopy: canopyMap } : {}),
       pixelValley: pixelCoat
     },
     vertexShader: `
       uniform float streetFar;
-      ${stageOffset ? 'uniform vec3 stageOffset;' : ''}
+      ${stageOffset ? 'uniform vec3 stageOffset; uniform vec2 placeLowland; varying vec2 cloudBank;' : ''}
       varying vec3 vSlope;
       varying vec3 vSite;
       varying float distanceM;
       void main() {
         vSlope = normal;
         vSite = position${stageOffset ? ' + stageOffset' : ''};
-        vec4 eye = modelViewMatrix * vec4(position,1.);
+        vec3 point = position;
+        ${stageOffset ? cloudSheet : ''}
+        vec4 eye = modelViewMatrix * vec4(point,1.);
         distanceM = -eye.z;
         gl_Position = projectionMatrix * eye;
         // Project only the relief beyond the street camera's far plane.
@@ -103,9 +108,11 @@ export function reliefMaterial(range: number, stageOffset?: T.Vector3) {
       varying vec3 vSite;
       varying float distanceM;
       ${reliefPaint}
+      ${stageOffset ? placeRelief : ''}
       void main() {
         ${stageOffset ? '' : `if (distanceM < min(streetFar, 310.) - ${HANDOFF_OVERLAP_M.toFixed(1)}) discard;`}
         gl_FragColor = vec4(reliefPaint(fields, pixelValley, horizon, vSlope, vSite, distanceM, ${stageOffset ? 'stageDensity' : '-1.'}),1.);
+        ${stageOffset ? 'if (placeWeight > 0.) gl_FragColor.rgb = placeRelief(fields, horizon, normalize(vSlope), vSite, distanceM);' : ''}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

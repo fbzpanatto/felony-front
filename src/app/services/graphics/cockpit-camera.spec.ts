@@ -13,7 +13,7 @@ import { CockpitCamera } from './cockpit-camera';
 import { HOOD_SHINE, playerShine } from './anime-coat';
 import { HoodCar } from './hood-camera';
 
-const TRIANGLE_CAP = 30_000;
+const TRIANGLE_CAP = 25_000, CORNER_CAP = 22_000;
 
 function glbCar(type: VehicleType): HoodCar & { type: VehicleType; steer: number; color: number } {
   const spec = VEHICLE_SPECS[type];
@@ -50,7 +50,10 @@ const glassOf = (car: HoodCar) => car.body.getObjectByName('glb_glass')!;
 const drawn = (car: HoodCar) => glassOf(car).layers.test(new T.PerspectiveCamera().layers);
 
 describe('Cockpit view on key 5', () => {
-  afterEach(() => dashInView.set(false));
+  afterEach(() => {
+    dashInView.set(false);
+    playerShine.value = 1;
+  });
 
   const cabin = cabinOf('bavarian')!;
   const turn = (part: string) => cabin.root.getObjectByName(part)!.rotation.z;
@@ -163,34 +166,43 @@ describe('Cockpit view on key 5', () => {
     expect(body()[2]).toBeGreaterThan(body()[0] + 100);
   });
 
-  it('is drawn after the car and the opened deck, and before the world it hides', () => {
-    const rig = new Rig(), car = glbCar('bavarian'), order: number[] = [];
+  it('is drawn before the car, which skips its pixels, and both before the world they hide', () => {
+    const rig = new Rig(), car = glbCar('bavarian'), order: number[] = [], [part] = car.body.children as T.Mesh[];
+    const { onBeforeRender, onAfterRender } = part, paint = new T.MeshStandardMaterial();
+    const draw = (step: 'onBeforeRender' | 'onAfterRender') => (part[step] as (...args: unknown[]) => void)(null, null, null, part.geometry, paint, null);
     rig.setDriveCamera(4);
     rig.frame(car);
-    const shell = Math.max(...car.body.children.map(part => part.renderOrder));
-    cabin.root.traverse(part => {
-      if (part instanceof T.Mesh) order.push(part.renderOrder);
-      else expect(part.renderOrder).toBe(0);
+    cabin.root.traverse(piece => {
+      if (piece instanceof T.Mesh) order.push(piece.renderOrder);
+      else expect(piece.renderOrder).toBe(0);
     });
-    const [deck, ...rest] = order.sort((a, b) => a - b);
-    expect(shell).toBeLessThan(deck);
-    expect(rest[0]).toBeGreaterThan(deck);
-    expect(rest[rest.length - 1]).toBeLessThan(0);
+    expect(Math.max(...order)).toBeLessThan(Math.min(...car.body.children.map(piece => piece.renderOrder)));
+    expect(Math.max(...car.body.children.map(piece => piece.renderOrder))).toBeLessThan(0);
+
+    draw('onBeforeRender');
+    expect([paint.stencilWrite, paint.stencilFunc]).toEqual([true, T.NotEqualStencilFunc]);
+    draw('onAfterRender');
+    expect([paint.stencilWrite, paint.stencilFunc]).toEqual([false, T.AlwaysStencilFunc]);
+    rig.setDriveCamera(0);
+    rig.frame(car);
+    expect([part.onBeforeRender, part.onAfterRender]).toEqual([onBeforeRender, onAfterRender]);
   });
 
   it('stays light, whole and out of the shadow pass', () => {
-    let triangles = 0;
+    let triangles = 0, corners = 0;
     cabin.root.traverse(part => {
       if (!(part instanceof T.Mesh)) return;
       const geometry: T.BufferGeometry = part.geometry;
       expect(part.castShadow).toBeFalse();
       triangles += (geometry.index ?? geometry.getAttribute('position')).count / 3;
+      corners += geometry.getAttribute('position').count;
       for (const name of ['position', 'normal']) {
         const values = geometry.getAttribute(name)?.array ?? [];
         expect(Array.from(values).every(Number.isFinite)).toBeTrue();
       }
     });
     expect(triangles).toBeLessThan(TRIANGLE_CAP);
+    expect(corners).toBeLessThan(CORNER_CAP);
     expect(cabinOf('bavarian')).toBe(cabin);
   });
 });

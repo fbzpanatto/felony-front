@@ -10,7 +10,7 @@ import { RallySpectators } from './mountain/fafe-spectators';
 import { rallyCars } from './drift-build';
 import { loadFafeLand } from '../places/real-road/fafe-land';
 import { loadWind } from './mountain/fafe-wind';
-import { SerraFog } from '../graphics/campos-atmosphere';
+import { mountainHours, SerraFog } from '../graphics/campos-atmosphere';
 import { sceneInk } from '../graphics/anime-light';
 import { updateTownHeadlights } from '../places/campos-town/town-headlights';
 import { DriftGhost } from './drift-ghost';
@@ -61,6 +61,10 @@ export class ChallengeService implements RaceHost {
   readonly online = inject(RaceRoom);
   /** The menu shows the online rooms. */
   readonly multiplayer = signal(false);
+  /** The hour the player chose, or null for the one each track was painted at. */
+  readonly hour = signal<number | null>(null);
+  private readonly horizon = computed(() => { const track = this.track(); return track === 'sp123' ? 'mountains' : track; });
+  readonly stageHour = computed(() => this.hour() ?? mountainHours[this.horizon()]);
   readonly raceMode = this.mode.asReadonly();
   readonly place = computed(() => this.mountain().name);
   readonly course = computed(() => ({ track: this.track(), direction: this.direction() }));
@@ -234,8 +238,10 @@ export class ChallengeService implements RaceHost {
     const scene = this.graphics.scene;
     this.mountainSky = { background: scene.background, fog: scene.fog };
     this.previousFar = this.graphics.chaseFar;
-    if (this.mode() === 'rally') this.graphics.chaseFar = 9000;
-    scene.fog = new SerraFog(this.track() === 'fafe' ? 'fafe' : 'mountains');
+    const track = this.track();
+    // Campos paints its skyline in the sky; the others show the surveyed relief, which ends at 40 km.
+    this.graphics.chaseFar = track === 'sp123' ? 700 : track === 'fafe' ? 9000 : 40_000;
+    scene.fog = new SerraFog(this.horizon(), this.hour() ?? undefined);
     scene.background = scene.fog.color;
     scene.add(this.stage.mesh);
 
@@ -472,7 +478,7 @@ export class ChallengeService implements RaceHost {
     this.roadHud.set(this.stage.route.telemetry(car.pos.x, car.pos.y, car));
     this.stage.update(car.pos.x, car.pos.y, attempt.gate);
     if (run.rally) updateTape(this.stage.mesh, run.rally.broken, run.ticks);
-    this.stage.advanceWind?.(dt);
+    this.stage.advanceWind?.(dt, car);
     this.graphics.updateFx(dt);
     if (controls.boosting && live) fireNitroExhaust(car, this.graphics);
     if (!this.rail.watch(this.graphics, dt, car)) {

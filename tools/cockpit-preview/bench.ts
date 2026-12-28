@@ -8,9 +8,10 @@ import { sceneInk } from '../../src/app/services/graphics/anime-light';
 import { AnimeOutput } from '../../src/app/services/graphics/anime-output';
 import { buildSky } from '../../src/app/services/graphics/base-resources';
 import { DriveSky, rimLight } from '../../src/app/services/graphics/drive-sky';
+import { sceneDepth } from '../../src/app/services/graphics/ground-light';
 import { RearView } from '../../src/app/services/graphics/rear-view';
 import { createSceneLights } from '../../src/app/services/graphics/scene-rig';
-import { SHELL_ORDER, cabinLamps, cabinView } from '../../src/app/services/vehicles/cockpit/cabin-kit';
+import { cabinLamps, cabinView, drawAroundCabin } from '../../src/app/services/vehicles/cockpit/cabin-kit';
 import { cabinOf } from '../../src/app/services/vehicles/cockpit/cabins';
 import { wheelSlotsFor } from '../../src/app/services/vehicles/factory/wheels';
 import { getStylizedRigModule } from '../../src/app/services/vehicles/stylized/registry';
@@ -73,8 +74,7 @@ scene.add(car);
 const cabin = cabinOf(type);
 if (cabin) car.add(cabin.root);
 
-const target = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
-target.depthTexture = new THREE.DepthTexture(W, H);
+const target = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true, depthTexture: sceneDepth(W, H) });
 const anime = new AnimeOutput();
 anime.renderToScreen = true;
 const camera = new THREE.PerspectiveCamera(66, W / H, 0.15, 400);
@@ -112,7 +112,8 @@ function pose(o: Shot): void {
 
   const glass = rig.root.getObjectByName('glb_glass');
   if (glass) glass.visible = !!o.glass || !cabin;
-  rig.root.traverse(part => { if (part instanceof THREE.Mesh) part.renderOrder = SHELL_ORDER; });
+  // The imported body arrives later than the cabin.
+  if (cabin) rig.root.traverse(part => { if (part instanceof THREE.Mesh && part.renderOrder === 0) drawAroundCabin(part); });
   camera.fov = o.fov ?? 66;
   car.updateMatrixWorld(true);
   camera.position.set(...o.eye ?? cabin?.eye.toArray() ?? [0.37, 1.17, -0.27]).applyMatrix4(car.matrixWorld);
@@ -199,6 +200,17 @@ function probe(): Record<string, string[]> {
   return result;
 }
 
+/** What stands under a pixel of the last picture, nearest first: part, place in the car and vertex colour. */
+function pick(x: number, y: number): string[] {
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), camera);
+  return ray.intersectObjects([rig.root, ...cabin ? [cabin.root] : []], true).filter(hit => hit.object.visible).slice(0, 5).map(({ object, point, face }) => {
+    const mesh = object as THREE.Mesh, color = mesh.geometry.getAttribute('color'), { x: at, y: up, z } = car.worldToLocal(point.clone());
+    const tint = color && face ? '#' + new THREE.Color().fromBufferAttribute(color, face.a).getHexString() : '';
+    return [mesh.name || (mesh.material as THREE.Material).name || mesh.type, [at, up, z].map(n => n.toFixed(3)).join(' '), tint].join(' | ');
+  });
+}
+
 const triangles = (): number => {
   let count = 0;
   cabin?.root.traverse(part => {
@@ -215,5 +227,5 @@ function gpu(): string {
 let lettered = false;
 void document.fonts.load("20px 'Russo One'").then(() => { lettered = true; });
 Object.assign(window, {
-  bench: { ready: () => lettered && !!rig.root.getObjectByName('glb_glass'), shoot: (o: Shot) => { pose(o); draw(); }, probe, cost, triangles, gpu },
+  bench: { ready: () => lettered && !!rig.root.getObjectByName('glb_glass'), shoot: (o: Shot) => { pose(o); draw(); }, probe, cost, pick, triangles, gpu },
 });

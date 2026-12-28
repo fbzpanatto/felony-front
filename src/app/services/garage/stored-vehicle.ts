@@ -79,11 +79,12 @@ export function aplicarPontosPf(spec: SpecEditavel, ups: UpgradeLevels, type: Ve
   const civil = type !== 'interceptor' && type !== 'interceptor-c5' && type !== 'swat';
   // Controle alterna entre grip e G, então cada nível equivale a dois PF.
   const controle = civil ? 1.20 : 1;
-  const longitudinal = civil ? 1.15 : 1;
+  // Só no motor: o freio de fábrica já para nas distâncias reais.
+  const arranque = civil ? 1.15 : 1;
   const pfMass = spec.mass * (1 - ganhoPf(ups.mass, 0.08));
   const inercia = spec.mass / pfMass;
-  spec.accel *= (1 + ganhoPf(ups.accel, 0.28)) * longitudinal * inercia;
-  spec.brake *= (1 + ganhoPf(ups.brake, 0.26)) * longitudinal * inercia;
+  spec.accel *= (1 + ganhoPf(ups.accel, 0.28)) * arranque * inercia;
+  spec.brake *= (1 + ganhoPf(ups.brake, 0.26)) * inercia;
   spec.maxSpeed *= 1 + ganhoPf(ups.maxSpeed);
   spec.grip *= (1 + ganhoControle(ups.grip)) * controle;
   spec.maxLateralG *= (1 + ganhoControle(ups.maxLateralG)) * controle;

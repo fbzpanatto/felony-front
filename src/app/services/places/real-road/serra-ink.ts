@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { foliageShadow, foliageVertex, vegetationAtmosphere, vegetationLight, vegetationShadow, vegetationUniforms } from '../../graphics/vegetation-light';
 import { pixelClock } from '../../graphics/pixel-coat';
+import { placeTones, placeUniforms } from '../../graphics/serra-place';
 import { serraSprays } from './serra-sprays';
 
 let material: T.ShaderMaterial | undefined;
@@ -16,6 +17,7 @@ export function serraInk(): T.ShaderMaterial {
       sprites: { value: serraSprays() },
       ...vegetationUniforms(),
       clock: pixelClock,
+      ...placeUniforms,
     },
     vertexShader: `
       #include <fog_pars_vertex>
@@ -24,7 +26,7 @@ export function serraInk(): T.ShaderMaterial {
       attribute vec3 brush;
       attribute vec3 axis;
       ${foliageVertex}
-      uniform float clock;
+      uniform float clock, placeWeight;
       varying vec2 coord;
       varying vec3 tint;
       varying vec3 detail;
@@ -56,7 +58,8 @@ export function serraInk(): T.ShaderMaterial {
         coord = (cell + .008 + uv*.984)*.5;
         tint = color;
         #ifdef USE_INSTANCING_COLOR
-          tint *= mix(vec3(1.),instanceColor,.34);
+          float dye = kind < -.5 ? .34 * (1. - placeWeight) : kind < 1.5 ? mix(.34,1.,placeWeight) : .34;
+          tint *= mix(vec3(1.),instanceColor,dye);
         #endif
         detail = vec3(kind, key, range);
         ${foliageShadow}
@@ -69,6 +72,7 @@ export function serraInk(): T.ShaderMaterial {
       uniform sampler2D sprites;
       ${vegetationShadow}
       ${vegetationLight}
+      ${placeTones}
       varying vec2 coord;
       varying vec3 tint;
       varying vec3 detail;
@@ -97,8 +101,10 @@ export function serraInk(): T.ShaderMaterial {
           vec3 tip = mix(vec3(.31,.378,.032),vec3(.77,.59,.093),grass);
           paint = mix(bottom,shade,smoothstep(.22,.29,tone));
           paint = mix(paint,green,smoothstep(.48,.55,tone));
-          paint = mix(paint,tip,smoothstep(.74,.82,tone)) * tint;
-          if (kind > 2.5) paint = mix(paint,vec3(1.3,.61,.024),smoothstep(.77,.90,shape));
+          paint = mix(paint,tip,smoothstep(.74,.82,tone));
+          if (placeWeight > 0.) paint = grass > 0. ? placeGrass(paint) : vec3(placeLight(paint));
+          paint *= tint;
+          if (kind > 2.5) paint = mix(paint,mix(vec3(1.3,.61,.024),placeBloom,placeWeight),smoothstep(.77,.90,shape));
         }
         float exposure = vegetationSun() * (.78 + .22 * smoothstep(-.38,.51,key));
         paint = litVegetation(paint,exposure);

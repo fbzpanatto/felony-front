@@ -4,7 +4,8 @@ from math import dist
 
 from network import JOIN, PORTAL, Edge
 from shared_forks import level_noses, unzip
-from street_net import TWO_WAY, XYZ, Net, Roads, along, ease_grades, fade, lay, nearest, relax, resample, round_crests, soften, stations_of
+from validate import DISTRICTS
+from street_net import TWO_WAY, XYZ, Net, Roads, along, ease_grades, fade, lay, nearest, open_bends, relax, resample, round_crests, soften, stations_of
 from twin_streets import cut_links, retire, rings, spread
 
 ISLET_M2, SIDE_M = 100., 45.
@@ -160,6 +161,7 @@ def tidy(sampled: list[Edge], xyz: dict[int, XYZ], roads: Roads) -> list[Edge]:
     retire(net)
     print(f'{rings(net)} small rings, {spread(net)} samples pushed apart')
     soften(net, before)
+    print(f'{open_bends(net, keep | set(DISTRICTS.values()))} bends opened')
     resample(net)
     print(f'{level_noses(net, before)} island noses levelled')
     ease_grades(net, before)

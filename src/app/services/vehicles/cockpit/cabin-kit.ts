@@ -28,6 +28,8 @@ export interface CabinFrame extends DashReadings {
 /** Built in the car's own space at rest: x to the driver's left, y up from the road, z to the nose. */
 export interface Cabin {
   readonly root: THREE.Group;
+  /** The parts no mirror shows. They stay out of its picture, which would submit all of them again. */
+  readonly front: THREE.Object3D;
   readonly eye: THREE.Vector3;
   readonly mirrors: readonly Mirror[];
   /** Repaints the parts that share the body colour. */
@@ -134,7 +136,52 @@ export function trimBar(points: readonly Pt3[], width: number, depth: number, ou
   });
 }
 
-/** A pad with rounded corners and edges, centred at the origin and facing +z. */
+/** Drops the faces turned away from +z, on parts that lean on another one or face the driver. */
+export function openBack(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geo = source.index ? source.toNonIndexed() : source, pos = geo.getAttribute('position');
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), index: number[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1).sub(a);
+    c.fromBufferAttribute(pos, i + 2).sub(a);
+    if (b.cross(c).normalize().z > -0.5) index.push(i, i + 1, i + 2);
+  }
+  return geo.setIndex(index).toNonIndexed();
+}
+
+/** Triangles that meet share their corners, so each corner is worked out once. The one from Three takes a tenth of a second here. */
+export function shareCorners(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const attributes = Object.entries(geo.attributes) as [string, THREE.BufferAttribute][];
+  const count = attributes[0][1].count, width = attributes.reduce((sum, [, { itemSize }]) => sum + itemSize, 0);
+  const keys = new Int32Array(count * width), index = new Uint32Array(count), kept: number[] = [];
+  let column = 0;
+  for (const [, { array, itemSize }] of attributes) {
+    for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) keys[i * width + column + k] = Math.round(array[i * itemSize + k] * 1e5);
+    column += itemSize;
+  }
+  const slots = new Int32Array(2 ** Math.ceil(Math.log2(count * 2))).fill(-1), mask = slots.length - 1;
+  const same = (a: number, b: number): boolean => {
+    for (let k = 0; k < width; k++) if (keys[a * width + k] !== keys[b * width + k]) return false;
+    return true;
+  };
+  for (let i = 0; i < count; i++) {
+    let hash = 0;
+    for (let k = 0; k < width; k++) hash = Math.imul(hash ^ keys[i * width + k], 0x9e3779b1) ^ hash >>> 15;
+    let slot = hash & mask;
+    while (slots[slot] >= 0 && !same(kept[slots[slot]], i)) slot = slot + 1 & mask;
+    if (slots[slot] < 0) slots[slot] = kept.push(i) - 1;
+    index[i] = slots[slot];
+  }
+  const shared = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize }] of attributes) {
+    const values = new Float32Array(kept.length * itemSize);
+    kept.forEach((from, to) => { for (let k = 0; k < itemSize; k++) values[to * itemSize + k] = array[from * itemSize + k]; });
+    shared.setAttribute(name, new THREE.BufferAttribute(values, itemSize));
+  }
+  return shared.setIndex(new THREE.BufferAttribute(kept.length > 65535 ? index : new Uint16Array(index), 1));
+}
+
+/** A pad with rounded corners and edges, centred at the origin and facing +z. Its back is open. */
 export function pad(w: number, h: number, depth: number, corner: number, bevel = 0.004): THREE.BufferGeometry {
   const x = w / 2 - bevel, y = h / 2 - bevel, small = Math.min(w, h) < 0.05;
   const outline: Pt[] = roundCorners([[-x, -y], [x, -y], [x, y], [-x, y]], corner, small ? 2 : 4);
@@ -142,11 +189,11 @@ export function pad(w: number, h: number, depth: number, corner: number, bevel =
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: small ? 1 : 2, curveSegments: 1,
   });
-  return creased(geo.translate(0, 0, bevel - depth / 2));
+  return openBack(creased(geo.translate(0, 0, bevel - depth / 2)));
 }
 
 export function knob(radius: number, depth: number, sides = 16): THREE.BufferGeometry {
-  return creased(new THREE.CylinderGeometry(radius * 0.86, radius, depth, sides).rotateX(Math.PI / 2));
+  return openBack(creased(new THREE.CylinderGeometry(radius * 0.86, radius, depth, sides).rotateX(Math.PI / 2)));
 }
 
 /** Turns a part built facing +z towards the driver; `yaw` swings it to the left seat, `tilt` leans it back. */
@@ -175,7 +222,10 @@ export function paintDepth(geo: THREE.BufferGeometry): THREE.BufferGeometry {
  * Brush strokes ride on each part, tight bends catch a painted light, and the alpha tag asks the anime pass for car ink.
  */
 export function cabinMaterial([height, front, rear, half]: RoofPlate, sheetMap: THREE.Texture): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ map: sheetMap, vertexColors: true, side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({
+    map: sheetMap, vertexColors: true, side: THREE.DoubleSide,
+    stencilWrite: true, stencilRef: CABIN_MARK, stencilZPass: THREE.ReplaceStencilOp,
+  });
   material.name = 'cabin';
   const limit = (at: number): string => `${(at - 0.02).toFixed(3)}, ${(at + 0.02).toFixed(3)}`;
   material.onBeforeCompile = shader => {
@@ -219,13 +269,13 @@ export function cabinMaterial([height, front, rear, half]: RoofPlate, sheetMap: 
       .replace('#include <lights_fragment_end>', `
       vec3 seat = (cabinView * vec4(-vViewPosition, 1.)).xyz;
       #if NUM_DIR_LIGHTS > 0
-        float faced = dot(geometryNormal, directLight.direction);
+        // Not the sun: the approved cabin was tuned against this fixed direction.
+        float faced = dot(geometryNormal, normalize((viewMatrix * vec4(70., 60., 60., 0.)).xyz));
         if (faced > 0.) {
           // A high sun would only light the sills, so it is lowered until its patches reach the dash.
           vec3 toSun = mat3(cabinView) * directionalLights[0].direction;
           toSun.y = min(toSun.y, .75 * length(toSun.xz) + .12);
-          // The nap of dark suede and paint catches some of the sun's own colour.
-          reflectedLight.directDiffuse = (reflectedLight.directDiffuse * 2.4 + .05 * faced * directLight.color) * throughGlass(seat, normalize(toSun), brush * .1);
+          reflectedLight.directDiffuse = reflectedLight.directDiffuse * 2.4 * throughGlass(seat, normalize(toSun), brush * .1);
         }
       #endif
       #include <lights_fragment_end>
@@ -256,25 +306,38 @@ export function cabinMaterial([height, front, rear, half]: RoofPlate, sheetMap: 
   return material;
 }
 
-/** The car's own parts, the opened deck and the cabin are drawn in this order before the world, which then skips the pixels they cover. */
-export const CABIN_ORDER = -1;
-export const SHELL_ORDER = CABIN_ORDER - 2;
+/** The cabin is drawn first and marks its pixels, then the car's own parts and the world skip what it covers. */
+export const CABIN_ORDER = -2;
+export const SHELL_ORDER = CABIN_ORDER + 1;
+const CABIN_MARK = 1;
 
 /**
- * Imported bodies are closed by a flat deck at belt height. This plane sits on it and pushes the depth back to the far
- * plane, so the cabin drawn afterwards shows through while the shared body geometry stays untouched.
+ * Keeps a part of the imported body off the pixels of the cabin: its paint is the dearest in the picture, and a flat deck
+ * at belt height would hide the floor and the seats. The material changes every frame, so it is set for each draw only.
+ * Returns the way back.
  */
-export function openDeck(y: number, half: number, front: number, rear: number): THREE.Mesh {
-  const material = new THREE.ShaderMaterial({
-    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'void main() { gl_FragColor = vec4(0.); gl_FragDepth = 1.; }',
-    colorWrite: false, side: THREE.DoubleSide, depthFunc: THREE.AlwaysDepth,
-  });
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, front - rear).rotateX(-Math.PI / 2).translate(0, y, (front + rear) / 2), material);
-  plane.renderOrder = CABIN_ORDER - 1;
-  return plane;
+export function drawAroundCabin(part: THREE.Mesh): () => void {
+  const { renderOrder, onBeforeRender, onAfterRender } = part;
+  let write = false, ref = 0, func: THREE.StencilFunc = THREE.AlwaysStencilFunc;
+  part.renderOrder = SHELL_ORDER;
+  part.onBeforeRender = (...args) => {
+    onBeforeRender.apply(part, args);
+    const material = args[4];
+    ({ stencilWrite: write, stencilRef: ref, stencilFunc: func } = material);
+    material.stencilWrite = true;
+    material.stencilRef = CABIN_MARK;
+    material.stencilFunc = THREE.NotEqualStencilFunc;
+  };
+  part.onAfterRender = (...args) => {
+    const material = args[4];
+    material.stencilWrite = write;
+    material.stencilRef = ref;
+    material.stencilFunc = func;
+    onAfterRender.apply(part, args);
+  };
+  return () => Object.assign(part, { renderOrder, onBeforeRender, onAfterRender });
 }
 
 export function solid(bin: CabinBin, material: THREE.Material): THREE.Mesh {
-  return makeMesh(paintDepth(bin.build()), material, false, true);
+  return makeMesh(shareCorners(paintDepth(bin.build())), material, false, true);
 }

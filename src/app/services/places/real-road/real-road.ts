@@ -26,6 +26,19 @@ export interface RoadSectionInput {
   taperMetersPerLane?: number;
 }
 
+export interface RoadSample {
+  cut: number;
+  along: number;
+  grade: number;
+  gate: number;
+  height: number;
+  offset: number;
+  radius: number;
+  structure: string;
+  /** Which side of the axis the point lies on, -1 or 1. */
+  side?: number;
+}
+
 export interface RealRoadInput {
   points: RoadPoint[];
   heights: readonly number[];
@@ -237,7 +250,7 @@ function* build(input: RealRoadInput) {
   function surfaceSample(x: number, z: number, dx = 0, dz = 0) {
     return measure(x,z,undefined,input.firstPavedSpan,dx,dz);
   }
-  function measure(x: number, z: number, hit?: GutterHit, firstPavedSpan?: number, dx = 0, dz = 0) {
+  function measure(x: number, z: number, hit?: GutterHit, firstPavedSpan?: number, dx = 0, dz = 0): RoadSample {
     let nearest = Infinity, index = 0;
     const candidates = cells.get(railCellKey(Math.floor(x / SAMPLE_CELL), Math.floor(z / SAMPLE_CELL)));
     if (!candidates) return { cut: 0, along: 0, grade: 0, gate: 0, height: 0, offset: Infinity, radius: 0, structure: 'road' };
@@ -276,7 +289,7 @@ function* build(input: RealRoadInput) {
     const surface = firstPavedSpan !== undefined && offset <= radius + RAIL_OFFSET
       ? stripHeight(sections, index, firstPavedSpan, x, z, dx, dz) : null;
     return { cut, along, grade, gate: Math.floor(position), height: surface ?? a.p.y + t * (b.p.y - a.p.y),
-      offset, radius, structure: a.layout.structure };
+      offset, side: Math.sign(side), radius, structure: a.layout.structure };
   }
   function terrainHeight(x: number, z: number, road = sample(x, z)) {
     const natural = heightAt(x, z);

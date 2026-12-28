@@ -28,6 +28,7 @@ import * as THREE from 'three';
 import { CAMPOS_TOP as TOP, TILE_DEPTH_M as D, TILE_WIDTH_M as W } from '../../../models/world-descriptor';
 import { markStaticShadowDirty } from '../../graphics/shadow-cache';
 import { mountStaticTile, refreshTileViews } from '../../graphics/chunk-view-cull';
+import { shadersReady } from '../../graphics/tile-shaders';
 import { disposeRoadTile, serraPavementSteps, roadTileSteps } from '../real-road/road-mesh';
 import { townTexture } from './town-surface';
 import { townGround, townGroundMaterial } from './town-ground';
@@ -220,6 +221,7 @@ export class TownStream {
     }
     // Without forest assets the road registers its view callbacks on each child tile.
     if (!tile && !this.assets) refreshTileViews(group);
+    yield* shadersReady(this.scene, group, () => this.preparing);
     return { i, j, group, trees };
   }
 

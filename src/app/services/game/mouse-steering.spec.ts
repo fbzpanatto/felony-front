@@ -26,6 +26,16 @@ describe('Mouse steering', () => {
     expect(wheel.drive()?.steer).toBe(0);
   });
 
+  it('keeps the drawn arrow under the hand up and down the screen without steering', () => {
+    wheel.configure(on, true);
+    const start = wheel.height();
+    wheel.move(0, 1000, window.innerHeight * .1);
+    expect(wheel.height()).toBeCloseTo(start + .1, 5);
+    expect(wheel.drive()?.steer).toBe(0);
+    wheel.move(0, 1000, -9 * window.innerHeight);
+    expect(wheel.height()).toBe(0);
+  });
+
   it('stays straight inside the dead zone and leaves it from zero, still reaching full lock', () => {
     for (const deadZone of MOUSE_DEAD_ZONES) {
       wheel.configure({ ...on, deadZone }, true);

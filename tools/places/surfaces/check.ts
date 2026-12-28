@@ -125,8 +125,8 @@ async function roads() {
   const town = await loadTown();
   route('mountain', town.route, town.chunks.spans, (x,z) => town.groundY(x,z), car => town.support(car), CAMPOS_TOP, undefined,
     extended ? summitApproach(town) : []);
-  const scene = readFileSync('src/app/services/challenges/mountain/campos-scene.ts','utf8');
-  const size = Number(/^const TILE = (\d+);/m.exec(scene)?.[1]);
+  const scene = readFileSync('src/app/services/challenges/mountain/far-view.ts','utf8');
+  const size = Number(/^export const TILE = (\d+);/m.exec(scene)?.[1]);
   assert(size > 0, 'Check challenge sector size');
   for (const direction of ['up','down'] as const) for (const short of [false,true]) {
     const road = camposRoute(direction, short);

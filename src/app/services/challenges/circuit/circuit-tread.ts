@@ -73,6 +73,10 @@ function layer(index: number, geometry: T.BufferGeometry) {
 export class CircuitTread {
   private readonly layers: ReturnType<typeof layer>[] = [];
 
+  sample(): T.Mesh {
+    return this.layers[0] ??= layer(0, treadOf(new T.PlaneGeometry()));
+  }
+
   draw(car: Vehicle, contact: TyreContact): void {
     for (let i = 0; i < car.wheels.length; i++) {
       const wheel = car.wheels[i];

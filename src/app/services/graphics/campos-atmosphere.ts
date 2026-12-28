@@ -6,14 +6,29 @@ import { renderOrigin } from './render-origin';
 import { CAMPOS_TOP } from '../../models/world-descriptor';
 import { PILOT_FOG_DENSITY } from '../../models/pilot-daylight';
 import { mulberry32 } from '../../models/utils';
+import { placeUniforms } from './serra-place';
+
+type SerraHorizon = 'mountains' | 'city' | 'fafe' | 'haruna' | 'rastro';
+
+/** The rally and Campos keep their hour; Haruna gets a low autumn sun and the east wall of Rastro its morning. */
+export const mountainHours: Readonly<Record<SerraHorizon, number>> = { mountains: 15, city: 15, fafe: 15, haruna: 16.1, rastro: 10.3 };
 
 export class SerraFog extends FogExp2 {
-  constructor(readonly horizon: 'mountains' | 'city' | 'fafe' = 'mountains') { super(0xa3bbcf, 0); }
+  /** Only the anime sky tints the haze along the route. */
+  follows = true;
+
+  /** `hour` is the one the player chose; without it the place keeps its own. */
+  constructor(readonly horizon: SerraHorizon = 'mountains', readonly hour?: number) { super(0xa3bbcf, 0); }
 
   followRoute(horizon: Color, night: number, x: number, z: number): void {
+    if (!this.follows) return;
     if (this.horizon === 'fafe') {
       this.color.copy(horizon);
       this.density = .00045 + .00016 * night;
+      return;
+    }
+    if (this.horizon === 'haruna' || this.horizon === 'rastro') {
+      this.color.copy(horizon).lerp(placeUniforms.placeAir.value, .5 * (1 - night));
       return;
     }
     const worldX = x - mountainOrigin.x + CAMPOS_TOP.x;
