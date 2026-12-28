@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { loftSurface } from '../stylized/kit';
 import { Pt, Pt3, SIDES } from '../stylized/types';
 import { ART, bavarianArt } from './bavarian-art';
-import { CABIN_ORDER, Cabin, CabinBin, cabinMaterial, creased, facing, knob, pad, pipe, sheet, solid, trimBar } from './cabin-kit';
+import { CABIN_ORDER, Cabin, CabinBin, cabinMaterial, creased, facing, knob, openBack, pad, pipe, sheet, solid, trimBar } from './cabin-kit';
 import { POD_SIZE, cluster, pod } from './instruments';
 import { type Mirror, mirror, mirrorRim } from './mirror';
 import { windscreen } from './windscreen';
@@ -114,13 +114,14 @@ function addPod(bin: CabinBin): void {
   for (const s of SIDES) bin.add(pad(0.012, 0.05, 0.02, 0.003, 0.002).translate(s * 0.05, -h / 2 - 0.02, -0.02).applyMatrix4(POD), C.silver);
 }
 
-function addPillarsAndRoof(bin: CabinBin): void {
+/** `tail` takes what the mirror shows: the roof skin, the rear pillars and the shelf. */
+function addPillarsAndRoof(bin: CabinBin, tail: CabinBin): void {
   const roof = (x: number, z: number): number => {
     const back = Math.max(0, -0.55 - z), front = Math.max(0, z + 0.4), a = Math.abs(x) / 0.5;
     const skin = 1.425 - 0.2 * front ** 2 - 0.02 * front - 0.13 * back ** 2 - 0.032 * a ** 2 - 0.062 * a ** 6;
     return THREE.MathUtils.lerp(skin, 1.38 - 0.136 * x ** 2, THREE.MathUtils.smoothstep(z, -0.25, 0.1));
   };
-  bin.paint(sheet(16, 12, (u, v) => {
+  tail.paint(sheet(16, 12, (u, v) => {
     const z = 0.12 - 1.42 * v, x = (0.5 - u) * 1.06;
     return [x, roof(x, z), z];
   }), ART.roof);
@@ -138,7 +139,7 @@ function addPillarsAndRoof(bin: CabinBin): void {
     seal(line([0.759, 0.9675, 0.575], [0.536, 1.393, -0.065]), 0.014);
     bin.add(trimBar([[s * 0.525, 1.335, 0.05], [s * 0.525, 1.34, -0.35], [s * 0.515, 1.335, -0.8], [s * 0.49, 1.3, -1.25]], 0.045, 0.03, [s, 0.5, 0], 10), C.foam);
     bin.paint(trimBar([[s * 0.715, 0.95, -0.66], [s * 0.665, 1.08, -0.66], [s * 0.61, 1.2, -0.655], [s * 0.525, 1.335, -0.64]], 0.11, 0.03, [s, 0.3, 0]), ART.body);
-    bin.paint(trimBar([[s * 0.7, 0.95, -1.47], [s * 0.64, 1.12, -1.42], [s * 0.54, 1.29, -1.28]], 0.24, 0.03, [s, 0.4, 0]), ART.body);
+    tail.paint(trimBar([[s * 0.7, 0.95, -1.47], [s * 0.64, 1.12, -1.42], [s * 0.54, 1.29, -1.28]], 0.24, 0.03, [s, 0.4, 0]), ART.body);
   }
 }
 
@@ -192,7 +193,6 @@ function addSeat(bin: CabinBin, x: number): void {
     return [x + side * half, p.y - run.z * rise, p.z + run.y * rise];
   };
   bin.add(sheet(14, 30, (u, v) => at(u, v, 0)), C.suede);
-  bin.add(sheet(14, 30, (u, v) => at(u, v, -0.05)), C.deep);
   bin.add(sheet(14, 1, (u, v) => at(u, 1, -0.05 * v)), C.suede);
   bin.paint(sheet(6, 26, (u, v) => at(0.75 - 0.5 * u, 0.96 - 0.92 * v, 0.005)), ART.seat);
   for (const s of SIDES) {
@@ -204,7 +204,7 @@ function addSeat(bin: CabinBin, x: number): void {
   bin.add(pad(0.42, 0.44, 0.12, 0.04).applyMatrix4(new THREE.Matrix4().makeRotationX(Math.PI / 2)).translate(x, 0.33, -0.12), C.deep);
 }
 
-function addFloor(bin: CabinBin): void {
+function addFloor(bin: CabinBin, tail: CabinBin): void {
   bin.add(sheet(8, 10, (u, v) => [(u * 2 - 1) * 0.7, 0.27 + 0.36 * Math.max(0, 1 - v * 6) ** 2, 0.86 - 2 * v]), C.carpet);
   bin.add(creased(sheet(12, 8, (u, v) => {
     const a = u * Math.PI, z = 0.52 - 1.6 * v;
@@ -224,7 +224,7 @@ function addFloor(bin: CabinBin): void {
   }
   // Rear seats are gone: a bulkhead and the parcel shelf close the cabin.
   bin.add(sheet(6, 1, (u, v) => [(u * 2 - 1) * 0.7, 0.25 + 0.71 * v, -1.12]), C.carpet);
-  bin.paint(sheet(8, 6, (u, v) => [(u * 2 - 1) * (0.72 - 0.05 * v), 0.96 + 0.02 * Math.sin(Math.PI * v), -1.12 - 0.78 * v]), ART.body);
+  tail.paint(sheet(8, 6, (u, v) => [(u * 2 - 1) * (0.72 - 0.05 * v), 0.96 + 0.02 * Math.sin(Math.PI * v), -1.12 - 0.78 * v]), ART.body);
 }
 
 const MIRROR = facing([0, 1.272, 0.12], 0.33, -0.06);
@@ -262,10 +262,10 @@ const RIM = 0.19;
 
 function buildWheel(material: THREE.Material): THREE.Mesh {
   const bin = new CabinBin();
-  const arc = (from: number, sweep: number, r: number, tube: number, color: number): void =>
-    bin.add(new THREE.TorusGeometry(r, tube, 10, Math.max(4, Math.round(48 * sweep / (Math.PI * 2))), sweep).rotateZ(from), color);
+  const arc = (from: number, sweep: number, r: number, tube: number, color: number, sides = 10): void =>
+    bin.add(new THREE.TorusGeometry(r, tube, sides, Math.max(4, Math.round(48 * sweep / (Math.PI * 2))), sweep).rotateZ(from), color);
   arc(0, Math.PI * 2, RIM, 0.0148, C.suede);
-  arc(0, Math.PI * 2, RIM - 0.0142, 0.0022, C.red);
+  arc(0, Math.PI * 2, RIM - 0.0142, 0.0022, C.red, 5);
   arc(Math.PI / 2 - 0.075, 0.15, RIM, 0.0157, C.red);
   for (const s of SIDES) arc(s > 0 ? 0.3 : Math.PI - 0.8, 0.5, RIM - 0.001, 0.0182, C.face);
 
@@ -279,7 +279,7 @@ function buildWheel(material: THREE.Material): THREE.Mesh {
       plate.holes.push(new THREE.Path().absarc(at, 0, radius, 0, Math.PI * 2, true));
     }
     const geo = new THREE.ExtrudeGeometry(plate, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.0014, bevelSize: 0.0014, bevelSegments: 1, curveSegments: 8 });
-    bin.add(creased(geo.translate(0, 0, -0.002).rotateY(-0.17).translate(0, 0, -0.03).rotateZ(angle)), C.silver);
+    bin.add(creased(openBack(geo).translate(0, 0, -0.002).rotateY(-0.17).translate(0, 0, -0.03).rotateZ(angle)), C.silver);
   };
   arm(0.06, 0.02, 0.0165);
   arm(Math.PI - 0.06, 0.02, 0.0165);
@@ -302,22 +302,24 @@ export function buildBavarianCabin(): Cabin {
   root.name = 'cabin';
   const art = bavarianArt();
   const material = cabinMaterial([1.4, 0.13, -1.38, 0.55], art.sheet);
-  const bin = new CabinBin();
+  const bin = new CabinBin(), tail = new CabinBin();
   // Nearest parts first, so they hide the shading of the ones behind.
   addCage(bin);
   addColumn(bin);
   addStack(bin);
   addPod(bin);
   addDash(bin);
-  addPillarsAndRoof(bin);
+  addPillarsAndRoof(bin, tail);
   for (const s of SIDES) {
     addDoor(bin, s);
     addSeat(bin, s * SEAT_X);
   }
-  addFloor(bin);
+  addFloor(bin, tail);
   const mirrors = [addMirror(bin), ...SIDES.map(s => addDoorMirror(bin, s))];
   const place = facing([SEAT_X, 0.918, 0.478], 0, 0.27);
-  root.add(solid(bin, material));
+  const front = new THREE.Group();
+  front.add(solid(bin, material));
+  root.add(front, solid(tail, material));
 
   const wheel = new THREE.Group();
   wheel.name = 'wheel';
@@ -333,13 +335,13 @@ export function buildBavarianCabin(): Cabin {
   charm.add(ribbons(material));
   const screen = windscreen(), gauge = pod();
   gauge.root.applyMatrix4(POD);
-  root.add(...mirrors.flatMap(({ glass, camera }) => [glass, camera]), column, panel.root, gauge.root, charm, ...screen.meshes);
+  front.add(...mirrors.flatMap(({ glass, camera }) => [glass, camera]), column, panel.root, gauge.root, charm, ...screen.meshes);
   // Meshes only: the order of a Group outranks the order of every mesh outside it.
   root.traverse(part => { if (part instanceof THREE.Mesh && part.renderOrder === 0) part.renderOrder = CABIN_ORDER; });
 
   const swing = new THREE.Vector2();
   return {
-    root, eye: new THREE.Vector3(SEAT_X, 1.175, -0.27), mirrors, dress: art.dress,
+    root, front, eye: new THREE.Vector3(SEAT_X, 1.175, -0.27), mirrors, dress: art.dress,
     update: frame => {
       const { dt, steer, side, push } = frame;
       wheel.rotation.z += (steer * 4.2 - wheel.rotation.z) * (1 - Math.exp(-14 * dt));

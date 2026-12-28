@@ -28,6 +28,8 @@ export interface CabinFrame extends DashReadings {
 /** Built in the car's own space at rest: x to the driver's left, y up from the road, z to the nose. */
 export interface Cabin {
   readonly root: THREE.Group;
+  /** The parts no mirror shows. They stay out of its picture, which would submit all of them again. */
+  readonly front: THREE.Object3D;
   readonly eye: THREE.Vector3;
   readonly mirrors: readonly Mirror[];
   /** Repaints the parts that share the body colour. */
@@ -134,7 +136,52 @@ export function trimBar(points: readonly Pt3[], width: number, depth: number, ou
   });
 }
 
-/** A pad with rounded corners and edges, centred at the origin and facing +z. */
+/** Drops the faces turned away from +z, on parts that lean on another one or face the driver. */
+export function openBack(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geo = source.index ? source.toNonIndexed() : source, pos = geo.getAttribute('position');
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), index: number[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1).sub(a);
+    c.fromBufferAttribute(pos, i + 2).sub(a);
+    if (b.cross(c).normalize().z > -0.5) index.push(i, i + 1, i + 2);
+  }
+  return geo.setIndex(index).toNonIndexed();
+}
+
+/** Triangles that meet share their corners, so each corner is worked out once. The one from Three takes a tenth of a second here. */
+export function shareCorners(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const attributes = Object.entries(geo.attributes) as [string, THREE.BufferAttribute][];
+  const count = attributes[0][1].count, width = attributes.reduce((sum, [, { itemSize }]) => sum + itemSize, 0);
+  const keys = new Int32Array(count * width), index = new Uint32Array(count), kept: number[] = [];
+  let column = 0;
+  for (const [, { array, itemSize }] of attributes) {
+    for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) keys[i * width + column + k] = Math.round(array[i * itemSize + k] * 1e5);
+    column += itemSize;
+  }
+  const slots = new Int32Array(2 ** Math.ceil(Math.log2(count * 2))).fill(-1), mask = slots.length - 1;
+  const same = (a: number, b: number): boolean => {
+    for (let k = 0; k < width; k++) if (keys[a * width + k] !== keys[b * width + k]) return false;
+    return true;
+  };
+  for (let i = 0; i < count; i++) {
+    let hash = 0;
+    for (let k = 0; k < width; k++) hash = Math.imul(hash ^ keys[i * width + k], 0x9e3779b1) ^ hash >>> 15;
+    let slot = hash & mask;
+    while (slots[slot] >= 0 && !same(kept[slots[slot]], i)) slot = slot + 1 & mask;
+    if (slots[slot] < 0) slots[slot] = kept.push(i) - 1;
+    index[i] = slots[slot];
+  }
+  const shared = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize }] of attributes) {
+    const values = new Float32Array(kept.length * itemSize);
+    kept.forEach((from, to) => { for (let k = 0; k < itemSize; k++) values[to * itemSize + k] = array[from * itemSize + k]; });
+    shared.setAttribute(name, new THREE.BufferAttribute(values, itemSize));
+  }
+  return shared.setIndex(new THREE.BufferAttribute(kept.length > 65535 ? index : new Uint16Array(index), 1));
+}
+
+/** A pad with rounded corners and edges, centred at the origin and facing +z. Its back is open. */
 export function pad(w: number, h: number, depth: number, corner: number, bevel = 0.004): THREE.BufferGeometry {
   const x = w / 2 - bevel, y = h / 2 - bevel, small = Math.min(w, h) < 0.05;
   const outline: Pt[] = roundCorners([[-x, -y], [x, -y], [x, y], [-x, y]], corner, small ? 2 : 4);
@@ -142,11 +189,11 @@ export function pad(w: number, h: number, depth: number, corner: number, bevel =
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: small ? 1 : 2, curveSegments: 1,
   });
-  return creased(geo.translate(0, 0, bevel - depth / 2));
+  return openBack(creased(geo.translate(0, 0, bevel - depth / 2)));
 }
 
 export function knob(radius: number, depth: number, sides = 16): THREE.BufferGeometry {
-  return creased(new THREE.CylinderGeometry(radius * 0.86, radius, depth, sides).rotateX(Math.PI / 2));
+  return openBack(creased(new THREE.CylinderGeometry(radius * 0.86, radius, depth, sides).rotateX(Math.PI / 2)));
 }
 
 /** Turns a part built facing +z towards the driver; `yaw` swings it to the left seat, `tilt` leans it back. */
@@ -292,5 +339,5 @@ export function drawAroundCabin(part: THREE.Mesh): () => void {
 }
 
 export function solid(bin: CabinBin, material: THREE.Material): THREE.Mesh {
-  return makeMesh(paintDepth(bin.build()), material, false, true);
+  return makeMesh(shareCorners(paintDepth(bin.build())), material, false, true);
 }
