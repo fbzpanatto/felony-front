@@ -114,6 +114,13 @@ Stop after step 2 with a proposal of at most 12 lines for the owner, then do one
 - Check visibility separately from physics and navigation. `ChunkViewCull` caches bounds by scene root. Give streamed road tiles independent roots and detach them on eviction and disposal. Drive across tile and render-origin boundaries in both directions. After a jump, verify the first playable frame, then watch traffic once the atlas has loaded.
 - A ready road model does not mean the asphalt is visible. Before a long DEV teleport, finish the nearby mesh tiles, mount the site and refresh open ground. Check the first playable frame in Organic City.
 
+## Dressing a surveyed mountain
+
+- Real relief alone does not identify a place. Follow [Give each mountain its own identity](../arte/SKILL.md#give-each-mountain-its-own-identity) in the same task as the import. OSM tags such as `surface=concrete` and `lit=yes` on SC-390 supply visible evidence. Flag species or weather taken from assumption.
+- Measure heights relative to the start line before placing lowland haze, cities or cloud. The far ring reports height from that origin.
+- The streamed open world stays in the scene during a challenge, about 48 km from the drift mountains. `campos-scene.ts` hides its static roots while the stage is mounted and restores only those it hid. Any new stage seen by a camera with a long far plane needs the same. Check it by listing draws by distance, since nothing shows in the picture.
+- Prove that a visual change leaves drift replays intact: bundle `tools/drift/worker.ts` from HEAD and from the working tree and compare the bytes. Equal bytes cover the road, rails, terrain, collisions and scoring. Keep visual imports out of `campos-route.ts` and the modules it uses.
+
 ## References
 
 Complementary skill: load [urbanismo](../urbanismo/SKILL.md) as well for any work on the streets themselves (layout, junctions, kerbs, lots, frontage, vehicle clearance). This skill covers bringing the place in; urbanismo covers making its streets playable.

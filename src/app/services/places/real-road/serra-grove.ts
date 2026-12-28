@@ -76,6 +76,18 @@ export class SerraGrove {
     }
   }
 
+  protected blade(a: Point, b: Point, c: Point, tone: Tint, dir: Point) {
+    const n = this.positions.length / 3;
+    for (const p of [a, b, c]) {
+      this.positions.push(p.x, p.y, p.z);
+      this.pigment.push(...tone);
+      this.axis.push(dir.x, dir.y, dir.z);
+      this.brush.push(0, 0, -1);
+      this.uv.push(0, 0);
+    }
+    this.indices.push(n, n + 1, n + 2);
+  }
+
   protected spray(p: Point, w: number, h: number, type: number, tone: Tint, dir: Point, foot = 0.5) {
     const n = this.positions.length / 3;
     for (let i = 0; i < 4; i++) {

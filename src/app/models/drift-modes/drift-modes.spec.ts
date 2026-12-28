@@ -7,7 +7,7 @@ import { wrapAngle } from '../utils';
 import { Vehicle } from '../vehicle';
 
 const dt = CONFIG.FIXED_DT, DEG = 180 / Math.PI;
-const modes: readonly DriftFeel[] = ['pendulum', 'swift', 'weighty'];
+const modes: readonly DriftFeel[] = ['pendulum', 'swift', 'weighty', 'swing'];
 
 class Drive {
   offroad = 0;
@@ -214,5 +214,56 @@ describe('the drift players get', () => {
     const hit = wall(6);
     expect(hit.drifting).toBeFalse();
     expect(hit.gained).toBeLessThan(0);
+  });
+});
+
+describe('the live tail trial', () => {
+  afterEach(() => setDriftFeel('weighty'));
+
+  /** Metres each end crosses while the body swings from one side to the other, seen from a frame that keeps the line of the middle of the swing. */
+  const swings = (type: VehicleType, kmh: number, feel: DriftFeel) => {
+    setDriftFeel(feel);
+    const drive = new Drive(type, kmh).enter().hold(30, 1.5), { car } = drive, half = car.wheelbase / 2;
+    const track: { front: Vector2; rear: Vector2; slip: number; line: number }[] = [];
+    for (let i = 0; i < 4 / dt && car.slipAngle * DEG > -20; i++) {
+      drive.hold(-30, dt);
+      const nose = new Vector2(Math.sin(car.angle), Math.cos(car.angle)).multiplyScalar(half);
+      track.push({ front: car.pos.clone().add(nose), rear: car.pos.clone().sub(nose), slip: car.slipAngle * DEG, line: Math.atan2(car.vel.x, car.vel.y) });
+    }
+    const { line } = track.find(p => p.slip < 0)!, across = new Vector2(Math.cos(line), -Math.sin(line));
+    const last = track[track.length - 1], first = track.find((p, i) => p.slip < 20 && i > 10)!;
+    return { front: Math.abs(last.front.clone().sub(first.front).dot(across)), rear: Math.abs(last.rear.clone().sub(first.rear).dot(across)) };
+  };
+
+  for (const type of ['bavarian', 'muscle', 'sedan'] as const) it(`swings the tail of ${type} as far as its nose in a side change`, () => {
+    const live = swings(type, 120, 'swing'), firm = swings(type, 120, 'weighty');
+    expect(live.rear / live.front).toBeGreaterThan(0.7);
+    expect(live.rear / live.front).toBeGreaterThan(2 * firm.rear / firm.front);
+  });
+});
+
+describe('the rally trial', () => {
+  afterEach(() => setDriftFeel('weighty'));
+
+  const corner = (type: VehicleType, offroad: number, inputs: (tick: number) => [steer: number, throttle: number, brake: number]) => {
+    const drive = new Drive(type, 70);
+    drive.offroad = offroad;
+    for (let i = 0; i < 2 / dt; i++) {
+      const [steer, throttle, brake] = inputs(i);
+      drive.tick(steer, throttle, false, brake);
+    }
+    return Math.max(...drive.angles.map(Math.abs));
+  };
+  const braked = (tick: number): [number, number, number] => tick < 30 ? [0.8, 0, 0.8] : [0.5, 0.7, 0];
+
+  for (const type of ['delta', 'escort'] as const) it(`lets ${type} slide on gravel when provoked, without the handbrake, and never by itself`, () => {
+    setDriftFeel('rally');
+    expect(corner(type, CONFIG.OFFROAD_GRAVEL, braked)).toBeGreaterThan(14);
+    expect(corner(type, CONFIG.OFFROAD_GRAVEL, braked)).toBeLessThan(35);
+    expect(corner(type, CONFIG.OFFROAD_GRAVEL, () => [0, 1, 0])).toBeLessThan(0.5);
+    expect(corner(type, CONFIG.OFFROAD_GRAVEL, () => [0.25, 0.5, 0])).toBeLessThan(10);
+    const tarmac = corner(type, 0, braked);
+    setDriftFeel('weighty');
+    expect(corner(type, 0, braked)).toBe(tarmac);
   });
 });

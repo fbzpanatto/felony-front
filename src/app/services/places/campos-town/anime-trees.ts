@@ -1,6 +1,8 @@
 import { BufferGeometry, Vector3 } from 'three';
 import { mulberry32 } from '../../../models/utils';
+import { serraPlace, type SerraPlace } from '../../graphics/serra-place';
 import { SerraGrove } from '../real-road/serra-grove';
+import { harunaTrees, rastroTrees } from './place-trees';
 
 export const TREE_HEIGHT = 10;
 
@@ -57,15 +59,17 @@ class TownGrove extends SerraGrove {
   }
 }
 
-let models: BufferGeometry[] | undefined;
+const models: Partial<Record<SerraPlace, BufferGeometry[]>> = {};
 
-export function townTreeModels(): BufferGeometry[] {
-  if (models) return models;
+export function townTreeModels(place = serraPlace()): BufferGeometry[] {
+  return models[place] ??= place === 'haruna' ? harunaTrees() : place === 'rastro' ? rastroTrees(townTreeModels('campos')) : camposTrees();
+}
+
+function camposTrees(): BufferGeometry[] {
   const close = new Araucaria(true), middle = new Araucaria(false);
   for (const tree of [close, middle]) tree.araucaria(0, 0, 0, TREE_HEIGHT, 345, true);
   const pine = new TownGrove(), broad = new TownGrove();
   pine.pine();
   broad.roundCrown();
-  models = [close, middle, pine, broad].map(tree => tree.geometry()!);
-  return models;
+  return [close, middle, pine, broad].map(tree => tree.geometry()!);
 }

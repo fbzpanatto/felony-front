@@ -37,6 +37,14 @@ describe('Isometric view limits', () => {
   });
 });
 
+describe('createSceneLights', () => {
+  it('lights the scene with the sun alone, since every surface pays for each extra light', () => {
+    const scene = new THREE.Scene();
+    createSceneLights(scene);
+    expect(scene.children.filter(child => child instanceof THREE.DirectionalLight).length).toBe(1);
+  });
+});
+
 describe('SunShadowFollow', () => {
   function create(mapSize: number) {
     const { sun } = createSceneLights(new THREE.Scene());

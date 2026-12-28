@@ -32,5 +32,9 @@ export function townNetwork(world: TownWorld, portals: ReadonlySet<number> = new
     for (const [node, anchor] of layer.anchors) if (!anchors.has(node)) anchors.set(node, anchor);
   }
   return { origin: world.origin, prefix: pack.manifest.place + '|', streets, anchors, portals, services: [],
-    clearance: (x, z) => packs.reduce((edge, layer) => Math.min(edge, layer.clearance(x, z)), Infinity), grade: null };
+    clearance: (x, z) => {
+      let edge: number | undefined;
+      for (const layer of packs) edge = layer.clearance(x, z, edge);
+      return edge!;
+    }, grade: null };
 }

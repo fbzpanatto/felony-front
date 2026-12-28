@@ -5,6 +5,7 @@ import type { ForestPlanting } from './forest-planting';
 import { grove } from './town-habitat';
 
 type Origin = { x: number; y: number; z: number };
+export type TreeRule = (plants: ForestPlanting, origin?: Origin) => RoadTree;
 
 export interface MountainForest {
   assets: ForestAssets;

@@ -6,7 +6,6 @@ import { CONFIG } from '../../models/constants';
 export interface SceneLights {
   hemi: THREE.HemisphereLight;
   sun: THREE.DirectionalLight;
-  moonFill: THREE.DirectionalLight;
 }
 
 export const RENDER_EXPOSURE = PILOT_EXPOSURE;
@@ -49,11 +48,7 @@ export function createSceneLights(scene: THREE.Scene): SceneLights {
   sun.shadow.radius = 2;
   scene.add(sun, sun.target);
 
-  const moonFill = new THREE.DirectionalLight(0x6f8cff, 0.15);
-  moonFill.position.set(70, 60, 60);
-  scene.add(moonFill);
-
-  return { hemi, sun, moonFill };
+  return { hemi, sun };
 }
 
 export function isoHalfHeight(camD: number, aspect: number): number {

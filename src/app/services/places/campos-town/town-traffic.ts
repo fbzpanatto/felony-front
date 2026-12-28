@@ -18,6 +18,19 @@ export function laneShift(span: TownSpan): number {
   return span.road.oneWay && span.road.lanes % 2 ? 0 : span.laneWidth / 2;
 }
 
+/** Wide enough for the longest vehicle to steer. */
+const EASY_BEND_M = 13;
+
+/** The tightest curvature a point and its two neighbours give the lane. */
+function sharpest(xs: readonly number[], zs: readonly number[], at: number): number {
+  let worst = 0;
+  for (let i = Math.max(1, at-1); i <= Math.min(xs.length-2, at+1); i++) {
+    const ax = xs[i]-xs[i-1], az = zs[i]-zs[i-1], bx = xs[i+1]-xs[i], bz = zs[i+1]-zs[i];
+    worst = Math.max(worst, Math.atan2(Math.abs(ax*bz-az*bx),ax*bx+az*bz)/(Math.hypot(ax,az)+Math.hypot(bx,bz)));
+  }
+  return worst;
+}
+
 function trim(node: number, arms: readonly TownSpan[], length: number, tip: Point, net: TownNetwork): number {
   if (net.portals.has(node)) return 0;
   const TOP = net.origin;
@@ -86,8 +99,15 @@ function lane(road: Approach, id: number, net: TownNetwork): StreetPath {
       if (bend*TURN_RADIUS <= (a+b)*.5) continue;
       const x = xs[i]+(bx-ax)*.28, z = zs[i]+(bz-az)*.28;
       if (Math.hypot(x-originalX[i],z-originalZ[i]) > Math.max(1,Math.abs(offsets[i])*.55) || net.clearance(x-TOP.x,z-TOP.z) > -1.65) continue;
+      const tight = net.grade ? Math.max(sharpest(xs, zs, i), 1/EASY_BEND_M) : Infinity, [oldX, oldZ] = [xs[i], zs[i]];
       xs[i] = x;
       zs[i] = z;
+      // A point held by the kerb keeps its place while its neighbours cut in, and the bend ends in a kink.
+      if (sharpest(xs, zs, i) > tight) {
+        xs[i] = oldX;
+        zs[i] = oldZ;
+        continue;
+      }
       changed = true;
     }
     if (!changed) break;
@@ -168,7 +188,7 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
     ids.push(paths.length);
     arrivals.set(node, ids);
     paths.push(lane(road, paths.length, net));
-    if (paths.length % 128 === 0) yield;
+    if (paths.length % 16 === 0) yield;
   }
   for (const [node, ids] of arrivals) {
     const turns: StreetPath[] = [];
@@ -190,7 +210,7 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
     }
     conflicts(turns);
     junctions.push({ id: net.prefix + node, kind: 'junction', paths: Int32Array.from(turns, t => t.id) });
-    if (junctions.length % 16 === 0) yield;
+    yield;
   }
 
   yield* measureClearance(paths,net);
@@ -207,7 +227,7 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
       if (ids.at(-1) !== path.id) ids.push(path.id);
       cells.set(key, ids);
     }
-    if (path.id % 256 === 0) yield;
+    if (path.id % 32 === 0) yield;
   }
   for (const [key, ids] of cells) buckets.set(key, Int32Array.from(ids));
   return { paths, buckets, junctions };

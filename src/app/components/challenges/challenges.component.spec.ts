@@ -4,7 +4,7 @@ import { of } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { DriftApiService } from '../../services/api/drift-api.service';
 import '../../services/challenges/mountain/campos-fixture';
-import { provideExperimentalZonelessChangeDetection, signal } from '@angular/core';
+import { Component, input, provideExperimentalZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { VEHICLE_SPECS } from '../../models/constants';
 import { VehicleType } from '../../models/types';
@@ -15,10 +15,15 @@ import { GameStateService } from '../../services/game-state.service';
 import { GraphicsService } from '../../services/graphics.service';
 import { VehicleFactoryService } from '../../services/vehicle-factory.service';
 import type { RoomView } from '../../services/challenges/circuit/race-room.service';
+import { DevMenuComponent } from '../dev-menu/dev-menu.component';
 import { ChallengesComponent } from './challenges.component';
+
+@Component({ selector: 'app-dev-menu', standalone: true, template: '' })
+class DevMenuStub { readonly drivingOnly = input(false); }
 
 describe('Drift menu', () => {
   function menu(leaders: jasmine.Spy, ghost: jasmine.Spy) {
+    TestBed.overrideComponent(ChallengesComponent, { remove: { imports: [DevMenuComponent] }, add: { imports: [DevMenuStub] } });
     TestBed.configureTestingModule({ imports: [ChallengesComponent], providers: [
       provideExperimentalZonelessChangeDetection(),
       { provide: AuthService, useValue: { autenticado: signal(false) } },
