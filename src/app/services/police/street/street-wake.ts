@@ -234,7 +234,7 @@ export class StreetWake {
       }
       // The cruiser in front holds its line and the one behind goes round it.
       if (v.role === 'police' && along <= 0 && (gap >= 0 || room < 0)) continue;
-      if (Math.hypot(dx, dz) > reach + 2 * FORECAST_HORIZON * v.speed + 12) continue;
+      if (Math.hypot(dx, dz) > reach + 2 * FORECAST_HORIZON * v.vel.length() + 12) continue;
       others.push(v);
       if (along <= 0) continue;
       this.point.seg = spot.seg;
