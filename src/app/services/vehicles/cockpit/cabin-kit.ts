@@ -175,7 +175,10 @@ export function paintDepth(geo: THREE.BufferGeometry): THREE.BufferGeometry {
  * Brush strokes ride on each part, tight bends catch a painted light, and the alpha tag asks the anime pass for car ink.
  */
 export function cabinMaterial([height, front, rear, half]: RoofPlate, sheetMap: THREE.Texture): THREE.MeshLambertMaterial {
-  const material = new THREE.MeshLambertMaterial({ map: sheetMap, vertexColors: true, side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertMaterial({
+    map: sheetMap, vertexColors: true, side: THREE.DoubleSide,
+    stencilWrite: true, stencilRef: CABIN_MARK, stencilZPass: THREE.ReplaceStencilOp,
+  });
   material.name = 'cabin';
   const limit = (at: number): string => `${(at - 0.02).toFixed(3)}, ${(at + 0.02).toFixed(3)}`;
   material.onBeforeCompile = shader => {
@@ -256,23 +259,36 @@ export function cabinMaterial([height, front, rear, half]: RoofPlate, sheetMap: 
   return material;
 }
 
-/** The car's own parts, the opened deck and the cabin are drawn in this order before the world, which then skips the pixels they cover. */
-export const CABIN_ORDER = -1;
-export const SHELL_ORDER = CABIN_ORDER - 2;
+/** The cabin is drawn first and marks its pixels, then the car's own parts and the world skip what it covers. */
+export const CABIN_ORDER = -2;
+export const SHELL_ORDER = CABIN_ORDER + 1;
+const CABIN_MARK = 1;
 
 /**
- * Imported bodies are closed by a flat deck at belt height. This plane sits on it and pushes the depth back to the far
- * plane, so the cabin drawn afterwards shows through while the shared body geometry stays untouched.
+ * Keeps a part of the imported body off the pixels of the cabin: its paint is the dearest in the picture, and a flat deck
+ * at belt height would hide the floor and the seats. The material changes every frame, so it is set for each draw only.
+ * Returns the way back.
  */
-export function openDeck(y: number, half: number, front: number, rear: number): THREE.Mesh {
-  const material = new THREE.ShaderMaterial({
-    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'void main() { gl_FragColor = vec4(0.); gl_FragDepth = 1.; }',
-    colorWrite: false, side: THREE.DoubleSide, depthFunc: THREE.AlwaysDepth,
-  });
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, front - rear).rotateX(-Math.PI / 2).translate(0, y, (front + rear) / 2), material);
-  plane.renderOrder = CABIN_ORDER - 1;
-  return plane;
+export function drawAroundCabin(part: THREE.Mesh): () => void {
+  const { renderOrder, onBeforeRender, onAfterRender } = part;
+  let write = false, ref = 0, func: THREE.StencilFunc = THREE.AlwaysStencilFunc;
+  part.renderOrder = SHELL_ORDER;
+  part.onBeforeRender = (...args) => {
+    onBeforeRender.apply(part, args);
+    const material = args[4];
+    ({ stencilWrite: write, stencilRef: ref, stencilFunc: func } = material);
+    material.stencilWrite = true;
+    material.stencilRef = CABIN_MARK;
+    material.stencilFunc = THREE.NotEqualStencilFunc;
+  };
+  part.onAfterRender = (...args) => {
+    const material = args[4];
+    material.stencilWrite = write;
+    material.stencilRef = ref;
+    material.stencilFunc = func;
+    onAfterRender.apply(part, args);
+  };
+  return () => Object.assign(part, { renderOrder, onBeforeRender, onAfterRender });
 }
 
 export function solid(bin: CabinBin, material: THREE.Material): THREE.Mesh {
