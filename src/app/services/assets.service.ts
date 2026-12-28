@@ -3,8 +3,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { getMaxAniso } from './graphics/canvas-texture';
 
@@ -18,9 +16,6 @@ export class AssetsService {
   private ktx2Loader!: KTX2Loader;
   private dracoLoader!: DRACOLoader;
   private textureLoader!: THREE.TextureLoader;
-  private hdrLoader!: HDRLoader;
-  private pmrem: THREE.PMREMGenerator | null = null;
-  private envRT: THREE.WebGLRenderTarget | null = null;
   private readonly gltfCache = new Map<string, Promise<GLTF>>();
   private readonly texCache = new Map<string, Promise<THREE.Texture>>();
 
@@ -41,11 +36,8 @@ export class AssetsService {
     this.gltfLoader = new GLTFLoader(this.manager);
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
     this.gltfLoader.setKTX2Loader(this.ktx2Loader);
-    this.pmrem = new THREE.PMREMGenerator(renderer);
-    this.pmrem.compileEquirectangularShader();
 
     this.textureLoader = new THREE.TextureLoader(this.manager);
-    this.hdrLoader = new HDRLoader(this.manager);
   }
 
   loadModel(url: string): Promise<GLTF> {
@@ -78,50 +70,7 @@ export class AssetsService {
     return task;
   }
 
-  async applyEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene, hdriUrl?: string, envScene?: THREE.Scene): Promise<void> {
-    if (!this.pmrem) return;
-    this.disposeEnvironment();
-
-    if (hdriUrl) {
-      try {
-        const hdr = await this.hdrLoader.loadAsync(hdriUrl);
-        hdr.mapping = THREE.EquirectangularReflectionMapping;
-        this.envRT = this.pmrem.fromEquirectangular(hdr);
-        hdr.dispose();
-        scene.environment = this.envRT.texture;
-        scene.environmentIntensity = 1.0;
-        return;
-      } catch {
-        this.envRT = null;
-      }
-    }
-
-    if (envScene) {
-      this.envRT = this.pmrem.fromScene(envScene, 0.04);
-      scene.environment = this.envRT.texture;
-      scene.environmentIntensity = 0.8;
-      this.ready.set(true);
-      return;
-    }
-
-    const roomEnv = new RoomEnvironment();
-    this.envRT = this.pmrem.fromScene(roomEnv, 0.04);
-    roomEnv.dispose();
-    scene.environment = this.envRT.texture;
-    scene.environmentIntensity = 0.32;
-    this.ready.set(true);
-  }
-
-  private disposeEnvironment(): void {
-    if (!this.envRT) return;
-    this.envRT.dispose();
-    this.envRT = null;
-  }
-
   dispose(): void {
-    this.disposeEnvironment();
-    this.pmrem?.dispose();
-    this.pmrem = null;
     this.dracoLoader.dispose();
     this.ktx2Loader.dispose();
     this.gltfCache.clear();

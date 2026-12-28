@@ -219,13 +219,13 @@ export function cabinMaterial([height, front, rear, half]: RoofPlate, sheetMap: 
       .replace('#include <lights_fragment_end>', `
       vec3 seat = (cabinView * vec4(-vViewPosition, 1.)).xyz;
       #if NUM_DIR_LIGHTS > 0
-        float faced = dot(geometryNormal, directLight.direction);
+        // Not the sun: the approved cabin was tuned against this fixed direction.
+        float faced = dot(geometryNormal, normalize((viewMatrix * vec4(70., 60., 60., 0.)).xyz));
         if (faced > 0.) {
           // A high sun would only light the sills, so it is lowered until its patches reach the dash.
           vec3 toSun = mat3(cabinView) * directionalLights[0].direction;
           toSun.y = min(toSun.y, .75 * length(toSun.xz) + .12);
-          // The nap of dark suede and paint catches some of the sun's own colour.
-          reflectedLight.directDiffuse = (reflectedLight.directDiffuse * 2.4 + .05 * faced * directLight.color) * throughGlass(seat, normalize(toSun), brush * .1);
+          reflectedLight.directDiffuse = reflectedLight.directDiffuse * 2.4 * throughGlass(seat, normalize(toSun), brush * .1);
         }
       #endif
       #include <lights_fragment_end>
