@@ -65,8 +65,8 @@ function checkTranchesi(world, { CONFIG, BUS_WHEELBASE_RATIO, CAMPOS_TOP, TownBa
 
   // Tangent entry and circular sweep between the two junctions, in local metres.
   const paths = [
-    { x:3066.75, z:-1408, radius:14.1, angle:.61, reverse:true },
-    { x:3067.25, z:-1407.25, radius:19.9, angle:.55, reverse:false },
+    { x:3067, z:-1407.5, radius:13.85, angle:.61, reverse:true },
+    { x:3067.25, z:-1407.25, radius:19.9, angle:.57, reverse:false },
   ];
   const normal = new Vector2(), pos = new Vector2();
   for (const { x,z,radius,angle,reverse } of paths) {

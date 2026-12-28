@@ -119,7 +119,7 @@ export function windscreen(): { meshes: THREE.Mesh[]; show(frame: Pick<CabinFram
   const pane = (): THREE.BufferGeometry => {
     const glass = sheet(8, 6, (u, v) => {
       const side = 1 - u * 2;
-      return [side * THREE.MathUtils.lerp(0.53, 0.7, v), THREE.MathUtils.lerp(1.36, 0.985, v), THREE.MathUtils.lerp(0.12, 0.8, v) - 0.06 * side ** 2];
+      return [side * THREE.MathUtils.lerp(0.55, 0.77, v), THREE.MathUtils.lerp(1.36, 0.985, v), THREE.MathUtils.lerp(0.15, 0.8, v) - 0.05 * side ** 2];
     });
     const uv = glass.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));

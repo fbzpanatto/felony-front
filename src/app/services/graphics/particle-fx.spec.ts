@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
 import { headlessSuspension } from '../suspension-physics';
 import { ParticleFx } from './particle-fx';
@@ -178,6 +179,32 @@ describe('Collision particles', () => {
     expect(plume.count).toBeGreaterThan(0);
     fx.update(1);
     expect(plume.count).toBe(0);
+  });
+
+  it('streams sparks behind a car grinding along a wall, off the wall and never into the road', () => {
+    const scene = new THREE.Scene();
+    const fx = new ParticleFx({ scene: () => scene, geo: { spark: new THREE.BoxGeometry(.45, .45, .45) }, mat: {} });
+    fx.init();
+    const solids = scene.children[0] as THREE.InstancedMesh, m = new THREE.Matrix4();
+    // The car runs along +z with the wall on its +x side.
+    const site = { x: 5, z: 8, floor: 100, nx: -1, nz: 0, speed: 25, slide: -25, wall: true, grind: 2 };
+    let z = 8, most = 0;
+    for (let i = 0; i < 60; i++) {
+      fx.impact({ ...site, z });
+      z += 25 / 60;
+      fx.update(1 / 60);
+      most = Math.max(most, solids.count);
+    }
+    expect(most).toBeGreaterThan(40);
+    expect(most).toBeLessThan(CONFIG.MAX_PARTICLES);
+    let behind = 0;
+    for (let i = 0; i < solids.count; i++) {
+      solids.getMatrixAt(i, m);
+      expect(m.elements[12]).toBeLessThan(site.x);
+      expect(m.elements[13]).toBeGreaterThan(site.floor);
+      if (m.elements[14] < z) behind++;
+    }
+    expect(behind / solids.count).toBeGreaterThan(.8);
   });
 
   it('emits low streaks and chips away from the wall at road elevation and recycles their shapes', () => {

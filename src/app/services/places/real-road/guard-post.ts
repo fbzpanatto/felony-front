@@ -4,6 +4,7 @@ import { pilotNightUniforms } from '../../graphics/pilot-night';
 import { bindSceneInk } from '../../graphics/anime-light';
 import { onChunkView } from '../../graphics/chunk-view-cull';
 import { applyRailLights } from '../../graphics/rail-headlights';
+import { bindPlace } from '../../graphics/serra-place';
 
 export type GuardPost = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
 let pending: Promise<GuardPost | undefined> | undefined;
@@ -18,6 +19,8 @@ export function serraPost(root: T.Group, mesh: T.InstancedMesh, base: T.MeshStan
       base.onBeforeCompile(shader, renderer);
       bindSceneInk(shader);
       applyRailLights(shader);
+      bindPlace(shader);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= placeRail;\n#include <opaque_fragment>');
     };
     finishes.set(base, finish);
   }

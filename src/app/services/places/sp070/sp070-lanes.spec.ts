@@ -66,6 +66,10 @@ describe('SP-070 lanes', () => {
         expect(path.speedLimit).toBeLessThanOrEqual(120 / 3.6 + 1e-9);
         if (!(tile.flags[n]! & GHOST) && path.kind === 'lane') slowest = Math.min(slowest, path.speedLimit);
         expect(path.ys.every(Number.isFinite)).toBeTrue();
+        const c = /^sp070\|([ew])\|b/.exec(path.edgeId)?.[1] as 'e' | 'w' | undefined;
+        // The server refuses a car 1.5 m off its lane height, and a widening lane can cross a dip.
+        const off = c ? path.xs.map((x, k) => Math.abs(road.frames[c].road.surfaceSample(x, path.zs[k]!).height - path.ys[k]!)) : [];
+        expect(Math.max(0, ...off)).withContext(path.edgeId).toBeLessThan(0.3);
       });
     }
     expect(slowest).toBeLessThanOrEqual(40 / 3.6 + 1e-9);

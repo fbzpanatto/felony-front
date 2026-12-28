@@ -7,6 +7,7 @@ import { CAMPOS_TOP, TILE_DEPTH_M, TILE_WIDTH_M } from '../../../models/world-de
 import { markStaticShadowDirty, STATIC_SHADOW } from '../../graphics/shadow-cache';
 import { registerHighwaySky } from '../../graphics/highway-sky';
 import { mountStaticTile, refreshTileViews } from '../../graphics/chunk-view-cull';
+import { shadersReady } from '../../graphics/tile-shaders';
 import { illustrateSite } from './sp070-site-art';
 import type { Buckets } from '../../city/buckets';
 import type { Chunk } from '../../city/chunk-mesh';
@@ -80,6 +81,8 @@ export class Sp070Stream {
   private readonly siteObjects: THREE.Object3D[] = [];
   private readonly arms = new Map<string, TollArms>();
   private night = false;
+  private near = false;
+  private readonly rush = () => this.preparing || this.near;
   private preparing = false;
 
   constructor(private readonly scene: THREE.Scene, private readonly materials: Record<string, THREE.Material>, private readonly exitX: number, private readonly host?: Sp070LaneHost) {
@@ -308,8 +311,9 @@ export class Sp070Stream {
     }
   }
 
-  private attach(chunk: Chunk): void {
+  private *attach(chunk: Chunk): Generator<void, void, void> {
     illustrateSite(chunk.group, this.materials['solid']);
+    yield* shadersReady(this.scene, chunk.group, this.rush);
     this.root.add(chunk.group);
     chunk.group.matrixWorldNeedsUpdate = true;
     for (const mesh of chunk.nightMeshes) mesh.visible = this.night;
@@ -333,7 +337,8 @@ export class Sp070Stream {
         const steps = plaza ? this.mountPlaza(host.site, plaza, road) : this.mountStation(host.site, road);
         this.siteJob = { id: target.id, steps };
       }
-      if (!this.preparing && Math.hypot(target.x - px, target.z - pz) < LOOK_AHEAD_M) drain(this.siteJob.steps);
+      this.near = !this.preparing && Math.hypot(target.x - px, target.z - pz) < LOOK_AHEAD_M;
+      if (this.near) drain(this.siteJob.steps);
       else if (!this.siteJob.steps.next().done) return true;
     } catch (error: unknown) {
       console.warn('SP-070 site failed', target.id, error);
@@ -350,10 +355,11 @@ export class Sp070Stream {
     const at = sitePlacement(plaza, approach);
     const steps = site(bk => drawTollPlaza(bk, plaza), at);
     yield;
-    this.attach(yield* steps);
+    yield* this.attach(yield* steps);
     const arms = new TollArms(plaza, at), sign = tollSign(plaza, approach);
     illustrateSite(arms.mesh, this.materials['solid']);
     illustrateSite(sign, this.materials['solid']);
+    yield* shadersReady(this.scene, new THREE.Group().add(arms.mesh, sign), this.rush);
     this.arms.set(plaza.id, arms);
     this.siteObjects.push(arms.mesh, sign);
     this.root.add(arms.mesh, sign);
@@ -364,9 +370,10 @@ export class Sp070Stream {
     let boxes: Sp070Obb[] = [];
     const steps = site(bk => { boxes = drawStation(bk, station); }, sitePlacement(station, road.frames.e.road));
     yield;
-    this.attach(yield* steps);
+    yield* this.attach(yield* steps);
     road.sites.addBoxes(boxes);
     const pad = padMesh(road.frames.e.road, road.sites);
+    yield* shadersReady(this.scene, pad, this.rush);
     this.siteObjects.push(pad);
     this.root.add(pad);
   }
@@ -449,8 +456,14 @@ export class Sp070Stream {
     const serra = best.iz < SERRA_HALF_TILE;
     if (this.forest === undefined) return false;
     const forest = this.forest ? { assets: this.forest, origin: CAMPOS_TOP, highway: !serra } : undefined;
-    this.tileJob = { key, steps: roadTileSteps(road.pair, rect, key, road.chunks, this.materials,
-      serra ? 'SP-123' : SP070_LABEL, road.sites.skipEdge, forest, this.guardPost, serra ? forest?.origin : CAMPOS_TOP) };
+    this.tileJob = { key, steps: this.warmed(roadTileSteps(road.pair, rect, key, road.chunks, this.materials,
+      serra ? 'SP-123' : SP070_LABEL, road.sites.skipEdge, forest, this.guardPost, serra ? forest?.origin : CAMPOS_TOP)) };
     return this.pumpTile(here);
+  }
+
+  private *warmed(steps: Generator<void, THREE.Group, void>): Generator<void, THREE.Group, void> {
+    const tile = yield* steps;
+    yield* shadersReady(this.scene, tile, () => this.preparing);
+    return tile;
   }
 }

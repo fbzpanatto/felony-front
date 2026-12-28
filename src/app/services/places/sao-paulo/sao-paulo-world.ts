@@ -23,6 +23,9 @@ export async function loadSaoPaulo(): Promise<TownWorld> {
 }
 
 export function* saoPauloTrafficSteps(world: TownWorld): Generator<void, StreetTileLanes> {
-  const graph = yield* pursuitSteps(world, townNetwork(world, new Set([0, SAO_PAULO_PORTAL_IN])));
+  const net = townNetwork(world, new Set([0, SAO_PAULO_PORTAL_IN]));
+  yield;
+  const graph = yield* pursuitSteps(world, net);
+  yield;
   return saoPauloLanes(graph.traffic);
 }

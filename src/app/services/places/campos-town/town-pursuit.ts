@@ -90,7 +90,7 @@ export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(w
   let n = 0;
   for (const [start, arms] of streets) {
     if (junction(start)) for (const arm of arms) trace(start, arm);
-    if (++n % 256 === 0) yield;
+    if (++n % 32 === 0) yield;
   }
 
   // Node zero joins the summit. Negative survey sample IDs are already in use.
@@ -122,6 +122,7 @@ export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(w
     });
     path.succ = path.prefer = Int32Array.from(next);
     path.terminal = next.length === 0;
+    if (path.id % 256 === 0) yield;
   }
   const buckets = new Map<number, Int32Array>();
   for (const [key, ids] of cells) {

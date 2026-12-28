@@ -8,6 +8,7 @@ import { empty } from './drift-build';
 import { DriftRun } from './drift-run';
 import { camposRoute } from './mountain/campos-route';
 import { VEHICLE_SPECS } from '../../models/constants';
+import { setDriftFeel } from '../game/drift-feel-trial';
 import './mountain/campos-fixture';
 
 describe('Rank admission', () => {
@@ -40,7 +41,11 @@ describe('Rank admission', () => {
       jasmine.clock().tick(5000);
       expect(refused).toHaveBeenCalledTimes(1);
       expect(submit).toHaveBeenCalledTimes(3);
-    } finally { jasmine.clock().uninstall(); }
+      setDriftFeel('rally');
+      finish(30_000);
+      expect(submit).toHaveBeenCalledTimes(3);
+      expect(ranking.message()).toContain('teste');
+    } finally { setDriftFeel('weighty'); jasmine.clock().uninstall(); }
   });
 
   it('only sends authenticated finishes strictly below ten minutes, without claimed scores or IDs', () => {

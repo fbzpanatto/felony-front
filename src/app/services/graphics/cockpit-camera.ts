@@ -3,7 +3,7 @@ import { CONFIG } from '../../models/constants';
 import { clamp } from '../../models/utils';
 import type { Vehicle } from '../../models/vehicle';
 import { dashInView, dashReadings, engineDial } from '../powertrain.service';
-import { cabinView, SHELL_ORDER, type Cabin } from '../vehicles/cockpit/cabin-kit';
+import { cabinView, drawAroundCabin, type Cabin } from '../vehicles/cockpit/cabin-kit';
 import { cabinOf } from '../vehicles/cockpit/cabins';
 import { GLASS_LAYER } from '../vehicles/cockpit/mirror';
 import { sceneInk } from './anime-light';
@@ -26,7 +26,7 @@ export class CockpitCamera extends HoodCamera {
   private seated = false;
   private cabin?: Cabin;
   private glass?: Object3D;
-  private shell: Object3D[] = [];
+  private shell: (() => void)[] = [];
   private vx = 0;
   private vz = 0;
   private rattle = 0;
@@ -47,7 +47,7 @@ export class CockpitCamera extends HoodCamera {
   leave(): void {
     this.cabin?.root.removeFromParent();
     this.glass?.layers.set(0);
-    for (const part of this.shell) part.renderOrder = 0;
+    for (const restore of this.shell) restore();
     this.shell = [];
     this.cabin = this.glass = undefined;
     this.rear.clear();
@@ -105,8 +105,7 @@ export class CockpitCamera extends HoodCamera {
     if (!cabin) return undefined;
     seat.add(cabin.root);
     glass.layers.set(GLASS_LAYER);
-    car.body.traverse(part => { if (part instanceof Mesh && part.renderOrder === 0) this.shell.push(part); });
-    for (const part of this.shell) part.renderOrder = SHELL_ORDER;
+    car.body.traverse(part => { if (part instanceof Mesh && part.renderOrder === 0) this.shell.push(drawAroundCabin(part)); });
     this.glass = glass;
     this.cabin = cabin;
     dashInView.set(true);

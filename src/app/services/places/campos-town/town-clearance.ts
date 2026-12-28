@@ -35,11 +35,11 @@ function capacity(path: StreetPath, net: TownNetwork): number {
 
 const SWING_STEP_M = .25, SWING_MAX_M = 2, SWING_ROOM_M = 1.5;
 
-// Worst kerb room of a bus body, its axis on the path tangent, shifted by the path's swing.
-function room(path: StreetPath, net: TownNetwork): number {
+// Worst kerb room of a bus body, its axis on the path tangent, shifted by the path's swing. Stops once it falls to `enough`.
+function room(path: StreetPath, net: TownNetwork, enough = -Infinity): number {
   const TOP = net.origin, bus = STREET_CONFIG.VEHICLES.bus, half = bus.wid/2, reach = bus.len/2;
   let worst = Infinity;
-  for (let k = 0; k < path.angle.length; k++) {
+  for (let k = 0; k < path.angle.length && worst > enough; k++) {
     const fx = Math.sin(path.angle[k]), fz = Math.cos(path.angle[k]), e = swingAt(path,path.cum[k]);
     const x = path.xs[k]-TOP.x-fz*e, z = path.zs[k]-TOP.z+fx*e;
     for (const along of [-reach,0,reach]) for (const across of [-half,half]) {
@@ -56,7 +56,7 @@ function swing(path: StreetPath, net: TownNetwork): void {
   let best = 0, bestRoom = room(path,net);
   for (let e = SWING_STEP_M; bestRoom < SWING_ROOM_M && e <= SWING_MAX_M; e += SWING_STEP_M) {
     path.swing = DRIVE_SIDE*e;
-    const value = room(path,net);
+    const value = room(path,net,bestRoom+.05);
     if (value > bestRoom+.05) { best = path.swing; bestRoom = value; }
   }
   path.swing = best || undefined;
@@ -71,7 +71,7 @@ export function* measureClearance(paths: StreetPath[], net: TownNetwork): Genera
     swing(p,net);
     for (const id of p.succ) incoming[id].push(p.id);
     queue.push(p.id);
-    if (p.id % 64 === 0) yield;
+    if (p.id % 4 === 0) yield;
   }
   while (queue.length) {
     const path = paths[queue.pop()!];

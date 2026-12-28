@@ -96,6 +96,8 @@ export class PostProcessingService {
         this.renderer.setRenderTarget(previous);
       }
       const added = programs?.slice(first) ?? [];
+      // Never freed: a town whose last tile unloads would build its shaders again on every return.
+      for (const program of added) program.usedTimes++;
       await ready;
       // Three defers uniform and attribute lookups until the first draw.
       let start = performance.now();
