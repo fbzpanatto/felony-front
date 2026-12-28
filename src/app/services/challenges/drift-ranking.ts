@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { DriftApiService, type DriftBoard, type DriftBody, type DriftResult } from '../api/drift-api.service';
+import { onTrial } from '../game/drift-feel-trial';
 import { AuthService } from '../auth.service';
 import { RACE_LIMIT_MS, RANK_LIMIT_MS } from './course';
 import type { Allocation } from './drift-build';
@@ -23,6 +24,7 @@ export class DriftRanking {
   readonly revision = signal(0);
   private owner?: string;
   private body?: DriftBody;
+  private trial = false;
   private refused?: () => void;
 
   /** `race` is the green light of an online race; `refused` hears that the server did not accept its run. */
@@ -30,6 +32,7 @@ export class DriftRanking {
     this.owner = this.auth.usuario()?.id;
     this.body = this.owner ? { ...board, levels, throttle: run.throttle, inputs: '', race } : undefined;
     this.refused = refused;
+    this.trial = false;
     this.message.set('');
     this.retry.set(false);
   }
@@ -41,11 +44,16 @@ export class DriftRanking {
   }
 
   append(key: string, run: DriftRun): void {
+    this.trial ||= onTrial();
     if (run.timeMs >= (this.body?.race ? RACE_LIMIT_MS : RANK_LIMIT_MS)) this.body = undefined;
     if (this.body) this.body.inputs += key;
   }
 
   finish(run: DriftRun): void {
+    if (this.trial) {
+      this.message.set('Direção de teste. Este resultado não vai para o ranking.');
+      return;
+    }
     if (run.timeMs >= RANK_LIMIT_MS && !this.body?.race) {
       this.message.set('Fora do ranking. Termine em menos de 10 minutos.');
       return;

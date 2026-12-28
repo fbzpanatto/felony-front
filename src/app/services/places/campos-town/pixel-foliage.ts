@@ -4,9 +4,11 @@ import type { WebGLProgramParametersWithUniforms } from 'three';
 import { pixelFoliageSurface } from '../../graphics/pixel-surface';
 import { pixelCoat as pixelArt } from '../../graphics/pixel-coat';
 import { pilotNightUniforms } from '../../graphics/pilot-night';
+import { bindPlace } from '../../graphics/serra-place';
 
 export function pixelFoliage(shader: WebGLProgramParametersWithUniforms, species: 'nearSpecies' | 'kind' | 'plantKind'): void {
   bindCampos(shader);
+  bindPlace(shader);
   shader.uniforms['pixelForest'] = pixelArt;
   shader.uniforms['forestNight'] = pilotNightUniforms.uStreet;
   shader.fragmentShader = 'uniform bool pixelForest; uniform float forestNight;\n' +

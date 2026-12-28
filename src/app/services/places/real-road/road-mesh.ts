@@ -5,6 +5,8 @@ import { mountSlopeGrass } from './serra-slope';
 import type { SerraOrigin } from './serra-spot';
 import { inSerraPilot, mountSerraPilot } from './serra-pilot';
 import { kilometerSigns } from './kilometer-signs';
+import { roadSign } from './road-sign';
+import { mountainPlaces } from './road-places';
 import { ROAD_DEPTH } from '../../graphics/road-depth';
 import { drain, pacer } from '../../city/street-pacer';
 import { GUTTER } from '../../../models/gutter';
@@ -19,7 +21,7 @@ import { GuardBeam, serraBeam } from './guard-beam';
 import { bridgeBarrier, kerb, kerbFace, sidewalk, streetHeight, walk, type EdgePaint, type StreetHeights, type StripCut, type WalkAccess } from './road-border';
 import type { GuardPost } from './guard-post';
 import { fafeLandscape, fafeMeadow, roadside, woodland } from './fafe-landscape';
-import { highwayTrees, mountainTrees, rallyTrees, type MountainForest } from '../campos-town/mountain-forest';
+import { highwayTrees, mountainTrees, type MountainForest } from '../campos-town/mountain-forest';
 import { ForestPlanting } from '../campos-town/forest-planting';
 import { forestSector } from '../campos-town/forest-sector';
 import { FlatPavement } from './flat-pavement';
@@ -398,47 +400,6 @@ export function roadGroundMaterial(materials: Record<string, THREE.Material>, mo
   return grassMaterial;
 }
 
-const plate = new THREE.PlaneGeometry(1.05, 1.34);
-const pole = new THREE.BoxGeometry(0.1, 3.65, 0.1);
-const metal = new THREE.MeshStandardMaterial({ color: 0x93989a, roughness: 0.75 });
-const signs = new Map<string, THREE.MeshBasicMaterial>();
-
-function kilometerSign(section: RoadSection, km: number, label: string) {
-  const id = label + '|' + km;
-  let face = signs.get(id);
-  if (!face) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 160;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#184561';
-    ctx.fillRect(0, 0, 128, 160);
-    ctx.strokeStyle = ctx.fillStyle = '#f2f2e6';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(5, 5, 118, 150);
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 25px sans-serif';
-    ctx.fillText(label, 64, 40);
-    ctx.fillRect(12, 51, 104, 2);
-    ctx.font = '26px sans-serif';
-    ctx.fillText('km', 64, 85);
-    ctx.font = 'bold 56px sans-serif';
-    ctx.fillText(String(km), 64, 139);
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    face = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide });
-    signs.set(id, face);
-  }
-  const group = new THREE.Group(), board = new THREE.Mesh(plate, face), post = new THREE.Mesh(pole, metal);
-  board.position.set(0, 1.75, 0.07);
-  post.position.y = 0.32;
-  group.add(post, board);
-  const side = section.radius + 2;
-  group.position.set(section.p.x - section.tz * side, section.p.y, section.p.z + section.tx * side);
-  group.rotation.y = Math.atan2(section.tx, section.tz) + Math.PI;
-  return group;
-}
-
 export function disposeRoadTile(tile: THREE.Group): void {
   tile.traverse((part: THREE.Object3D) => {
     if (part instanceof THREE.InstancedMesh) part.dispose();
@@ -450,18 +411,18 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   materials: Record<string, THREE.Material>, label: string, skipEdge?: EdgeSkip, forest?: MountainForest, post?: GuardPost,
   origin: SerraOrigin | undefined = forest?.origin): Generator<void, THREE.Group, void> {
   const tile = new THREE.Group();
-  const rally = label === RALLY_LABEL, mountain = rally || label === 'SP-123' || label === 'Rota 33' || label === 'SC-390';
+  const rally = label === RALLY_LABEL, place = mountainPlaces[label], mountain = !!place;
   const illustrated = mountain || label === 'SP-070';
   const ground = yield* roadTerrain(road, rect, roadGroundMaterial(materials, mountain), rally ? roadside : undefined);
   yield;
   const local = chunks.spans.get(key);
-  const plants = forest && new ForestPlanting(forest.assets.groundCover, forest.highway, rally);
-  const trees = plants && (forest?.highway ? highwayTrees(plants) : rally ? rallyTrees(plants) : mountainTrees(plants, forest?.origin));
+  const plants = forest && new ForestPlanting(forest.assets.groundCover, forest.highway, place?.cover);
+  const trees = plants && (forest?.highway ? highwayTrees : place?.trees ?? mountainTrees)(plants, forest?.origin);
   skipEdge ??= rally ? openVerges : undefined;
   const root = forest?.root ?? tile;
   const landscape = yield* roadLandscapeSteps(road, rect, ground.floor, local ?? [], materials, skipEdge,
     rally ? woodland : undefined, trees, undefined, plants, post ?? forest?.assets.guardPost, illustrated ? root : undefined);
-  if (rally) fafeLandscape(landscape, road, rect, ground.floor, plants);
+  if (rally) fafeLandscape(landscape, road, rect, ground.floor, plants, local ?? []);
   roadView(root, ground.mesh);
   landscapeView(root, landscape);
   if (illustrated && !rally && local?.length && forest) {
@@ -482,13 +443,13 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   yield;
   if (local) {
     const pavedRoad = yield* pavementSteps(road, local, skipEdge, undefined, rally);
-    if (rally) illustrateGravel(root, pavedRoad, rallyGravel, road);
+    if (rally) yield* illustrateGravel(root, pavedRoad, rallyGravel, road, local);
     else if (illustrated) illustratePavement(root, pavedRoad);
     pavedRoad.castShadow = true;
     roadView(root, pavedRoad);
     tile.add(pavedRoad);
   }
-  for (const { section, km } of rally ? [] : kilometerSigns(chunks).get(key) ?? []) tile.add(kilometerSign(section, km, label));
+  for (const { section, km } of rally ? [] : kilometerSigns(chunks).get(key) ?? []) tile.add(roadSign(section, km, label));
   return tile;
 }
 

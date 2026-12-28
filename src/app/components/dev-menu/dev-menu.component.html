@@ -21,13 +21,15 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
         </button>
       </header>
+      @if (!drivingOnly()) {
       <nav aria-label="Ferramentas de desenvolvimento">
         @for (name of tabs; track name) {
           <button type="button" [attr.aria-pressed]="tab() === name" (click)="tab.set(name); content.scrollTop = 0">{{ name }}</button>
         }
       </nav>
+      }
       <div #content class="content">
-        @switch (tab()) {
+        @switch (drivingOnly() ? 'Drift' : tab()) {
           @case ('Luz') {
             <h3 id="dev-style">Estilo visual</h3>
             <div class="visual-styles" role="group" aria-labelledby="dev-style">
@@ -200,7 +202,16 @@
                 </button>
               }
             </div>
-            <p class="dev-note">Fora do Pêndulo firme, corridas do desafio de drift podem ser recusadas pelo servidor.</p>
+            <p class="dev-note">Fora do Pêndulo firme, os tempos e pontos dos desafios não vão para o ranking.</p>
+            <h3>Volante e faíscas</h3>
+            <div class="shadows" role="group" aria-label="Volante e faíscas">
+              @for (trial of trials; track trial.name) {
+                <button type="button" [attr.aria-pressed]="trial.on()" (click)="trial.on.set(!trial.on())">
+                  <span>{{ trial.name }}<small>{{ trial.detail }}</small></span>
+                  <i aria-hidden="true"></i>
+                </button>
+              }
+            </div>
           }
         }
       </div>

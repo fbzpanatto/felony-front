@@ -20,6 +20,15 @@ describe('Campos junction turns', () => {
     expect(draft.tx.length).toBe(draft.xs.length);
   });
 
+  it('checks the inside of a long straight leg that has no points of its own', () => {
+    const draft = { kind: 'connector' as const, edgeId: 't', junction: 0, rank: 1, speedCap: 10, ring: null,
+      xs: [3, 24], zs: [24, 3], tx: [0, 1], tz: [-1, 0] };
+    expect(draft.xs.every((x, i) => corner(x, draft.zs[i]) < -1.2)).toBeTrue();
+    keepOffKerb(draft, corner);
+    expect(draft.xs.length).toBeGreaterThan(2);
+    expect(Math.max(...draft.xs.map((x, i) => corner(x, draft.zs[i])))).toBeLessThan(-1.2);
+  });
+
   it('leaves a turn with room alone', () => {
     const draft = hermite('connector', 't', 0, 1, 10, -3, 12, 0, -1, 12, 3, 1, 0), before = structuredClone(draft);
     keepOffKerb(draft, corner);

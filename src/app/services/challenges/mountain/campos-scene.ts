@@ -5,6 +5,9 @@ import type { ForestAssets } from '../../places/campos-town/forest-assets';
 import { onChunkView, refreshTileViews } from '../../graphics/chunk-view-cull';
 import { reliefMaterial, RELIEF_RANGE } from '../../places/campos-town/valley-haze';
 import * as THREE from 'three';
+import { dressPlace } from '../../graphics/serra-place';
+import { serraLeaves } from './serra-leaves';
+import { roadsideProps } from './roadside-props';
 import { mountainOrigin, type SerraDirection } from './campos-data';
 import { mountainRoute } from './campos-route';
 import { switchbackTerrain } from './switchback-terrain';
@@ -47,7 +50,8 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   const terrain = track === 'rastro' ? switchbackTerrain(route) : route;
   mesh.userData[STATIC_SHADOW] = true;
   if (route.stage) buildJumpBanks(route);
-  const wind = route.stage ? windFarm(route) : undefined;
+  const wind = route.stage ? windFarm(route) : serraLeaves(track, terrain);
+  const props = roadsideProps(track, route);
   const tiles = new Map<string, THREE.Group>();
   const chunks = roadChunks(route, (x, z) => Math.floor(x / TILE) + ',' + Math.floor(z / TILE));
   // Coarse surrounding ridges extend the view beyond the detailed roadside tiles; cells widen outward to ~40 km.
@@ -162,7 +166,21 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     for (const tile of pending.values()) disposeRoadTile(tile);
     pending.clear();
   }
-  mesh.addEventListener('removed', cancel);
+  const openWorld: THREE.Object3D[] = [];
+  mesh.addEventListener('added', () => {
+    dressPlace(track === 'haruna' || track === 'rastro' ? track : 'campos');
+    // The town waits about 48 km away, still within reach of the high cameras.
+    for (const root of mesh.parent?.children ?? []) {
+      if (root === mesh || !root.visible || !root.userData[STATIC_SHADOW]) continue;
+      root.visible = false;
+      openWorld.push(root);
+    }
+  });
+  mesh.addEventListener('removed', () => {
+    cancel();
+    dressPlace('campos');
+    for (const root of openWorld.splice(0)) root.visible = true;
+  });
 
   function anticipate(gate: number) {
     if (previews.length && gate > previews[0].gate + 1) cancel();
@@ -222,6 +240,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
     markStaticShadowDirty();
     mesh.add(ridges);
     if (wind) mesh.add(wind.root);
+    if (props) mesh.add(props);
     for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
       const key = i + ',' + j;
       const tile = tiles.get(key) ?? pending.get(key) ?? drain(tileSteps(i, j, key));

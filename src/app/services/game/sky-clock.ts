@@ -13,19 +13,20 @@ import { SerraFog } from '../graphics/campos-atmosphere';
 import { shadowMode, type ShadowTrial } from '../graphics/sun-trial';
 import { updateTownHeadlights } from '../places/campos-town/town-headlights';
 
-const MOUNTAIN_HOUR = 15;
+/** The rally and Campos keep their hour; Haruna gets a low autumn sun and the east wall of Rastro its morning. */
+const MOUNTAIN_HOURS: Readonly<Record<SerraFog['horizon'], number>> = { mountains: 15, city: 15, fafe: 15, haruna: 16.1, rastro: 10.3 };
 const mountainChunks = new Map<string, Chunk>();
 
 /**
  * Hora inicial. `?hour=18.6` abre o jogo já no pôr do sol — útil para ajustar o céu
  * sem esperar o relógio andar. Sem o parâmetro, vale o horário de sempre.
  */
-function startHour(): number {
-  if (typeof location === 'undefined') return CONFIG.DAY_START;
+function urlHour(): number | undefined {
+  if (typeof location === 'undefined') return;
   const raw = new URLSearchParams(location.search).get('hour');
-  if (raw === null) return CONFIG.DAY_START;
+  if (raw === null) return;
   const h = Number(raw);
-  return Number.isFinite(h) ? ((h % 24) + 24) % 24 : CONFIG.DAY_START;
+  return Number.isFinite(h) ? ((h % 24) + 24) % 24 : undefined;
 }
 
 export function headlampLevel(hour: number): number {
@@ -33,7 +34,7 @@ export function headlampLevel(hour: number): number {
 }
 
 export class SkyClock {
-  gameTime = startHour();
+  gameTime = urlHour() ?? CONFIG.DAY_START;
   private resetHour = this.gameTime;
   private wasNight: boolean | null = null;
   headlampLevel = -1;
@@ -80,7 +81,7 @@ export class SkyClock {
       return;
     }
 
-    const hour = MOUNTAIN_HOUR;
+    const hour = urlHour() ?? MOUNTAIN_HOURS[fog.horizon];
     const level = headlampLevel(hour);
     const shadows = shadowMode();
     if (this.mountain?.fog === fog && this.mountain.shadows === shadows) return level;

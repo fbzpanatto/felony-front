@@ -51,7 +51,7 @@ function drawDial(c: Brush, cx: number, cy: number, r: number, face: DialFace): 
     c.stroke();
     if (major) lettering(c, String(i * face.step), cx + Math.cos(a) * r * 0.5, cy + Math.sin(a) * r * 0.5, r * 0.21, i * face.step >= face.red ? '#ff6b80' : CHALK);
   }
-  lettering(c, face.unit, cx, cy + r * 0.7, r * 0.15, LIME);
+  lettering(c, face.unit, cx, cy + r * 0.62, r * 0.14, LIME);
 }
 
 /** Speed on the left, revs on the right and room for the gear between them, on a 1024 x 420 face. */

@@ -1,7 +1,7 @@
 """Street graph after the survey, with the moves that keep a changed stretch drivable."""
 from collections import defaultdict
 from collections.abc import Iterable
-from math import atan2, ceil, degrees, dist, hypot, pi
+from math import atan2, ceil, degrees, dist, hypot, pi, radians
 
 from network import JOIN, PORTAL, Edge
 
@@ -9,6 +9,8 @@ XYZ = tuple[int, int, int]
 Roads = dict[int, dict]
 TWO_WAY, ONE_WAY = 6.24, 4.75
 GRADE, SHARP, CREST = .115, 15., .05
+# The axis radius that leaves the inner lane wide enough for a van to steer.
+OPEN_TWO_WAY, OPEN_ONE_WAY, OPEN_REACH, OPEN_STEP = 10.4, 6., 50., 1.6
 
 
 class Net:
@@ -147,6 +149,60 @@ def relax(net: Net, node: int, reach: float) -> None:
         for k in range(1, len(path) - 1):
             (x, z), (a, b), (c, d) = line[k], line[k - 1], line[k + 1]
             net.put(path[k], x / 2 + (a + c) / 4, net.y(path[k]), z / 2 + (b + d) / 4)
+
+
+def radius_at(a, b, c) -> float:
+    return (dist(a, b) + dist(b, c)) / 2 / max(1e-6, abs(radians(turn_at(a, b, c))))
+
+
+def spread_even(line, count: int):
+    total = stations_of(line)[-1]
+    return [line[0], *(along(line, total * k / count)[:2] for k in range(1, count)), line[-1]]
+
+
+def open_bends(net: Net, keep: set[int]) -> int:
+    """A bend too tight for the inner lane becomes a rounder one between the same two legs."""
+    done = 0
+    for node in sorted(net.links):
+        if len(net.links.get(node, ())) != 2:
+            continue
+        first, second = net.links[node]
+        need = OPEN_ONE_WAY if first.one_way else OPEN_TWO_WAY
+        p, q = (e.b if e.a == node else e.a for e in (first, second))
+        if radius_at(net.at(p), net.at(node), net.at(q)) >= need:
+            continue
+        (left, before), (right, after) = net.arm(node, first, OPEN_REACH), net.arm(node, second, OPEN_REACH)
+        path, run = left[::-1] + right[1:], before[::-1] + after
+        if len(set(path)) < len(path) or keep & set(path[1:-1]) or any(net.ring(e) or net.road(e).get('bridge') for e in run):
+            continue
+        old = [net.at(n) for n in path]
+        marks = stations_of(old)
+        line = spread_even(old, max(4, round(marks[-1] / OPEN_STEP)))
+        for turn in range(600):
+            tight = [k for k in range(1, len(line) - 1) if radius_at(*line[k - 1:k + 2]) < need]
+            if not tight:
+                break
+            for k in tight:
+                (a, b), (x, z), (c, d) = line[k - 1:k + 2]
+                line[k] = x * .6 + (a + c) * .2, z * .6 + (b + d) * .2
+            if turn % 4 == 3:
+                line = spread_even(line, max(4, round(stations_of(line)[-1] / OPEN_STEP)))
+        new, total = stations_of(line), marks[-1]
+        nodes, ways = [path[0]], []
+        for k in range(1, len(line)):
+            s = new[k] / new[-1] * total
+            i = next(i for i in range(1, len(path)) if marks[i] >= s - 1e-6)
+            t = (s - marks[i - 1]) / (marks[i] - marks[i - 1])
+            ways.append((run[i - 1], run[i - 1].a == path[i - 1]))
+            if k == len(line) - 1:
+                nodes.append(path[-1])
+                break
+            net.put(net.fresh, *line[k][:1], net.y(path[i - 1]) + (net.y(path[i]) - net.y(path[i - 1])) * t, line[k][1])
+            nodes.append(net.fresh)
+            net.fresh -= 1
+        net.replace(run, [e._replace(a=a, b=b) if forward else e._replace(a=b, b=a) for (e, forward), a, b in zip(ways, nodes, nodes[1:])])
+        done += 1
+    return done
 
 
 def soften(net: Net, before: dict[int, XYZ]) -> None:

@@ -323,9 +323,10 @@ function distanceTo(x: number, z: number, b: StreetPath): number {
   for (let j = 0; j < b.xs.length - 1; j++) {
     const sx = b.xs[j + 1]! - b.xs[j]!, sz = b.zs[j + 1]! - b.zs[j]!, len2 = sx * sx + sz * sz;
     const f = len2 > 0 ? Math.min(1, Math.max(0, ((x - b.xs[j]!) * sx + (z - b.zs[j]!) * sz) / len2)) : 0;
-    best = Math.min(best, Math.hypot(b.xs[j]! + sx * f - x, b.zs[j]! + sz * f - z));
+    const px = b.xs[j]! + sx * f - x, pz = b.zs[j]! + sz * f - z;
+    best = Math.min(best, px * px + pz * pz);
   }
-  return best;
+  return Math.sqrt(best);
 }
 
 function near(a: StreetPath, b: StreetPath): boolean {

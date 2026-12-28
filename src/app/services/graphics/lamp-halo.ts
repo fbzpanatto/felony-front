@@ -213,6 +213,12 @@ export class LampHalo {
     }
   }
 
+  /** In the scene while the game loads, so their shaders are ready for the first lit lamp. */
+  mount(scene: THREE.Scene): void {
+    this.batch.visible = this.streaks.visible = false;
+    scene.add(this.batch, this.streaks);
+  }
+
   submit(scene: THREE.Scene): void {
     if (this.streaks.geometry.instanceCount) {
       if (this.streaks.parent !== scene) scene.add(this.streaks);

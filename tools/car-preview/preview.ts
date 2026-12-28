@@ -53,7 +53,7 @@ scene.background = new THREE.Color(studio ? 0xffffff : 0x8aa0b8);
 const pmrem = new THREE.PMREMGenerator(renderer);
 if (game) {
   const daylight = samplePilotDaylight(11, makePilotDaylight());
-  const { hemi, sun, moonFill } = createSceneLights(scene);
+  const { hemi, sun } = createSceneLights(scene);
   scene.background = new THREE.Color(daylight.background);
   scene.fog = context ? new THREE.Fog(daylight.background, CONFIG.FOG_NEAR, CONFIG.FOG_FAR) : new THREE.Fog(daylight.background, 40, 100);
   sun.position.set(PILOT_SUN_DIR.x * 100, PILOT_SUN_DIR.y * 100, PILOT_SUN_DIR.z * 100);
@@ -62,7 +62,6 @@ if (game) {
   hemi.color.setHex(daylight.sky);
   hemi.groundColor.setHex(daylight.ground);
   hemi.intensity = daylight.ambient;
-  moonFill.intensity = 0;
 } else {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.6;

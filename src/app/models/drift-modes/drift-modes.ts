@@ -51,6 +51,13 @@ export interface DriftMode {
   readonly parts: number;
   /** A real hit ends the slide, so the tail does not throw the car back across the road. */
   readonly yields: boolean;
+  /** Grip left on loose ground, where the tyres may let go without the handbrake; absent = only the handbrake opens a slide. */
+  readonly gravel?: number;
+  /** How much harder braking loads the nose, and the engine share an AWD car sends to the rear. */
+  readonly dive?: number;
+  readonly awd?: number;
+  /** Share of the sideways pull that waits while the body swings across, so both ends swing around the middle instead of the nose around the tail. */
+  readonly glide?: number;
 }
 
 /** Heavy body: slow to swing, and the swing carries it across. Approved as it is: derive from it, never tune it. */
@@ -68,5 +75,16 @@ const swift: DriftMode = {
 /** The swift one with weight: a side change takes time, costs speed and never jolts. */
 const weighty: DriftMode = { ...swift, tempoFast: 1.3, lean: 0.1, ease: 0.5, heft: 1.1, tame: 0.8, scrub: 0.6, bite: 1.2, landing: 3, long: 0.4, parts: 0.4, yields: true };
 
+/** Gravel: braking, a flick or the pedal loosens the tail by itself. On tarmac it drives as the weighty one. */
+const rally: DriftMode = {
+  ...weighty, gravel: 0.8, dive: 2, awd: 0.6, follow: 0.8, hand: 0.25, front: 1.2, rear: 0.15, dig: 2.8, power: 0.45,
+  inertia: 1, heft: 0.3, calm: 1.8, lean: 0.02,
+};
+
+/** The weighty one with a live tail: in a side change the rear swings out as far as the front. */
+const swing: DriftMode = { ...weighty, heft: 0.7, glide: 0.7 };
+
 /** By CONFIG.DRIFT_MODE; 0 is the base physics. */
-export const DRIFT_MODES: readonly (DriftMode | undefined)[] = [undefined, pendulum, swift, weighty];
+export const DRIFT_MODES: readonly (DriftMode | undefined)[] = [undefined, pendulum, swift, weighty, rally, swing];
+/** What a rally car does on the paved stretches of its stage. */
+export const TARMAC = weighty;

@@ -6,14 +6,19 @@ import { renderOrigin } from './render-origin';
 import { CAMPOS_TOP } from '../../models/world-descriptor';
 import { PILOT_FOG_DENSITY } from '../../models/pilot-daylight';
 import { mulberry32 } from '../../models/utils';
+import { placeUniforms } from './serra-place';
 
 export class SerraFog extends FogExp2 {
-  constructor(readonly horizon: 'mountains' | 'city' | 'fafe' = 'mountains') { super(0xa3bbcf, 0); }
+  constructor(readonly horizon: 'mountains' | 'city' | 'fafe' | 'haruna' | 'rastro' = 'mountains') { super(0xa3bbcf, 0); }
 
   followRoute(horizon: Color, night: number, x: number, z: number): void {
     if (this.horizon === 'fafe') {
       this.color.copy(horizon);
       this.density = .00045 + .00016 * night;
+      return;
+    }
+    if (this.horizon === 'haruna' || this.horizon === 'rastro') {
+      this.color.copy(horizon).lerp(placeUniforms.placeAir.value, .5 * (1 - night));
       return;
     }
     const worldX = x - mountainOrigin.x + CAMPOS_TOP.x;

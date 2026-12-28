@@ -168,7 +168,7 @@ function capsOf(info: readonly Station[], run: Run): number[] {
   return info.slice(run.from, run.to + 1).map(station => station.cap);
 }
 
-function connectorLine(from: Line, to: Line, id: string, cap: number, station?: Sp070Sites): Line {
+function connectorLine(from: Line, to: Line, id: string, cap: number, heightAt: (x: number, z: number) => number): Line {
   const a = from.xs.length - 1;
   const draft = hermite('connector', id, -1, LANE_RANK, cap, from.xs[a]!, from.zs[a]!, from.tx[a]!, from.tz[a]!, to.xs[0]!, to.zs[0]!, to.tx[0]!, to.tz[0]!);
   const n = draft.xs.length - 1;
@@ -177,7 +177,7 @@ function connectorLine(from: Line, to: Line, id: string, cap: number, station?: 
   const ys = draft.xs.map((x, k) => {
     if (!k) return from.ys[a]!;
     if (k === n) return to.ys[0]!;
-    return station?.stationHeight(x,draft.zs[k]!) ?? MathUtils.lerp(from.ys[a]!,to.ys[0]!,k/n);
+    return heightAt(x,draft.zs[k]!);
   });
   return { xs: draft.xs, zs: draft.zs, ys, tx: draft.tx, tz: draft.tz };
 }
@@ -218,8 +218,8 @@ function stationChains(frame: Sp070Frame, sites: Sp070Sites, lane: Chain, base: 
   const a = pick(from), b = pick(to);
   const forecourt = forecourtLine(frame, sites);
   const cap = STATION_LANE_CAP_MPS;
-  const entry = connectorLine(pointLine(lane.line, a), forecourt, 'st.in', cap, sites);
-  const exit = connectorLine(forecourt, pointLine(lane.line, b), 'st.out', cap, sites);
+  const entry = connectorLine(pointLine(lane.line, a), forecourt, 'st.in', cap, sites.stationHeight);
+  const exit = connectorLine(forecourt, pointLine(lane.line, b), 'st.out', cap, sites.stationHeight);
   lane.split = { d: [lane.line.xs[a]!, lane.line.zs[a]!], m: [lane.line.xs[b]!, lane.line.zs[b]!] };
   const c: Sp070Carriageway = 'e';
   return [
@@ -258,7 +258,7 @@ function* chainsOf(c: Sp070Carriageway, frame: Sp070Frame, ports: readonly Sp070
   const link = (r: number, lane: number, to: Chain, id: string): void => {
     const from = chains[rows[r]![lane]!]!;
     const cap = Math.min(from.caps[from.caps.length - 1]!, to.caps[0]!);
-    const line = connectorLine(from.line, to.line, id, cap);
+    const line = connectorLine(from.line, to.line, id, cap, (x, z) => frame.road.surfaceSample(x, z).height);
     from.next.push(chains.length);
     chains.push({ id, c, kind: 'connector', band: r, line, caps: line.xs.map(() => cap), next: [chains.indexOf(to)], startKey: null, endKey: null, dead: false });
   };

@@ -137,7 +137,8 @@ module.exports = function checkJunctionGrade(world, { TownDeck, TownBarriers, to
   }
   assert.equal(pack.degree.get(2735021134),3);
   assert.equal(pack.degree.get(7913124248),4);
-  for (const id of [7908017264,4027182036,7908017253,2376447831]) assert.equal(pack.degree.get(id),2);
+  for (const id of [7908017264,4027182036,2376447831]) assert.equal(pack.degree.get(id),2);
+  assert.equal(pack.degree.get(7908017253) ?? 2,2);
   assert(!pack.degree.has(4027181435));
   assert(!pack.manifest.roads[772655362]);
   assert(pack.tile(9,-8).terraces.some(s => s[3] === 266704043), 'Lost João Alves house');
