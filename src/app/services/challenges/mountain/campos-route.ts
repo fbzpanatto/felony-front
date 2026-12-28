@@ -8,6 +8,7 @@ import { Challenge, Course, Point } from '../course';
 import { mountainOrigin, surveys, type SerraDirection } from './campos-data';
 import { mountainSurvey, rallyTracks, tracks, type DriftTrack } from './mountain-tracks';
 import { FafeContact, FAFE_VERGE } from './fafe-contact';
+import { rallyRelief } from '../../places/real-road/rally-relief';
 import { CONFIG } from '../../../models/constants';
 import type { Vehicle } from '../../../models/vehicle';
 
@@ -63,7 +64,8 @@ export function mountainRoute(track: DriftTrack, direction: SerraDirection, shor
     return (m >= stage.vila[0] && m < stage.vila[1]) || (m >= stage.confurco[0] && m < stage.confurco[1]);
   });
   const pavedAt = tarmac && ((x: number, z: number) => tarmac(road.surfaceSample(x, z).along));
-  const createRallyContact = tarmac && ((car: Vehicle, tyres = new TyrePhysics()) => new FafeContact(car, road, tarmac, tyres));
+  const relief = stage && rallyRelief(road.sections, stage, road.vergeWidth);
+  const createRallyContact = tarmac && ((car: Vehicle, tyres = new TyrePhysics()) => new FafeContact(car, road, { tarmac, relief }, tyres));
   const driftSurface = (x: number, z: number, terrain = defaultTerrain) => {
     const near = road.surfaceSample(x, z);
     const finish = terrain.ground(terrain.roadside(road,near,x,z));
@@ -71,7 +73,7 @@ export function mountainRoute(track: DriftTrack, direction: SerraDirection, shor
   };
   const createContact = stage ? undefined : (car: Vehicle, tyres = new TyrePhysics()) =>
     tyres.contact(car, (x,z) => driftSurface(x,z,tyres.terrain));
-  return { ...road, course, collide, breaksRail, horizonAt: survey.horizonAt, stage, tarmac, pavedAt, createRallyContact, createContact, driftSurface };
+  return { ...road, course, collide, breaksRail, horizonAt: survey.horizonAt, stage, tarmac, relief, pavedAt, createRallyContact, createContact, driftSurface };
 }
 
 export type MountainRoute = ReturnType<typeof camposRoute>;

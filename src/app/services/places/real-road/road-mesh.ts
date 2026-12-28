@@ -422,7 +422,7 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   const root = forest?.root ?? tile;
   const landscape = yield* roadLandscapeSteps(road, rect, ground.floor, local ?? [], materials, skipEdge,
     rally ? woodland : undefined, trees, undefined, plants, post ?? forest?.assets.guardPost, illustrated ? root : undefined);
-  if (rally) fafeLandscape(landscape, road, rect, ground.floor, plants);
+  if (rally) fafeLandscape(landscape, road, rect, ground.floor, plants, local ?? []);
   roadView(root, ground.mesh);
   landscapeView(root, landscape);
   if (illustrated && !rally && local?.length && forest) {
@@ -443,7 +443,7 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
   yield;
   if (local) {
     const pavedRoad = yield* pavementSteps(road, local, skipEdge, undefined, rally);
-    if (rally) illustrateGravel(root, pavedRoad, rallyGravel, road);
+    if (rally) yield* illustrateGravel(root, pavedRoad, rallyGravel, road, local);
     else if (illustrated) illustratePavement(root, pavedRoad);
     pavedRoad.castShadow = true;
     roadView(root, pavedRoad);
