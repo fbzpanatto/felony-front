@@ -231,6 +231,9 @@ export function* townTrafficSteps(roads: Approach[], routes: StreetPath[], net: 
     }
     if (path.id % 32 === 0) yield;
   }
-  for (const [key, ids] of cells) buckets.set(key, Int32Array.from(ids));
+  for (const [key, ids] of cells) {
+    buckets.set(key, Int32Array.from(ids));
+    if (buckets.size % 1024 === 0) yield;
+  }
   return { paths, buckets, junctions };
 }

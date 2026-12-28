@@ -122,6 +122,7 @@ export function* pursuitSteps(world: TownWorld, net: TownNetwork = townNetwork(w
     });
     path.succ = path.prefer = Int32Array.from(next);
     path.terminal = next.length === 0;
+    if (path.id % 256 === 0) yield;
   }
   const buckets = new Map<number, Int32Array>();
   for (const [key, ids] of cells) {

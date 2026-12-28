@@ -50,7 +50,10 @@ const glassOf = (car: HoodCar) => car.body.getObjectByName('glb_glass')!;
 const drawn = (car: HoodCar) => glassOf(car).layers.test(new T.PerspectiveCamera().layers);
 
 describe('Cockpit view on key 5', () => {
-  afterEach(() => dashInView.set(false));
+  afterEach(() => {
+    dashInView.set(false);
+    playerShine.value = 1;
+  });
 
   const cabin = cabinOf('bavarian')!;
   const turn = (part: string) => cabin.root.getObjectByName(part)!.rotation.z;
