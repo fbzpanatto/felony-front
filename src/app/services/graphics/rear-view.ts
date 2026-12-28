@@ -93,8 +93,8 @@ export class RearView {
     cabinView.value.copy(cabin.root.matrixWorld).invert().multiply(camera.matrixWorld);
     this.cull?.narrow(this.views[i]);
     cabin.root.visible = !outside;
-    // A glass that drew itself would read the picture being written.
-    for (const { glass } of cabin.mirrors) glass.visible = false;
+    // The glasses go with the front: one that drew itself would read the picture being written.
+    cabin.front.visible = false;
     shadowMap.render = () => undefined;
     scene.matrixWorldAutoUpdate = false;
     try {
@@ -108,8 +108,7 @@ export class RearView {
       renderer.setRenderTarget(target);
       scene.matrixWorldAutoUpdate = true;
       shadowMap.render = castShadows;
-      for (const { glass } of cabin.mirrors) glass.visible = true;
-      cabin.root.visible = true;
+      cabin.front.visible = cabin.root.visible = true;
       cabinView.value.copy(spot);
     }
     const { view, painted: finished } = mirror.glass.material.uniforms;

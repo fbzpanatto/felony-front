@@ -13,7 +13,7 @@ import { CockpitCamera } from './cockpit-camera';
 import { HOOD_SHINE, playerShine } from './anime-coat';
 import { HoodCar } from './hood-camera';
 
-const TRIANGLE_CAP = 30_000;
+const TRIANGLE_CAP = 25_000, CORNER_CAP = 22_000;
 
 function glbCar(type: VehicleType): HoodCar & { type: VehicleType; steer: number; color: number } {
   const spec = VEHICLE_SPECS[type];
@@ -186,18 +186,20 @@ describe('Cockpit view on key 5', () => {
   });
 
   it('stays light, whole and out of the shadow pass', () => {
-    let triangles = 0;
+    let triangles = 0, corners = 0;
     cabin.root.traverse(part => {
       if (!(part instanceof T.Mesh)) return;
       const geometry: T.BufferGeometry = part.geometry;
       expect(part.castShadow).toBeFalse();
       triangles += (geometry.index ?? geometry.getAttribute('position')).count / 3;
+      corners += geometry.getAttribute('position').count;
       for (const name of ['position', 'normal']) {
         const values = geometry.getAttribute(name)?.array ?? [];
         expect(Array.from(values).every(Number.isFinite)).toBeTrue();
       }
     });
     expect(triangles).toBeLessThan(TRIANGLE_CAP);
+    expect(corners).toBeLessThan(CORNER_CAP);
     expect(cabinOf('bavarian')).toBe(cabin);
   });
 });

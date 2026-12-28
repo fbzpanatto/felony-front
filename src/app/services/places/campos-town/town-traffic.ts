@@ -37,7 +37,9 @@ function trim(node: number, arms: readonly TownSpan[], length: number, tip: Poin
   const radius = Math.max(...arms.map(a => a.a === node ? a.radius : a.endRadius));
   const reach = arms.some(a => a.road.junction === 'roundabout') ? radius + 3 : APPROACH;
   const access = Math.min(...net.services.map(spot => Math.hypot(spot.x-TOP.x-tip.x,spot.z-TOP.z-tip.z)));
-  return Math.min(length * .42, Math.max(4,(length-16)/2), reach, Math.max(4,access-2));
+  // Links of about 20 m need short lanes, or their turns are too tight to drive. One-way ramps keep long lanes, where highway and town meet.
+  const shortest = net.grade && !arms.some(a => a.road.oneWay) ? 11 : 16;
+  return Math.min(length * .42, Math.max(4,(length-shortest)/2), reach, Math.max(4,access-2));
 }
 
 function lane(road: Approach, id: number, net: TownNetwork): StreetPath {

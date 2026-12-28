@@ -1,5 +1,6 @@
 import { BufferAttribute, MathUtils, type BufferGeometry, type Mesh, type MeshStandardMaterial } from 'three';
 import { animeCoat } from '../../graphics/anime-coat';
+import { bindPlace } from '../../graphics/serra-place';
 import { bindSerraBrushes } from '../real-road/serra-brushes';
 import { serraMeadow } from '../real-road/serra-meadow';
 import type { TownWorld } from './town-world';
@@ -28,6 +29,7 @@ export function* summitMeadow(world: TownWorld, ground: Mesh<BufferGeometry, Mes
   material.customProgramCacheKey = () => key + '-serra';
   material.onBeforeCompile = (shader, renderer) => {
     prepare.call(material, shader, renderer);
+    bindPlace(shader);
     bindSerraBrushes(shader);
     shader.uniforms['serraStyle'] = animeCoat;
     shader.vertexShader = 'attribute float serraWeight; varying float vSerraWeight;\n' +
