@@ -109,7 +109,12 @@ Each glass has its own camera, and `RearView` draws the scene again through it a
 
 | What you see | Why | What to do |
 |---|---|---|
-| Nothing below the belt line | Imported bodies are closed by a flat inner deck | `openDeck` at the measured height. It needs `AlwaysDepth`, since a far depth fails the normal test |
+| Nothing below the belt line, or the imported roof and pillars over the painted ones | The imported body has its own inner deck, roof lining and pillars | `drawAroundCabin` on every body mesh: the cabin is drawn first and marks its pixels, and the body skips them. Never cut or edit the GLB for this |
+| Dark or colored slivers beside a pillar or along the roof bar | The body is only hidden where the cabin covers it, so any slit between two trims shows it | Close the slit with trim that shares the points of its neighbor. Find the part with `pick` (see [Check](#check)) instead of guessing |
+| The front pillar looks bent | The pillar, the cage leg and the rubber each follow their own curve, so their angles change along the way in the driver's view | Look at the bare body (`bare`) and copy its wedge. Put every edge on one straight line in space, which is also straight from the seat, run the tube up the middle, and let the tops end above the roof skin |
+| Glare or glass tint on top of the roof bar | The pane crosses the bar and passes in front of it | Keep the whole pane behind the bar and the pillars, and wide enough to reach under them |
+| The mark set on a body material has no effect | `player-reflections` swaps the body material on each draw | `drawAroundCabin` sets the state in `onBeforeRender` and restores it after, so it follows any material |
+| A dark notch hangs from the top of a door mirror | It is the tip of the car's own wing | Lower `aim` until it leaves the glass |
 | Floor and seats vanish | `renderOrder` on a `Group` outranks every mesh outside it | Set the order on meshes only |
 | Shadow of the car is rebuilt or wrong | A new child of `car.body`, or `visible` on the glass, changes the shadow proxy | Attach to `chassisPivot`, hide the glass with `layers`, keep `castShadow` off |
 | Red, silver and lime look navy in the game | The bench is brighter than the game | Judge color in the game and keep the bounced daylight term |
@@ -123,12 +128,16 @@ Each glass has its own camera, and `RearView` draws the scene again through it a
 
 ## Frame cost
 
-- Draw order is car, opened deck, cabin, world (`SHELL_ORDER`, `CABIN_ORDER`), so the world skips the pixels the cabin covers. Drawing the cabin after the world was clearly slower.
+- Draw order is cabin, car, world (`CABIN_ORDER`, `SHELL_ORDER`). The body paint is the dearest material on screen, and most of it sits behind the dash and doors. Drawn first, the cabin spares it, and the world skips both. Drawing the car or the world before the cabin was clearly slower.
+- `leave` has to undo `drawAroundCabin` on every mesh, or the car has holes in the outside views.
 - The cabin uses a Lambert material on purpose. The PBR one was slower and looked less painted. Removing the brush, the edge light or the ink tag alone saved nothing above the noise.
 - Skip light work on surfaces that face away from the sun.
 - The mirror pass costs vertices, not pixels: its pictures are small, but the scene is submitted again. List what it draws by triangle count before shrinking the picture. Whole lists that hold only what is ahead, or trees smaller than a pixel in the glass, leave the pass through `skipInMirrors`. In Campos that halved its cost.
+- A picture is no larger than its glass on screen (`WIDE` in `rear-view.ts` is a share of the screen's height). A fixed size wastes pixels when the game draws at a lower resolution.
+- Half of the price of the mirrors is choosing what to keep, not drawing it. A test repeated for every small block of terrain has to stop at the row when only a mirror sees it (`Sight.mirrored` in `lod-terrain.ts`).
 - Its shadows, matrices and instance lists come from the main picture. Never let it update them again.
 - Time three cases in turn, at the same spot: key 4, key 5 with the mirrors off, key 5. Throw the round away if another test starts in the middle, because key 4 moves too.
+- On a busy machine, time the graphics card itself with `EXT_disjoint_timer_query_webgl2` around the main and the mirror pass. Simulations and builds barely move it, unlike the processor times. Another browser does, so time key 4 in the same round and compare against it, and freeze the page of the version that is waiting its turn.
 - Compare key 4 and key 5 at the same spot by timing repeated `post.render` calls that end in `readPixels`. Frame intervals follow the display and hide the difference. Alternate the two views, and measure with no tests or other simulations running.
 - The bench `--cost` compares two versions of an interior. It overstates the real price because its street is almost free to draw.
 - Keep the cabin under the triangle cap in `cockpit-camera.spec.ts`.
@@ -148,6 +157,12 @@ node tools/cockpit-preview/shot.cjs bavarian --probe
 ```bash
 node tools/cockpit-preview/shot.cjs bavarian 'red={"color":"#c02020","yaw":0.45}' 'sun={"sun":[-0.8,0.5,0.3],"power":20}'
 ```
+
+```bash
+node tools/cockpit-preview/shot.cjs bavarian 'gap={"fov":14,"yaw":0.3,"pick":[[640,360]]}'
+```
+
+`pick` lists the parts under a pixel, nearest first, with their place in the car. A narrow `fov` on every corner of the glass, roof and mirrors shows defects that the full view hides.
 
 Pictures land in `tools/cockpit-preview/out/`. Without names it takes front, both sides, a curve at low sun, a night chase and a wreck. The fields of `Shot` in `tools/cockpit-preview/bench.ts` list every option.
 

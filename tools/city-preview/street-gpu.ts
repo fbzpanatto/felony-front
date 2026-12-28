@@ -39,7 +39,7 @@ async function benchmark() {
   }
 
   const scene = new THREE.Scene();
-  const { sun, hemi, moonFill } = createSceneLights(scene);
+  const { sun, hemi } = createSceneLights(scene);
   sun.shadow.mapSize.setScalar(QUALITY_PRESETS.high.shadowMap);
   new ShadowCache().install(renderer, sun, scene, new ChunkViewCull());
   const daylight = samplePilotDaylight(hour, makePilotDaylight());
@@ -49,7 +49,6 @@ async function benchmark() {
   hemi.color.setHex(daylight.sky);
   hemi.groundColor.setHex(daylight.ground);
   hemi.intensity = daylight.ambient;
-  moonFill.intensity = 0;
   pilotNightUniforms.uRooms.value = pilotRooms(hour);
   pilotNightUniforms.uStreet.value = daylight.street;
 

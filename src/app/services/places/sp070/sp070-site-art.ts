@@ -61,10 +61,15 @@ export function illustrateSite(root: Object3D, solid: Material): void {
     if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshStandardMaterial)) return;
     if (!mesh.material.transparent) surfaces.push({ mesh, base: mesh.material });
   });
-  let active = false;
+  let active = true;
+  const paint = () => {
+    for (const { mesh, base } of surfaces) mesh.material = active ? siteFinish(base, base === solid) : base;
+  };
+  // Painted before the first view, so its shaders are built while the site streams in.
+  paint();
   onChunkView(root, (_, __, ___, ____, _____, ______, view) => {
     if (active === view.anime) return;
     active = view.anime;
-    for (const { mesh, base } of surfaces) mesh.material = active ? siteFinish(base, base === solid) : base;
+    paint();
   });
 }

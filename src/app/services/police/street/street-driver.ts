@@ -94,7 +94,9 @@ export class StreetDriver {
     c.pursuing = sc.mode === 'chase';
     this.navigation.pilot?.update(sc, this.navigation, ctx, this.walls, this.deps.city, dist);
     const alongside = this.navigation.pilot?.alongside(sc, ctx, dist, this.walls, this.deps.city, this.navigation.field.target);
-    let followRoute = coverTurn(sc, this.navigation) || followingReturn(sc, this.navigation);
+    const wake = !this.navigation.solo && !this.hazardClose && this.interception.unit !== sc && this.navigation.flank.unit !== sc &&
+      this.containment.front !== sc && sc.coverExit < 0 && this.navigation.wake.join(sc, ctx);
+    let followRoute = wake || coverTurn(sc, this.navigation) || followingReturn(sc, this.navigation);
     if (alongside && (ctx.player.pos.x - c.pos.x) * Math.sin(c.angle) +
         (ctx.player.pos.y - c.pos.y) * Math.cos(c.angle) < 0) {
       sc.onRail = true;
@@ -118,8 +120,8 @@ export class StreetDriver {
     if (!sc.turnSide && !sc.onRail && !sc.direct && !sc.queueRecovery && sc.mode !== 'reverse' && sc.escapeT <= 0) this.navigation.rebind(sc, dt);
     else if (sc.onRail && this.navigation.rerouteDue(sc)) this.navigation.chooseNext(sc);
     this.navigation.followTrail(sc);
-    this.plan(sc, dt, ctx, dist, alongside);
-    if (sc.mode === 'chase' && !sc.turnSide && ctx.forEachVehicleInto && sc.want > 0) {
+    this.plan(sc, dt, ctx, dist, alongside, wake);
+    if (sc.mode === 'chase' && !sc.turnSide && !sc.weaving && ctx.forEachVehicleInto && sc.want > 0) {
       const passing = sc.passing ? sc.bendPass?.target : undefined;
       sc.want = Math.min(sc.want, sc.conflict.speedLimit(c, this.passing.neighbors, ctx, sc.want, passing,
         railView(sc, this.navigation.paths)));
@@ -158,7 +160,7 @@ export class StreetDriver {
     sc.mode = sc.seenAge < SEEN_AGE || sense.anchorAge < CONFIG.COP_MEMORY ? 'chase' : sense.trailCold() ? 'patrol' : 'search';
   }
 
-  private plan(sc: StreetCop, dt: number, ctx: PoliceContext, dist: number, alongside = false): void {
+  private plan(sc: StreetCop, dt: number, ctx: PoliceContext, dist: number, alongside = false, wake = false): void {
     const c = sc.car;
     const player = ctx.player;
     sc.shove?.beginFrame(c, dt);
@@ -186,6 +188,13 @@ export class StreetDriver {
     }
     const braking = this.navigation.flank.unit !== sc && !this.hazardClose && this.interception.unit !== sc && this.returns.brakeForPass(sc, ctx);
     const passLook = this.passing.observe(sc, ctx);
+    if (wake && !braking && this.navigation.wake.drive(sc, ctx, this.navigation, this.passing.neighbors, this.walls, this.deps.city, this.aim)) {
+      sc.trackingRoad ||= sc.onRail;
+      sc.onRail = sc.passing = sc.squeezing = sc.predicting = false;
+      sc.offset = 0;
+      sc.trace?.speed(sc.want, 'rastro');
+      return;
+    }
     if (braking && !sc.onRail) {
       const look = 8 + c.speed * c.speed / (2 * pursuitBrake(c, sc.grip));
       this.aim.x = c.pos.x + Math.sin(c.angle) * look;

@@ -34,6 +34,8 @@ export class OpenGround {
       const mesh = new THREE.Mesh(geometry(), materials().grass);
       mesh.receiveShadow = true;
       mesh.visible = false;
+      // Drawn before the towns that cover it, it would shade the whole screen for nothing.
+      mesh.renderOrder = 9000;
       scene.add(mesh);
       this.quads.push(mesh);
     }

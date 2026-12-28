@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STATIC_SHADOW } from '../../graphics/shadow-cache';
 import { loadFafeLand } from '../../places/real-road/fafe-land';
 import { HORIZON_RING, mountainStage } from './campos-scene';
 import { loadTrack } from './mountain-tracks';
@@ -49,6 +50,20 @@ describe('Mountain stage preparation', () => {
       expect(ridge.geometry.getAttribute(key).array.every((v, i) => Object.is(v, expected[i]))).toBeTrue();
     }
     expect(ridge.geometry.boundingSphere!.equals(reference.ridge.geometry.boundingSphere!)).toBeTrue();
+  });
+
+  it('hides the open world while the mountain stands and gives back only what it hid', () => {
+    const scene = new THREE.Scene(), { mesh } = fixture('rastro');
+    const [town, sleeping, car] = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+    town.userData[STATIC_SHADOW] = sleeping.userData[STATIC_SHADOW] = true;
+    sleeping.visible = false;
+    scene.add(town, sleeping, car);
+    for (let run = 0; run < 2; run++) {
+      scene.add(mesh);
+      expect([mesh, town, sleeping, car].map(root => root.visible)).toEqual([true, false, false, true]);
+      scene.remove(mesh);
+      expect([town, sleeping, car].map(root => root.visible)).toEqual([true, false, true]);
+    }
   });
 
   it('prepares consecutive Fafe crossings once and keeps the wind farm attached', () => {

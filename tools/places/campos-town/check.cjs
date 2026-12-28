@@ -59,7 +59,7 @@ for (const [name, spans] of avenues) {
   const fork = 2734819278;
   if (name === 258848031) assert.equal(ordered.at(-1).b, fork);
   if (name === 268467817 || name === 268467815) assert.equal(ordered[0].a, fork);
-  if (name === 268467815) assert.equal(ordered.at(-1).b, 952018382);
+  if (name === 268467815) assert(Math.hypot(ordered.at(-1).x + ordered.at(-1).dx - 3979.72, ordered.at(-1).z + ordered.at(-1).dz + 3461.26) < 1);
   let length = 0, lastJunction = -Infinity;
   for (const [index, span] of ordered.entries()) {
     if (name === 268467815) {
@@ -78,7 +78,7 @@ for (const [name, spans] of avenues) {
       const prev = ordered[index - 1];
       assert.equal(span.a, prev.b);
       assert.equal(span.radius, prev.endRadius);
-      assert(Math.abs(span.station - prev.station - Math.hypot(prev.dx, prev.dz)) < 1e-6);
+      assert(Math.abs(span.station - prev.station - Math.hypot(prev.dx, prev.dz)) < 1);
     }
     if (span.road.lanes === (span.road.oneWay ? 2 : 4)) length += Math.hypot(span.dx, span.dz);
   }

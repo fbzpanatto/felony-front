@@ -87,6 +87,7 @@ export class CircuitSpray {
   constructor(private readonly mode: 'circuit' | 'rally' = 'circuit') {
     this.group.name = mode === 'rally' ? 'Fafe · Terra e grama' : 'Interlagos · Tyre spray';
     this.cloud.geometry.setAttribute('puff', this.puff);
+    for (const mesh of [this.blades, this.grit]) mesh.setColorAt(0, this.color);
     this.group.add(this.blades, this.grit, this.cloud);
     this.reset();
   }

@@ -19,6 +19,9 @@ export interface Tree {
   low: boolean;
 }
 
+/** Turns a new shrub into the rock, fern, grass or flower that belongs to the place. */
+export type GroundCover = (plant: Tree, x: number, z: number) => void;
+
 function seed(x: number, z: number) {
   return hash2(Math.round(x * 21), Math.round(z * 31));
 }
@@ -38,8 +41,25 @@ function tree(species: Species, base: T.Vector3, yaw: number, height: number): T
   return { species, model: species, base, yaw, height, tone, distance: 0, close: false, low: false };
 }
 
+// Minho verges: granite, yellow-flowering gorse (tojo), purple heather (urze), then grass.
+export const minhoCover: GroundCover = (current, x, z) => {
+  const roll = seed(x + 17, z - 13), light = 0.74 + 0.42 * seed(z + 61, x);
+  if (roll < 0.3) {
+    current.model = seed(z + 37, x) < 0.6 ? 3 : 5;
+    current.tone.setRGB(1.12, 1.08, 1.02).multiplyScalar(light);
+  } else if (roll < 0.62) {
+    current.tone.setRGB(1.55, 1.28, 0.32).multiplyScalar(light);
+  } else if (roll < 0.84) {
+    current.model = 4;
+    current.tone.setRGB(1.02, 0.52, 0.98).multiplyScalar(light);
+  } else {
+    current.model = 6;
+    current.tone.setRGB(0.92, 0.96, 0.66).multiplyScalar(light);
+  }
+};
+
 export class ForestPlanting {
-  constructor(private readonly groundCover = true, readonly keepRoadRocks = false, private readonly minho = false) {}
+  constructor(private readonly groundCover = true, readonly keepRoadRocks = false, private readonly cover?: GroundCover) {}
 
   readonly trees: Tree[] = [];
   triangles = 0;
@@ -57,8 +77,9 @@ export class ForestPlanting {
     this.treeAt(species,x,y,z,yaw,height);
   }
 
-  treeAt(species: Species, x: number, y: number, z: number, yaw: number, height: number) {
+  treeAt(species: Species, x: number, y: number, z: number, yaw: number, height: number, tone?: T.Color) {
     const current = tree(species, new T.Vector3(x, y, z), yaw, height);
+    if (tone) current.tone = tone;
     current.girth = .83 + .32 * seed(x + 41, z - 17);
     this.trees.push(current);
     // Keep the original trunk and leaf-card allowance without constructing those meshes.
@@ -69,8 +90,8 @@ export class ForestPlanting {
     const h = Math.min(3.4, 2.15 * size);
     const current = tree(2, new T.Vector3(x, y - h * 0.22, z), yaw, h);
     current.low = true;
-    if (this.groundCover && this.minho) {
-      this.minhoCover(current, x, z);
+    if (this.groundCover && this.cover) {
+      this.cover(current, x, z);
     } else if (this.groundCover) {
       const wood = grove(x, z);
       const roll = seed(x + 17, z - 13);
@@ -97,23 +118,6 @@ export class ForestPlanting {
     current.tone.setRGB(1.12,1.08,1.02).multiplyScalar(.78 + .34 * seed(z,x));
     this.trees.push(current);
     this.triangles += 66;
-  }
-
-  // Minho verges: granite, yellow-flowering gorse (tojo), purple heather (urze), then grass.
-  private minhoCover(current: Tree, x: number, z: number) {
-    const roll = seed(x + 17, z - 13), light = 0.74 + 0.42 * seed(z + 61, x);
-    if (roll < 0.3) {
-      current.model = seed(z + 37, x) < 0.6 ? 3 : 5;
-      current.tone.setRGB(1.12, 1.08, 1.02).multiplyScalar(light);
-    } else if (roll < 0.62) {
-      current.tone.setRGB(1.55, 1.28, 0.32).multiplyScalar(light);
-    } else if (roll < 0.84) {
-      current.model = 4;
-      current.tone.setRGB(1.02, 0.52, 0.98).multiplyScalar(light);
-    } else {
-      current.model = 6;
-      current.tone.setRGB(0.92, 0.96, 0.66).multiplyScalar(light);
-    }
   }
 
   thicken(rect: RoadRect, allow: ReturnType<typeof plantingArea>, floor: (x: number, z: number) => number) {

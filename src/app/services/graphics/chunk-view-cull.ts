@@ -58,7 +58,10 @@ export class Sight extends THREE.Frustum {
   behind: readonly THREE.Frustum[] = [];
 
   override intersectsBox(box: THREE.Box3): boolean {
-    if (super.intersectsBox(box)) return true;
+    return super.intersectsBox(box) || this.mirrored(box);
+  }
+
+  mirrored(box: THREE.Box3): boolean {
     for (const view of this.behind) if (view.intersectsBox(box)) return true;
     return false;
   }

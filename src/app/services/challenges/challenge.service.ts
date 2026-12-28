@@ -234,8 +234,10 @@ export class ChallengeService implements RaceHost {
     const scene = this.graphics.scene;
     this.mountainSky = { background: scene.background, fog: scene.fog };
     this.previousFar = this.graphics.chaseFar;
-    if (this.mode() === 'rally') this.graphics.chaseFar = 9000;
-    scene.fog = new SerraFog(this.track() === 'fafe' ? 'fafe' : 'mountains');
+    const track = this.track();
+    // Campos paints its skyline in the sky; the others show the surveyed relief, which ends at 40 km.
+    this.graphics.chaseFar = track === 'sp123' ? Number(new URLSearchParams(location.search).get('far') ?? 700) : track === 'fafe' ? 9000 : 40_000;
+    scene.fog = new SerraFog(track === 'sp123' ? 'mountains' : track);
     scene.background = scene.fog.color;
     scene.add(this.stage.mesh);
 
@@ -472,7 +474,7 @@ export class ChallengeService implements RaceHost {
     this.roadHud.set(this.stage.route.telemetry(car.pos.x, car.pos.y, car));
     this.stage.update(car.pos.x, car.pos.y, attempt.gate);
     if (run.rally) updateTape(this.stage.mesh, run.rally.broken, run.ticks);
-    this.stage.advanceWind?.(dt);
+    this.stage.advanceWind?.(dt, car);
     this.graphics.updateFx(dt);
     if (controls.boosting && live) fireNitroExhaust(car, this.graphics);
     if (!this.rail.watch(this.graphics, dt, car)) {

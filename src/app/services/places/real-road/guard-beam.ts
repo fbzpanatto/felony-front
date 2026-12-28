@@ -2,6 +2,7 @@ import * as T from 'three';
 import { bindSceneInk } from '../../graphics/anime-light';
 import { applyRailLights } from '../../graphics/rail-headlights';
 import { pixelCoat } from '../../graphics/pixel-coat';
+import { bindPlace } from '../../graphics/serra-place';
 import { pilotNightUniforms } from '../../graphics/pilot-night';
 import { guardPatina } from './guard-patina';
 import { RAIL_OFFSET, type RoadSection } from './real-road';
@@ -61,6 +62,7 @@ function paintedSteel(base: T.MeshStandardMaterial) {
   material.onBeforeCompile = shader => {
     bindSceneInk(shader);
     applyRailLights(shader);
+    bindPlace(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       float h = vMapUv.y;
       float aa = max(.014,.55 * fwidth(h));
@@ -77,7 +79,7 @@ function paintedSteel(base: T.MeshStandardMaterial) {
       float rivet = (1. - smoothstep(.023,.048,stud)) * (1. - smoothstep(.017,.059,aa));
       metal += rivet * inkKey * (.22 + .39 * inkExposure);
       metal *= (.69 + .31 * smoothstep(.06,.18,h)) * (1. - .38 * plate);
-      outgoingLight *= mix(vec3(.93,.98,1.04),metal,detail);
+      outgoingLight *= mix(vec3(.93,.98,1.04),metal,detail) * placeRail;
       #include <opaque_fragment>
     `);
   };

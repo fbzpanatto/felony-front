@@ -31,6 +31,8 @@ Choose species by region, altitude, moisture, exposure and land use. Change the 
 | Setting | Reference in the game |
 | --- | --- |
 | Campos do Jordão and the SP-123 climb | Follow [mountainTrees](../../../src/app/services/places/campos-town/mountain-forest.ts) for the shift from broadleaf stands to pines and high, umbrella-shaped araucarias. |
+| Haruna ("Akina") | Follow `harunaForest` in [place-forest](../../../src/app/services/places/campos-town/place-forest.ts): cedar blocks, golden larch and layered maples in November colors over leaf litter and black soil. |
+| Serra do Rio do Rastro | Follow `rastroForest` in the same file: closed Atlantic forest with palms and purple tibouchina on dark basalt. Keep araucaria on the plateau rim. |
 | Fafe and Minho | Follow `rallyTrees` in the same file for maritime pine and broadleaf. Keep the araucaria silhouette specific to its region. |
 | Urban streets and parks | Select from [city flora](../../../src/app/services/city/flora.ts) and [park planting](../../../src/app/services/city/park-flora.ts). Use flowering ipê or jacaranda as local accents where appropriate. Keep intersections clear. |
 | Race circuits | Follow [Interlagos](../../../src/app/services/challenges/circuit/circuit-trees.ts) for surveyed tree positions, track clearance and a continuous distant canopy. |
@@ -38,6 +40,17 @@ Choose species by region, altitude, moisture, exposure and land use. Change the 
 - Draw a recognizable tree in silhouette first. Taper the trunk, show the main branching pattern and anchor overlapping leaf clusters to boughs. Break the crown edge with uneven tufts and pockets of sky. Avoid identical spheres, cones and visible card edges.
 - Give foliage a cool deep interior, mid-green masses and yellow-green sunlit tips. Vary by species and season. Ground the trunk with contact shade. Group grass, shrubs, flowers and bare soil along habitat edges. Keep leaf detail stable as the camera moves.
 - Study [tree models](../../../src/app/services/places/campos-town/anime-trees.ts), [forest paint](../../../src/app/services/places/campos-town/anime-forest.ts) and [vegetation lighting](../../../src/app/services/graphics/vegetation-light.ts). Match the near silhouette, color and footing in the [distant atlas](../../../src/app/services/places/campos-town/anime-tree-atlas.ts). Preserve clearings at every detail level.
+
+### Give each mountain its own identity
+
+- Shared materials repeat one place everywhere. Before painting a second mountain, list what it inherits: tree rule, ground cover, meadow and rock paint, skyline, haze, hour, rails, pavement and signs. All of these made the three drift tracks look like Campos.
+- Put a place's pigments in [serra-place](../../../src/app/services/graphics/serra-place.ts) and its planting in [road-places](../../../src/app/services/places/real-road/road-places.ts). `dressPlace` swaps shared uniforms when the stage enters or leaves the scene. Campos has weight 0, so its approved paint keeps the original math. Avoid a second set of materials.
+- Choose one skyline, one ground color and one roadside object that nobody could confuse. Haruna has the hazy Kanto plain with city lights, autumn hills and orange mirrors. Rastro has a sea of cloud, emerald slopes and green lampposts over pale concrete.
+- `serraRidges` paints the Campos skyline in the sky and hides the surveyed horizon behind it. Give a new place its own `SerraFog` horizon value and raise `chaseFar`, or the third-person view cuts the relief at 220 m.
+- Paint distant forest as separate crowns with one color each ([place-relief](../../../src/app/services/places/campos-town/place-relief.ts)). Stretched noise reads as camouflage. Fade the crowns by screen size, and at night, when they read as cobbles.
+- Give a place its leaves in [leaf-blades](../../../src/app/services/challenges/mountain/leaf-blades.ts), with pigments from that place's trees. [drifting-leaves](../../../src/app/services/challenges/mountain/drifting-leaves.ts) holds those in the air and [road-leaves](../../../src/app/services/challenges/mountain/road-leaves.ts) those a car lifts. Draw them without depth, or the ink pass turns each small leaf black. Let fallen leaves receive the sun shadow and the headlights, or they glow in the shade and go black at night. Size the wake by the width the car sweeps along its travel, so a slide throws more than a straight pass. Hide any leaf under the body, or it shows in the cabin. Paint the outline, veins, rim and dry spots in the fragment shader with edges one pixel wide, and fade them to the plain pigment on small leaves, or they flicker. Build a maple from separate pointed lobes: one rounded formula for all five reads as a flower.
+- Drape light pools on the road surface. A flat quad cuts off in a straight line on a graded road.
+- `cast` is reserved in GLSL. A failed program removes the whole surface without stopping the game, so read the console after every shader edit.
 
 ### Sky, clouds and distance
 

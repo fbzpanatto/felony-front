@@ -1,6 +1,7 @@
 import { deltaTime } from '../../services/challenges/sectors';
 import { ControlsService } from '../../services/game/controls.service';
 import { rallyProfile } from './rally-profile';
+import { DevMenuComponent } from '../dev-menu/dev-menu.component';
 import { CameraHintComponent } from '../hud/camera-hint.component';
 import { SectorSplitComponent } from '../hud/sector-split.component';
 import { driftBreakdown } from './drift-breakdown';
@@ -30,7 +31,7 @@ import { RaceResultComponent } from '../circuit/race-result.component';
 @Component({
   selector: 'app-challenges',
   standalone: true,
-  imports: [CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent, SectorSplitComponent,
+  imports: [DevMenuComponent, CameraHintComponent, DriftPerformanceComponent, DriftLeadersComponent, SpeedometerComponent, DriftMeterComponent, PauseMenuComponent, SectorSplitComponent,
     CircuitRoomComponent, NgTemplateOutlet, RaceBoardComponent, RaceResultComponent],
   templateUrl: './challenges.component.html',
   styleUrl: './challenges.component.scss',
