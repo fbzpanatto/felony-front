@@ -69,7 +69,7 @@ export class StreetNavigation {
     private readonly deps: StreetPoliceDeps,
     private readonly classes: CopClasses,
     private readonly sense: StreetSense,
-    private readonly list: readonly StreetCop[],
+    readonly list: readonly StreetCop[],
     private readonly walls: StreetWallSight,
     private readonly containment: StreetContainment,
     readonly aim: AimPoint,
@@ -362,7 +362,7 @@ export class StreetNavigation {
   }
 
   followTrail(sc: StreetCop): void {
-    if (!sc.onRail || this.paths[sc.path]!.length - sc.s > TRAIL_EXIT_M) return;
+    if (!sc.onRail && !sc.trackingRoad || this.paths[sc.path]!.length - sc.s > TRAIL_EXIT_M) return;
     const exit = this.trailExit(sc, this.paths[sc.path]!);
     if (exit >= 0 && exit !== sc.next) this.chooseNext(sc);
   }

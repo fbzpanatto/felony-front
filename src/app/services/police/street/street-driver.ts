@@ -117,8 +117,10 @@ export class StreetDriver {
     else this.navigation.pickDirect(sc, dist, ctx, dt);
     sc.cornering = false;
     if (this.interception.unit === sc && !sc.direct) this.interception.cancel('perda de perseguição direta');
-    if (!sc.turnSide && !sc.onRail && !sc.direct && !sc.queueRecovery && sc.mode !== 'reverse' && sc.escapeT <= 0) this.navigation.rebind(sc, dt);
-    else if (sc.onRail && this.navigation.rerouteDue(sc)) this.navigation.chooseNext(sc);
+    // On the player's line it still holds its lane. The nearest one is often the wrong arm of a junction.
+    const bound = sc.onRail || wake && sc.trackingRoad;
+    if (!sc.turnSide && !bound && !sc.direct && !sc.queueRecovery && sc.mode !== 'reverse' && sc.escapeT <= 0) this.navigation.rebind(sc, dt);
+    else if (bound && this.navigation.rerouteDue(sc)) this.navigation.chooseNext(sc);
     this.navigation.followTrail(sc);
     this.plan(sc, dt, ctx, dist, alongside, wake);
     if (sc.mode === 'chase' && !sc.turnSide && !sc.weaving && ctx.forEachVehicleInto && sc.want > 0) {

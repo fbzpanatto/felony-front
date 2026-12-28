@@ -175,8 +175,8 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
       police.list.at(-1).car.roadY = p.y;
     }
 
-    const row = { place, seed, time: 0, near: 0, pair: 0, far: 0, sight: 0, metres: 0, playerHeld: 0, lost: {}, gained: {}, cops: 0, hits: 0, headOn: 0, cars: 0 };
-    const touched = new Map();
+    const row = { place, seed, time: 0, near: 0, pair: 0, far: 0, sight: 0, metres: 0, playerHeld: 0, lost: {}, gained: {}, cops: 0, hits: 0, headOn: 0, copHits: 0, stalled: 0, cars: 0 };
+    const touched = new Map(), closings = new Map();
     const cursor = new Map(), blockers = [];
     const hit = police.driver.hitWorld, resolve = hit.resolve.bind(hit);
     hit.resolve = (...args) => {
@@ -290,6 +290,31 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
         touched.set(key, ctx.time);
         if (fresh && Math.cos(o.angle - c.angle) < -0.5 && c.vel.distanceTo(o.vel) > 3) row.headOn++;
       }
+      for (let i = 0; i < police.list.length; i++) for (let j = i + 1; j < police.list.length; j++) {
+        const a = police.list[i], b = police.list[j], p = a.car, q = b.car;
+        if (Math.abs(p.roadY - q.roadY) > 3 || p.pos.distanceToSquared(q.pos) > 150) continue;
+        if (!api.checkOBBCollision(p.pos, p.halfLen, p.spec.wid / 2, p.angle, q.pos, q.halfLen, q.spec.wid / 2, q.angle).collide) continue;
+        const key = 'cop' + p.id + '/' + q.id, fresh = !(ctx.time - touched.get(key) < 1), closing = closings.get(key) ?? p.vel.distanceTo(q.vel);
+        touched.set(key, ctx.time);
+        if (!fresh || closing < 2) continue;
+        row.copHits++;
+        if (trace) console.log('COPS', place, seed, ctx.time.toFixed(1), 'closing', closing.toFixed(1), 'gap', gaps[0].toFixed(0), ...[a, b].flatMap(sc => ['|', sc.car.type, 'v', sc.car.speed.toFixed(1), sc.wakeS >= 0 ? sc.wakeClear ? 'wake' : 'wake-blocked' : sc.turnSide ? 'turn' : sc.onRail ? 'rail' : sc.direct ? 'direct' : 'off', sc.mode,
+          sc.passing ? 'passing' : '', 'line', (sc.wakeLine ?? 0).toFixed(1), 'dist', sc.car.pos.distanceTo(player.pos).toFixed(0), 'want', sc.want.toFixed(1)]),
+          'heading', Math.cos(p.angle - q.angle).toFixed(2), 'along', ((q.pos.x - p.pos.x) * Math.sin(p.angle) + (q.pos.y - p.pos.y) * Math.cos(p.angle)).toFixed(1), 'pos', p.pos.x.toFixed(0), p.pos.y.toFixed(0));
+      }
+      closings.clear();
+      for (let i = 0; i < police.list.length; i++) for (let j = i + 1; j < police.list.length; j++) {
+        const p = police.list[i].car, q = police.list[j].car;
+        closings.set('cop' + p.id + '/' + q.id, p.vel.distanceTo(q.vel));
+      }
+      for (const sc of police.list) {
+        const c = sc.car;
+        if (Math.abs(c.speed) >= 3 || speed <= 8 || c.pos.distanceTo(player.pos) <= 25) continue;
+        row.stalled += dt;
+        if (trace && tick % 60 === 0) console.log('STALL', place, seed, ctx.time.toFixed(0), c.id, c.type, sc.mode, sc.wakeS >= 0 ? sc.wakeClear ? 'wake' : 'wake-blocked' : sc.turnSide ? 'turn' : sc.onRail ? 'rail' : sc.direct ? 'direct' : 'off',
+          'want', sc.want.toFixed(1), sc.trace?.limits.map(l => l.cause + '=' + l.mps.toFixed(1)).join(' '), 'line', sc.wakeLine.toFixed(1), 'stuck', sc.stuckT.toFixed(1), sc.queueRecovery ? 'queue' : '', 'gap', c.pos.distanceTo(player.pos).toFixed(0), 'pos', c.pos.x.toFixed(0), c.pos.y.toFixed(0),
+          'around', [...cars, ...cops].filter(o => o !== c && near(o, c.pos.x, c.pos.y, 9)).map(o => { const dx = o.pos.x - c.pos.x, dz = o.pos.y - c.pos.y, fx = Math.sin(c.angle), fz = Math.cos(c.angle); return o.role[0] + o.id + '(' + (dx * fx + dz * fz).toFixed(1) + ',' + (dz * fx - dx * fz).toFixed(1) + ' v' + o.speed.toFixed(0) + ' h' + Math.cos(o.angle - c.angle).toFixed(1) + ')'; }).join(' '));
+      }
       if (tick % SAMPLE) continue;
       for (const sc of police.list) {
         if (sc.mode !== 'chase' && sc.mode !== 'reverse') { last.delete(sc); continue; }
@@ -339,7 +364,7 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
     const rows = seeds.map(seed => {
       const row = run(place, seed);
       console.log(JSON.stringify({ place, seed, type, traffic: withTraffic, time: +row.time.toFixed(0), kmh: +(row.metres / row.time * 3.6).toFixed(0), near: +row.near.toFixed(1), pair: +row.pair.toFixed(1),
-        far: +row.far.toFixed(1), sight: +row.sight.toFixed(1), cops: +(row.cops / row.time).toFixed(1), cars60: +(row.cars / row.time).toFixed(1), held: +row.playerHeld.toFixed(1), hits: row.hits, headOn: row.headOn }));
+        far: +row.far.toFixed(1), sight: +row.sight.toFixed(1), cops: +(row.cops / row.time).toFixed(1), cars60: +(row.cars / row.time).toFixed(1), held: +row.playerHeld.toFixed(1), hits: row.hits, headOn: row.headOn, copHits: row.copHits, stalled: +row.stalled.toFixed(1) }));
       return row;
     });
     const total = {};
