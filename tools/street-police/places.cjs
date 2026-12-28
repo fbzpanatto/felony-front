@@ -1,4 +1,5 @@
 // node tools/street-police/campos.cjs --release --world --places campos,serra,sp070,sao-paulo
+//   [--facing] one cruiser at a time stands nose to nose with a stopped car; reports the time to get past it
 //   [--seeds 1,2,3] [--seconds 90] [--heat 3] [--type ronin] [--traffic 0|1] [--trace [--fine]]
 // A physically limited player drives random routes with live traffic. Seconds lost are the time a cruiser needs
 // for a stretch minus the time the player needed for it, charged to the limit that held the cruiser.
@@ -11,7 +12,8 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
   const places = value('places', 'campos,serra,sp070,sao-paulo').split(',');
   const seeds = value('seeds', '1,2,3').split(',').map(Number);
   const seconds = Number(value('seconds', 90)), heat = Number(value('heat', 3));
-  const type = value('type', 'ronin'), withTraffic = value('traffic', '1') !== '0';
+  const facing = process.argv.includes('--facing');
+  const type = value('type', 'ronin'), withTraffic = !facing && value('traffic', '1') !== '0';
   const trace = process.argv.includes('--trace');
   const dt = 1 / 60, SAMPLE = 6;
   const TOP = { campos: 24, serra: 36, sp070: 48, 'sao-paulo': 27 };
@@ -175,8 +177,8 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
       police.list.at(-1).car.roadY = p.y;
     }
 
-    const row = { place, seed, time: 0, near: 0, pair: 0, far: 0, sight: 0, metres: 0, playerHeld: 0, lost: {}, gained: {}, cops: 0, hits: 0, headOn: 0, copHits: 0, stalled: 0, cars: 0 };
-    const touched = new Map(), closings = new Map();
+    const row = { place, seed, time: 0, near: 0, pair: 0, far: 0, sight: 0, metres: 0, playerHeld: 0, lost: {}, gained: {}, cops: 0, hits: 0, headOn: 0, copHits: 0, stalled: 0, faceOff: 0, faceOffs: 0, cars: 0 };
+    const touched = new Map(), closings = new Map(), faced = new Map();
     const cursor = new Map(), blockers = [];
     const hit = police.driver.hitWorld, resolve = hit.resolve.bind(hit);
     hit.resolve = (...args) => {
@@ -250,6 +252,51 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
         nav.trailExit(sc, path) === sc.next ? 'rastro' : sc.path === nav.field.target ? 'previsão' : nav.field.next(path.id) === sc.next ? 'campo de rota' : sc.fieldSeq < 0 ? 'sorteio' : 'alternativa';
       why.set(sc.car.id + '/' + sc.next, reason + (sc.cls.followTrail ? '' : ' (swat)'));
     };
+    // Side of the road the car stands on, turn of the cruiser, and a car right behind it or not.
+    const STAGES = [0, 1, -1].flatMap(side => [0, .5, -.5].flatMap(turn => [false, true].map(boxed => ({ side, turn, boxed }))));
+    const FACING_MAX = 15, stage = { at: -1, since: 0, unit: undefined, count: 0 };
+    row.past = [];
+    function stageFacing() {
+      // Nobody drives these cars, so their brakes are applied here.
+      for (const v of cars) { v.vel.set(0, 0); v.speed = 0; }
+      const unit = stage.unit, one = STAGES[(stage.count - 1) % STAGES.length];
+      if (unit) {
+        const took = ctx.time - stage.since, free = unit.car.speed > 3 && !near(unit.car, route[stage.at].x, route[stage.at].z, 14);
+        if (!free && took < FACING_MAX) {
+          for (const sc of [...police.list]) if (sc !== unit) police.unlist(sc);
+          return;
+        }
+        row.past.push(took);
+        console.log('PAST', place, seed, stage.count, took.toFixed(1), JSON.stringify(one), 'pos', cars[0].pos.x.toFixed(0), cars[0].pos.y.toFixed(0));
+        stage.unit = undefined;
+      }
+      if (s < 130) return;
+      const next = STAGES[stage.count % STAGES.length], k = Math.floor(s) - 50, p = route[k], hit = {};
+      if (p.path.kind !== 'lane' || Math.abs(route[k - 12].fx * p.fz - route[k - 12].fz * p.fx) > .1 ||
+          !api.nearestOnPaths(graph, p.x, p.z, false, 6, p.fx, p.fz, hit, p.y)) return;
+      for (const sc of [...police.list]) police.unlist(sc);
+      police.makeCop(p.x, p.z, paths[hit.path], hit.s, hit.seg, heat);
+      const sc = police.list.at(-1), c = sc.car, heading = Math.atan2(p.fx, p.fz) + next.turn;
+      c.pos.set(p.x, p.z);
+      c.angle = heading;
+      c.roadY = p.y;
+      c.speed = 0;
+      c.vel.set(0, 0);
+      cars.length = 0;
+      const put = (ahead, side, angle) => {
+        const v = new Vehicle('traffic', 'sedan', 0);
+        v.mesh = new api.Group();
+        v.pos.set(p.x + p.fx * ahead - p.fz * side, p.z + p.fz * ahead + p.fx * side);
+        v.angle = angle;
+        v.roadY = p.y;
+        cars.push(v);
+      };
+      put(c.halfLen * 2 + .8, next.side, Math.atan2(-p.fx, -p.fz));
+      if (next.boxed) put(-c.halfLen * 2 - 1.5, 0, Math.atan2(p.fx, p.fz));
+      cursor.delete(sc);
+      Object.assign(stage, { at: k, since: ctx.time, unit: sc });
+      stage.count++;
+    }
     let steer = { best: 0, lead: Infinity };
     for (let tick = 0; tick * dt < seconds && s < route.length - 60; tick++) {
       ctx.time = tick * dt;
@@ -257,7 +304,7 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
       const p = route[Math.floor(s)], want = Math.min(p.v, steer.lead);
       if (steer.lead < p.v - 1) row.playerHeld += dt;
       speed += Math.max(-player.spec.brake * .8 * dt, Math.min(Math.min(player.spec.accel * .85, 170 / Math.max(5, speed)) * dt, want - speed));
-      speed = Math.max(0, speed);
+      speed = Math.max(0, facing ? Math.min(speed, 8) : speed);
       const before = Math.floor(s);
       s += speed * dt;
       for (let k = before; k <= Math.floor(s); k++) if (Number.isNaN(passed[k])) passed[k] = ctx.time;
@@ -265,6 +312,7 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
       if (tick % (process.argv.includes('--fine') ? 6 : 30) === 0) mountAround(player.pos.x, player.pos.y);
       pose();
       ctx.policeCount = cops.length;
+      if (facing) stageFacing();
       if (withTraffic) traffic.update(dt, ctx, 36, CONFIG.TRAFFIC_SPAWN_RATE);
       police.update(dt, ctx);
       police.navigation.field.pump(Infinity);
@@ -306,6 +354,24 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
       for (let i = 0; i < police.list.length; i++) for (let j = i + 1; j < police.list.length; j++) {
         const p = police.list[i].car, q = police.list[j].car;
         closings.set('cop' + p.id + '/' + q.id, p.vel.distanceTo(q.vel));
+      }
+      for (const sc of police.list) {
+        const c = sc.car, fx = Math.sin(c.angle), fz = Math.cos(c.angle);
+        if (stage.unit === sc) faced.set(sc, stage.since);
+        else if (c.speed > 3 || sc.mode === 'patrol' || c.pos.distanceTo(player.pos) < 15) { faced.delete(sc); continue; }
+        const o = cars.find(v => {
+          const dx = v.pos.x - c.pos.x, dz = v.pos.y - c.pos.y, along = dx * fx + dz * fz;
+          return v.speed < 2 && Math.abs(v.roadY - c.roadY) < 3 && Math.cos(v.angle - c.angle) < -.3 && along > 0 && along < c.halfLen + v.halfLen + 5 && Math.abs(dx * fz - dz * fx) < (c.spec.wid + v.spec.wid) / 2 + .3;
+        });
+        // Backing off does not end it; only driving on does.
+        if (!o && !faced.has(sc)) continue;
+        row.faceOff += dt;
+        const since = faced.get(sc) ?? ctx.time;
+        if (!faced.has(sc)) { faced.set(sc, since); row.faceOffs++; }
+        if (trace && tick % 12 === 0) console.log('FACE', place, seed, c.id, ctx.time.toFixed(1), 'for', (ctx.time - since).toFixed(1), c.type, sc.mode, sc.wakeS >= 0 ? sc.wakeClear ? 'wake' : 'wake-blocked' : sc.turnSide ? 'turn' : sc.onRail ? 'rail' : sc.direct ? 'direct' : 'off', sc.queueRecovery ? 'queue' : '',
+          'v', c.speed.toFixed(1), 'want', sc.want.toFixed(1), sc.trace?.limits.map(l => l.cause + '=' + l.mps.toFixed(1)).join(' '), 'stuck', sc.stuckT.toFixed(1), 'rev', sc.reverseT.toFixed(1), 'line', sc.wakeLine.toFixed(1), 'offset', sc.offset.toFixed(1), sc.passing ? 'passing' : '', 'rear', police.driver.passing.scan.rearGap.toFixed(1),
+          'pos', c.pos.x.toFixed(1), c.pos.y.toFixed(1), 'ang', c.angle.toFixed(2), 'aim', ((sc.aimX - c.pos.x) * fx + (sc.aimZ - c.pos.y) * fz).toFixed(0) + ',' + ((sc.aimZ - c.pos.y) * fx - (sc.aimX - c.pos.x) * fz).toFixed(1),
+          'around', [...cars, ...cops].filter(v => v !== c && near(v, c.pos.x, c.pos.y, 13)).map(v => { const dx = v.pos.x - c.pos.x, dz = v.pos.y - c.pos.y; return (v === o ? '*' : '') + v.role[0] + v.id.slice(0, 3) + '(' + (dx * fx + dz * fz).toFixed(1) + ',' + (dz * fx - dx * fz).toFixed(1) + ' v' + v.speed.toFixed(0) + ' h' + Math.cos(v.angle - c.angle).toFixed(1) + ')'; }).join(' '));
       }
       for (const sc of police.list) {
         const c = sc.car;
@@ -363,8 +429,9 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
   for (const place of places) {
     const rows = seeds.map(seed => {
       const row = run(place, seed);
+      if (facing) console.log(place, seed, 'past', row.past.length, 'mean', (row.past.reduce((a, b) => a + b, 0) / row.past.length).toFixed(2), 'over 6 s', row.past.filter(t => t > 6).length, 'never', row.past.filter(t => t >= 14.9).length);
       console.log(JSON.stringify({ place, seed, type, traffic: withTraffic, time: +row.time.toFixed(0), kmh: +(row.metres / row.time * 3.6).toFixed(0), near: +row.near.toFixed(1), pair: +row.pair.toFixed(1),
-        far: +row.far.toFixed(1), sight: +row.sight.toFixed(1), cops: +(row.cops / row.time).toFixed(1), cars60: +(row.cars / row.time).toFixed(1), held: +row.playerHeld.toFixed(1), hits: row.hits, headOn: row.headOn, copHits: row.copHits, stalled: +row.stalled.toFixed(1) }));
+        far: +row.far.toFixed(1), sight: +row.sight.toFixed(1), cops: +(row.cops / row.time).toFixed(1), cars60: +(row.cars / row.time).toFixed(1), held: +row.playerHeld.toFixed(1), hits: row.hits, headOn: row.headOn, copHits: row.copHits, stalled: +row.stalled.toFixed(1), faceOff: +row.faceOff.toFixed(1), faceOffs: row.faceOffs }));
       return row;
     });
     const total = {};

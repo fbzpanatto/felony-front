@@ -42,6 +42,8 @@ export class StreetCop implements Watcher, PitCop {
   reverseT = 0;
   escapeT = 0;
   escapeSide = 0;
+  /** Too little room behind to back out straight. */
+  tight = false;
   rearTime = 0;
   rearYield = false;
   readonly shove = new StreetShove();

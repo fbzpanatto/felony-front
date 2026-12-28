@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
 import { StreetReturnPlanner } from './street-return-planner';
 import { stopProfile, turnSpeedFor } from '../../../models/drive-math';
-import { checkOBBCollision, clamp, lerp, wrapAngle } from '../../../models/utils';
+import { clamp, lerp, wrapAngle } from '../../../models/utils';
 import { StreetTyres } from '../../game/street-tyres';
 import { axleGrip, terrainSpeedScale } from '../../../models/vehicle-physics';
 import type { Vehicle } from '../../../models/vehicle';
@@ -12,8 +12,9 @@ import { levelProbes } from '../../game/place-support';
 import { WorldHit } from '../../game/world-hit';
 import type { AimPoint } from '../../traffic/car-step-motion';
 import { holdStop, steeringLook } from '../../traffic/street/street-driver';
-import { scanVehicleGaps, VERT_GATE } from '../../traffic/scan-passes';
+import { scanVehicleGaps } from '../../traffic/scan-passes';
 import { clearVehiclePath } from '../clear-vehicle-path';
+import { backoutHeading, backoutSide, civilianAtNose, easePast } from './queue-backout';
 import { flashSiren } from '../siren';
 import type { PoliceContext } from '../model';
 import type { StreetSense } from './street-sense';
@@ -39,8 +40,13 @@ const STUCK_SPEED = 1;
 const STUCK_WANT = 5;
 const STUCK_S = 1.2;
 const REVERSE_S = 1.7;
+const QUEUE_REVERSE_S = 2.3;
 const REVERSE_SPEED = 7;
 const REVERSE_CHECK_M = 8;
+const NOSE_ROOM = 2.5;
+const CORNER_PAD = 0.6;
+const RETRY_S = 0.3;
+const CLEAR_PASS_SPEED = 12;
 const ESCAPE_S = 0.55;
 const REAR_YIELD_SPEED = 10;
 const RECYCLE_S = 10;
@@ -123,7 +129,7 @@ export class StreetDriver {
     else if (bound && this.navigation.rerouteDue(sc)) this.navigation.chooseNext(sc);
     this.navigation.followTrail(sc);
     this.plan(sc, dt, ctx, dist, alongside, wake);
-    if (sc.mode === 'chase' && !sc.turnSide && !sc.weaving && ctx.forEachVehicleInto && sc.want > 0) {
+    if (sc.mode === 'chase' && !sc.turnSide && !sc.weaving && !sc.shove?.easing && ctx.forEachVehicleInto && sc.want > 0) {
       const passing = sc.passing ? sc.bendPass?.target : undefined;
       sc.want = Math.min(sc.want, sc.conflict.speedLimit(c, this.passing.neighbors, ctx, sc.want, passing,
         railView(sc, this.navigation.paths)));
@@ -190,6 +196,19 @@ export class StreetDriver {
     }
     const braking = this.navigation.flank.unit !== sc && !this.hazardClose && this.interception.unit !== sc && this.returns.brakeForPass(sc, ctx);
     const passLook = this.passing.observe(sc, ctx);
+    if (sc.shove?.easing && sc.queueRecovery && sc.mode === 'chase') {
+      const speed = easePast(sc, sc.shove.easing, this.aim);
+      if (speed) {
+        sc.predicting = sc.direct = sc.passing = sc.squeezing = false;
+        sc.offset = 0;
+        sc.want = sc.desire = speed;
+        sc.trace?.speed(speed, 'empurrão');
+        return;
+      }
+      sc.shove.easing = undefined;
+      sc.queueRecovery = false;
+      sc.rebindT = 0;
+    }
     if (wake && !braking && this.navigation.wake.drive(sc, ctx, this.navigation, this.passing.neighbors, this.walls, this.deps.city, this.aim)) {
       sc.trackingRoad ||= sc.onRail;
       sc.onRail = sc.passing = sc.squeezing = sc.predicting = false;
@@ -242,7 +261,8 @@ export class StreetDriver {
         sc.trace?.speed(sc.want, 'contramão');
       } else {
         this.navigation.offRailAim(sc);
-        sc.want = c.onPlaceRoad ? TURNAROUND_SPEED : OFFRAIL_SPEED;
+        sc.want = !c.onPlaceRoad ? OFFRAIL_SPEED :
+          sc.queueRecovery && sc.passing && !this.passing.scan.blocker ? CLEAR_PASS_SPEED : TURNAROUND_SPEED;
       }
     }
     sc.trace?.speed(sc.want, sc.cornering ? 'curva' : braking ? 'retorno' : sc.direct ? 'aproximação' : 'navegação');
@@ -327,17 +347,11 @@ export class StreetDriver {
     }
     if (ctx.forEachVehicleInto && sc.mode === 'chase' && Math.abs(c.speed) < STUCK_WANT) {
       const lead = 1 + c.speed * c.speed / (2 * c.spec.brake);
-      this.probe.set(c.pos.x + Math.sin(c.angle) * lead / 2, c.pos.y + Math.cos(c.angle) * lead / 2);
-      for (const other of this.passing.neighbors) {
-        if (other.role !== 'traffic' || !other.alive || Math.abs(c.roadY - other.roadY) > VERT_GATE) continue;
-        const reach = c.halfLen + other.halfLen + lead + 1;
-        if (c.pos.distanceToSquared(other.pos) > reach * reach) continue;
-        if (!checkOBBCollision(this.probe, c.halfLen + lead / 2, c.spec.wid / 2, c.angle,
-          other.pos, other.halfLen, other.spec.wid / 2, other.angle).collide) continue;
+      const other = civilianAtNose(c, this.passing.neighbors, lead);
+      if (other) {
         this.passing.scan.blocker = other;
         sc.want = 0;
         sc.trace?.speed(0, 'obstáculo');
-        break;
       }
     }
   }
@@ -413,12 +427,15 @@ export class StreetDriver {
         this.deps.city.collideSignals(this.probe.set(px, pz), radius, this.probeN) !== null)) { free = d - 0.5; break; }
     }
     if (sc.queueRecovery) {
-      const dx = Math.sin(sc.passAngle), dz = Math.cos(sc.passAngle);
-      this.aim.x = c.pos.x + dx * 8;
-      this.aim.z = c.pos.y + dz * 8;
+      // What it stopped for lies on its own heading, which need not be the way it means to leave.
+      const ahead = scan.gap;
       scan.gap = Infinity;
-      scanVehicleGaps(this.passing.neighbors, c, scan, dx, dz);
-      if (scan.gap >= GAP_ENTRY_MIN) sc.reverseT = 0;
+      scanVehicleGaps(this.passing.neighbors, c, scan, Math.sin(sc.passAngle), Math.cos(sc.passAngle));
+      if (sc.reverseT === QUEUE_REVERSE_S) sc.tight = free + Math.max(0, scan.gap) < GAP_ENTRY_MIN;
+      const heading = backoutHeading(sc, sc.tight);
+      this.aim.x = c.pos.x + Math.sin(heading) * 8;
+      this.aim.z = c.pos.y + Math.cos(heading) * 8;
+      if (Math.min(ahead, scan.gap) >= GAP_ENTRY_MIN && !civilianAtNose(c, this.passing.neighbors, NOSE_ROOM, CORNER_PAD)) sc.reverseT = 0;
     } else {
       this.aim.x = c.pos.x + 10 * (fx + fz * sc.escapeSide);
       this.aim.z = c.pos.y + 10 * (fz - fx * sc.escapeSide);
@@ -426,14 +443,18 @@ export class StreetDriver {
     sc.want = -Math.min(REVERSE_SPEED, Math.sqrt(2 * c.spec.accel * Math.max(0, free - 0.3)));
     sc.desire = 0;
     sc.predicting = false;
-    if (free <= 0.3 && c.speed >= -0.4) sc.reverseT = 0;
+    if (free <= 0.3 && c.speed >= -0.4) {
+      sc.reverseT = 0;
+      const close = sc.queueRecovery && civilianAtNose(c, this.passing.neighbors, NOSE_ROOM, CORNER_PAD);
+      if (close) sc.shove.ease(close);
+    }
   }
 
   private track(sc: StreetCop, dt: number): boolean {
     const c = sc.car;
     const reversing = sc.mode === 'reverse';
     const wallStop = sc.wallLimit < STUCK_SPEED;
-    const blocked = !reversing && c.stun <= 0 && (sc.mode === 'patrol' ? sc.want : sc.desire) > STUCK_WANT && c.groundSpeed() < STUCK_SPEED;
+    const blocked = !reversing && c.stun <= 0 && ((sc.mode === 'patrol' ? sc.want : sc.desire) > STUCK_WANT || !!sc.shove?.easing) && c.groundSpeed() < STUCK_SPEED;
     sc.stuckT = blocked ? sc.stuckT + dt : 0;
     if (blocked || reversing) sc.jamT += dt;
     else if (c.speed > FOLLOW_SPEED) { sc.jamT = 0; sc.escapeSide = 0; }
@@ -442,8 +463,11 @@ export class StreetDriver {
     const noseBlocked = wedged || blocked && sc.stuckT >= 0.35 && (wallStop || (!c.onViaduct &&
       this.walls.blocked(c, c.pos.x + Math.sin(c.angle) * c.halfLen,
         c.pos.y + Math.cos(c.angle) * c.halfLen, c.spec.wid / 2)));
-    const queueBlocked = blocked && sc.stuckT >= 0.65 && !!this.passing.scan.blocker && this.passing.scan.blocker.groundSpeed() < STUCK_SPEED;
-    if ((noseBlocked || queueBlocked || sc.stuckT > STUCK_S) && this.passing.scan.rearGap > 0.3) {
+    const stopped = this.passing.scan.blocker;
+    const retry = sc.queueRecovery && !!stopped && Math.cos(stopped.angle - c.angle) < 0 ? RETRY_S : 0.65;
+    const queueBlocked = blocked && sc.stuckT >= retry && !!stopped && stopped.groundSpeed() < STUCK_SPEED;
+    const jammed = noseBlocked || queueBlocked || sc.stuckT > STUCK_S, roomBehind = this.passing.scan.rearGap > 0.3;
+    if (jammed && (roomBehind || sc.mode === 'chase' && civilianAtNose(c, this.passing.neighbors, NOSE_ROOM, CORNER_PAD))) {
       sc.wallContact = 0;
       const lastSide = sc.escapeSide;
       sc.escapeSide = 0;
@@ -457,20 +481,27 @@ export class StreetDriver {
           }
         }
       }
-      const leader = this.passing.scan.blocker;
+      const leader = this.passing.scan.blocker ?? civilianAtNose(c, this.passing.neighbors, NOSE_ROOM, CORNER_PAD);
       sc.queueRecovery = sc.mode === 'chase' && !!leader && (!noseBlocked || leader.role === 'traffic') && this.passing.neighbors.includes(leader);
       if (sc.queueRecovery && leader) {
         sc.onRail = false;
         sc.passAngle = Math.abs(Math.cos(leader.angle - c.angle)) > 0.5 ? leader.angle : c.angle;
         if (Math.cos(sc.passAngle - c.angle) < 0) sc.passAngle += Math.PI;
         sc.passLine = -Math.cos(sc.passAngle) * leader.pos.x + Math.sin(sc.passAngle) * leader.pos.y;
+        // Changing sides halfway gives back the angle already won.
+        sc.escapeSide = backoutSide(sc, leader, this.passing, lastSide);
       }
-      sc.reverseT = sc.queueRecovery ? 2.3 : REVERSE_S;
       sc.turnSide = 0;
       sc.onRail = false;
-      sc.mode = 'reverse';
       sc.stuckT = 0;
-      this.stats.reverses++;
+      // A car that only meets a corner leaves the way ahead open.
+      const civilian = sc.queueRecovery && !noseBlocked && leader?.role === 'traffic' ? leader : undefined;
+      if (civilian && (!roomBehind || !civilianAtNose(c, this.passing.neighbors, NOSE_ROOM) && Math.cos(civilian.angle - c.angle) < 0)) sc.shove.ease(civilian);
+      else if (roomBehind) {
+        sc.reverseT = sc.queueRecovery ? QUEUE_REVERSE_S : REVERSE_S;
+        sc.mode = 'reverse';
+        this.stats.reverses++;
+      }
     }
     const lost = !sc.onRail && !sc.direct && sc.mode !== 'patrol' && !c.onViaduct && !this.deps.city.isOnRoad(c.pos.x, c.pos.y, 0);
     sc.lostT = lost ? sc.lostT + dt : 0;

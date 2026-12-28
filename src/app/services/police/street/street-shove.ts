@@ -6,6 +6,7 @@ import { VERT_GATE } from '../../traffic/scan-passes';
 import type { StreetWallSight } from './street-wall-sight';
 
 export const SHOVE_SPEED = 2.4;
+const NUDGE_S = 2.5;
 const MAX_ROLLING_SPEED = 30 / 3.6;
 const targets = new WeakMap<Vehicle, Vehicle>();
 
@@ -16,6 +17,9 @@ export function policeShove(cop: Vehicle, other: Vehicle, approach: number): boo
 
 export class StreetShove {
   speed = 0;
+  /** The car it is boxed in against and eases past, touching it if it must. */
+  easing?: Vehicle;
+  private easeT = 0;
   private readonly probe = new Vector2();
   private readonly normal = new Vector2();
   private elapsed = 0;
@@ -24,11 +28,20 @@ export class StreetShove {
   reset(car: Vehicle): void {
     targets.delete(car);
     this.elapsed = this.cooldown = 0;
+    this.easing = undefined;
   }
 
   beginFrame(car: Vehicle, dt: number): void {
     if (!targets.delete(car)) this.elapsed = 0;
     this.cooldown = Math.max(0, this.cooldown - dt);
+    this.easeT -= dt;
+    if (this.easeT <= 0 || car.stun > 0 || !this.easing?.alive) this.easing = undefined;
+    else targets.set(car, this.easing);
+  }
+
+  ease(other: Vehicle): void {
+    this.easing = other;
+    this.easeT = NUDGE_S;
   }
 
   tryPush(car: Vehicle, other: Vehicle, neighbors: readonly Vehicle[], walls: StreetWallSight,
