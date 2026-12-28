@@ -25,4 +25,11 @@ describe('Campos junction turns', () => {
     keepOffKerb(draft, corner);
     expect(draft).toEqual(before);
   });
+
+  it('sees an island nose between two points of a turn', () => {
+    const nose = (x: number, z: number) => 1 - Math.hypot(x, z - 16);
+    const draft = { ...hermite('connector', 't', 0, 1, 10, .5, 0, 0, 1, .5, 32, 0, 1), xs: [.5, .5], zs: [0, 32], tx: [0, 0], tz: [1, 1] };
+    keepOffKerb(draft, nose);
+    expect(Math.max(...draft.xs.map((x, i) => nose(x, draft.zs[i])))).toBeLessThan(-1.2);
+  });
 });

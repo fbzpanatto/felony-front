@@ -33,11 +33,25 @@ export function roundTurn(draft: Draft): void {
   tz.push(bz);
 }
 
-const KERB_LIMIT_M = 1.2, KERB_ROOM_M = 1.9, STEP_M = 1.5;
+export const KERB_LIMIT_M = 1.2;
+const KERB_ROOM_M = 1.9, STEP_M = 1.5, LINE_ROOM_M = .5, FINE_M = .25;
+
+/** Whether a line also stays clear of every kerb between its points. Clearance changes by at most a metre per metre, so open road is crossed in long steps. */
+export function clearLine({ xs, zs }: { xs: ArrayLike<number>; zs: ArrayLike<number> }, clearance: (x: number, z: number) => number): boolean {
+  for (let i = 1; i < xs.length; i++) {
+    const dx = xs[i]-xs[i-1], dz = zs[i]-zs[i-1], run = Math.hypot(dx,dz);
+    for (let s = 0; s < run;) {
+      const spare = -LINE_ROOM_M-clearance(xs[i-1]+dx*s/run,zs[i-1]+dz*s/run);
+      if (spare < 0) return false;
+      s += Math.max(FINE_M,spare);
+    }
+  }
+  return true;
+}
 
 /** A turn that cuts a corner over the kerb bows back onto the pavement. */
 export function keepOffKerb(draft: Draft, clearance: (x: number, z: number) => number): void {
-  if (draft.xs.every((x, i) => clearance(x, draft.zs[i]) <= -KERB_LIMIT_M)) return;
+  if (draft.xs.every((x, i) => clearance(x, draft.zs[i]) <= -KERB_LIMIT_M) && clearLine(draft, clearance)) return;
   const { xs, zs } = resample(draft);
   const last = xs.length-1;
   const pushX = new Float64Array(last+1), pushZ = new Float64Array(last+1);

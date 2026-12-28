@@ -38,6 +38,8 @@ A survey centerline looks clean on its own. Once every street has its playable w
 
 A cleaner shape can close a turn. A lane curve that spans a junction ignores the kerb, and a curve that crosses the kerb counts as blocked, so traffic never takes that turn and no scanner reports it. After changing junctions, compare the old and new lane graphs by movement (where a vehicle came from and where it went), once with the car radius and once with the bus radius. Compare the size of the connected network a bus can use as well: one closed turn on a main avenue can cut off a whole district while the total count improves. Then drive the opened turns with `heavy-turns.cjs`.
 
+Check a turn along its whole line, not only at its points. The points can sit metres apart, and a kerb nose fits between two of them. `clearLine` in `town-arc.ts` walks the line. It asks for the room a car needs (`LINE_ROOM_M`), while the points keep the wider `KERB_LIMIT_M`. Asking for the wider room along the whole line closed more than five hundred good turns in Campos and broke a police chase. After any change here, count the open turns of every town before and after.
+
 Review the result from above at a fixed scale, one tile picture per case, with the lane axes drawn over the asphalt. The owner spots a pointless shape in such a sheet in seconds, while scanners only report what they were written to find.
 
 ## Roadside earthworks

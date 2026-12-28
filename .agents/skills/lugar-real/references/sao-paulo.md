@@ -80,6 +80,8 @@ Each level is one `TownPack`, and one pack draws one pavement. Where two roads o
 - **Every one-way road needs lanes of its own.** Overlapping pavements look fine from above, because one kerb runs around both, but two lanes then share one place and cars meet head on (Pacaembu, Olavo Fontoura). Measure the distance between lane centres of neighbouring roads, not the overlap of the pavements. `clear_sides` in `level_spacing.py` solves the whole city at once: the smallest smooth shift that gives each pair its room while every other neighbour keeps its distance. Include opposite carriageways everywhere. Include same-way pairs only away from ramps: a ramp merges into its avenue on purpose, and pushing it off broke two tunnel mouths.
 - **No one-way street may lead only back.** Collapsing an islet left a pair of one-way streets between the same two nodes at Praça da Bandeira. A car that took the first one could only turn round at its end. The lane graph hid that until a shift of one metre removed the U-turn, and `campos.cjs --release --world` stopped with `No exit from`. `drop_returns` in `doubles.py` removes such streets. Run that check after every new pack, not only before a deploy.
 - **Nothing overhead splits two ramps that share a pavement.** Soil cover and clearance pulled the longer ramp down while the shorter one had no length to follow, which left a 2.5 m fold where 23 de Maio meets Nove de Julho. A tie between two ramps (`shared_surface.py`) now ignores both, and the street above gives way to the pair. A free road next to the pair must reach their height within the ramp grade.
+- **Two halves on one line are one street.** A collapsed islet can leave both one-way halves of a divided street between the same junctions, with their lanes head on. `pair_up` in `doubles.py` turns them into one two-way street. Opposite lanes on one place are the worst defect a driver can meet, so check `opposite` in `scan-lanes.py` first.
+- **Round the grade at the end.** A ramp can meet its street with a sudden change of slope that throws the car. `round_breaks` in `deck_profile.py` runs once every height is solved and before the levels are chosen. It moves a sample at most `ROUND_MAX_M` and leaves junctions and the ends of the map where they were.
 - **Score variants without a full build.** Replace a builder step with a function that pickles its inputs and stops, then run variants of that step on the pickle in seconds. For one bad spot, cut the pickle to the edges within 700 m: the solver then answers in a second. Build whole variants into separate folders side by side by setting `OUT`, and import `build.py` by path: `campos-town/build.py` has the same module name and wins the import.
 - **Kerbs come from the union of the streets.** `kerb_outline.py` lays out every kerb and the asphalt between the strips offline, level by level, and writes them into the tiles as `outline`. Run it after every `build.py`, with the shapely venv. The rules are in [kerbs around the union](../../urbanismo/references/kerbs.md#kerbs-around-the-union-of-the-streets). The street authority does not read `outline` (`street-manifest.cjs` drops it), so a kerb-only change leaves the street version alone.
 
@@ -103,10 +105,19 @@ Each level is one `TownPack`, and one pack draws one pavement. Where two roads o
   - A headwall marks land only. Counting it as a road side cut small holes beside the mouth.
   - Trim a headwall where it crosses the wall of the next mouth, and join two mouths of one trench that stand at different places (`tunnel-mouths.ts`). Clip a roof where it hangs over the open road in front of its mouth.
   - Close an open shaft shorter than 25 m between two roofed stretches.
+- **Shoulder height only where there is no asphalt.** A strip knows one height across its width. Beside a merging ramp the shoulder of the other strip can be higher than the asphalt, and the wheel jumped to it. `deckHeight` in `town-world.ts` uses the asphalt first and the shoulder only where there is none.
 - **Close the end of every parapet.** A wall that stops at an open end is hollow from the side. Judge the end by whether the next section draws its edge: a road can run on while its edge is hidden (`road-mesh.ts`).
 - **Do not narrow the surface blend between two streets.** It made medians wavy.
 - **Paint what has no mesh.** Ground under dead ends and slivers between streets takes the asphalt colour in the ground texture. Keep its blue at or below red and green, or the shader reads it as water.
 - **Named river polygons follow the river line downhill** and stay under the lowest street (`town-water.ts`). One height for the whole polygon floods one end and dries the other.
+
+### With the server
+
+- **The old generated city still stood under the map.** Tiles that São Paulo replaced kept their closed edges in the client and their building boxes on the server. The player hit nothing on screen and the server refused the movement. A tile taken over by a real place closes only at the sea (`pushOutOfSea`), and `build-world.cjs` sends no boxes for it.
+- **A bridge has the height of its own street.** The server worker draws no decks, so it fell back to the terrain and refused cars on bridges and in tunnels. `deckGround` in `tools/street-authority/world.ts` takes the height from the street the car stands on.
+- **Two streets at one place need the reachable one.** `nearestOnPaths` picks the nearest lane, and where two lanes overlap that can be a lane the car never took (`RUA_CARRO_ROTA`). The server skips a lane the origin cannot reach and asks for the next. This rule alone covers about one car in twenty of the city.
+- **A steep street is not a jump.** The climb limit follows the distance driven (`climbedTooFast` in the backend), so a car that goes down a ramp fast is accepted.
+- **Ask the server about every lane.** `check-server.cjs` spawns the traffic of the whole city and sends each car to the worker. The answer must be zero refusals. A few hand-picked cars never found any of the faults above.
 
 ### Probes
 
@@ -117,12 +128,17 @@ Each level is one `TownPack`, and one pack draws one pavement. Where two roads o
 - `plot-kerbs.cjs x z r`: plan of what the game draws, with the pavement and the heights of every level. Start here when a tunnel or viaduct entrance looks wrong.
 - `check-paving.cjs` with `OPEN=1`: holes beside the asphalt, on every level. A count of kerbs missing beside straight edges is misleading, because wide corner arcs run far from the straight edge.
 - `check-deck-clash.cjs` rises when overlapping roads leave a shared level. Read its height gaps: over about 2.6 m it is an ordinary viaduct.
+- `check-server.cjs`: every lane and every traffic car against the server worker. It writes `out/server-lanes.bin`, which `check-turns.cjs` needs. `check-turns.cjs` drives a car's width through every turn. `check-bumps.cjs`: steps a wheel feels anywhere on the asphalt. `DECKS=1` makes `client-city.cjs` build the deck surfaces the wheels use.
+- Prove that a new probe can fail. Point it at a spot you know is bad, or undo one fix, before you trust a zero.
+- An autopilot in the game must wait until the tiles along its route are built. Without them it stops at a tile edge or falls through a bridge, which looks like a defect of the map.
+- Pack clearance is stricter than the kerbs in the game, because real kerbs are cut back at corners. A turn that fails by clearance can still drive clean. Confirm with `check-turns.cjs` before you call it a defect.
 - A probe that builds walls must use the same barriers and arguments as `sao-paulo-stream.ts`, or it reports walls the game does not have.
 - The slow probes take `SHARD=k/n`, so parts can run at the same time. Each part leaves its own file in `out/`. Read only the parts of the run you just made, because files of an older split stay there.
 - Work in a copy of the tree (`git archive HEAD`, linked `node_modules`, its own `ng serve` port) when other sessions share the checkout. Compare the same camera spot on both ports before porting a change. Keep the copy on disk: a reboot empties the scratchpad. Under a folder that starts with a dot, `ng serve` does not see edits, so restart it.
 
 ### Open issues
 
+- Two headwalls cross at an angle at that same mouth, where two roads join right at the tunnel. It looks crooked and touches no car.
 - The headwall leaves a gap of 2 m between two bores where Radial Leste-Oeste meets Rua Amaral Gurgel. `check-holes.cjs` lists it as a bare tunnel roof.
 - DEV test spots name the level of their deck (`sao-paulo-spots.ts`). A rebuild can move a deck to another level, so check that each spot still lands on its road.
 - Ramps still share a lane with their avenue where they merge, and so do short same-way pairs next to a structure.

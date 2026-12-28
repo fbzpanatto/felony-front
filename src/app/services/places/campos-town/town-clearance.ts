@@ -3,6 +3,7 @@ import type { VehicleType } from '../../../models/types';
 import { DRIVE_SIDE } from '../../../models/road-profile';
 import type { StreetPath } from '../../traffic/street/lane-graph';
 import { swingAt } from '../../traffic/street/turn-swing';
+import { clearLine, KERB_LIMIT_M } from './town-arc';
 import type { TownNetwork } from './town-network';
 
 export function minimumRadius(type: VehicleType): number {
@@ -20,9 +21,10 @@ function capacity(path: StreetPath, net: TownNetwork): number {
     if (bend > .001) radius = Math.min(radius,(path.cum[k]-path.cum[k-1])/bend);
   }
   if (path.kind === 'lane') return radius;
+  if (!clearLine(path,(x,z) => net.clearance(x-TOP.x,z-TOP.z))) return 0;
   for (let k = 0; k < path.angle.length; k++) {
     const x = path.xs[k]-TOP.x, z = path.zs[k]-TOP.z;
-    if (net.clearance(x,z) > -1.2) return 0;
+    if (net.clearance(x,z) > -KERB_LIMIT_M) return 0;
     const fx = Math.sin(path.angle[k]), fz = Math.cos(path.angle[k]);
     for (const side of [-1,1]) {
       if (net.clearance(x+side*fx*4.5,z+side*fz*4.5) > -1.5) radius = Math.min(radius,minimumRadius('truck')-.1);

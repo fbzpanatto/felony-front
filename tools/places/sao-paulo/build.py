@@ -23,12 +23,13 @@ from street_bends import round_bends  # noqa: E402
 from carriageways import consolidate  # noqa: E402
 from carriageway_spacing import separate  # noqa: E402
 from grade_separation import structures  # noqa: E402
+from deck_profile import round_breaks  # noqa: E402
 from level_spacing import clear_sides  # noqa: E402
 from rings import even_rings  # noqa: E402
 from mouth_heights import level_mouths  # noqa: E402
 from level_assignment import assign_levels  # noqa: E402
 from side_heights import level_sides  # noqa: E402
-from doubles import drop_doubles, drop_returns, drop_stubs  # noqa: E402
+from doubles import drop_doubles, drop_returns, drop_stubs, pair_up  # noqa: E402
 from spurs import SPUR_M, prune_spurs  # noqa: E402
 from islets import simplify_islets  # noqa: E402
 from lakes import dug  # noqa: E402
@@ -248,6 +249,8 @@ def main() -> None:
     edges, stubs = drop_stubs(edges, points, ways, set(PORTALS))
     edges, returns = drop_returns(edges, set(PORTALS))
     print(f'{doubles} streets drawn inside a wider parallel street dropped, {stubs} dead-end stubs into a street and {returns} one-way ways back dropped')
+    edges, pairs = pair_up(edges, points, ways)
+    print(f'{pairs} pairs of one-way streets on one line made two-way')
     rounded = round_bends(edges, points, PORTALS, PERIMETER)
     print(f'{even_rings(rounded, points, ways)} roundabout nodes evened out')
     town.align_roundabouts(rounded, points, ways)
@@ -268,6 +271,7 @@ def main() -> None:
     xyz = {n: (x, solved[n][1], z) for n, (x, _, z) in xyz.items()}
     print(f'{len(steep)} structures need ramps beyond their own length', *steep[:8], sep='\n  ')
     print(f'{level_mouths(sampled, ways, xyz)} side streets kept level across the street they meet')
+    print(f'{round_breaks(sampled, xyz, set(PORTALS))} street samples moved to round sudden changes of grade')
     # A ramp that barely moved still carries the ground: left out, a street in a shallow dip looked like a trench.
     kept = {n for n in lifted - decked if abs(xyz[n][1] - before[n]) < 100}
     graded = street_level(heights, dem, {n: p for n, p in xyz.items() if n not in lifted or n in kept})

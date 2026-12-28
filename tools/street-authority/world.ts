@@ -10,6 +10,7 @@ import { CAMPOS_HOME, camposRespawn } from '../../src/app/services/places/campos
 import { CAMPOS_LANE_KEY, CAMPOS_TRAFFIC, townLanes } from '../../src/app/services/places/campos-town/town-lanes';
 import { loadTown } from '../../src/app/services/places/campos-town/town-loader';
 import { pursuitSteps } from '../../src/app/services/places/campos-town/town-pursuit';
+import type { TownWorld } from '../../src/app/services/places/campos-town/town-world';
 import { SAO_PAULO_LANE_KEY } from '../../src/app/services/places/sao-paulo/sao-paulo-lanes';
 import { saoPauloPorts } from '../../src/app/services/places/sao-paulo/sao-paulo-portal';
 import { loadSaoPaulo, saoPauloTrafficSteps } from '../../src/app/services/places/sao-paulo/sao-paulo-world';
@@ -37,10 +38,28 @@ export function stickerId(type: VehicleType, livery: number): string | null {
 
 type Ground = { groundY(x: number, z: number): number | null; atHeight?(roadY: number): void };
 type Urban = { lanes: StreetTileLanes; ground: Ground };
-const urbanLanes = new Map<string, Urban>();
+export const urbanLanes = new Map<string, Urban>();
 let highwayGround: Ground | undefined;
 let place: Sp070Lanes | null = null;
 const placeTiles = new Map<string, StreetTileLanes | null>();
+
+/** The authority draws no decks, so a bridge or tunnel takes the height of its own street, never the terrain's. */
+export function deckGround(city: TownWorld): Ground {
+  const { x: ox, y: oy, z: oz } = city.origin;
+  let roadY = 0;
+  return {
+    atHeight(y) {
+      roadY = y;
+      city.atHeight(y);
+    },
+    groundY(x, z) {
+      const s = city.streetAt(x, roadY, z);
+      if (!s?.road.level) return city.groundY(x, z);
+      const t = Math.min(1, Math.max(0, ((x - ox - s.x) * s.dx + (z - oz - s.z) * s.dz) * s.invLengthSq));
+      return oy + s.y + t * s.dy;
+    },
+  };
+}
 
 export async function loadPlaces(seed: string): Promise<void> {
   if (CAMPOS_TRAFFIC) {
@@ -48,7 +67,7 @@ export async function loadPlaces(seed: string): Promise<void> {
     urbanLanes.set(CAMPOS_LANE_KEY, { lanes: townLanes(runToEnd(pursuitSteps(world)).traffic), ground: world });
   }
   const saoPaulo = await loadSaoPaulo();
-  urbanLanes.set(SAO_PAULO_LANE_KEY, { lanes: runToEnd(saoPauloTrafficSteps(saoPaulo)), ground: saoPaulo });
+  urbanLanes.set(SAO_PAULO_LANE_KEY, { lanes: runToEnd(saoPauloTrafficSteps(saoPaulo)), ground: deckGround(saoPaulo) });
   const exitX = sp070ExitX(seed);
   const pack = await loadCorridor();
   const west = runToEnd(buildCarriageway(pack, 'w', exitX, pack.heightAt));
@@ -169,13 +188,14 @@ export function makeWorld(seed: string) {
       let road = area.graph.paths[hit.path]!;
       if (urban && !last) {
         const radius = minimumRadius(appearance.type);
-        // Two turns can share the same approach before their arcs diverge.
-        if (road.kind === 'connector' && (road.turnRadius ?? Infinity) < radius) {
-          if (!nearestOnPaths(area.graph, car.x, car.z, false, Math.min(8, hit.dist + .001),
-            Math.sin(car.angle), Math.cos(car.angle), hit, car.y, radius)) return 'RUA_CARRO_ROTA';
+        // Turns share an approach and streets overlap, so several lanes can lie in one place: take the nearest one this car can have reached.
+        const unreachable = new Set<number>();
+        while (!reachableTownLane(area.graph, path, station, road, hit.s, travelBudget, radius)) {
+          unreachable.add(road.id);
+          if (!nearestOnPaths(area.graph, car.x, car.z, false, 8,
+            Math.sin(car.angle), Math.cos(car.angle), hit, car.y, radius, unreachable)) return 'RUA_CARRO_ROTA';
           road = area.graph.paths[hit.path]!;
         }
-        if (!reachableTownLane(area.graph, path, station, road, hit.s, travelBudget, radius)) return 'RUA_CARRO_ROTA';
       }
       if (!urban && !nearby && (!placePath(road) || (!last && path.edgeId !== road.edgeId))) return 'RUA_CARRO_ROTA';
       const k = hit.seg, offset = hit.s - road.cum[k]!;

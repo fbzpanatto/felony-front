@@ -23,7 +23,7 @@ const geometry = (): THREE.PlaneGeometry => {
   return quad;
 };
 
-/** A pool of tile quads around the player: grass on open tiles, water on sea tiles, nothing over the street city. */
+/** A pool of tile quads around the player: grass on land, water on sea tiles, nothing over a mapped place. */
 export class OpenGround {
   private readonly quads: THREE.Mesh[] = [];
   private tile = { i: NaN, j: NaN };
@@ -50,10 +50,9 @@ export class OpenGround {
     const side = REACH * 2 + 1;
     this.quads.forEach((mesh, k) => {
       const ti = i + (k % side) - REACH, tj = j + Math.floor(k / side) - REACH;
-      const kind = tileKind(ti, tj);
-      mesh.visible = kind !== 'street-city' && !this.covered(ti, tj);
+      mesh.visible = !this.covered(ti, tj);
       if (!mesh.visible) return;
-      mesh.material = kind === 'sea' ? materials().water : materials().grass;
+      mesh.material = tileKind(ti, tj) === 'sea' ? materials().water : materials().grass;
       mesh.position.set(ti * TILE_WIDTH_M, GROUND_Y, tj * TILE_DEPTH_M);
     });
   }

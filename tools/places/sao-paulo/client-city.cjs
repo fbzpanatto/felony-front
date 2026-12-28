@@ -62,13 +62,16 @@ function terrain(i, j) {
   return water ? [geometry, water] : [geometry];
 }
 
+// DECKS=1 builds the streets alone, without ground, tunnels or meshes to look at: enough to ask for the height of the asphalt.
+const DECKS = !!process.env.DECKS;
+
 /** The meshes of the streets and tunnel walls of the tiles that stand, stripped to their triangles. */
 const built = new Map();
 
 function mount(i, j) {
   const tile = ground.tile(i, j), meshes = [];
   if (!tile || world.decks.has(tile)) return;
-  world.floors.set(tile, floorOf(tile));
+  if (!DECKS) world.floors.set(tile, floorOf(tile));
   for (const pack of packs) {
     const own = pack.tile(i, j), others = packs.filter(p => p !== pack);
     if (pack.level && !pack.spans(own).size) continue;
@@ -79,6 +82,7 @@ function mount(i, j) {
     world.barriers.set(own, rails);
     world.decks.set(own, deck);
   }
+  if (DECKS) return void built.set(tile, []);
   const { site, works } = cuttings(i, j);
   for (const pack of levels) {
     if (pack.level < 0 && pack.spans(pack.tile(i, j)).size) meshes.push(...m.tunnelWalls(pack, site, works, world.barriers.get(tile)));

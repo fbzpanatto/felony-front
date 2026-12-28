@@ -125,6 +125,7 @@ export class TownWorld implements PlaceRoad {
     const ceiling = Number.isNaN(this.reference) ? Infinity : this.reference + CLIMB;
     let y = -Infinity, verge = -Infinity;
     for (const pack of this.packs) {
+      let paved = -Infinity, shoulderY = -Infinity;
       for (let u = Math.round((x-REACH)/W); u <= Math.round((x+REACH)/W); u++) {
         for (let v = Math.round((z-REACH)/D); v <= Math.round((z+REACH)/D); v++) {
           const owner = pack.tile(u,v);
@@ -136,13 +137,15 @@ export class TownWorld implements PlaceRoad {
             if (this.contact.asphalt) return level;
             continue;
           }
-          y = Math.max(y,deck.pavementY(x,z,ceiling,walk));
-          if (walk) continue;
-          // A deck has no verge to fall back on: its shoulder stays at deck height up to the rail.
-          if (pack.level) y = Math.max(y,deck.height(x,z,shoulder,undefined,undefined,ceiling));
-          else if (!Number.isFinite(y)) verge = Math.max(verge,deck.height(x,z,shoulder,undefined,undefined,ceiling));
+          paved = Math.max(paved,deck.pavementY(x,z,ceiling,walk));
+          if (!walk) shoulderY = Math.max(shoulderY,deck.height(x,z,shoulder,undefined,undefined,ceiling));
         }
       }
+      // Strips know one height across: beside a merging ramp only the asphalt itself has the right one.
+      if (Number.isFinite(paved)) y = Math.max(y,paved);
+      // A deck has no verge to fall back on: its shoulder stays at deck height up to the rail.
+      else if (pack.level) y = Math.max(y,shoulderY);
+      else verge = shoulderY;
     }
     return !Number.isFinite(y) && Number.isFinite(verge) ? this.grade.at(x,z,verge) : y;
   }

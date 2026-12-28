@@ -3,7 +3,7 @@ from math import dist, hypot
 
 from islets import DETOUR_M, _chains, _directions, _half, _length, _nodes, _reaches
 from network import Edge
-from osm_tags import layer
+from osm_tags import lanes, layer
 
 # A street lying inside a wider parallel street's game pavement for most of its length is drawn twice: two kerb sets
 # and dash rows out of phase (Rua Estela inside Avenida 23 de Maio). Drop it when every route it carried survives.
@@ -16,6 +16,7 @@ WIDER_M, MINOR = 1., {'residential', 'unclassified', 'service', 'living_street',
 # street and a strip of asphalt to nowhere (Rua Simão Pereira at Avenida Armando Ferrentini). The merge half widths
 # run a few metres under the game's, so 8 m here is about 2 m of kerb in game.
 STUB_M, STUB_GAP_M, STUB_ALONG_M = 150., 8., 30.
+SAME_LINE_M = 3.
 
 
 class _Index:
@@ -161,6 +162,35 @@ def drop_returns(edges: list[Edge], keep: set[int]) -> tuple[list[Edge], int]:
     return kept, len(edges) - len(kept)
 
 
+def pair_up(edges: list[Edge], points: dict, ways: dict) -> tuple[list[Edge], int]:
+    """Make one two-way street of two one-way ones that lie on one line, one each way.
+
+    A collapsed islet leaves both halves of a divided street between the same junctions, with their lanes head on. The way
+    back can also run on over the two-way street that leads there."""
+    leaving, both = defaultdict(list), {n for e in edges if not e.one_way for n in ((e.a, e.b), (e.b, e.a))}
+    for e in edges:
+        if e.one_way:
+            leaving[e.a].append(e)
+
+    def back(e: Edge, f: Edge) -> bool:
+        if f in pairs or layer(ways[e.way]['tags']) != layer(ways[f.way]['tags']):
+            return False
+        (x, y), (p, q), (u, v) = points[e.a], points[f.a], points[f.b]
+        beside = abs((u - p) * (y - q) - (v - q) * (x - p)) / (dist((p, q), (u, v)) or 1.)
+        return f.b == e.a or (f.b, e.a) in both and beside < SAME_LINE_M and dist((x, y), (p, q)) < dist((p, q), (u, v))
+
+    synthetic, pairs = min([0, *ways]) - 1, {}
+    for e in edges:
+        other = next((f for f in leaving[e.b] if e.one_way and e not in pairs and back(e, f)), None)
+        if not other:
+            continue
+        count = max(2, *(lanes(ways[w]['tags'], True)[0] for w in (e.way, other.way)))
+        ways[synthetic] = dict(tags={**ways[e.way]['tags'], 'oneway': 'no', 'lanes': str(count + count % 2)}, nodes=[])
+        pairs[e], pairs[other] = Edge(synthetic, e.a, e.b, False), None
+        synthetic -= 1
+    return [f for f in (pairs.get(e, e) for e in edges) if f], len(pairs) // 2
+
+
 def _self_check() -> None:
     ways = {1: {'tags': {'highway': 'trunk', 'lanes': '5', 'oneway': 'yes'}}, 2: {'tags': {'highway': 'residential'}},
             3: {'tags': {'highway': 'residential'}}, 4: {'tags': {'highway': 'residential', 'oneway': 'yes'}}}
@@ -175,6 +205,9 @@ def _self_check() -> None:
     assert n == 1 and stub[0] not in kept, 'a branch dying inside the avenue goes'
     back = Edge(4, 2, 5, True)
     assert drop_returns(avenue + [back, Edge(4, 5, 2, True)], {10})[0] == avenue + [Edge(4, 5, 2, True)], 'a way in and back out goes'
+    both, n = pair_up(avenue + [Edge(4, 1, 5, True), Edge(4, 5, 1, True)], points, ways)
+    assert n == 1 and not both[-1].one_way and len(both) == len(avenue) + 1, 'two halves on one line become one street'
+    del ways[both[-1].way]
 
 
 _self_check()

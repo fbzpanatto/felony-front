@@ -1,4 +1,4 @@
-import { pushOutOfClosedTiles } from '../../city/tile-boundary';
+import { pushOutOfSea } from '../../city/tile-boundary';
 import { WORLD_RADIUS_M } from '../../../models/world-descriptor';
 import { StreetGroundSet } from '../../city/street-ground';
 import { StreetSignalsHub } from '../../city/street-signals-hub';
@@ -10,7 +10,7 @@ import { CAMPOS_HOME, CAMPOS_SERVICES } from './town-services';
 
 export class CamposWorld implements DriveWorld {
   readonly seed = DEFAULT_STREET_SEED;
-  readonly pushOut = pushOutOfClosedTiles;
+  readonly pushOut = pushOutOfSea;
   readonly spawn = { x: CAMPOS_HOME.x, z: CAMPOS_HOME.z, angle: CAMPOS_HOME.yaw };
   readonly services = CAMPOS_SERVICES;
   readonly extent = { minX: -WORLD_RADIUS_M, maxX: WORLD_RADIUS_M, minZ: -WORLD_RADIUS_M, maxZ: WORLD_RADIUS_M };

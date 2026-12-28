@@ -785,7 +785,7 @@ export function pathCurvature(path: StreetPath): Float64Array {
 
 export function nearestOnPaths(
   graph: StreetLaneGraph, x: number, z: number, laneOnly: boolean, maxDist: number, hx: number, hz: number, out: PathHit, y?: number,
-  minimumTurnRadius?: number,
+  minimumTurnRadius?: number, skip?: ReadonlySet<number>,
 ): boolean {
   const ix = Math.floor(x / CELL_M), iz = Math.floor(z / CELL_M);
   let best = maxDist * maxDist;
@@ -798,6 +798,7 @@ export function nearestOnPaths(
         const path = graph.paths[ids[n]!]!;
         if (laneOnly && path.kind !== 'lane') continue;
         if (minimumTurnRadius !== undefined && (path.turnRadius ?? Infinity) < minimumTurnRadius) continue;
+        if (skip?.has(path.id)) continue;
         for (let k = 0; k < path.xs.length - 1; k++) {
           if (hx * path.fx[k]! + hz * path.fz[k]! < 0) continue;
           const sx = path.xs[k + 1]! - path.xs[k]!, sz = path.zs[k + 1]! - path.zs[k]!;

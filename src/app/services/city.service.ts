@@ -91,7 +91,7 @@ export class CityService {
   }
 
   isOpenLand(x: number, z: number): boolean {
-    return this.campos !== null && tileKind(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M)) === 'open';
+    return this.campos !== null && tileKind(Math.round(x / TILE_WIDTH_M), Math.round(z / TILE_DEPTH_M)) !== 'sea';
   }
 
   private async mountStream(sc: THREE.Scene): Promise<void> {

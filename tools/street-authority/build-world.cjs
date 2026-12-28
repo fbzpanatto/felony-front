@@ -29,7 +29,8 @@ const build = buildSync({
   define: {
     'import.meta.url': 'streetBundleUrl',
     PLACE_PACKS: JSON.stringify(placePacks()),
-    COLLISION_BOUNDS: JSON.stringify(require('./collision-bounds.json')),
+    // The old city left the game: its boxes would stop players on the streets of São Paulo that stand there now.
+    COLLISION_BOUNDS: JSON.stringify({ seed: require('./collision-bounds.json').seed, tiles: {} }),
   },
   banner: { js: "const streetBundleUrl = require('node:url').pathToFileURL(__filename).href;" },
   tsconfig: path.join(__dirname, '../../tsconfig.app.json'),
