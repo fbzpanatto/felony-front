@@ -322,6 +322,17 @@ describe('BatchCuller', () => {
     expect(culler.inView(60, 0, 0, 20)).toBeTrue();
   });
 
+  it('remembers what the last camera showed until the next cut', () => {
+    const { renderer } = fakeRenderer(false);
+    const culler = new BatchCuller(), wide = ortho(200), narrow = ortho(VIEW_HALF);
+    culler.tick(renderer, narrow, wide, HOME);
+    culler.tick(renderer, wide, wide, HOME);
+    culler.tick(renderer, wide, wide, HOME);
+    expect(culler.inView(100, 0, 0, 0)).toBeTrue();
+    expect(culler.inView(100, 0, 0, 0, true)).toBeFalse();
+    expect(culler.inView(10, 0, 0, 0, true)).toBeTrue();
+  });
+
   it('releaseView counts everything as in view until the next tick', () => {
     const culler = new BatchCuller();
     const { renderer } = fakeRenderer(false);

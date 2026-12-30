@@ -32,6 +32,21 @@ describe('StreetPopulation', () => {
     expect(population.cars.some(car => car.path === 1)).toBeTrue();
   });
 
+  it('brings cars that drove away back to the road a camera cut opens, except those just hidden', () => {
+    const population = new StreetPopulation([path(0, 0, 0, 1000)], { seed: 'demo', laneKey: () => '0:0:0' });
+    const open = (x: number) => x >= 100 && x < 300;
+    population.seed(() => 'sedan', 200, 0, 200, 0, x => !open(x));
+    const total = population.cars.length;
+    expect(total).toBeGreaterThan(1);
+    population.time = 100;
+    for (const car of population.cars) car.x = 900;
+    const hidden = population.cars[0]!;
+    hidden.switchedAt = 99;
+    population.refill(() => 'sedan', 200, 0, x => !open(x));
+    expect(population.cars).toContain(hidden);
+    expect(population.cars.filter(car => open(car.x)).length).toBe(total - 1);
+  });
+
   it('seeds each road class by weighted lane length', () => {
     spyOn(Math, 'random').and.returnValue(0.5);
     const population = new StreetPopulation(Array.from({ length: 4 }, (_, id) => path(id, id, id * 4500, 4500)));

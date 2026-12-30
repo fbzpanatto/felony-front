@@ -142,6 +142,14 @@ export class StreetPopulation {
     this.populate(this.sources, pickType);
   }
 
+  /** Places the waiting cars again, all on the road that `closed` leaves open. Cars just hidden keep their place. */
+  refill(pickType: () => VehicleType, x: number, z: number, closed: OnScreen): void {
+    if (this.roster) for (const c of [...this.cars]) if (!c.car && this.switchable(c) && closed(c.x, c.z, c.y)) this.forget(c);
+    this.nextRefresh = 0;
+    this.seed(pickType, x, z, x, z, closed);
+    this.nextRefresh = 0;
+  }
+
   private fillNearby(roster: NonNullable<StreetPopulation['roster']>, pickType: () => VehicleType): void {
     const candidates: { d2: number; path: StreetPath; s: number; existing?: PopulationCar }[] = [];
     for (const c of this.cars) {

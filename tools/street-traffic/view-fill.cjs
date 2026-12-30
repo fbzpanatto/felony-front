@@ -1,5 +1,5 @@
 // node tools/street-police/campos.cjs --world --view-fill [--cams 1,2,3,4] [--zooms 1] [--kmh 40,120,200] [--roads sp070,sp123]
-//   [--seconds 40] [--hour 14] [--police 0] [--turn] [--brake] [--switch] [--pitch -0.5] [--trace]
+//   [--seconds 40] [--hour 14] [--police 0] [--turn] [--brake] [--switch [--to 3]] [--pitch -0.5] [--trace]
 // Roads: sp070, sp123, sp070-back, sp123-down, campos, sao-paulo.
 // Drives the real SP-070 and SP-123 with the game's own cameras and counts the civil cars on screen against the
 // cars the road should carry there. --turn swings the camera without a pause, --brake slows down after 30 s, --switch goes from
@@ -96,7 +96,7 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
       post = { setCamera() {} }; batchCull = new api.BatchCuller(); gameState = { speedBlur: () => 0 };
       fxY = 0; pixelRatio() { return 1; }
       sparks() {} explosion() {} engineSmoke() {} impact() {} debris() {} addShake() {}
-      inView(x, z, m, y = this.camFocus.y) { return this.batchCull.inView(x, y, z, m); }
+      inView(x, z, m, y = this.camFocus.y, beforeCut = false) { return this.batchCull.inView(x, y, z, m, beforeCut); }
       draw(car) {
         this.followPlayer(dt, car.pos.x, car.pos.y, car.vel.x, car.vel.y, false, car.angle, car.roadY, 0, false, car);
         this.activeCamera.updateMatrixWorld();
@@ -163,7 +163,7 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
       s += speed * dt;
       const p = pose();
       if (flag('turn')) graphics.rotateCamera(Math.sin(ctx.time) * 0.004, 0);
-      if (flag('switch') && tick === 1200) graphics.setDriveCamera(2);
+      if (flag('switch') && tick === 1200) graphics.setDriveCamera(Number(value('to', 3)) - 1);
       traffic.update(dt, ctx, budget, rate);
       const steady = ctx.time >= WARM;
       for (const c of cars) if (c.streetId && known.get(c) !== c.streetId) {
@@ -171,7 +171,7 @@ module.exports = ({ api, graph, atlas, world, road, cityWorld }) => {
         if (!steady) continue;
         row.born++;
         row.bornAt += c.pos.distanceTo(player.pos);
-        if (graphics.inView(c.pos.x, c.pos.y, 0, c.roadY)) row.popped++;
+        if (graphics.inView(c.pos.x, c.pos.y, 0, c.roadY, flag('switch') && tick === 1201)) row.popped++;
       }
       for (const c of known.keys()) if (!cars.includes(c)) known.delete(c);
       graphics.draw(player);

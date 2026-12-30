@@ -4,6 +4,7 @@ import { TrafficForecast } from './traffic-forecast';
 import { signalApproachBrake, STREET_STOP_MARGIN as STOP_MARGIN, type StreetSignalsApi } from '../../city/street-signals';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
+import { rushFactor } from '../../../models/daytime';
 import { trafficAvailable } from '../../../models/traffic-types';
 import { BAVARIAN_SPECIAL, VEHICLE_PAINTS } from '../../../models/vehicle-paints';
 import { DRIVE_SIDE } from '../../../models/road-profile';
@@ -62,6 +63,7 @@ export interface StreetTrafficDeps {
 }
 
 type Visible = (x: number, z: number) => boolean;
+type Seen = (x: number, z: number, margin: number, y: number) => boolean;
 
 interface TrafficBubble {
   readonly x: number;
@@ -197,6 +199,7 @@ export class StreetTraffic {
   private readonly population: StreetPopulation;
   private readonly candidates: PopulationCar[] = [];
   private switchAt = 0;
+  private camera: THREE.Camera | null = null;
   hour: number = CONFIG.DAY_START;
   private readonly pickType = (): Vehicle['type'] => this.deps.vehicleFactory.randomTrafficType(this.hour);
   private readonly states = new Map<Vehicle, CarState>();
@@ -251,6 +254,7 @@ export class StreetTraffic {
     this.candidates.length = 0;
     this.seen.version = -1;
     this.switchAt = 0;
+    this.camera = null;
     this.claimSeq = 0;
     Object.assign(this.stats, { spawned: 0, promoted: 0, demoted: 0, evicted: 0, gridlocks: 0, redStops: 0, uTurns: 0, ringIn: 0, ringOut: 0 });
   }
@@ -259,8 +263,11 @@ export class StreetTraffic {
     this.syncGraph(player);
     this.population.seed(this.pickType, player.pos.x, player.pos.y);
     if (this.population.time > 0) return;
-    const budget = civilBudget(0, 0);
-    this.promoteNearby(player, visible, budget, budget, this.bubble(player));
+    const budget = civilBudget(rushFactor(this.hour), 0);
+    const { graphics } = this.deps;
+    this.camera = graphics.spawnCamera;
+    if (this.camera && graphics.inView(player.pos.x, player.pos.y, 0, player.roadY)) this.fillView(player, budget, () => false);
+    else this.promoteNearby(player, visible, budget, budget, this.bubble(player));
   }
 
   drop(car: Vehicle, reuse = false, taken = false): void {
@@ -293,9 +300,12 @@ export class StreetTraffic {
     const { cars, graphics, inView, audio } = this.deps;
     const player = ctx.player;
     const carBudget = Math.min(budget, CONFIG.MAX_TRAFFIC);
-    const viewReady = !!graphics.spawnCamera;
+    const camera = graphics.spawnCamera;
+    const viewReady = !!camera;
     this.syncGraph(player);
-    if (viewReady) this.seedAhead(player);
+    if (camera && this.camera && camera !== this.camera) this.fillView(player, carBudget, (x, z, margin, y) => graphics.inView(x, z, margin, y, true), ctx);
+    else if (viewReady) this.seedAhead(player);
+    this.camera = camera ?? this.camera;
     this.index();
     for (let i = cars.length - 1; i >= 0; i--) {
       const t = cars[i]!;
@@ -334,6 +344,18 @@ export class StreetTraffic {
     if (cars.length < carBudget) {
       this.promoteNearby(player, inView, carBudget, Math.max(1, Math.ceil(spawnRate * SWITCH_INTERVAL)), bubble, ctx, reserve);
     }
+  }
+
+  /** A camera cut changes the whole picture, so cars may appear at once wherever the last view did not reach. */
+  private fillView(player: Vehicle, budget: number, seen: Seen, ctx?: StreetTrafficContext): void {
+    const { cars } = this.deps;
+    const bubble = this.bubble(player);
+    if (ctx) this.demoteOutside(bubble, true);
+    this.population.refill(this.pickType, bubble.x, bubble.z, (x, z, y) => seen(x, z, 0, y) || !this.inside(x, z, y, bubble, 0));
+    const waiting = this.population.cars.filter(c => !c.car && this.admissible(c) && this.inside(c.x, c.z, c.y, bubble, 0));
+    // The cars this camera showed last come back first; the roll spreads the others along the road.
+    waiting.sort((a, b) => b.switchedAt - a.switchedAt || (a.identity?.availabilityRoll ?? 0) - (b.identity?.availabilityRoll ?? 0));
+    for (const c of waiting) if (cars.length + (c.type === 'semi' ? 2 : 1) <= budget) this.promote(c, player, ctx, seen);
   }
 
   private seedAhead(player: Vehicle): void {
@@ -1058,18 +1080,18 @@ export class StreetTraffic {
       || this.inApproach(x, z, bubble, margin) || this.deps.graphics.inView(x, z, CAMERA_MARGIN + margin, y);
   }
 
-  private demoteOutside(bubble: TrafficBubble): number {
+  private demoteOutside(bubble: TrafficBubble, cut = false): number {
     let reserve = this.deps.graphics.spawnCamera instanceof MountainCamera ? ORBIT_RESERVE_SLOTS : 0;
     const { cars, inView } = this.deps;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const state = this.list[i]!;
       const c = state.population;
       const t = state.car;
-      if (!c || !this.population.switchable(c) || !t.alive || t.keep) continue;
+      if (!c || !cut && !this.population.switchable(c) || !t.alive || t.keep) continue;
       const path = this.paths[state.path]!;
       if (path.kind !== 'lane' || state.claimed >= 0 || state.held >= 0 || t.fireTimer > 0) continue;
       if (this.inside(t.pos.x, t.pos.y, t.roadY, bubble, EXIT_MARGIN)) continue;
-      if ((t.pos.x - bubble.x) ** 2 + (t.pos.y - bubble.z) ** 2 <= (ORBIT_RESERVE_RADIUS + EXIT_MARGIN) ** 2) {
+      if (!cut && (t.pos.x - bubble.x) ** 2 + (t.pos.y - bubble.z) ** 2 <= (ORBIT_RESERVE_RADIUS + EXIT_MARGIN) ** 2) {
         reserve--;
         continue;
       }
@@ -1089,6 +1111,12 @@ export class StreetTraffic {
     return reserve;
   }
 
+  private admissible(c: PopulationCar): boolean {
+    const path = this.paths[c.path]!;
+    return (!c.identity || trafficAvailable(c.type, c.identity.availabilityRoll, this.hour))
+      && path.kind === 'lane' && !path.terminal && (!path.portalBound || placePath(path)) && !heavyBarred(path, c.type);
+  }
+
   private promoteNearby(player: Vehicle, visible: Visible, budget: number, count: number, bubble: TrafficBubble, ctx?: StreetTrafficContext, reserve = 0): void {
     const { cars, graphics } = this.deps;
     const initial = !ctx;
@@ -1099,10 +1127,7 @@ export class StreetTraffic {
     const candidates = this.candidates;
     candidates.length = 0;
     for (const c of this.population.cars) {
-      if (c.car || !this.population.switchable(c)) continue;
-      if (c.identity && !trafficAvailable(c.type, c.identity.availabilityRoll, this.hour)) continue;
-      const path = this.paths[c.path]!;
-      if (path.kind !== 'lane' || path.terminal || path.portalBound && !placePath(path) || heavyBarred(path, c.type)) continue;
+      if (c.car || !this.population.switchable(c) || !this.admissible(c)) continue;
       const d2 = (c.x - player.pos.x) ** 2 + (c.z - player.pos.y) ** 2;
       if (d2 > BUBBLE_SEARCH_RANGE ** 2) continue;
       if (c.type === 'bavarian' && c.identity?.livery === VEHICLE_PAINTS.bavarian.length) {
@@ -1140,7 +1165,7 @@ export class StreetTraffic {
     if (warm && count > 0 && cars.length < max - ORBIT_RESERVE_SLOTS) this.promote(warm, player, ctx);
   }
 
-  private promote(c: PopulationCar, player: Vehicle, ctx?: StreetTrafficContext): boolean {
+  private promote(c: PopulationCar, player: Vehicle, ctx?: StreetTrafficContext, seen: Seen = (x, z, margin, y) => this.deps.graphics.inView(x, z, margin, y)): boolean {
     const { cars, graphics, spawner, sensors } = this.deps;
     const path = this.paths[c.path]!;
     if (path.kind !== 'lane') return false;
@@ -1154,8 +1179,8 @@ export class StreetTraffic {
     const halfWidth = spec.wid * 0.5;
     const tr = c.type === 'semi' ? trailerCenter(c.x, c.z, c.angle) : null;
     const lift = placePath(path) ? spec.hgt : 0;
-    const visible = (x: number, z: number): boolean => !!ctx && graphics.inView(x, z, Math.hypot(SEMI_TRAILER_LEN * 0.5, halfWidth) + lift, c.y);
-    if (ctx && (graphics.inView(c.x, c.z, Math.hypot(front, halfWidth) + lift, c.y) || tr && visible(tr.x, tr.z))) return false;
+    const visible = (x: number, z: number): boolean => !!ctx && seen(x, z, Math.hypot(SEMI_TRAILER_LEN * 0.5, halfWidth) + lift, c.y);
+    if (ctx && (seen(c.x, c.z, Math.hypot(front, halfWidth) + lift, c.y) || tr && visible(tr.x, tr.z))) return false;
     if (Math.hypot(c.x - player.pos.x, c.z - player.pos.y) < CONFIG.TRAFFIC_SPAWN_CLEAR + rear + player.halfLen) return false;
     const blocks = (v: Vehicle): boolean => this.blocksAdmission(v, c, fx, fz, front, rear, halfWidth);
     if (cars.some(blocks) || blocks(player)) return false;

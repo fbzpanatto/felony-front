@@ -81,9 +81,16 @@ export abstract class GameSession extends LoopRuntime {
     const street = this.city.streetWorld;
     if (street) {
       if (!street.tiles) streetMapLayer(street, this.document);
-      this.traffic.initialSpawn(this.player, this.sky.gameTime);
     }
     this.playFrame(0);
+    const draw = () => this.graphics.render(0, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(),
+      undefined, this.onFoot ? this.player : undefined);
+    if (street) {
+      // Only a drawn frame tells how far this camera sees.
+      draw();
+      this.traffic.initialSpawn(this.player, this.sky.gameTime);
+      this.playFrame(0);
+    }
     if (this.state === 'PLAYING') this.updatePedestrians(0, true);
     else this.pedestrians.reset();
     if (street && this.state === 'PLAYING') {
@@ -91,10 +98,7 @@ export abstract class GameSession extends LoopRuntime {
       await this.graphics.prewarmTrafficTextures([...this.traffic.list(), ...this.police.list()], stillLoading);
       if (!stillLoading()) return;
     }
-    this.vehicleFactory.damagePrewarm.render(this.scene, () => {
-      this.graphics.render(0, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(),
-        undefined, this.onFoot ? this.player : undefined);
-    });
+    this.vehicleFactory.damagePrewarm.render(this.scene, draw);
     const renderEpoch = this.worldEpoch;
     await loadingFrame();
     if (renderEpoch !== this.worldEpoch) return;

@@ -216,6 +216,8 @@ export class BatchCuller {
   private readonly shadow = new Float32Array(PLANE_FLOATS);
   private frame = 0;
   private readonly lastView = new Float32Array(PLANE_FLOATS);
+  private readonly viewBeforeCut = new Float32Array(PLANE_FLOATS);
+  private camera?: THREE.Camera;
   private settle = 0;
   private originX?: number;
   private originZ?: number;
@@ -237,6 +239,8 @@ export class BatchCuller {
   tick(renderer: THREE.WebGLRenderer, camera: THREE.Camera, shadowCamera: THREE.Camera, origin: { readonly x: number; readonly z: number },
     shadowMoved = false): void {
     this.frame++;
+    if (camera !== this.camera) this.viewBeforeCut.set(this.lastView);
+    this.camera = camera;
     camera.updateMatrixWorld();
     readPlanes(camera, this.view, origin);
     const halfWidth = (camera as THREE.OrthographicCamera).right ?? 0;
@@ -284,8 +288,8 @@ export class BatchCuller {
     this.batches.length = live;
   }
 
-  inView(x: number, y: number, z: number, margin: number): boolean {
-    const v = this.view;
+  inView(x: number, y: number, z: number, margin: number, beforeCut = false): boolean {
+    const v = beforeCut ? this.viewBeforeCut : this.view;
     for (let p = 0; p < PLANE_FLOATS; p += 4) {
       if (v[p] * x + v[p + 1] * y + v[p + 2] * z + v[p + 3] < -margin) return false;
     }

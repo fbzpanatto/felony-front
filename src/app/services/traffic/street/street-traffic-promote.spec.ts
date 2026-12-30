@@ -3,6 +3,7 @@ import { Vehicle } from '../../../models/vehicle';
 import { TownBarriers } from '../../places/campos-town/town-walls';
 import { setPlaceRoad } from '../../game/place-support';
 import type { StreetPath } from './lane-graph';
+import { StreetPopulation } from './street-population';
 import { StreetTraffic, type StreetTrafficContext, type StreetTrafficDeps } from './street-traffic';
 
 const ROAD_Y = 37;
@@ -158,6 +159,83 @@ describe('StreetTraffic promotion on a raised road', () => {
       if (tick > 480 && !cars.some(car => car.pos.x > player.pos.x && car.pos.x < player.pos.x + 212)) empty++;
     }
     expect(empty).toBe(0);
+  });
+
+  function cutSetup(hour = 14) {
+    const path = lane(), cars: Vehicle[] = [], player = new Vehicle('player', 'sedan', 0);
+    Object.assign(path, { length: 4000, xs: Float64Array.of(0, 4000), cum: Float64Array.of(0, 4000) });
+    spyOn(Math, 'random').and.returnValue(0.5);
+    player.pos.x = 1000;
+    player.angle = Math.PI / 2;
+    const near = {}, far = {};
+    const reach = new Map<object, readonly [number, number]>([[near, [-50, 50]], [far, [-8, 212]]]);
+    const view = { spawnCamera: near as object, before: near as object };
+    const shows = (camera: object, x: number, margin: number) => {
+      const [back, front] = reach.get(camera)!, ahead = x - player.pos.x;
+      return ahead > back - margin && ahead < front + margin;
+    };
+    const graphics = {
+      get spawnCamera() { return view.spawnCamera; },
+      inView: (x: number, _z: number, margin: number, _y?: number, beforeCut = false) => shows(beforeCut ? view.before : view.spawnCamera, x, margin),
+      sparks: () => undefined,
+    };
+    const traffic = new StreetTraffic({
+      graph: { paths: [path], buckets: new Map(), junctions: [] }, seed: 'city', cars, scene: new THREE.Scene(), inView: () => false,
+      graphics, city: { collideBuildings: () => null }, pool: { recycle: () => undefined },
+      vehicleFactory: { randomTrafficType: () => 'sedan', lampMatTail: null, lampMatBrake: null },
+      sensors: { neighbors: [], fillNeighbors: () => undefined },
+      spawner: {
+        makeCar: (x: number, z: number, _dir: number[], _visible: unknown, angle: number) => {
+          const car = new Vehicle('traffic', 'sedan', 0);
+          car.mesh = new THREE.Group();
+          car.pos.set(x, z);
+          car.angle = angle;
+          car.cruise = 20;
+          cars.push(car);
+          return car;
+        },
+      },
+    } as unknown as StreetTrafficDeps);
+    Object.assign(traffic, { population: new StreetPopulation([path], { seed: 'city', laneKey: () => '0:0:0' }) });
+    traffic.hour = hour;
+    const ctx: StreetTrafficContext = {
+      player, time: 0, heat: 0, isActiveVehicle: () => true, forEachVehicle: () => undefined, forEachVehicleInto: () => undefined,
+    };
+    const cut = (to: object) => { view.before = view.spawnCamera; view.spawnCamera = to; };
+    return { traffic, cars, player, ctx, cut, near, far, shows };
+  }
+
+  it('fills the road at once at a camera cut, only where the last view did not reach', () => {
+    const { traffic, cars, ctx, cut, near, far, shows } = cutSetup();
+    for (let tick = 0; tick < 30; tick++) traffic.update(1 / 60, ctx, 12, 20);
+    const before = new Set(cars);
+    cut(far);
+    traffic.update(1 / 60, ctx, 12, 20);
+    const born = cars.filter(car => !before.has(car));
+    expect(born.filter(car => shows(far, car.pos.x, 0)).length).toBeGreaterThan(2);
+    expect(born.some(car => shows(near, car.pos.x, 0))).toBeFalse();
+    expect(cars.length).toBeLessThanOrEqual(12);
+  });
+
+  it('gives the slots of cars left out of the new picture to the road it shows', () => {
+    const { traffic, cars, ctx, player, cut, near, far } = cutSetup();
+    cut(far);
+    traffic.initialSpawn(player, () => true);
+    const ahead = cars.filter(car => car.pos.x > player.pos.x + 90).length;
+    expect(ahead).toBeGreaterThan(0);
+    cut(near);
+    traffic.update(1 / 60, ctx, 12, 20);
+    expect(cars.filter(car => car.pos.x > player.pos.x + 90).length).toBe(0);
+    cut(far);
+    traffic.update(1 / 60, ctx, 12, 20);
+    expect(cars.filter(car => car.pos.x > player.pos.x + 90).length).toBe(ahead);
+  });
+
+  it('starts with the cars of the hour over the whole view', () => {
+    const { traffic, cars, player, cut, far } = cutSetup(18);
+    cut(far);
+    traffic.initialSpawn(player, () => true);
+    expect(cars.some(car => car.pos.x > player.pos.x + 150)).toBeTrue();
   });
 
   it('puts the promoted car on the road before its first rendered frame', () => {
