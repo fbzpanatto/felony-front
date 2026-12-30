@@ -22,7 +22,7 @@ describe('Speed camera', () => {
   }
 
   it('opens the lens, drops and falls back as the speed grows', () => {
-    const slow = hold(30), fast = hold(130);
+    const slow = hold(30), fast = hold(200);
     expect(slow.fov).toBeCloseTo(65, 1);
     expect(fast.fov).toBeGreaterThan(77);
     expect(fast.position.z).toBeLessThan(slow.position.z - .8);

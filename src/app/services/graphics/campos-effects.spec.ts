@@ -5,6 +5,7 @@ import { GraphicsService } from '../graphics.service';
 import { beamPose, beamShape, bodyShape, beamPower, updateTownHeadlights } from '../places/campos-town/town-headlights';
 import { loadTown } from '../places/campos-town/town-loader';
 import { cycleNeon, updateNeon } from '../vehicles/neon';
+import { headlights } from './headlight-pass';
 import { ParticleFx } from './particle-fx';
 import { RenderInterpolator } from './render-interpolator';
 import { tireMarkMaterial } from './tire-mark-material';
@@ -82,6 +83,8 @@ describe('Campos ground effects', () => {
   });
 
   it('keeps the projected headlights on between fixed steps and restores the beam off pavement', () => {
+    // Another spec may have left the newer headlight pass on, which replaces this beam.
+    headlights.ready = false;
     const car = new Vehicle('player','sedan',0);
     car.mesh = new THREE.Group();
     car.beam = new THREE.Group();

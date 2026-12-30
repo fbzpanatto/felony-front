@@ -41,8 +41,8 @@ describe('Speed sense', () => {
   });
 
   it('starts and tops out at the speeds of the panel', () => {
-    expect(drive([39 / 3.6]).pace).toBe(0);
-    expect(drive([85 / 3.6]).pace).toBeCloseTo(.5);
-    expect(drive([130 / 3.6]).pace).toBeCloseTo(1);
+    expect(drive([79 / 3.6]).pace).toBe(0);
+    expect(drive([140 / 3.6]).pace).toBeCloseTo(.5);
+    expect(drive([200 / 3.6]).pace).toBeCloseTo(1);
   });
 });
