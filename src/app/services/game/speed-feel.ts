@@ -4,11 +4,11 @@ import { dev } from './dev-trials';
 interface Item<Key extends string = string> { key: Key; label: string; hint?: string; max?: number; start?: number; unit?: string; step?: number }
 interface Group<Id extends string = string, Key extends string = string> { id: Id; name: string; hint?: string; off?: boolean; items: readonly Item<Key>[] }
 
-/** Every slider of the speed trial. 100% is the level chosen by eye and ear; 0% switches the effect off. */
+/** Every slider of the speed trial. It starts at the level chosen by eye and ear, 100% unless `start` says otherwise; 0% switches the effect off. */
 const LIST = [
   { id: 'range', name: 'Faixa de velocidade', hint: 'Vale para câmera, borrão, linhas e poeira', items: [
-    { key: 'from', label: 'Começa em', start: 40, max: 120, unit: ' km/h' },
-    { key: 'full', label: 'Força total em', start: 130, max: 260, unit: ' km/h' },
+    { key: 'from', label: 'Começa em', start: 80, max: 120, unit: ' km/h' },
+    { key: 'full', label: 'Força total em', start: 200, max: 260, unit: ' km/h' },
   ] },
   { id: 'camera', name: 'Câmera · tecla 3', items: [
     { key: 'fov', label: 'Campo de visão abre', hint: 'Quanto mais rápido, mais a tela abre' },
@@ -31,8 +31,8 @@ const LIST = [
     { key: 'seatShake', label: 'Tremor' },
   ] },
   { id: 'revs', name: 'Tremor do motor cortando giro', hint: 'Começa junto com o RATATATA do motor no limite', items: [
-    { key: 'revShake', label: 'Força · tecla 3', max: 300 },
-    { key: 'revSeat', label: 'Força · teclas 4 e 5', max: 300 },
+    { key: 'revShake', label: 'Força · tecla 3', start: 105, max: 300 },
+    { key: 'revSeat', label: 'Força · teclas 4 e 5', start: 105, max: 300 },
     { key: 'revFrom', label: 'Começa em', hint: 'Vale para o som e a câmera, com o motor forçado', start: 85, max: 100, unit: '% do giro' },
     { key: 'revRate', label: 'Rapidez', hint: 'Poucas batidas pesam mais, muitas viram vibração', start: 15, max: 30, unit: ' por segundo' },
   ] },
@@ -47,11 +47,11 @@ const LIST = [
     { key: 'blurClear', label: 'Tamanho da área limpa' },
   ] },
   { id: 'lines', name: 'Listras de velocidade', items: [
-    { key: 'lines', label: 'Quantidade' },
-    { key: 'linesAlpha', label: 'Opacidade' },
+    { key: 'lines', label: 'Quantidade', start: 200 },
+    { key: 'linesAlpha', label: 'Opacidade', start: 20 },
     { key: 'linesReach', label: 'Comprimento' },
     { key: 'linesTone', label: 'Cor: 0 preto, 100 branco', start: 0, max: 100, unit: '%' },
-    { key: 'linesSoft', label: 'Desfoque das listras' },
+    { key: 'linesSoft', label: 'Desfoque das listras', start: 200 },
   ] },
   { id: 'wheels', name: 'Rodas girando', items: [
     { key: 'wheelSpin', label: 'Tração dispara no drift', hint: 'Dianteira, traseira ou as quatro, conforme o carro', max: 300 },
@@ -65,15 +65,15 @@ const LIST = [
   { id: 'flame', name: 'Fogo do escape', hint: 'Sai junto com o pipoco, nos carros que têm esse som', items: [
     { key: 'flame', label: 'Tamanho do fogo', max: 300 },
     { key: 'flameTime', label: 'Duração', max: 300 },
-    { key: 'flameSparks', label: 'Faíscas do escape', max: 300 },
-    { key: 'flameFlash', label: 'Clarão à noite', hint: 'Ilumina o chão e a traseira por um instante', max: 300 },
+    { key: 'flameSparks', label: 'Faíscas do escape', start: 210, max: 300 },
+    { key: 'flameFlash', label: 'Clarão à noite', hint: 'Ilumina o chão e a traseira por um instante', start: 200, max: 300 },
   ] },
   { id: 'brake', name: 'Freio', hint: 'Este muda a direção do carro. Fora de 100%, a corrida não vai para o ranking', items: [
     { key: 'footBrake', label: 'Força do freio', start: dev ? 70 : 100, max: 100, unit: '%' },
   ] },
   { id: 'air', name: 'Partículas no ar', items: [
     { key: 'dust', label: 'Poeira' },
-    { key: 'leaves', label: 'Folhas' },
+    { key: 'leaves', label: 'Folhas', start: 140 },
     { key: 'airAlpha', label: 'Opacidade' },
     { key: 'airSize', label: 'Tamanho' },
   ] },
@@ -87,10 +87,10 @@ const LIST = [
     { key: 'rainSound', label: 'Som da chuva' },
   ] },
   { id: 'storm', name: 'Raios e trovões', hint: 'Só com a chuva ligada. O som chega depois do clarão, conforme a distância', items: [
-    { key: 'thunderRate', label: 'Trovões na chuva normal', start: 2, max: 30, unit: ' por minuto', step: 1 },
-    { key: 'pourRate', label: 'Trovões na chuva torrencial', start: 6, max: 30, unit: ' por minuto', step: 1 },
-    { key: 'thunder', label: 'Volume do trovão', max: 300 },
-    { key: 'flash', label: 'Clarão do raio', hint: 'Acende o céu, o chão e o risco do raio' },
+    { key: 'thunderRate', label: 'Trovões na chuva normal', start: 6, max: 30, unit: ' por minuto', step: 1 },
+    { key: 'pourRate', label: 'Trovões na chuva torrencial', start: 12, max: 30, unit: ' por minuto', step: 1 },
+    { key: 'thunder', label: 'Volume do trovão', start: 300, max: 300 },
+    { key: 'flash', label: 'Clarão do raio', hint: 'Acende o céu, o chão e o risco do raio', start: 180 },
   ] },
   { id: 'slide', name: 'Motor no drift', hint: 'Cresce com o ângulo e a velocidade. Só o som muda', items: [
     { key: 'slideVolume', label: 'Motor mais alto', hint: 'Com um tranco extra quando o carro solta' },

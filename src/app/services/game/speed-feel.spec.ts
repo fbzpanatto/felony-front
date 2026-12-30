@@ -10,7 +10,7 @@ describe('Speed feel levels', () => {
     speedFeel.set(feelDefaults());
     expect(feel().fov).toBe(1);
     expect(feel().rain).toBe(0);
-    expect(feel().from).toBe(40);
+    expect(feel().from).toBe(80);
     changeFeel(saved => ({ ...saved, levels: { ...saved.levels, fov: 150 }, groups: { ...saved.groups, rain: true } }));
     expect(feel().fov).toBe(1.5);
     expect(feel().rain).toBe(1);
@@ -27,6 +27,17 @@ describe('Speed feel levels', () => {
       expect(feel().rain > 0).toBe(id !== 'off');
       expect(feel().fov).toBe(1);
     }
+  });
+
+  it('gives players the levels the owner chose', () => {
+    const { levels } = feelDefaults();
+    const chosen = {
+      from: 80, full: 200, revShake: 105, revSeat: 105, lines: 200, linesAlpha: 20, linesSoft: 200, flameSparks: 210,
+      flameFlash: 200, leaves: 140, thunderRate: 6, pourRate: 12, thunder: 300, flash: 180,
+    };
+    for (const [key, level] of Object.entries(chosen)) expect(levels[key as keyof typeof levels]).withContext(key).toBe(level);
+    const others = FEEL_GROUPS.flatMap(({ items }) => items).filter(({ key, unit }) => !unit && !(key in chosen));
+    expect(others.filter(({ key }) => levels[key] !== 100).map(({ key }) => key)).toEqual([]);
   });
 
   it('gives every slider a name of its own, since two with one name move each other', () => {
