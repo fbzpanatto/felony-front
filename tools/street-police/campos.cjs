@@ -58,6 +58,13 @@ const { outputFiles } = buildSync({
     export { tunnelEdges, tunnelSite } from './places/sao-paulo/tunnel-edges';
     export { tunnelWalls } from './places/sao-paulo/tunnel-walls';
     export { TownGrade } from './places/campos-town/town-grade';
+    export { CameraRig } from './graphics/camera-rig';
+    export { BatchCuller } from './city/batch-cull';
+    export { civilBudget } from './traffic/street/street-traffic';
+    export { firstTrafficStation, populationSpacing, trafficAppearance } from './traffic/street/traffic-identity';
+    export { trafficAvailable } from '../models/traffic-types';
+    export { rushFactor } from '../models/daytime';
+    export { lerp } from '../models/utils';
   ` },
   platform: 'node', bundle: true, format: 'cjs', write: false, tsconfig: path.join(root, 'tsconfig.app.json'),
 });

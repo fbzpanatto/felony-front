@@ -268,8 +268,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   }
 
   /** Ground point (x, z) in the last frame's camera view, grown by `margin` metres. */
-  inView(x: number, z: number, margin: number): boolean {
-    return this.batchCull.inView(x, this.camFocus.y, z, margin);
+  inView(x: number, z: number, margin: number, y = this.camFocus.y): boolean {
+    return this.batchCull.inView(x, y, z, margin);
   }
 
   ngOnDestroy(): void { this.pixelWheels.dispose(); this.pixelLife.dispose(); this.reflections.dispose(); this.lampHalo.dispose(); this.contact.dispose(); }

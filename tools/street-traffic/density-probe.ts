@@ -9,12 +9,12 @@ import { STREET_STOP_MARGIN } from '../../src/app/services/city/street-signals';
 import { civilBudget, junctionMargin, type StreetTraffic } from '../../src/app/services/traffic/street/street-traffic';
 
 // Copies of private constants in street-traffic.ts; re-sync when they change there.
-const BUBBLE_SEARCH_RANGE = 230;
+const BUBBLE_SEARCH_RANGE = 290;
 const ADMISSION_NEIGHBORS = 60;
 
 export interface DensityOpts { readonly hour: number; readonly heat: number; readonly wave: number }
 
-interface PopCar { car: unknown; x: number; z: number; path: number; s: number; angle: number; type: VehicleType }
+interface PopCar { car: unknown; x: number; y: number; z: number; path: number; s: number; angle: number; type: VehicleType }
 interface PathLike { kind: string; terminal: boolean; portalBound: boolean; deadBound: boolean; length: number }
 interface Internals {
   population: { cars: PopCar[]; switchable(c: PopCar): boolean };
@@ -24,7 +24,7 @@ interface Internals {
   promote: (c: PopCar, player: Vehicle, ctx?: unknown) => boolean;
   demoteOutside: (bubble: unknown) => void;
   bubble: (player: Vehicle) => unknown;
-  inside: (x: number, z: number, bubble: unknown, margin: number) => boolean;
+  inside: (x: number, z: number, y: number, bubble: unknown, margin: number) => boolean;
   blocksAdmission: (v: Vehicle, c: PopCar, fx: number, fz: number, front: number, rear: number, halfWidth: number) => boolean;
 }
 
@@ -94,7 +94,7 @@ export class DensityProbe {
       const path = t.paths[c.path]!;
       if (path.kind !== 'lane' || path.terminal || path.portalBound) { this.bump('cand:notLane'); continue; }
       if ((c.x - player.pos.x) ** 2 + (c.z - player.pos.y) ** 2 > BUBBLE_SEARCH_RANGE ** 2) { this.bump('cand:tooFar'); continue; }
-      if (!t.inside(c.x, c.z, bubble, 0)) { this.bump('cand:outsideBubble'); continue; }
+      if (!t.inside(c.x, c.z, c.y, bubble, 0)) { this.bump('cand:outsideBubble'); continue; }
       if (t.deps.graphics.inView(c.x, c.z, 0)) { this.bump('cand:inView'); continue; }
       this.bump('cand:eligible');
       eligible++;

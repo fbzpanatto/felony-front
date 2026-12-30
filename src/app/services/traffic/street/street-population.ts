@@ -35,6 +35,8 @@ export const heavyBarred = (path: StreetPath, type: VehicleType): boolean =>
 
 interface Source { readonly path: StreetPath; readonly from: number; readonly to: number }
 
+type OnScreen = (x: number, z: number, y: number) => boolean;
+
 export interface PopulationCar {
   id: number;
   identity?: Identity;
@@ -47,6 +49,7 @@ export interface PopulationCar {
   ringExit: number;
   speed: number;
   x: number;
+  y: number;
   z: number;
   angle: number;
   switchedAt: number;
@@ -68,8 +71,8 @@ export class StreetPopulation {
   private id = 0;
   private remainder = 0;
   private group = 0;
-  private focusX = 0;
-  private focusZ = 0;
+  private readonly focus = { x: 0, z: 0, edgeX: 0, edgeZ: 0 };
+  private onScreen?: OnScreen;
   private nextRefresh = 0;
 
   constructor(private readonly paths: readonly StreetPath[],
@@ -120,12 +123,15 @@ export class StreetPopulation {
     else if (this.pickType) this.populate(fresh, this.pickType);
   }
 
-  seed(pickType: () => VehicleType, x = 0, z = 0): void {
+  /** Ghosts wait around the player and around the edge, the point where the road ahead leaves the screen. */
+  seed(pickType: () => VehicleType, x = 0, z = 0, edgeX = x, edgeZ = z, onScreen?: OnScreen): void {
     if (this.roster) {
-      if (this.seeded && this.time < this.nextRefresh && (x - this.focusX) ** 2 + (z - this.focusZ) ** 2 < 40 ** 2) return;
+      const { focus } = this;
+      if (this.seeded && this.time < this.nextRefresh && (x - focus.x) ** 2 + (z - focus.z) ** 2 < 40 ** 2
+        && (edgeX - focus.edgeX) ** 2 + (edgeZ - focus.edgeZ) ** 2 < 40 ** 2) return;
       this.seeded = true;
-      this.focusX = x;
-      this.focusZ = z;
+      Object.assign(focus, { x, z, edgeX, edgeZ });
+      this.onScreen = onScreen;
       this.nextRefresh = this.time + 5;
       this.fillNearby(this.roster, pickType);
       return;
@@ -139,7 +145,7 @@ export class StreetPopulation {
   private fillNearby(roster: NonNullable<StreetPopulation['roster']>, pickType: () => VehicleType): void {
     const candidates: { d2: number; path: StreetPath; s: number; existing?: PopulationCar }[] = [];
     for (const c of this.cars) {
-      if (!c.car) candidates.push({ d2: this.distanceSquared(c.x, c.z), path: this.paths[c.path]!, s: c.s, existing: c });
+      if (!c.car) candidates.push({ d2: this.distanceSquared(c.x, c.z, c.y), path: this.paths[c.path]!, s: c.s, existing: c });
     }
     for (const { path } of this.sources) {
       const lane = roster.laneKey(path.id);
@@ -153,8 +159,8 @@ export class StreetPopulation {
         if (this.identities.has(lane + ':' + bin)) continue;
         while (seg < path.xs.length - 2 && path.cum[seg + 1]! < s) seg++;
         const offset = s - path.cum[seg]!;
-        const d2 = this.distanceSquared(path.xs[seg]! + offset * path.fx[seg]!, path.zs[seg]! + offset * path.fz[seg]!);
-        candidates.push({ d2, path, s });
+        const d2 = this.distanceSquared(path.xs[seg]! + offset * path.fx[seg]!, path.zs[seg]! + offset * path.fz[seg]!, path.ys[seg]!);
+        if (d2 < Infinity) candidates.push({ d2, path, s });
       }
     }
     candidates.sort((a, b) => a.d2 - b.d2);
@@ -167,8 +173,11 @@ export class StreetPopulation {
     }
   }
 
-  private distanceSquared(x: number, z: number): number {
-    return (x - this.focusX) ** 2 + (z - this.focusZ) ** 2;
+  // No car may appear on screen, so a ghost there only takes the place of a useful one.
+  private distanceSquared(x: number, z: number, y: number): number {
+    if (this.onScreen?.(x, z, y)) return Infinity;
+    const { focus } = this;
+    return Math.min((x - focus.x) ** 2 + (z - focus.z) ** 2, (x - focus.edgeX) ** 2 + (z - focus.edgeZ) ** 2);
   }
 
   private forget(c: PopulationCar): void {
@@ -182,7 +191,7 @@ export class StreetPopulation {
     for (const c of this.cars) {
       if (c.car) continue;
       count++;
-      const d2 = this.distanceSquared(c.x, c.z);
+      const d2 = this.distanceSquared(c.x, c.z, c.y);
       if (d2 > maxDistance) { maxDistance = d2; farthest = c; }
     }
     if (count > MAX_GHOSTS && farthest) this.forget(farthest);
@@ -208,7 +217,7 @@ export class StreetPopulation {
     if (identity) this.identities.add(identity.source);
     const c: PopulationCar = {
       id: this.id++, identity, type, car: null, path: path.id, s,
-      seg: 0, next: -1, ringExit: -1, speed: this.cruise(type, path), x: 0, z: 0, angle: 0, switchedAt: -Infinity,
+      seg: 0, next: -1, ringExit: -1, speed: this.cruise(type, path), x: 0, y: 0, z: 0, angle: 0, switchedAt: -Infinity,
     };
     c.next = this.next(path.id, c);
     this.groups[this.cars.length % GROUPS]!.push(c);
@@ -390,6 +399,7 @@ export class StreetPopulation {
     c.seg = k;
     const u = clamp((c.s - path.cum[k]!) / (path.cum[k + 1]! - path.cum[k]!), 0, 1);
     c.x = lerp(path.xs[k]!, path.xs[k + 1]!, u);
+    c.y = lerp(path.ys[k]!, path.ys[k + 1]!, u);
     c.z = lerp(path.zs[k]!, path.zs[k + 1]!, u);
     c.angle = lerp(path.angle[k]!, path.angle[k + 1]!, u);
   }

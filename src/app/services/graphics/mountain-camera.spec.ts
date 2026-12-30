@@ -87,6 +87,20 @@ describe('Manual drive camera in Capivari', () => {
     }
   });
 
+  it('keeps the last drawn view for spawning while every camera turns', () => {
+    const rig = new TestRig();
+    rig.start();
+    for (const view of [0, 1, 2] as const) {
+      rig.setDriveCamera(view);
+      rig.topRay();
+      rig['spawnViewReady'] = true;
+      rig['rotateCamera'](0.02, 0.01);
+      expect(rig.spawnCamera).toBe(rig.activeCamera);
+    }
+    rig.setDriveCamera(0);
+    expect(rig.spawnCamera).toBeNull();
+  });
+
   it('reveals the sky only past the original tilt range and restores follow mode', () => {
     const rig = new TestRig();
     rig.start();

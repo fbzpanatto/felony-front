@@ -118,6 +118,48 @@ describe('StreetTraffic promotion on a raised road', () => {
     }
   });
 
+  it('keeps cars coming on a climb when the chase camera sees 212 m of road', () => {
+    const path = lane(), cars: Vehicle[] = [], player = new Vehicle('player', 'sedan', 0);
+    Object.assign(path, { length: 4000, xs: Float64Array.of(0, 4000), cum: Float64Array.of(0, 4000), ys: Float64Array.of(0, 400) });
+    player.pos.x = 300;
+    player.angle = Math.PI / 2;
+    player.vel.set(55, 0);
+    // The far plane leans forward with the camera, so a higher road leaves the screen later.
+    const inView = (x: number, _z: number, margin: number, y = player.pos.x * 0.1): boolean => {
+      const ahead = x - player.pos.x;
+      return ahead > -8 - margin && ahead - 0.28 * (y - player.pos.x * 0.1) < 212 + margin;
+    };
+    const traffic = new StreetTraffic({
+      graph: { paths: [path], buckets: new Map(), junctions: [] }, seed: 'city', cars, scene: new THREE.Scene(), inView: () => false,
+      graphics: { spawnCamera: true, inView, sparks: () => undefined }, city: { collideBuildings: () => null }, pool: { recycle: () => undefined },
+      vehicleFactory: { randomTrafficType: () => 'sedan', lampMatTail: null, lampMatBrake: null },
+      sensors: { neighbors: [], fillNeighbors: () => undefined },
+      spawner: {
+        makeCar: (x: number, z: number, _dir: number[], _visible: unknown, angle: number) => {
+          const car = new Vehicle('traffic', 'sedan', 0);
+          car.mesh = new THREE.Group();
+          car.pos.set(x, z);
+          car.angle = angle;
+          car.cruise = 20;
+          expect(inView(x, z, 0, x * 0.1)).toBeFalse();
+          cars.push(car);
+          return car;
+        },
+      },
+    } as unknown as StreetTrafficDeps);
+    setPlaceRoad({ covers: () => true, support: (v: Vehicle) => { v.roadY = v.pos.x * 0.1; }, collide: () => false, groundY: (x: number) => x * 0.1 } as never);
+    const ctx: StreetTrafficContext = {
+      player, time: 0, heat: 0, isActiveVehicle: () => true, forEachVehicle: () => undefined, forEachVehicleInto: () => undefined,
+    };
+    let empty = 0;
+    for (let tick = 0; tick < 1200; tick++) {
+      player.pos.x += 55 / 60;
+      traffic.update(1 / 60, ctx, 24, 20);
+      if (tick > 480 && !cars.some(car => car.pos.x > player.pos.x && car.pos.x < player.pos.x + 212)) empty++;
+    }
+    expect(empty).toBe(0);
+  });
+
   it('puts the promoted car on the road before its first rendered frame', () => {
     const { cars } = promote();
     expect(cars[0]!.roadY).toBe(ROAD_Y);

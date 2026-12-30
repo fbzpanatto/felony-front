@@ -74,6 +74,17 @@ describe('StreetPopulation', () => {
     expect(population.cars).not.toContain(active);
   });
 
+  it('keeps ghosts by the player and past the screen edge, never on screen', () => {
+    const population = new StreetPopulation([path(0, 3, 0, 12000)], { seed: 'city', laneKey: () => '0:0:0' });
+    population.seed(() => 'sedan', 5000, 0);
+    population.seed(() => 'sedan', 5000, 0, 5212, 0, x => x > 5000 && x < 5212);
+    const xs = population.cars.map(c => c.x);
+    expect(xs.some(x => x > 5000 && x < 5212)).toBeFalse();
+    expect(xs.some(x => x >= 5212 && x < 5250)).toBeTrue();
+    expect(xs.some(x => x > 4950 && x <= 5000)).toBeTrue();
+    expect(xs.length).toBe(50);
+  });
+
   it('holds red traffic at the stop line then moves on green', () => {
     spyOn(Math, 'random').and.returnValue(0.5);
     const population = new StreetPopulation([path(0, 3, 0, 45, 'lane', 1), path(1, 3, 45, 15, 'connector', 0)]);

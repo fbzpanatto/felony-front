@@ -20,7 +20,7 @@ import { rideStreetDeck } from '../../game/vehicle-support';
 import { MedianRecovery } from './median-recovery';
 import { TrafficDrivingService } from './traffic-driving.service';
 import { routeProgress } from './street-driver';
-import { onPlaceRoad, placeRoadCollide } from '../../game/place-support';
+import { placeRoadCollide } from '../../game/place-support';
 import { stepImpactSlide, stepSpin } from '../../../models/vehicle-impact';
 import { nearestDir, removeCarAt } from '../grid-dir';
 export { YIELD_SIDE } from '../police-yield';
@@ -96,10 +96,8 @@ const ORBIT_RESERVE_RADIUS = 55;
 const ORBIT_RESERVE_SLOTS = 2;
 const SWITCH_INTERVAL = 0.1;
 const POPULATION_RADIUS = 1;
-const BUBBLE_SEARCH_RANGE = 230;
-const PLACE_LEAD_FROM_MPS = 20;
-const PLACE_LEAD_PER_MPS = 8;
-const PLACE_LEAD_MAX = 80;
+const BUBBLE_SEARCH_RANGE = 290;
+const VIEW_EDGE_STEP = 20;
 const APPROACH_HALF_WIDTH = 32;
 const EXIT_MARGIN = 6;
 const INITIAL_FILL_RANGE = 90;
@@ -297,7 +295,7 @@ export class StreetTraffic {
     const carBudget = Math.min(budget, CONFIG.MAX_TRAFFIC);
     const viewReady = !!graphics.spawnCamera;
     this.syncGraph(player);
-    this.seedAhead(player);
+    if (viewReady) this.seedAhead(player);
     this.index();
     for (let i = cars.length - 1; i >= 0; i--) {
       const t = cars[i]!;
@@ -338,12 +336,12 @@ export class StreetTraffic {
     }
   }
 
-  // The ghost cap keeps the nearest to this point: centred on a fast player they end short of the camera edge.
   private seedAhead(player: Vehicle): void {
-    const speed = Math.hypot(player.vel.x, player.vel.y);
-    const fast = speed > PLACE_LEAD_FROM_MPS && onPlaceRoad(player.pos.x, player.pos.y);
-    const lead = fast ? Math.min(PLACE_LEAD_MAX, (speed - PLACE_LEAD_FROM_MPS) * PLACE_LEAD_PER_MPS) / speed : 0;
-    this.population.seed(this.pickType, player.pos.x + player.vel.x * lead, player.pos.y + player.vel.y * lead);
+    const { graphics } = this.deps;
+    const { x, z, fx, fz } = this.bubble(player);
+    let edge = 0;
+    while (edge < BUBBLE_SEARCH_RANGE && graphics.inView(x + fx * (edge + VIEW_EDGE_STEP), z + fz * (edge + VIEW_EDGE_STEP), 0)) edge += VIEW_EDGE_STEP;
+    this.population.seed(this.pickType, x, z, x + fx * edge, z + fz * edge, (px, pz, py) => graphics.inView(px, pz, 0, py));
   }
 
   private syncGraph(player: Vehicle): void {
@@ -1054,10 +1052,10 @@ export class StreetTraffic {
       && Math.abs(dz * bubble.fx - dx * bubble.fz) <= APPROACH_HALF_WIDTH + margin;
   }
 
-  private inside(x: number, z: number, bubble: TrafficBubble, margin: number): boolean {
+  private inside(x: number, z: number, y: number, bubble: TrafficBubble, margin: number): boolean {
     const dx = x - bubble.x, dz = z - bubble.z;
     return dx * dx + dz * dz <= (MIN_APPROACH + margin) ** 2
-      || this.inApproach(x, z, bubble, margin) || this.deps.graphics.inView(x, z, CAMERA_MARGIN + margin);
+      || this.inApproach(x, z, bubble, margin) || this.deps.graphics.inView(x, z, CAMERA_MARGIN + margin, y);
   }
 
   private demoteOutside(bubble: TrafficBubble): number {
@@ -1070,7 +1068,7 @@ export class StreetTraffic {
       if (!c || !this.population.switchable(c) || !t.alive || t.keep) continue;
       const path = this.paths[state.path]!;
       if (path.kind !== 'lane' || state.claimed >= 0 || state.held >= 0 || t.fireTimer > 0) continue;
-      if (this.inside(t.pos.x, t.pos.y, bubble, EXIT_MARGIN)) continue;
+      if (this.inside(t.pos.x, t.pos.y, t.roadY, bubble, EXIT_MARGIN)) continue;
       if ((t.pos.x - bubble.x) ** 2 + (t.pos.y - bubble.z) ** 2 <= (ORBIT_RESERVE_RADIUS + EXIT_MARGIN) ** 2) {
         reserve--;
         continue;
@@ -1112,14 +1110,14 @@ export class StreetTraffic {
       }
       if (waitingForCamera) {
         if (!visible(c.x, c.z) && d2 > INITIAL_FILL_RANGE ** 2) continue;
-      } else if (!this.inside(c.x, c.z, bubble, 0)) {
+      } else if (!this.inside(c.x, c.z, c.y, bubble, 0)) {
         if (reserve > 0 && c.type !== 'semi' && d2 < warmDistance) {
           warm = c;
           warmDistance = d2;
         }
         continue;
       }
-      if (!initial && graphics.inView(c.x, c.z, 0)) continue;
+      if (!initial && graphics.inView(c.x, c.z, 0, c.y)) continue;
       candidates.push(c);
     }
     const distance = (c: PopulationCar): number => (c.x - player.pos.x) ** 2 + (c.z - player.pos.y) ** 2;
@@ -1129,7 +1127,7 @@ export class StreetTraffic {
       const dx = c.x - player.pos.x, dz = c.z - player.pos.y;
       const vx = lane.fx[c.seg]! * c.speed - player.vel.x;
       const vz = lane.fz[c.seg]! * c.speed - player.vel.y;
-      if (graphics.inView(c.x + vx, c.z + vz, 3)) return -1;
+      if (graphics.inView(c.x + vx, c.z + vz, 3, c.y)) return -1;
       if (dx * vx + dz * vz < 0) return 0;
       return this.inApproach(c.x, c.z, bubble, 0) ? 1 : 2;
     };
@@ -1155,9 +1153,9 @@ export class StreetTraffic {
     const fx = Math.sin(c.angle), fz = Math.cos(c.angle);
     const halfWidth = spec.wid * 0.5;
     const tr = c.type === 'semi' ? trailerCenter(c.x, c.z, c.angle) : null;
-    const lift = placePath(path) ? spec.hgt + Math.abs(path.ys[c.seg]! - player.roadY) : 0;
-    const visible = (x: number, z: number): boolean => !!ctx && graphics.inView(x, z, Math.hypot(SEMI_TRAILER_LEN * 0.5, halfWidth) + lift);
-    if (ctx && (graphics.inView(c.x, c.z, Math.hypot(front, halfWidth) + lift) || tr && visible(tr.x, tr.z))) return false;
+    const lift = placePath(path) ? spec.hgt : 0;
+    const visible = (x: number, z: number): boolean => !!ctx && graphics.inView(x, z, Math.hypot(SEMI_TRAILER_LEN * 0.5, halfWidth) + lift, c.y);
+    if (ctx && (graphics.inView(c.x, c.z, Math.hypot(front, halfWidth) + lift, c.y) || tr && visible(tr.x, tr.z))) return false;
     if (Math.hypot(c.x - player.pos.x, c.z - player.pos.y) < CONFIG.TRAFFIC_SPAWN_CLEAR + rear + player.halfLen) return false;
     const blocks = (v: Vehicle): boolean => this.blocksAdmission(v, c, fx, fz, front, rear, halfWidth);
     if (cars.some(blocks) || blocks(player)) return false;

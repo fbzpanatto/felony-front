@@ -284,6 +284,7 @@ export abstract class CameraRig {
     this.spawnViewReady = false;
   }
 
+  // Turning keeps the last drawn view valid for spawning: clearing it here empties the road while the camera moves.
   rotateCamera(yaw: number, pitch = 0): void {
     if (this.activeCamera === this.camHood) this.camHood?.orbit(yaw, pitch);
     else if (this.activeCamera !== this.camThirdPerson && this.mountainYaw !== undefined) {
@@ -292,7 +293,6 @@ export abstract class CameraRig {
       this.mountainPitch = clamp(this.mountainPitch + pitch, -0.90, 0.72);
     } else if (this.activeCamera === this.camIso) this.isoYaw += yaw;
     else this.camThirdPerson?.orbit(yaw, pitch);
-    this.spawnViewReady = false;
   }
 
   setPursuitFraming(heat01: number, threat: THREE.Vector2 | null): void {
