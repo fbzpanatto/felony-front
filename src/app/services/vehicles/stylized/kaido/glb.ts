@@ -1789,6 +1789,24 @@ function dressWheels(rig: LiveRig, t: GlbTemplate): void {
   }
 }
 
+// The fork steers and rides the bumps with its wheel but never spins, so it undoes the spin before every draw.
+function hangForks(rig: LiveRig): void {
+  const fork = rig.skin!.getObjectByName('wheel_fork');
+  if (!(fork instanceof THREE.Mesh)) return;
+  fork.removeFromParent();
+  for (const { mesh: wheel } of rig.kitWheels) {
+    const own = fork.clone();
+    own.position.set(0, 0, 0);
+    own.scale.copy(rig.skin!.scale).divide(wheel.scale);
+    own.castShadow = false;
+    own.updateMatrix = () => {
+      own.rotation.x = -wheel.rotation.x;
+      THREE.Object3D.prototype.updateMatrix.call(own);
+    };
+    wheel.add(own);
+  }
+}
+
 function dressSirens(rig: LiveRig, t: GlbTemplate): void {
   if (!t.sirens) return;
   for (const { mesh, color } of rig.sirens) mesh.geometry = placed(`${t.scene.uuid}:siren-${color}`, t.sirens[color], rig.skin!, rootSpace(rig.root, mesh));
@@ -1796,6 +1814,7 @@ function dressSirens(rig: LiveRig, t: GlbTemplate): void {
 
 function dress(rig: LiveRig, t: GlbTemplate): void {
   dressWheels(rig, t);
+  hangForks(rig);
   dressSirens(rig, t);
   if (t.texLamps) {
     const lamp = (role: LampRole): THREE.Mesh | undefined => rig.lamps.find(l => l.role === role)?.mesh;

@@ -52,7 +52,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   const terrain = track === 'rastro' ? switchbackTerrain(route) : route;
   mesh.userData[STATIC_SHADOW] = true;
   if (route.stage) buildJumpBanks(route);
-  const wind = route.stage ? windFarm(route) : serraLeaves(track, terrain);
+  const leaves = route.stage ? undefined : serraLeaves(track, terrain), wind = route.stage ? windFarm(route) : leaves;
   const props = roadsideProps(track, route);
   const tiles = new Map<string, THREE.Group>();
   const chunks = roadChunks(route, (x, z) => Math.floor(x / TILE) + ',' + Math.floor(z / TILE));
@@ -214,6 +214,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   const openWorld: THREE.Object3D[] = [];
   mesh.addEventListener('added', () => {
     dressPlace(track === 'haruna' || track === 'rastro' ? track : 'campos');
+    leaves?.dress(true);
     // The town waits about 48 km away, still within reach of the high cameras.
     for (const root of mesh.parent?.children ?? []) {
       if (root === mesh || !root.visible || !root.userData[STATIC_SHADOW]) continue;
@@ -224,6 +225,7 @@ function build(track: DriftTrack, direction: SerraDirection, short: boolean, mat
   mesh.addEventListener('removed', () => {
     cancel();
     dressPlace('campos');
+    leaves?.dress(false);
     for (const root of openWorld.splice(0)) root.visible = true;
   });
 

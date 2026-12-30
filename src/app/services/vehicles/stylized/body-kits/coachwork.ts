@@ -26,6 +26,7 @@ export function exhaust(p: Shell, x: number, y: number, z: number, r: number, me
   p.trim.disc(graphite,[x,y,z+211],r+4,-192);
   p.trim.disc(metal,[x,y,z+19],r,-23);
   p.trim.disc(recess,[x,y,z-4],r-8,-3);
+  p.exhaust.tips.push([x/1000,y/1000,(z-7)/1000,r/1000]);
 }
 
 export function scoop(p: Shell, x: number, y: number, z: number, width: number, h: number, length: number, dark=false): void {

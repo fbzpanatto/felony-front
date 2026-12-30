@@ -39,6 +39,8 @@ export const VEHICLE_SPECS: Readonly<Record<VehicleType, VehicleSpec>> = {
   chevette:    { maxSpeed: 38, accel: 3.45, mass: 0.92, hp: 80, len: 4.60, wid: 2.15, hgt: 1.50, cls: 'car', drivetrain: 'rwd', brake: 6.65, grip: 8.2, steerRate: 4.6, steerMax: 0.57, driftGrip: 1.8, offroadMult: 1.2, maxLateralG: 0.74, powerOversteer: 0.10 },
   gol:         { maxSpeed: 39, accel: 4.12, mass: 0.96, hp: 105, len: 4.08, wid: 1.96, hgt: 1.43, cls: 'car', drivetrain: 'fwd', brake: 7.35, grip: 8.7, steerRate: 4.6, steerMax: 0.55, driftGrip: 1.9, offroadMult: 1.2, maxLateralG: 0.79 },
   escort:      { maxSpeed: 47, accel: 6.29, mass: 1.373, hp: 125, len: 4.70, wid: 2.08, hgt: 1.47, cls: 'car', drivetrain: 'awd', brake: 8.33, grip: 12.5, steerRate: 5.2, steerMax: 0.58, driftGrip: 2.6, offroadMult: 0.75, maxLateralG: 1.20 },
+  deora:       { maxSpeed: 62, accel: 9.5, mass: 1.55, hp: 130, len: 5.00, wid: 2.08, hgt: 1.57, cls: 'car', drivetrain: 'rwd', brake: 10.4, grip: 11.8, steerRate: 5.3, steerMax: 0.58, driftGrip: 2.1, offroadMult: 1.3, maxLateralG: 1.05, powerOversteer: 0.22 },
+  mach6:       { maxSpeed: 64, accel: 10.2, mass: 0.98, hp: 110, len: 5.00, wid: 2.21, hgt: 1.26, cls: 'car', drivetrain: 'awd', brake: 10.8, grip: 13.0, steerRate: 6.0, steerMax: 0.60, driftGrip: 2.2, offroadMult: 1.6, maxLateralG: 1.15, powerOversteer: 0.20 },
 };
 
 export const STREET_CONFIG = {

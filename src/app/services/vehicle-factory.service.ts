@@ -15,6 +15,7 @@ import {
   PrewarmTarget, buildPrewarmTargets, colorFor, randomTrafficType, variantFor,
 } from './vehicles/factory/vehicle-mix';
 import { wheelSlotsFor } from './vehicles/factory/wheels';
+import { mountExhaust } from './vehicles/exhaust-pipes';
 import { attachDecals } from './vehicles/factory/decals';
 import { attachBeam, attachBlinkers, attachRigSirenGlow, attachSiren } from './vehicles/factory/lights';
 import { disposeAllStylizedRigAssets, getStylizedRigModule } from './vehicles/stylized/registry';
@@ -179,6 +180,7 @@ export class VehicleFactoryService implements OnDestroy {
 
     v.mesh = new THREE.Group();
     v.body = rig.root;
+    mountExhaust(v.type, v.body);
     v.wheels = refs.wheels;
     v.frontWheelPivots = refs.frontWheelPivots;
     v.headLamp = refs.headLamp;

@@ -48,9 +48,10 @@
 !/public/draco/draco_wasm_wrapper.js
 !/public/pvae/
 /public/pvae/*
-!/public/pvae/charger-dsp.js
 !/public/pvae/charger-engine.js
 !/public/pvae/vehicle-audio.js
+!/public/pvae/pipe-engine-*.js
+!/public/pvae/tyre-squeal*.js
 
 .claude/*
 !.claude/skills/

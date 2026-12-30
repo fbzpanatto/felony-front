@@ -52,6 +52,8 @@ export class GamepadInput {
   /** Analog pedals and wheel, undefined while the keyboard is the device in use. */
   drive?: PadDrive;
   readonly move = { x: 0, y: 0 };
+  /** The right stick outside of the drive, for the photo mode. */
+  readonly sight = { x: 0, y: 0 };
   active = false;
   /** Takes the next button press for a remap instead of playing it. */
   capture?: (button: number, kind: PadKind) => void;
@@ -115,7 +117,10 @@ export class GamepadInput {
     if (mode === 'play') {
       const look = stick(pad.axes[2] ?? 0, pad.axes[3] ?? 0);
       if (!stickPedals && (look.x || look.y)) port.look(look.x * LOOK_YAW * dt, look.y * LOOK_PITCH * dt);
-    } else this.menuMove(pad, left, driving, dt, port);
+    } else {
+      Object.assign(this.sight, stick(pad.axes[2] ?? 0, pad.axes[3] ?? 0));
+      this.menuMove(pad, left, driving, dt, port);
+    }
 
     pad.buttons.forEach(({ pressed }, i) => {
       if (pressed === !!this.pressed[i]) return;
@@ -181,7 +186,7 @@ export class GamepadInput {
 
   private rest(): void {
     this.drive = undefined;
-    this.move.x = this.move.y = 0;
+    this.move.x = this.move.y = this.sight.x = this.sight.y = 0;
     this.moving = false;
   }
 }

@@ -23,7 +23,7 @@ export function makeNoise(ctx: AudioContext | null): AudioBuffer {
   return buf;
 }
 
-export function loopedNoise(ctx: AudioContext, buffer: AudioBuffer, type: BiquadFilterType, freq: number, out: AudioNode, q?: number) {
+export function loopedNoise(ctx: BaseAudioContext, buffer: AudioBuffer, type: BiquadFilterType, freq: number, out: AudioNode, q?: number) {
   const src = ctx.createBufferSource();
   src.buffer = buffer; src.loop = true;
   const filter = ctx.createBiquadFilter();

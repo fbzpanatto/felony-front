@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RIM_FINISH, TIRE_FINISH } from '../finish';
 import { mapNeutralMetal, mapTireProfile, TIRE_COLOR, TIRE_TEXTURE } from './tire-texture';
 
-export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo' | 'rally' | 'ventedFive' | 'chevette';
+export type RimStyle = 'mesh' | 'five' | 'solidFive' | 'thinStar' | 'ten' | 'eight' | 'three' | 'hubcap' | 'steel' | 'bolo' | 'rally' | 'ventedFive' | 'chevette' | 'drilled';
 
 // Unit wheel for a kit wheel mesh scaled (w, r, r): radius 1 in YZ, width 1 along X, spun by rotation.x.
 // Rim radius over tire radius: 0.66 is a real 18" on the game's tire; above ~0.8 the sidewall vanishes.
@@ -20,6 +20,8 @@ export const WHEEL_MATERIALS = [
 ];
 
 const cache = new Map<string, THREE.BufferGeometry>();
+/** Styles whose spokes repeat other than five times. */
+const SPOKES: Partial<Record<RimStyle, number>> = { ten: 10, eight: 8, three: 3 };
 
 export const BOLO_WHEEL_MATERIALS = [
   new THREE.MeshStandardMaterial({ color: 0x1c1d20, map: TIRE_TEXTURE, ...TIRE_FINISH }),
@@ -87,6 +89,29 @@ function boloWheel(ri: number, side: number): THREE.BufferGeometry {
   const groups = [[tire(ri), backing, barrel], trim, face];
   const wheel = mergeGeometries(groups.map(parts => mergeGeometries(parts)!.toNonIndexed()), true)!;
   return side < 0 ? wheel.rotateY(Math.PI) : wheel;
+}
+
+// Deep copper dish with six holes, the same from both sides: this wheel stands clear of the body.
+function drilledWheel(ri: number): THREE.BufferGeometry {
+  const plate = new THREE.Shape();
+  plate.absarc(0, 0, ri * 0.78, 0, Math.PI * 2, false);
+  const hole = ri * 0.154;
+  const centres = Array.from({ length: 6 }, (_, i) => new THREE.Vector2(0, ri * 0.606).rotateAround(new THREE.Vector2(), i * Math.PI / 3));
+  for (const { x, y } of centres) {
+    const outline = new THREE.Path().absarc(x, y, hole, 0, Math.PI * 2, true);
+    plate.holes.push(new THREE.Path(outline.getPoints(14)));
+  }
+  const face = new THREE.ShapeGeometry(plate, 24).rotateY(Math.PI / 2).translate(0.17, 0, 0);
+  const dish = new THREE.LatheGeometry(
+    [[0.78, 0.17], [0.811, 0.264], [0.839, 0.318], [0.894, 0.432], [0.927, 0.49], [1, 0.47]].map(([r, x]) => new THREE.Vector2(r * ri, x)), RIM_SEGMENTS,
+  ).rotateZ(-Math.PI / 2);
+  const side = mergeGeometries([face.toNonIndexed(), dish.toNonIndexed()])!;
+  const bores = centres.map(({ x, y }) => tube(hole, -0.17, 0.17, 14).translate(0, y, -x).toNonIndexed());
+  return mergeGeometries([
+    tire(ri).toNonIndexed(),
+    mergeGeometries([side, side.clone().rotateY(Math.PI), ...bores])!,
+    tube(ri * 0.99, -0.45, 0.45).toNonIndexed(),
+  ], true)!;
 }
 
 function rallyWheel(ri: number, side: number): THREE.BufferGeometry {
@@ -168,9 +193,10 @@ export function proceduralWheel(style: RimStyle, side: number, widthScale: numbe
   const key = `${style}:${side}:${widthScale.toFixed(4)}:${ri}:${lipColor}`;
   let geo = cache.get(key);
   if (geo) return geo;
-  if (style === 'chevette' || style === 'ventedFive' || style === 'hubcap' || style === 'bolo' || style === 'rally') {
-    const build = { chevette: chevetteWheel, ventedFive: ventedFiveWheel, bolo: boloWheel, hubcap: hubcapWheel, rally: rallyWheel }[style];
+  if (style === 'chevette' || style === 'ventedFive' || style === 'hubcap' || style === 'bolo' || style === 'rally' || style === 'drilled') {
+    const build = { chevette: chevetteWheel, ventedFive: ventedFiveWheel, bolo: boloWheel, hubcap: hubcapWheel, rally: rallyWheel, drilled: drilledWheel }[style];
     geo = build(ri, side).scale(widthScale, 1, 1);
+    geo.userData = { ...geo.userData, rim: ri };
     cache.set(key, geo);
     return geo;
   }
@@ -185,6 +211,7 @@ export function proceduralWheel(style: RimStyle, side: number, widthScale: numbe
   const dark = mergeGeometries([...(side ? [disc(0, ri, side * 0.12, side)] : []),
     ...(style === 'steel' ? [disc(0, ri * 0.32, side * 0.42, side)] : []), tube(ri * 0.96, -0.4, 0.4)].map(g => g.toNonIndexed()))!;
   geo = mergeGeometries([tire(ri).toNonIndexed(), rim, dark], true)!.scale(widthScale, 1, 1);
+  geo.userData = { rim: ri, spokes: SPOKES[style] ?? 5 };
   if (lipColor !== undefined) {
     const colors = new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 3).fill(1), 3);
     const tint = new THREE.Color(lipColor);

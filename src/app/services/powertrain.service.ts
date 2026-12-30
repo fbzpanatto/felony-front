@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
 import type { VirtualTransmission } from './audio/virtual-transmission';
 
 /** The same readings for the dials inside the car, which the camera moves without Angular. */
@@ -19,6 +19,12 @@ export class PowertrainService {
   readonly gear = this.currentGear.asReadonly();
   readonly rpm = this.currentRpm.asReadonly();
   readonly redline = this.limit.asReadonly();
+  /** Lamp of the handbrake: 0 off, 1 pulled, 2 pulled while the driver asks a stopped car to go. */
+  readonly handbrake = signal(0);
+  /** Life of the engine from 0 to 1, or undefined where it does not wear. */
+  readonly life = signal<number | undefined>(undefined);
+  /** The wheels are turning the engine past its redline. */
+  readonly overrun = computed(() => this.life() !== undefined && this.currentRpm() > this.limit() * 1.02);
 
   show(transmission?: VirtualTransmission): void {
     const gear = transmission?.gear ?? null;

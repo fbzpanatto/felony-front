@@ -23,5 +23,7 @@ html.gamepad :focus {
 body:has(app-mouse-zones .wheel) {
   app-drift-meter { bottom: 112px; }
   .pressed-keys { bottom: 34px; left: calc(50% - 130px); }
-  app-challenges app-dev-menu { left: calc(50% - 170px); }
 }
+/* The photo mode shows the scene and its own panel, whatever else is on the page. */
+html.photographing body * { visibility: hidden !important; }
+html.photographing :is(app-root > canvas, app-photo-mode, app-photo-mode *) { visibility: visible !important; }

@@ -1,4 +1,5 @@
 import { CONFIG } from '../../models/constants';
+import { WRECK } from '../../models/engine-wear';
 import { Vehicle } from '../../models/vehicle';
 import type { VehicleSpec, VehicleType } from '../../models/types';
 import { DriveControls } from '../game/drive-controls';
@@ -122,6 +123,7 @@ export class DriftRun {
     const flight = this.flight;
     this.tyres.step(this, dt, this.gravelScale);
     controls.engage(dt, car);
+    if (controls.powertrain.broken > WRECK) this.attempt.abort('O motor quebrou.');
     const distance = car.step(dt, flight.controls(controls.input), true, flight.airborne ? 0 : this.contact?.grade ?? car.roadGrade, this.adapter);
     const x = car.vel.x, z = car.vel.y;
     this.impact = route.collide(car, oldX, oldZ, oldAngle);

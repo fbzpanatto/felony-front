@@ -160,10 +160,13 @@
 } @else if (game.screen() === 'result') {
   <main class="overlay"><section class="panel result" aria-live="polite">
     <small>Interlagos · {{ game.vehicleEntry().name }}</small>
-    <h1>Carro destruído</h1>
+    <h1>{{ game.failure() }}</h1>
     <h2>Melhor volta {{ game.bestMs() === null ? '—' : time(game.bestMs()!) }}</h2>
     @if (game.ranking.message()) { <p>{{ game.ranking.message() }}</p> }
     <button #primary class="primary" (click)="game.start()">Tentar de novo</button>
     <button (click)="game.open()">Escolher veículo</button>
   </section></main>
+}
+@if (!game.racing()) {
+  <app-dev-menu [drivingOnly]="true" (mousedown)="$event.preventDefault()" />
 }

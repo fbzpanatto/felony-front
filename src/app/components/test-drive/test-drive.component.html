@@ -36,6 +36,13 @@
           </select>
         </label>
       }
+      @if ((loop.testDrive()?.vehicle ?? settings.vehicle) === 'bavarian') {
+        <label>Som do motor
+          <select name="sound" [ngModel]="bavarianSound()" (ngModelChange)="bavarianSound.set($event)">
+            @for (sound of bavarianSounds; track sound.id) { <option [ngValue]="sound.id">{{ sound.name }}</option> }
+          </select>
+        </label>
+      }
       <label>{{ loop.testDrive() ? 'Destino do teleporte' : 'Ponto de partida' }}
         <select name="destination" [(ngModel)]="settings.destination">
           @for (spot of destinations; track spot.id) { <option [value]="spot.id">{{ spot.label }}</option> }

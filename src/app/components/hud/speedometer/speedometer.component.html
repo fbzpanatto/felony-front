@@ -35,6 +35,18 @@
     </div>
   </div>
   <div class="alerts">
+    @if (gear() !== 'PÉ' && engine.life() === 0) { <span class="health-alert visible">MOTOR QUEBRADO</span> }
+    @if (gear() === 'PÉ' ? 0 : engine.life(); as life) {
+      <div class="engine-life" [class.overrun]="engine.overrun()" [class.critical]="life < .5">
+        <div class="meter-caption"><span>{{ engine.overrun() ? 'GIRO ALTO DEMAIS' : 'MOTOR' }}</span><b>{{ 100 * life | number:'1.0-0' }}%</b></div>
+        <div class="meter-track" role="meter" aria-label="Vida do motor" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="100 * life | number:'1.0-0'"><i [style.width.%]="100 * life"></i></div>
+      </div>
+    }
+    @if (engine.handbrake() && gear() !== 'PÉ') {
+      <svg class="handbrake" [class.refusing]="engine.handbrake() === 2" viewBox="-22 -15 44 30" role="img" aria-label="Freio de mão puxado">
+        <circle r="9"/><path d="M-12.5 -10 Q-19 0 -12.5 10 M12.5 -10 Q19 0 12.5 10"/><path d="M-2.4 5.2 V-4.8 H.8 A2.9 2.9 0 0 1 .8 1 H-2.4"/>
+      </svg>
+    }
     <span id="hud-limiter" [class.visible]="limiter()">LIMITADOR</span>
     <span class="health-alert" [class.visible]="critical()">INTEGRIDADE CRÍTICA</span>
     @if (wheelInSight() ? undefined : wheel.preference(); as mouse) {

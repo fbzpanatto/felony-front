@@ -3,13 +3,14 @@ import { Vehicle } from '../../models/vehicle';
 import { VehicleContact } from './vehicle-contact';
 import { TrafficShadows } from './traffic-shadows';
 import { PlayerMarker } from './player-marker';
+import { ThirdPersonCamera } from './third-person-camera';
 import { GraphicsService } from '../graphics.service';
 import { GameStateService } from '../game-state.service';
 
 describe('Driving view', () => {
   it('hides the third-person marker by default and keeps other views independent', () => {
     const scene = new T.Scene(), gameState = new GameStateService();
-    const third = new T.PerspectiveCamera();
+    const third = new ThirdPersonCamera(16 / 9);
     const graphics = Object.assign(Object.create(GraphicsService.prototype), {
       gameState, scene, playerMarker: new PlayerMarker(), camThirdPerson: third,
       activeCamera: third, camD: 27, userZoomMult: 1,

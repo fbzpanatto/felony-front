@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tireSmoke } from '../game/dev-trials';
 import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
 import { headlessSuspension } from '../suspension-physics';
@@ -84,7 +85,10 @@ describe('drift marks', () => {
 });
 
 describe('Vehicle effects on slopes', () => {
+  afterEach(() => tireSmoke.set(true));
+
   it('emits flames and tire smoke from the wheel surface independently of the global effect height', () => {
+    tireSmoke.set(false);
     const scene = new THREE.Scene();
     const fx = new ParticleFx({ scene: () => scene, geo: { spark: new THREE.BoxGeometry() }, mat: {} });
     fx.init();

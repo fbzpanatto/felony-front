@@ -1,3 +1,4 @@
+import { engineWear } from '../models/engine-wear';
 import { CONFIG, VEHICLE_SPECS } from '../models/constants';
 import type { VehicleType } from '../models/types';
 import { Vehicle } from '../models/vehicle';
@@ -106,6 +107,10 @@ describe('Engine braking', () => {
 });
 
 describe('Manual gearbox', () => {
+  const before = engineWear.on;
+  beforeEach(() => engineWear.on = false);
+  afterEach(() => engineWear.on = before);
+
   it('moves one gear per lever pull and refuses a downshift past the redline', () => {
     const car = rolling('bavarian', 20);
     const powertrain = manual(car, 3);
@@ -149,7 +154,7 @@ describe('Manual gearbox', () => {
     const angles = [2, 3, 4, 5].map(gear => {
       const car = rolling('bavarian', 25);
       const powertrain = manual(car, gear);
-      for (let i = 0; i < 360; i++) {
+      for (let i = 0; i < 600; i++) {
         const input = hold(powertrain, car, { throttle: 1, steer: i < 30 ? 1 : 0.35, handbrake: i < 20 });
         car.step(dt, input, true, 0);
       }

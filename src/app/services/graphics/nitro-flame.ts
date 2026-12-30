@@ -71,6 +71,8 @@ function flameMaterial(core: number, mid: number, tip: number): THREE.ShaderMate
   });
 }
 
+const AHEAD = new THREE.Vector3(0, 0, 1);
+
 export class NitroFlame {
   private readonly group = new THREE.Group();
   private readonly outer: THREE.Mesh;
@@ -95,10 +97,13 @@ export class NitroFlame {
     this.group.visible = false;
   }
 
-  fire(anchor: THREE.Object3D, x: number, y: number, z: number): void {
+  /** @param aim unit vector in the frame of `anchor`. Straight back when left out. */
+  fire(anchor: THREE.Object3D, x: number, y: number, z: number, aim?: THREE.Vector3, size = 1): void {
     if (this.group.parent !== anchor) anchor.add(this.group);
     this.group.position.set(x, y, z);
-    this.group.rotation.set(0, Math.PI, 0);
+    if (aim) this.group.quaternion.setFromUnitVectors(AHEAD, aim);
+    else this.group.rotation.set(0, Math.PI, 0);
+    this.group.scale.set(size, size, Math.min(1, 0.5 + 0.7 * size));
     this.hold = 0.1;
   }
 

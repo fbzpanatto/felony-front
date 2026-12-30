@@ -2,12 +2,12 @@ import { PostProcessingService } from '../../services/post-processing.service';
 import { ORIGINAL, REFINED, type PixelArtSettings } from '../../services/graphics/pixel-art-settings';
 import { atmosphereSettings, ORIGINAL_ATMOSPHERE, REFINED_ATMOSPHERE, type AtmosphereSettings } from '../../services/graphics/atmosphere-settings';
 import { setShadowMode, shadowMode, type ShadowTrial } from '../../services/graphics/sun-trial';
-import { driftFeel, setDriftFeel } from '../../services/game/drift-feel-trial';
-import { richSparks, wheelInSight } from '../../services/game/dev-trials';
+import { bavarianSound, bavarianSounds, devPanelOpen, leafSpots, realHeadlights, realNitro, realRears, realTyres, richSparks, tailTrails, tireSmoke, wheelInSight } from '../../services/game/dev-trials';
 import { DevPoliceComponent } from './dev-police.component';
+import { DevSpeedComponent } from './dev-speed.component';
 import { TownTeleportService } from '../../services/places/campos-town/town-teleport.service';
 import { SAO_PAULO_SPOTS, type SaoPauloSpot } from '../../services/places/sao-paulo/sao-paulo-spots';
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, input, signal } from '@angular/core';
 import { PoliceService } from '../../services/police.service';
 import { TrafficService } from '../../services/traffic.service';
 import { GameLoopService } from '../../services/game-loop.service';
@@ -25,7 +25,7 @@ import { repaintRig } from '../../services/vehicles/stylized/kaido/glb';
 @Component({
   selector: 'app-dev-menu',
   standalone: true,
-  imports: [DevPoliceComponent],
+  imports: [DevPoliceComponent, DevSpeedComponent],
   templateUrl: './dev-menu.component.html',
   styleUrls: ['./dev-menu.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -38,12 +38,15 @@ export class DevMenuComponent implements OnDestroy {
   readonly police = inject(PoliceService);
   readonly campos = inject(TownTeleportService);
   public readonly open = signal(false);
+  private readonly freeMouse = effect(() => devPanelOpen.set(this.open()), { allowSignalWrites: true });
   readonly showPolice = signal(false);
 
   /** A rally stage has no city, traffic or map: only the driving is left to try. */
   readonly drivingOnly = input(false);
-  readonly tabs = ['Luz', 'Trânsito', 'Mapa', 'Pintura', 'Drift'] as const;
-  readonly tab = signal<typeof this.tabs[number]>('Luz');
+  private readonly allTabs = ['Luz', 'Trânsito', 'Mapa', 'Pintura', 'Direção', 'Velocidade'] as const;
+  readonly tabs = computed(() => this.drivingOnly() ? this.allTabs.slice(-2) : this.allTabs);
+  readonly tab = signal<typeof this.allTabs[number]>('Luz');
+  readonly shown = computed(() => this.tabs().includes(this.tab()) ? this.tab() : 'Direção');
   readonly left = signal(false);
   private readonly post = inject(PostProcessingService);
   readonly visualStyle = this.post.visualStyle;
@@ -91,20 +94,19 @@ export class DevMenuComponent implements OnDestroy {
 
   readonly shadowMode = shadowMode;
   readonly setShadowMode = setShadowMode;
-  readonly driftFeel = driftFeel;
-  readonly setDriftFeel = setDriftFeel;
-  readonly driftFeels = [
-    { id: 'now', name: 'Antigo', detail: 'O drift do jogo até o Pêndulo firme entrar' },
-    { id: 'pendulum', name: 'Pêndulo', detail: 'Carro pesado, entra devagar e joga o peso na troca de lado' },
-    { id: 'swift', name: 'Pêndulo rápido', detail: 'O mesmo traçado, ganhando velocidade e com mais pneu' },
-    { id: 'weighty', name: 'Pêndulo firme · no jogo', detail: 'O rápido sem tranco: trocar de lado leva tempo e custa velocidade' },
-    { id: 'rally', name: 'Rali', detail: 'No cascalho, frear, jogar o carro ou acelerar solta a traseira; no asfalto, igual ao firme' },
-    { id: 'swing', name: 'Pêndulo solto', detail: 'O firme com a traseira viva: na troca de lado ela sai tanto quanto a frente' },
-  ] as const;
   readonly trials = [
     { on: wheelInSight, name: 'Mouse e volante à vista', detail: 'No mouse como volante, o ponteiro fica na tela e o volante vai para baixo, no centro' },
     { on: richSparks, name: 'Faíscas no guard rail', detail: 'Raspar na mureta solta um rastro de faíscas' },
+    { on: realTyres, name: 'Som realista do pneu', detail: 'No drift, cada pneu canta por si. Desligado, volta o chiado antigo' },
+    { on: tailTrails, name: 'Rastro das lanternas', detail: 'A luz vermelha fica no caminho do carro e aumenta conforme escurece. Desligado, volta o feixe reto' },
+    { on: realRears, name: 'Escape e lanternas de cada carro', detail: 'O nitro sai do cano, quem não tinha cano ganha um e o brilho vermelho segue o tamanho da lanterna. Desligado, volta o antigo' },
+    { on: realHeadlights, name: 'Farol de verdade', detail: 'A luz cai em cada ponto do chão, sobe e desce com o relevo e para no que estiver na frente. Desligado, volta o farol plano' },
+    { on: realNitro, name: 'Nitro realista', detail: 'Fogo azul no cano e laranja na ponta, com o som da válvula, do gás e do corte. Desligado, volta o antigo' },
+    { on: leafSpots, name: 'Folhas em pontos da pista', detail: 'Montes nos hairpins e em alguns trechos, o resto limpo. Desligado, voltam as folhas na pista toda' },
+    { on: tireSmoke, name: 'Fumaça do drift', detail: 'Os pneus levantam uma parede branca que fica na pista e some devagar. Desligado, volta a fumaça cinza antiga' },
   ] as const;
+  readonly bavarianSound = bavarianSound;
+  readonly bavarianSounds = bavarianSounds;
   readonly shadows = [
     { id: 'fixed', name: 'Original', detail: 'Luz fixa, limite nítido' },
     { id: 'stable', name: 'Suave', detail: 'Luz fixa, limite gradual' },
@@ -124,6 +126,7 @@ export class DevMenuComponent implements OnDestroy {
   ] as const;
 
   panelKey(event: KeyboardEvent, trigger: HTMLButtonElement): void {
+    if (event.defaultPrevented) return;
     if (this.open() && event.key === 'Escape') {
       event.stopPropagation();
       this.open.set(false);
@@ -211,6 +214,7 @@ export class DevMenuComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    devPanelOpen.set(false);
     this.clearPreview();
   }
 

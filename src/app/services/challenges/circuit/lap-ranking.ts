@@ -1,3 +1,4 @@
+import { playerBrake } from '../../../models/player-brake';
 import type { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -37,6 +38,7 @@ export class LapRanking {
   append(key: string, finished: boolean): void {
     const { lap, owner } = this;
     if (!lap || !owner) return;
+    if (playerBrake.share !== 1) return this.stop(lap, 'Sem ranking · freio alterado no painel DEV');
     if (++this.ticks * 1000 / 60 >= RANK_LIMIT_MS) return this.stop(lap, lap.race ? 'Volta com mais de 10 minutos' : 'Mais de 10 minutos · reinicie');
     lap.inputs += key;
     if (!finished) return;

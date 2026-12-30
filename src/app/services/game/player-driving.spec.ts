@@ -1,6 +1,7 @@
 import { CONFIG } from '../../models/constants';
 import { Vehicle } from '../../models/vehicle';
 import { GameStateService } from '../game-state.service';
+import { HandbrakeLatch } from './handbrake-latch';
 import { PlayerDriving } from './player-driving';
 
 describe('Keyboard throttle', () => {
@@ -18,6 +19,7 @@ describe('Keyboard throttle', () => {
     Object.assign(driving, {
       host: { state: 'PLAYING', onFoot: false, keys },
       gameState,
+      handbrake: new HandbrakeLatch(),
       input: { throttle: 0, brake: 0, steer: 0, handbrake: false },
     });
     driving.reset();

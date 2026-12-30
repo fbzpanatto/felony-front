@@ -196,6 +196,16 @@ export function wheelSlotsFor(type: VehicleType, spec: VehicleSpec): StylizedWhe
       addSlot(side * 0.954, 0.363, 1.35, 0.363, 0.315, true);
       addSlot(side * 0.954, 0.363, -1.407, 0.363, 0.315, false);
     }
+  } else if (type === 'deora') {
+    for (const side of [1, -1]) {
+      addSlot(side * 0.7815, 0.42, 1.43, 0.42, 0.52, true);
+      addSlot(side * 0.7815, 0.42, -1.604, 0.42, 0.52, false);
+    }
+  } else if (type === 'mach6') {
+    for (const side of [1, -1]) {
+      addSlot(side * 0.7617, 0.3585, 1.1788, 0.3585, 0.348, true);
+      addSlot(side * 0.7617, 0.3585, -1.6798, 0.3585, 0.348, false);
+    }
   } else if (type === 'ttrs') {
     const radius = L * 0.0806;
     for (const side of [1, -1]) {

@@ -1,4 +1,5 @@
 import { hasSpecialPaint, SPECIAL_PAINTS } from '../../models/vehicle-paints';
+import { dev } from '../game/dev-trials';
 import { FIXED_COLORS } from '../vehicles/factory/vehicle-mix';
 import type { VehicleType } from '../../models/types';
 
@@ -48,6 +49,10 @@ const entries: CardexEntry[] = [
   { num: '#037', id: 'ttrscup', name: 'TT RS Cup', category: 'sport' },
   { num: '#038', id: 'chevette', name: 'Chevette', category: 'street' },
   { num: '#039', id: 'superbike', name: 'Superbike', category: 'bike' },
+  ...(dev ? [
+    { num: '#040', id: 'deora', name: 'Deora II', category: 'exotic' } as const,
+    { num: '#041', id: 'mach6', name: 'Mach 6', category: 'exotic' } as const,
+  ] : []),
 ];
 
 export const CARDEX_CATALOG: CardexEntry[] = entries.map(entry => ({

@@ -11,6 +11,7 @@ uniform float lowSun;
 uniform float cameraNear;
 uniform float cameraFar;
 uniform bool ortho;
+uniform float seatMark, rainMark;
 varying vec2 vUv;
 #include <packing>
 #include <tonemapping_pars_fragment>
@@ -30,7 +31,7 @@ float steps(float y, float count) {
 
 vec3 skyPaint(vec3 rgb, float y, float band) {
   float blue = smoothstep(.015, .24, rgb.b - rgb.r);
-  float cloud = smoothstep(.7, .84, y) * (1. - blue);
+  float cloud = smoothstep(.7, .84, y) * (1. - blue) * (1. - rainMark);
   vec3 sky = mix(rgb, vec3(y), -.22);
   sky += blue * vec3(-.24, .07, .098) * (1. - y);
   sky += vec3(1., .98, .92) * (band - y) * .38;
@@ -72,11 +73,13 @@ void main() {
   float band = steps(y, mix(9., 7., car));
   // Mirrors carry a picture this pass has already painted.
   if (source.a < 0.) {
-    gl_FragColor = vec4(clamp(source.rgb, 0., 1.), 1.);
+    gl_FragColor = vec4(clamp(source.rgb, 0., 1.), 1. + seatMark);
     return;
   }
   if (depth >= 1.) {
-    gl_FragColor = vec4(clamp(skyPaint(rgb, y, band), 0., 1.), 1.);
+    // Lightning keeps its own white: the night paint would turn it blue.
+    float bolt = rainMark * smoothstep(.55, 1.7, source.g);
+    gl_FragColor = vec4(clamp(mix(skyPaint(rgb, y, band), rgb, bolt), 0., 1.), 1.);
     return;
   }
 
@@ -103,11 +106,18 @@ void main() {
   float lamp = smoothstep(.84, 2.4, max(max(source.r, source.g), source.b));
   vec3 color = celPaint(rgb, y, band, car);
   vec3 stroke = mix(vec3(.021, .038, .093), vec3(.011, .018, .049), car);
-  color = mix(color, min(color, stroke), ink * (1. - lamp));
+  // Tyre smoke eats the tag of what it hides: 1 for the scene, never under ${panelTag / 2} for a clear car.
+  float seen = source.a > 1.02 ? smoothstep(2.2, ${panelTag / 2}., source.a) : min(1., source.a * source.a);
+  color = mix(color, min(color, stroke), ink * (1. - lamp) * seen);
   color = mix(color, rgb, lamp * .68);
-  gl_FragColor = vec4(clamp(color, 0., 1.), 1.);
+  gl_FragColor = vec4(clamp(color, 0., 1.), 1. + seatMark * step(.5, car) * step(center, 4.5));
 }
 `;
+
+/** At 1 the car you sit in leaves this pass with alpha 2, so the speed effects can spare it. */
+export const seatMark = { value: 0 };
+/** 1 under rain clouds, where no bright patch of sky is a sunlit cloud. */
+export const rainMark = { value: 0 };
 
 export class AnimeOutput extends ShaderPass {
   constructor() {
@@ -117,7 +127,7 @@ export class AnimeOutput extends ShaderPass {
       uniforms: {
         tDiffuse: { value: null }, depthMap: { value: null }, night: { value: 0 },
         cameraNear: { value: 0 }, cameraFar: { value: 1 }, ortho: { value: false },
-        toneMappingExposure: { value: 1 }, lowSun: sceneInk.inkLowSun,
+        toneMappingExposure: { value: 1 }, seatMark, rainMark, lowSun: sceneInk.inkLowSun,
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: fragment,

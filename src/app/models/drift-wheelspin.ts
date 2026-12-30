@@ -1,5 +1,6 @@
 import { suspensionSetups } from './suspension/calibration';
 import { clamp } from './utils';
+import { looseRearWheels } from './caster-wheels';
 import type { VehicleSpec } from './types';
 import type { Vehicle } from './vehicle';
 
@@ -30,9 +31,14 @@ export function launchWheelspin({ spec, type, wheelbase, speed }: Vehicle, drive
   return clamp(excess / 0.35, 0, 1) * clamp(1 - speed / HOOKED_UP, 0, 1);
 }
 
-/** Tyres that smoke, mark the road and squeal: a drift or a lit launch. */
-export function sliding(car: Pick<Vehicle, 'drifting' | 'wheelspin'>): boolean {
-  return car.drifting || car.wheelspin > 0.25;
+/** Tyres that smoke, mark the road and squeal: a drift, a lit launch or wheels dragged by the handbrake. */
+export function sliding(car: Pick<Vehicle, 'drifting' | 'wheelspin' | 'rearLocked' | 'speed'>): boolean {
+  return car.drifting || car.wheelspin > 0.25 || car.rearLocked && Math.abs(car.speed) > 2;
+}
+
+/** How much of the usual smoke a slide makes. A tyre that turns with the slide hardly scrubs. */
+export function smokeShare(car: Pick<Vehicle, 'type'>): number {
+  return looseRearWheels(car) ? 0.45 : 1;
 }
 
 export function drivenAxle(drivetrain: VehicleSpec['drivetrain'], front: boolean): boolean {

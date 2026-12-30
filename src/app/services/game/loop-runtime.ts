@@ -9,6 +9,7 @@ import { environment } from '../../../environments/environment';
 import * as THREE from 'three';
 import { ChallengeService } from '../challenges/challenge.service';
 import { CircuitService } from '../challenges/circuit/circuit.service';
+import { PhotoMode } from './photo-mode';
 import { GraphicsService } from '../graphics.service';
 import { Carteira, novaCarteira } from './wallet';
 import * as sync from './server-sync';
@@ -182,6 +183,7 @@ export abstract class LoopRuntime {
   protected readonly challenges = inject(ChallengeService);
   protected readonly circuit = inject(CircuitService);
   protected readonly graphics = inject(GraphicsService);
+  protected readonly photo = inject(PhotoMode);
   protected readonly vehicleFactory = inject(VehicleFactoryService);
   protected readonly city = inject(CityService);
   protected readonly traffic = inject(TrafficService);

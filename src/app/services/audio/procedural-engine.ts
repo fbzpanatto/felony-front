@@ -11,6 +11,8 @@ export interface ProceduralEngineTelemetry {
   vehicle: ProceduralVehicle;
   rpm: number;
   load: number;
+  gear: number;
+  trial: number;
   simulationSeconds: number;
 }
 
@@ -32,10 +34,12 @@ function holdAt(param: AudioParam, time: number): void {
 interface PreviewVoice {
   id: string;
   vehicle: ProceduralVehicle;
+  trial: number;
   node: AudioWorkletNode;
   output: GainNode;
   rpm: AudioParam;
   load: AudioParam;
+  gear: AudioParam;
   gate: AudioParam;
   lastUpdate: number;
   lastSimulationSeconds: number;
@@ -53,12 +57,14 @@ export class ProceduralEngine {
   constructor(
     private readonly context: BaseAudioContext,
     private readonly master: GainNode,
+    /** Hears of every exhaust pop as it sounds, with its strength from 0 to about 1. */
+    private readonly onPop?: (power: number) => void,
   ) {}
 
   update(sample: ProceduralEngineTelemetry | null, time: number): void {
     if (sample && (!Number.isFinite(sample.rpm) || sample.rpm <= 0 || !Number.isFinite(sample.load))) sample = null;
     const current = this.voice;
-    if (current && (!sample || sample.id !== current.id || sample.vehicle !== current.vehicle
+    if (current && (!sample || sample.id !== current.id || sample.vehicle !== current.vehicle || sample.trial !== current.trial
       || sample.simulationSeconds < current.lastSimulationSeconds || time - current.lastUpdate > RECLAIM_AFTER)) {
       this.stop();
     }
@@ -77,6 +83,7 @@ export class ProceduralEngine {
 
     voice.rpm.setValueAtTime(sample.rpm, time);
     voice.load.setValueAtTime(sample.load, time);
+    voice.gear.setValueAtTime(sample.gear, time);
     voice.gate.cancelScheduledValues(time);
     voice.gate.setValueAtTime(1, time);
     voice.gate.setValueAtTime(0, time + STALE);
@@ -124,8 +131,8 @@ export class ProceduralEngine {
     let node: AudioWorkletNode;
     try {
       node = new AudioWorkletNode(this.context, 'charger-engine', {
-        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1],
-        processorOptions: { vehicle: sample.vehicle },
+        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+        processorOptions: { vehicle: sample.vehicle, trial: sample.trial },
       });
     } catch {
       this.retry();
@@ -134,8 +141,9 @@ export class ProceduralEngine {
     const parameters = node.parameters as ReadonlyMap<string, AudioParam>;
     const rpm = parameters.get('rpm');
     const load = parameters.get('load');
+    const gear = parameters.get('gear');
     const gate = parameters.get('gate');
-    if (!rpm || !load || !gate) {
+    if (!rpm || !load || !gear || !gate) {
       node.port.postMessage('stop');
       node.port.close();
       this.retry();
@@ -148,11 +156,14 @@ export class ProceduralEngine {
     node.connect(output).connect(this.master);
 
     const voice: PreviewVoice = {
-      id: sample.id, vehicle: sample.vehicle, node, output, rpm, load, gate,
+      id: sample.id, vehicle: sample.vehicle, trial: sample.trial, node, output, rpm, load, gear, gate,
       lastUpdate: time,
       lastSimulationSeconds: sample.simulationSeconds, releaseAt: null,
     };
     this.voice = voice;
+    node.port.onmessage = ({ data }: MessageEvent<number>) => {
+      if (this.voice === voice && voice.releaseAt === null) this.onPop?.(data);
+    };
     node.onprocessorerror = () => {
       if (this.voice !== voice) return;
       this.dispose(voice);

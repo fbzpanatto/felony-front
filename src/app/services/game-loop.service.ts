@@ -19,6 +19,7 @@ import { followTrailer, stopAtHitchLimit } from './traffic/trailer';
 import { updateNeon } from './vehicles/neon';
 import { updateHydraulics } from './vehicles/hydraulics';
 import { GameSession } from './game/game-session';
+import { devPanelOpen } from './game/dev-trials';
 import { gamepad, type PadPort } from './game/gamepad';
 import { mouseButtons } from './game/mouse-buttons';
 import { confirmFocus, moveFocus, sendKey } from './game/gamepad-menu';
@@ -129,11 +130,11 @@ export class GameLoopService extends GameSession {
     const focused = document.hasFocus() && !document.hidden && !this.clock.telemetryPrompt();
     const driving = challenge ? challenge.screen() === 'drive' : this.state === 'PLAYING' && !this.clock.paused;
     const play = challenge ? driving : this.streetInputAllowed();
-    gamepad.poll(navigator.getGamepads?.() ?? [], !focused ? 'off' : play ? 'play' : 'menu', driving, dt, this.padPort);
+    gamepad.poll(navigator.getGamepads?.() ?? [], !focused ? 'off' : play ? 'play' : 'menu', driving || this.photo.open(), dt, this.padPort);
     document.documentElement.classList.toggle('gamepad', gamepad.active);
     mouseButtons.setEnabled(focused && play && !this.collectibles.picking());
     const mouse = this.controls.mouse().enabled ? this.controls.mouse() : undefined;
-    const pointer = focused && (challenge ? challenge.screen() === 'drive' && !!mouse
+    const pointer = focused && !devPanelOpen() && (challenge ? challenge.screen() === 'drive' && !!mouse
       : this.streetInputAllowed() && !this.collectibles.picking() && !this.homeVisit.inside());
     this.graphics.setMouseLook(pointer, challenge || !this.onFoot ? mouse : undefined);
   }
@@ -171,6 +172,7 @@ export class GameLoopService extends GameSession {
       this.city.town?.passengers?.hide();
       this.pedestrians.hide();
       challenge.frame(dt, this.sky.challengeLight());
+      if (this.photo.open()) this.photo.draw(dt);
       if (challenge.screen() === 'drive') this.quality.track(dt, false);
       perfFrameEnd(this.graphics.renderInfo);
       return;
@@ -222,7 +224,8 @@ export class GameLoopService extends GameSession {
       if (!this.clock.paused) this.quality.track(dt, this.state === 'MENU' || this.heat === 0);
       const _pg = perfBegin();
       this.foot.updateJackingBar();
-      this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(),
+      if (this.photo.open()) this.photo.draw(dt);
+      else this.graphics.render(dt, this.onFoot ? null : this.player, this.traffic.list(), this.police.list(),
         this.trafficHeadlights.incoming, this.onFoot ? this.player : undefined,
         this.city.town ? CAMPOS_SERVICES : this.city.services);
       perfEnd('gfx.render', _pg);

@@ -5,6 +5,8 @@ import { BatchCuller } from '../city/batch-cull';
 import { PostProcessingService } from '../post-processing.service';
 import { CameraRig } from './camera-rig';
 import { SpeedBlurShader } from './post-shaders';
+import { SpeedScreen } from './speed-screen';
+import { SpeedSense } from './speed-sense';
 
 class DriveCamera extends CameraRig {
   readonly post = new PostProcessingService();
@@ -68,6 +70,19 @@ describe('Speed blur', () => {
       target.dispose();
       renderer.dispose();
     }
+  });
+
+  it('leaves the picture sharp in every view once the player turns the blur off', () => {
+    const screen = new SpeedScreen(), camera = new THREE.PerspectiveCamera(), sense = new SpeedSense();
+    sense.pace = 1;
+    const blur = () => {
+      screen.prepare(camera, null, false, true, sense, 0, 16 / 9, 1 / 60, false);
+      return screen.uniforms['blur'].value;
+    };
+    expect(blur()).toBeGreaterThan(0);
+    screen.blurs = false;
+    expect(blur()).toBe(0);
+    screen.dispose();
   });
 
   it('ramps above 70 km/h, reserves extra intensity for nitro and skips low quality or a disabled setting', () => {

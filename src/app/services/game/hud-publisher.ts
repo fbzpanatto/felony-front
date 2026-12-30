@@ -1,3 +1,4 @@
+import { Vector2 } from 'three';
 import { kaidoDialSpeed } from './kaido-dial-speed';
 import { Vehicle } from '../../models/vehicle';
 import { CONFIG } from '../../models/constants';
@@ -13,6 +14,7 @@ import { writeClockHud, writeHudDistances } from './hud';
 import { chunkMarkerWorld } from '../city/service-markers';
 import { LoopHost } from './loop-host';
 import { OnFoot } from './on-foot';
+import { placeBarrier } from './place-support';
 import { PlayerDriving } from './player-driving';
 import { SkyClock } from './sky-clock';
 import { Carteira } from './wallet';
@@ -23,6 +25,7 @@ import type { StreetLaneGraph } from '../traffic/street/lane-graph';
 import type { TownSpan } from '../places/campos-town/town-pack';
 
 const MINIMAP_STEP_S = 1 / 30;
+const probe = new Vector2(), push = new Vector2();
 
 export class HudPublisher {
   private hudAccum = 0;
@@ -52,6 +55,8 @@ export class HudPublisher {
     skid: false,
     boosting: false,
     tunnel: false,
+    solid: (x: number, z: number) => !!this.city.collideBuildings(probe.set(x, z), .5, push)
+      || !!this.city.collideSignals(probe.set(x, z), .5, push) || placeBarrier(probe.set(x, z), .75, push),
     proceduralEngine: undefined as ProceduralEngineTelemetry | undefined,
   };
 

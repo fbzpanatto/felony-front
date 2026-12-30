@@ -1,4 +1,5 @@
 import { Color, Vector2, type WebGLProgramParametersWithUniforms } from 'three';
+import { leafUniforms } from '../places/real-road/leaf-spots';
 
 export type SerraPlace = 'campos' | 'haruna' | 'rastro';
 
@@ -75,7 +76,8 @@ export function dressPlace(place: SerraPlace): void {
 export const placeTones = `
   uniform float placeWeight;
   uniform vec3 placeGround[4], placeSoil[3], placeHills[4], placeBloom, placeAir, placeRail;
-  uniform float placeConcrete;
+  uniform float placeConcrete, leafSpan, leafSpotted;
+  uniform sampler2D leafMap;
   uniform vec2 placeLowland;
   float placeLight(vec3 paint) { return dot(paint,vec3(.25,.67,.08)); }
   vec3 placeRamp(float light, vec3 low, vec3 middle, vec3 high) {
@@ -87,6 +89,6 @@ export const placeTones = `
 `;
 
 export function bindPlace(shader: WebGLProgramParametersWithUniforms): void {
-  Object.assign(shader.uniforms, placeUniforms);
+  Object.assign(shader.uniforms, placeUniforms, leafUniforms);
   shader.fragmentShader = placeTones + shader.fragmentShader;
 }

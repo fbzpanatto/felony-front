@@ -5,6 +5,7 @@ import { GameStateService } from '../../services/game-state.service';
 import type { QualityChoice } from '../../services/game/auto-quality';
 import { CONTROL_DEFAULTS, CONTROL_LABELS, ControlAction, ControlsService, keyLabel, mouseLabel, padLabel } from '../../services/game/controls.service';
 import { gamepad } from '../../services/game/gamepad';
+import { RAINS, rainNow, setRain } from '../../services/game/speed-feel';
 import { mouseButtons } from '../../services/game/mouse-buttons';
 import { MOUSE_DEAD_ZONES, MOUSE_RANGES } from '../../services/game/mouse-steering';
 
@@ -46,6 +47,9 @@ export class SettingsComponent implements OnDestroy {
   readonly mouseLabel = mouseLabel;
   readonly mouseWaiting = signal<ControlAction | null>(null);
   readonly notice = signal('');
+  readonly rains = RAINS;
+  readonly rainNow = rainNow;
+  readonly setRain = setRain;
   readonly padLabel = padLabel;
   readonly padActions = this.actions.filter(a => a !== 'left' && a !== 'right');
   readonly padWaiting = signal<ControlAction | null>(null);

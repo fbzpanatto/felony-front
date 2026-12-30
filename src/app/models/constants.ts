@@ -116,8 +116,8 @@ export const CONFIG = {
   DRIFT_NEUTRAL: 1.05,
   DRIFT_TURN_IN: 1.95,
   DRIFT_COUNTER: -0.4,
-  /** The player's handbrake drift, see drift-modes; 0 = the base physics every other vehicle keeps. */
-  DRIFT_MODE: 3,
+  /** The player's own handbrake drift, see drift-modes; false only in tests of the base physics, which every other vehicle keeps. */
+  PLAYER_DRIFT: true,
   /** Hardest a slide bends the car's path, against the tyre's own grip. */
   DRIFT_PATH_GRIP: 1.5,
   DRIFT_HOOK_SLIP: 10 * Math.PI / 180,

@@ -1,4 +1,5 @@
 import { Plume } from './combustion';
+import { hotSparks } from './hot-sparks';
 import type { Particle } from './particle-fx';
 
 export interface ImpactSite {
@@ -42,14 +43,17 @@ function emitGrind({ x, z, floor, nx, nz, slide, grind = 0 }: ImpactSite, qualit
 
 export function emitImpact(site: ImpactSite, quality: number, emit: Emit): void {
   if (site.grind !== undefined) {
-    if (quality > 0) emitGrind(site, quality, emit);
+    if (quality > 0 && hotSparks.level) hotSparks.scrape(site, quality);
+    else if (quality > 0) emitGrind(site, quality, emit);
     return;
   }
   const { x, z, floor, nx, nz, speed, slide, wall, soil } = site;
   if (speed < 2 || quality <= 0) return;
   const energy = Math.min(1, speed / 28);
   const drift = Math.max(-12, Math.min(12, slide * .5));
-  const sparks = soil ? 0 : Math.round(quality * (wall ? 16 : 10) * energy);
+  const fine = !soil && hotSparks.level > 0;
+  if (fine) hotSparks.burst(site, quality);
+  const sparks = soil || fine ? 0 : Math.round(quality * (wall ? 16 : 10) * energy);
   const chips = Math.round(quality * (soil ? energy * 22 : Math.max(0, energy - .28) * 13));
   for (let i = 0; i < sparks + chips; i++) {
     const hot = i < sparks;

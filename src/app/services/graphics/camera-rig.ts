@@ -14,14 +14,13 @@ import { THIRD_PERSON_FAR, ThirdPersonCamera } from './third-person-camera';
 import { CockpitCamera, CockpitCar } from './cockpit-camera';
 import { HOOD_SHINE, playerShine } from './anime-coat';
 import { mouseSteering, type MousePreference } from '../game/mouse-steering';
+import { SpeedFx } from './speed-fx';
 
 const MIN_CAMERA_ZOOM = 0.30;
 const THREAT_SHIFT_MAX = 7;
 const CAM_LEAD_SMOOTH = 2.5;
 const CAM_LEAD_AHEAD = 0.2;
 const CAM_LEAD_FAST = 0.15;
-const SPEED_BLUR_FROM = 70 / CONFIG.MS_TO_KMH;
-const SPEED_BLUR_RANGE = 90 / CONFIG.MS_TO_KMH;
 const CAM_THREAT_SMOOTH = 1.5;
 const CAM_ZOOM_SMOOTH = 1.3;
 
@@ -30,6 +29,7 @@ export abstract class CameraRig {
   abstract readonly batchCull: BatchCuller;
   protected abstract readonly gameState: Pick<GameStateService, 'speedBlur'>;
   protected abstract pixelRatio(): number;
+  protected readonly speed = new SpeedFx();
   private readonly threatIndicator = new ThreatIndicator();
   private readonly bustMeter = new BustMeter();
   private readonly copIndicator = new ThreatIndicator({ variant: 'cop' });
@@ -98,7 +98,7 @@ export abstract class CameraRig {
     this.draggingOrbit = false;
   }
   private mouseLookWanted = false;
-  protected renderer!: THREE.WebGLRenderer;
+  renderer!: THREE.WebGLRenderer;
   renderInterior(scene: THREE.Scene, camera: THREE.Camera): void {
     this.renderer.render(scene, camera);
   }
@@ -110,13 +110,13 @@ export abstract class CameraRig {
   protected get shaking(): number { return 0; }
   private seatWanted?: 'hood' | 'cabin';
   protected get chaseView(): boolean {
-    return this.activeCamera === this.camThirdPerson || this.activeCamera === this.camHood;
+    return this.activeCamera instanceof ThirdPersonCamera || this.activeCamera === this.camHood;
   }
   protected camD = CONFIG.CAM_ISO_D;
   public userZoomMult = 1.0;
   private userZoomTarget = 1.0;
   private get minZoom(): number { return this.mountainYaw === undefined ? MIN_CAMERA_ZOOM : MIN_PERSPECTIVE_ZOOM; }
-  protected camFocus = new THREE.Vector3();
+  readonly camFocus = new THREE.Vector3();
   private pursuitHeat01 = 0;
   private threatX = 0;
   private threatZ = 0;
@@ -261,7 +261,7 @@ export abstract class CameraRig {
     this.setActiveCamera(this.camIso);
   }
 
-  private setActiveCamera(camera: THREE.Camera): void {
+  setActiveCamera(camera: THREE.Camera): void {
     if (this.activeCamera === camera) return;
     this.activeCamera = camera;
     if (camera !== this.camHood) this.camHood?.leave();
@@ -343,6 +343,7 @@ export abstract class CameraRig {
     this.showcasePose.z = pz;
     this.showcasePose.angle = angle;
     const spd = Math.hypot(vx, vz);
+    this.speed.sense(dt, px, py, pz, vx, vz, angle, this.nitroOn, !onFoot && !menu && !!car, menu);
 
     const lead = Math.max(0, Math.min(1, spd / 45));
     const leadK = 1 - Math.exp(-CAM_LEAD_SMOOTH * dt);
@@ -461,9 +462,13 @@ export abstract class CameraRig {
       if (hood) {
         if (this.activeCamera !== hood) hood.settle();
         hood.sit(this.seatWanted === 'cabin');
+        this.speed.seat(hood, this.shaking);
         hood.follow(car!, vx, vz, dt, this.nitroOn, this.shaking);
         this.camThirdPerson?.resetOrbit();
-      } else this.camThirdPerson!.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset, dt, vx, vz);
+      } else {
+        this.camThirdPerson!.follow(px - renderOrigin.x, py, pz - renderOrigin.z, angle, onFoot, this.shakeOffset, dt, vx, vz);
+        this.speed.move(this.camThirdPerson!, this.shaking, dt);
+      }
       this.setActiveCamera(camera);
     } else if (driftYaw !== undefined) {
       const camera = this.mountainView;
@@ -479,23 +484,15 @@ export abstract class CameraRig {
     } else if (this.activeCamera !== this.camIso) {
       this.resetCamera();
     }
-    this.updateSpeedBlur(dt, px, py, pz, onFoot ? 0 : spd, !onFoot && this.nitroOn);
+    this.activeCamera.updateMatrixWorld();
+    const c = this._blurCenter.set(px - renderOrigin.x, py, pz - renderOrigin.z).project(this.activeCamera);
+    if (this.activeCamera === this.camHood) c.set(0, 0, 0);
+    this.speed.blur(this.post, this.chaseView, this.gameState.speedBlur(), c, onFoot ? 0 : spd, !onFoot && this.nitroOn, dt);
     const target = this.driveTarget.value;
     if (this.activeCamera === this.mountainView && !menu && !onFoot) {
       target.set(px - renderOrigin.x, py + 1, pz - renderOrigin.z, 1).applyMatrix4(this.activeCamera.matrixWorldInverse);
     } else target.w = 0;
   }
 
-  setNitro(on: boolean) {
-    this.nitroOn = on;
-  }
-
-  private updateSpeedBlur(dt: number, px: number, py: number, pz: number, spd: number, nitro: boolean): void {
-    const fast = THREE.MathUtils.clamp((spd - SPEED_BLUR_FROM) / SPEED_BLUR_RANGE, 0, 1);
-    const target = this.gameState.speedBlur() ? fast * (nitro ? 1 : 0.75) : 0;
-    this.activeCamera.updateMatrixWorld();
-    const c = this._blurCenter.set(px - renderOrigin.x, py, pz - renderOrigin.z).project(this.activeCamera);
-    if (this.activeCamera === this.camHood) c.set(0, 0, 0);
-    this.post.setSpeedBlur(target, dt, c.x * 0.5 + 0.5, c.y * 0.5 + 0.5);
-  }
+  setNitro(on: boolean): void { this.nitroOn = on; }
 }

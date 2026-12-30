@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { BodyKit, KitCar } from '../../../../models/body-kit';
 import { FIXED_COLORS } from '../../factory/vehicle-mix';
+import { showPipes } from '../../exhaust-pipes';
 import { hasSpecialPaint, SPECIAL_PAINTS } from '../../../../models/vehicle-paints';
 import { GLB_PAINT_FINISH, PAINT_FINISH } from '../finish';
 import { body } from '../gol-kits/body';
@@ -71,6 +72,8 @@ function build(type: KitCar, kit: Kit, color: number): T.Group {
     if (livery) shadeLivery(geometry[0],livery);
     if (type === 'hatch') shadeHatchPaint(geometry[0]);
     geometry[0].userData['paintIndex'] = geometry[0].getIndex();
+    // Some kits leave the factory pipes in place.
+    if (p.exhaust.tips.length) geometry[1].userData['exhaust'] = p.exhaust;
     templates.set(template,geometry);
   }
   const palette = FIXED_COLORS[type]!;
@@ -78,6 +81,7 @@ function build(type: KitCar, kit: Kit, color: number): T.Group {
   const paint = kitPaint(type,hex,!!livery);
   const group = new T.Group();
   group.name = key;
+  group.userData['exhaust'] = geometry[1].userData['exhaust'];
   group.add(new T.Mesh(geometry[0],paint),new T.Mesh(geometry[1],trim));
   for (const mesh of group.children) mesh.castShadow = mesh.receiveShadow = true;
   return group;
@@ -136,6 +140,7 @@ export class BodyKitPreview {
     for (const hub of this.hubs) this.fit(hub,kit);
     this.installed = kit === 'Original' ? undefined : build(this.type,kit,color);
     this.root.userData['bodyKitId'] = this.installed?.id;
+    showPipes(this.root,!this.installed?.userData['exhaust']);
     if (this.installed) this.root.add(this.installed);
   }
 }

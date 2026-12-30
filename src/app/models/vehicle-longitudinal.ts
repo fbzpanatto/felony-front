@@ -1,5 +1,6 @@
 import { CONFIG } from './constants';
 import { launchWheelspin } from './drift-wheelspin';
+import { playerBrake } from './player-brake';
 import { driveAcceleration, roadLoad, specificPower, terminalSpeed } from './drive-power';
 import type { VehicleRole, VehicleSpec } from './types';
 import { clamp } from './utils';
@@ -92,17 +93,20 @@ export class VehicleLongitudinal {
     const brakeLoad = (1 + towMassRatio * CONFIG.TRAILER_BRAKE_EFFICIENCY) / (1 + towMassRatio);
     const baseBrake = (S.brake || CONFIG.BRAKE_DECEL) * brakeLoad;
     const grip = terrainGrip(offroad) * (vehicle.gutter?.grip ?? 1);
-    const brake = this.brakeShare * baseBrake * (road?.brakeGrip === undefined ? surfaceGrip : grip * road.brakeGrip);
+    const brake = this.brakeShare * (vehicle.role === 'player' ? playerBrake.share : 1) * baseBrake * (road?.brakeGrip === undefined ? surfaceGrip : grip * road.brakeGrip);
     const speedSign = Math.sign(vehicle.speed);
-    const spaceBrake = ctl.handbrake && road?.rearGrip !== 0 && !vehicle.usesDriftBrake;
+    // Too slow to slide, or against a rail, a car stops where the handbrake holds it, throttle or not.
+    const parking = vehicle.rearLocked && vehicle.usesDriftBrake && !vehicle.drifting
+      && (vehicle.speed < CONFIG.DRIFT_MIN_SPEED || vehicle.driftBlocked || vehicle.traumaTimer > 0 || vehicle.driftSpinT > 0);
+    const spaceBrake = ctl.handbrake && road?.rearGrip !== 0 && (parking || !vehicle.usesDriftBrake);
     const driveGrip = (road?.driveGrip ?? 1) * (vehicle.gutter?.grip ?? 1);
     let a = 0;
     const brakeOnly = ctl.reverseThrottle === 0 && !!ctl.brake;
-    vehicle.braking = spaceBrake || (!!ctl.brake && vehicle.speed > (brakeOnly ? 0 : .4));
+    vehicle.braking = spaceBrake && !parking || (!!ctl.brake && vehicle.speed > (brakeOnly ? 0 : .4));
 
     if (spaceBrake) {
-      a -= speedSign * baseBrake * grip * (road?.rearGrip ?? 1) * (isBike ? .30 : 1);
-      if (isBike && ctl.brake && speedSign > 0) a -= brake;
+      a -= speedSign * baseBrake * grip * (road?.rearGrip ?? 1) * (isBike ? .30 : parking ? .5 : 1);
+      if ((isBike || parking) && ctl.brake && speedSign > 0) a -= brake * (parking ? .5 * ctl.brake : 1);
     } else {
       if (ctl.throttle) {
         const offroadLoad = S.cls === 'heavy' && S.drivetrain === 'rwd' ? offroad * clamp(S.offroadMult, 0, 2) : 0;
@@ -132,7 +136,7 @@ export class VehicleLongitudinal {
     const groundDrag = Math.max(0, terrainDrag(offroad, S.offroadMult, vAbs) + (road?.drag ?? 0) - braked);
     if (vAbs > 0.05) {
       a -= speedSign * groundDrag;
-      if (driftHb) {
+      if (driftHb && !parking) {
         const relief = clamp((CONFIG.DRIFT_HB_DRAG_END - vAbs) / (CONFIG.DRIFT_HB_DRAG_END - CONFIG.DRIFT_HB_DRAG_START), 0, 1);
         const brakeDrag = CONFIG.DRIFT_HB_DRAG - ctl.throttle * relief * (CONFIG.DRIFT_HB_DRAG - CONFIG.DRIFT_HB_POWERED_DRAG);
         a -= (ctl.throttle * accel * CONFIG.DRIFT_HB_THRUST_CUT + speedSign * brakeDrag) * (road?.rearGrip ?? 1);

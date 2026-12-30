@@ -7,6 +7,9 @@ import { LoopHost } from './loop-host';
 import { Carteira } from './wallet';
 import { WaveHeat } from './wave-heat';
 
+/** Share of an engine mended per second. */
+const ENGINE_REPAIR = .4;
+
 /**
  * ZONAS DE SERVIÇO — o que acontece ao passar por casa, cofre ou oficina.
  *
@@ -56,7 +59,8 @@ export class ServiceZones {
         if (this.wallet.cash > 0) this.economy.bankCash();
 
         // 2. Função Oficina: conserta sempre; só despista (baixa o procurado) sem ser visto
-        if (this.host.player.hp < this.host.player.maxHp || this.host.player.flatTires > 0) {
+        if (this.host.player.hp < this.host.player.maxHp || this.host.player.flatTires > 0 || this.host.player.engineLife < 1) {
+          this.host.player.engineLife = Math.min(1, this.host.player.engineLife + ENGINE_REPAIR * dt);
           this.host.player.hp = Math.min(this.host.player.maxHp, this.host.player.hp + CONFIG.REPAIR_RATE * dt);
           this.host.player.damage(0);
           if (this.host.player.flatTires > 0 && this.host.player.hp >= this.host.player.maxHp * 0.9) {
@@ -71,7 +75,8 @@ export class ServiceZones {
       } else if (sv.type === 'safe') {
         if (this.wallet.cash > 0) this.economy.bankCash();
       } else if (sv.type === 'repair' && !this.host.onFoot) {
-        if (this.host.player.hp < this.host.player.maxHp || this.host.player.flatTires > 0) {
+        if (this.host.player.hp < this.host.player.maxHp || this.host.player.flatTires > 0 || this.host.player.engineLife < 1) {
+          this.host.player.engineLife = Math.min(1, this.host.player.engineLife + ENGINE_REPAIR * dt);
           this.host.player.hp = Math.min(this.host.player.maxHp, this.host.player.hp + CONFIG.REPAIR_RATE * dt);
           this.host.player.damage(0);
           if (this.host.player.flatTires > 0 && this.host.player.hp >= this.host.player.maxHp * 0.9) {

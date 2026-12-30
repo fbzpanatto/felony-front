@@ -85,7 +85,7 @@ describe('Mouse steering', () => {
   it('keeps the keyboard pedals and directional override usable', () => {
     const controls = new DriveControls();
     const settings = { keyboardThrottle: () => ({ linearity: 0, saturation: 80 }) };
-    const player = { drifting: false, usesDriftBrake: true };
+    const player = { drifting: false, usesDriftBrake: true, speed: 20 };
     wheel.configure(on, true);
     wheel.move(250, 1000);
     controls.read(.5, { KeyW: true }, false, settings, player, wheel.drive());
@@ -116,7 +116,7 @@ describe('Mouse steering', () => {
 
   it('preserves keyboard throttle feathering in a slide without slowing gamepad release', () => {
     const settings = { keyboardThrottle: () => ({ linearity: 0, saturation: 100 }) };
-    const player = { drifting: true, usesDriftBrake: true };
+    const player = { drifting: true, usesDriftBrake: true, speed: 20 };
     const keys = new DriveControls(), mouse = new DriveControls();
     wheel.configure(on, true);
     for (const KeyW of [true, true, true, false, false, true]) {

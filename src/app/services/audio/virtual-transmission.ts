@@ -17,6 +17,8 @@ export interface VirtualTransmissionProfile {
 export class VirtualTransmission {
   gear: number | null = null;
   manualGear: number | null = null;
+  /** How far over the redline the wheels may turn the engine, 1 for not at all. */
+  ceiling = 1;
   rpm: number;
   load = 0;
   private shiftRemaining = 0;
@@ -74,7 +76,7 @@ export class VirtualTransmission {
     this.gear = gear;
     const coupled = this.coupledRpm(forwardSpeed, gear);
     const rpm = gear === 0 ? lerp(profile.idleRpm, upshift, coupled / upshift) : coupled;
-    this.rpm = clamp(rpm, profile.idleRpm, profile.redlineRpm);
+    this.rpm = clamp(rpm, profile.idleRpm, profile.redlineRpm * this.ceiling);
     const shiftFraction = this.shiftRemaining / profile.shiftSeconds;
     this.load *= 1 - profile.shiftLoadCut * shiftFraction;
     if (this.downshifting) {

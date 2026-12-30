@@ -99,6 +99,7 @@ export function ttrs(p: Shell): void {
         s*705+w*Math.cos(i*Math.PI/10),h+117+w*.5*Math.sin(i*Math.PI/10),u,
       ])));
     }
+    p.exhaust.tips.push([s*.705,(h+117)/1000,-2.303,.075]);
   }
   if (!street) rear.wrap(trim,carbon,[[h+35,-50],[h+41,21],[h+58,24],[h+62,-31]]);
 }

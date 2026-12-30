@@ -25,6 +25,8 @@ const profiles: Record<VehicleType, Horn> = {
   ttrs: ['disc', 410, 510],
   ttrscup: ['disc', 455, 570],
   bavarian: ['snail', 410, 510],
+  deora: ['trumpet', 430, 540],
+  mach6: ['trumpet', 470, 590],
   esprit: ['disc', 420, 500],
   moto: ['disc', 510],
   superbike: ['disc', 540],

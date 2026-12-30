@@ -2,6 +2,7 @@ import { Material, Mesh, MeshStandardMaterial, Vector3, Vector4, type Object3D, 
 import type { Vehicle } from '../../../models/vehicle';
 import { CAMPOS_TOP } from '../../../models/world-descriptor';
 import type { TownWorld } from './town-world';
+import { castHeadlights } from '../../graphics/headlight-pass';
 import { renderedForward } from '../../graphics/render-interpolator';
 import { worldOriginUniform } from '../../graphics/render-origin';
 
@@ -18,6 +19,10 @@ export function updateTownHeadlights(car: Vehicle, town: TownWorld | null | unde
   source.set(0,0,0,0);
   const beam = car.beam;
   if (!beam) return;
+  if (castHeadlights(car, level)) {
+    beam.visible = false;
+    return;
+  }
   beam.visible = level > 0 && car.role === 'player';
   if (car.isStored || !beam.visible || !car.mesh?.visible) return;
   const { position } = car.mesh;

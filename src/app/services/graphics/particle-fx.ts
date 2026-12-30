@@ -3,7 +3,10 @@ import { emitImpact, type ImpactSite } from './impact-particles';
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import { Plume, combustionMesh, writePlume } from './combustion';
-import { NitroFlame } from './nitro-flame';
+import { NitroJet } from './nitro-fire';
+import { overRain } from './over-rain';
+import { TireSmoke } from './tire-smoke';
+import { tireSmoke } from '../game/dev-trials';
 
 export type WheelSurfaceAt = (x: number, z: number) => { y: number; grass: boolean; dust?: boolean };
 
@@ -17,17 +20,10 @@ export interface Particle {
   x: number; y: number; z: number;
   floor: number;
   rx: number; ry: number; rz: number;
-  scale: number;
-  hex: number;
-  life: number;
-  maxLife: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  spin: number;
-  grav: number;
-  growth: number;
-  glow: number;
+  scale: number; hex: number;
+  life: number; maxLife: number;
+  vx: number; vy: number; vz: number;
+  spin: number; grav: number; growth: number; glow: number;
 }
 
 export interface ParticleFxContext {
@@ -44,6 +40,7 @@ export class ParticleFx {
   private particles: Particle[] = [];
   private freeParticles: Particle[] = [];
   private readonly plumes = combustionMesh();
+  readonly tires = new TireSmoke();
   private particleMesh!: THREE.InstancedMesh;
   private particleColors!: Float32Array;
   private particleOpacities!: Float32Array;
@@ -57,7 +54,7 @@ export class ParticleFx {
   private markCursor = 0;
   private maxMarks = 0;
   private shake = 0;
-  private readonly flames: NitroFlame[] = [];
+  private readonly flames: NitroJet[] = [];
 
   fxY = 0;
 
@@ -71,7 +68,6 @@ export class ParticleFx {
     this.particleOpacities = new Float32Array(CONFIG.MAX_PARTICLES);
 
     this.particleMat = new THREE.ShaderMaterial({
-      uniforms: {},
       vertexShader: `
         attribute vec3 instanceColor;
         attribute float instanceOpacity;
@@ -107,7 +103,8 @@ export class ParticleFx {
     this.particleMesh.geometry.setAttribute('instanceOpacity', new THREE.InstancedBufferAttribute(this.particleOpacities, 1).setUsage(THREE.DynamicDrawUsage));
     this.particleMesh.frustumCulled = false;
     this.particleMesh.count = this.plumes.count = 0;
-    this.ctx.scene().add(this.particleMesh, this.plumes);
+    this.ctx.scene().add(overRain(this.particleMesh), overRain(this.plumes));
+    this.tires.mount(this.ctx.scene());
     for (const f of this.flames) f.reset();
   }
 
@@ -145,10 +142,8 @@ export class ParticleFx {
   }
 
   reset(): void {
-    for (const p of this.particles) {
-      this.freeParticles.push(p);
-    }
-
+    this.freeParticles.push(...this.particles);
+    this.tires.clear();
     this.particles.length = this.plumes.count = 0;
     if (this.particleMesh) this.particleMesh.count = 0;
     this.endWheelMarks();
@@ -204,11 +199,8 @@ export class ParticleFx {
     p.floor = groundY;
     p.rx = Math.random() * 3; p.ry = Math.random() * 3; p.rz = Math.random() * 3;
     p.scale = 1;
-    p.vx = 0;
-    p.vy = 0;
-    p.vz = 0;
-    p.grav = -52;
-    p.spin = 6;
+    p.vx = p.vy = p.vz = 0;
+    p.grav = -52; p.spin = 6;
     p.maxLife = p.life = 1;
     p.growth = 0;
     p.glow = 1;
@@ -265,6 +257,8 @@ export class ParticleFx {
   }
 
   smoke(x: number, z: number, size = 1, groundY = this.fxY, hex = 0xffffff): void {
+    // The small puffs are the front tyres, which hardly smoke.
+    if (tireSmoke() && hex !== DUST) return size < .6 ? undefined : this.tires.emit(x, z, groundY, this.quality);
     if (Math.random() > this.quality) return;
     const p = this.emitParticle(x, .18, z, hex, groundY);
     p.plume = Plume.Tire;
@@ -302,9 +296,9 @@ export class ParticleFx {
     p.growth = .4;
   }
 
-  nitroJet(anchor: THREE.Object3D, x: number, y: number, z: number, slot: number): void {
-    while (this.flames.length <= slot) this.flames.push(new NitroFlame());
-    this.flames[slot].fire(anchor, x, y, z);
+  nitroJet(anchor: THREE.Object3D, x: number, y: number, z: number, slot: number, aim?: THREE.Vector3, size = 1): void {
+    while (this.flames.length <= slot) this.flames.push(new NitroJet());
+    this.flames[slot].fire(anchor, x, y, z, aim, size);
   }
 
   nitroSmoke(x: number, y: number, z: number, direction: THREE.Vector3, speed: number, scale = 1): void {
@@ -353,6 +347,7 @@ export class ParticleFx {
     if (!this.marksMesh || this.maxMarks === 0) return;
     const fx = Math.sin(angle), fz = Math.cos(angle);
     const rx = fz, rz = -fx;
+    this.tires.heading.set(fx, fz);
     const last = this._markLast;
     const puff = !!lit && this.sincePuff >= PUFF_EVERY;
     if (puff) this.sincePuff = 0;
@@ -367,6 +362,8 @@ export class ParticleFx {
       const side = corner?.x ?? (w % 2 === 0 ? -.5 : .5) * track;
       const wx = x + fx * along + rx * side, wz = z + fz * along + rz * side;
       const lx = last[w * 2], lz = last[w * 2 + 1];
+      this.tires.step.set(0, 0);
+      this.tires.roll(w, wx, wz, side, corner?.r);
       if (puff) {
         const { y, grass, dust } = surfaceAt(wx, wz);
         if (!grass || dust) this.smoke(wx, wz, dust ? 1.6 : 1, y, dust ? DUST : 0xffffff);
@@ -376,10 +373,10 @@ export class ParticleFx {
       const d = Math.hypot(dx, dz);
       if (d < 0.5) continue;
       last[w * 2] = wx; last[w * 2 + 1] = wz;
-      const surface = surfaceAt(wx, wz);
-      const previousY = this.markHeight[w];
+      const surface = surfaceAt(wx, wz), previousY = this.markHeight[w];
       this.markHeight[w] = surface.y;
       if (Number.isNaN(lx) || d > 4) continue;
+      this.tires.step.set(dx, dz);
       const rise = surface.y - previousY;
       const mx = (lx + wx) / 2, mz = (lz + wz) / 2;
       if ((!surface.grass || surface.dust) && Math.random() < (front ? .28 : .85)) {
@@ -421,6 +418,7 @@ export class ParticleFx {
 
   update(dt: number): void {
     this.sincePuff += dt;
+    this.tires.update(dt);
     for (const f of this.flames) f.update(dt);
     this.shake = Math.max(0, this.shake - CONFIG.CAM_SHAKE_DECAY * dt * (0.5 + this.shake));
     const exhaustDrag = Math.exp(-4 * dt);

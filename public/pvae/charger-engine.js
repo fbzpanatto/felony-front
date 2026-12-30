@@ -1,5 +1,5 @@
-import { maxEngineRpm } from './vehicle-audio.js';
-import { ChargerDsp } from './charger-dsp.js';
+import { hasProceduralAudio, maxEngineRpm, pipeSound } from './vehicle-audio.js';
+import { PipeEngineDsp } from './pipe-engine-dsp.js';
 
 /** @typedef {{ new (): { port: MessagePort } }} WorkletBase */
 /** @typedef {{ AudioWorkletProcessor: WorkletBase, sampleRate: number, registerProcessor: (name: string, processor: typeof ChargerEngineProcessor) => void }} WorkletScope */
@@ -11,6 +11,7 @@ class ChargerEngineProcessor extends worklet.AudioWorkletProcessor {
     return [
       { name: 'rpm', defaultValue: 750, minValue: 0, maxValue: maxEngineRpm, automationRate: 'k-rate' },
       { name: 'load', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
+      { name: 'gear', defaultValue: 0, minValue: -1, maxValue: 9, automationRate: 'k-rate' },
       { name: 'gate', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
       { name: 'combustion', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
       { name: 'intake', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
@@ -19,12 +20,14 @@ class ChargerEngineProcessor extends worklet.AudioWorkletProcessor {
     ];
   }
 
-  controls = { rpm: 750, load: 0, gate: 0, combustion: 1, intake: 1, exhaust: 1, mechanical: 1 };
+  controls = { rpm: 750, load: 0, gear: 0, gate: 0, combustion: 1, intake: 1, exhaust: 1, mechanical: 1 };
 
-  /** @param {{ processorOptions?: { vehicle?: string } }} [options] */
+  /** @param {{ processorOptions?: { vehicle?: string, trial?: number } }} [options] */
   constructor(options) {
     super();
-    this.dsp = new ChargerDsp(worklet.sampleRate, options?.processorOptions?.vehicle);
+    const { vehicle = '', trial } = options?.processorOptions ?? {};
+    const known = hasProceduralAudio(vehicle) ? vehicle : 'charger69';
+    this.dsp = new PipeEngineDsp(worklet.sampleRate, known, pipeSound(known, trial));
     this.port.onmessage = (message) => {
       if (message.data === 'stop') this.dsp.stop();
     };
@@ -37,12 +40,18 @@ class ChargerEngineProcessor extends worklet.AudioWorkletProcessor {
 
     this.controls.rpm = parameters.rpm[0];
     this.controls.load = parameters.load[0];
+    this.controls.gear = parameters.gear[0];
     this.controls.gate = parameters.gate[0];
     this.controls.combustion = parameters.combustion[0];
     this.controls.intake = parameters.intake[0];
     this.controls.exhaust = parameters.exhaust[0];
     this.controls.mechanical = parameters.mechanical[0];
-    return this.dsp.process(output, this.controls);
+    const alive = this.dsp.process(output, this.controls, outputs[0][1]);
+    if (this.dsp.popped > 0) {
+      this.port.postMessage(this.dsp.popped);
+      this.dsp.popped = 0;
+    }
+    return alive;
   }
 }
 

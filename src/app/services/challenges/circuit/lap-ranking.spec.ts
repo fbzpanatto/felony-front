@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { DriftApiService, type LapBody } from '../../api/drift-api.service';
 import { AuthService } from '../../auth.service';
 import { empty } from '../drift-build';
+import { playerBrake } from '../../../models/player-brake';
 import { LapRanking } from './lap-ranking';
 
 describe('Lap ranking', () => {
@@ -49,6 +50,20 @@ describe('Lap ranking', () => {
     await settle(5000);
     expect(sent()).toEqual([[1, 'A'], [1, 'A'], [2, 'B']]);
     expect(ranking.message()).toBe('');
+  });
+
+  it('sends nothing once the brake of the DEV panel was changed', async () => {
+    const { ranking, lap } = setup();
+    playerBrake.share = .7;
+    try {
+      ranking.append('A', true);
+    } finally {
+      playerBrake.share = 1;
+    }
+    ranking.append('B', true);
+    await settle();
+    expect(lap).not.toHaveBeenCalled();
+    expect(ranking.message()).toContain('freio');
   });
 
   it('stops when the server lost the session, until a restart', async () => {

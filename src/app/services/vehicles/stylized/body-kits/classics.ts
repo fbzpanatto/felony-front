@@ -52,10 +52,12 @@ export function muscle(p: Shell): void {
   if(street) rear.pipes([-763,763],h+98,69);
   rail(p.paint,white,[[-1100,b,h+14,234,359],[-577,1110,h+12,127,213],[1179,a,h+31,170,316]]);
   if(!street) {
+    p.exhaust = {tips:[],aim:[1,0,-.45]};
     for(const s of sides) for(const z of [-840,-666]) {
       const x=b-(b-1110)*(z+1100)/523;
       trim.disc(steel,[s*(x-212),h+88,z],78,253,s);
       trim.disc(recess,[s*(x+41),h+88,z],62,6,s);
+      p.exhaust.tips.push([s*(x+47)/1000,(h+88)/1000,z/1000,.07]);
     }
   }
 }

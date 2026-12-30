@@ -10,6 +10,7 @@ import { raceTime } from '../../services/challenges/drift-ranking';
 import { driftStats } from '../../services/challenges/drift-setup';
 import { GameStateService } from '../../services/game-state.service';
 import { computeTrueStats } from '../../services/garage/dyno';
+import { DevMenuComponent } from '../dev-menu/dev-menu.component';
 import { CameraHintComponent } from '../hud/camera-hint.component';
 import { SectorSplitComponent } from '../hud/sector-split.component';
 import { PauseMenuComponent } from '../hud/pause-menu/pause-menu.component';
@@ -23,7 +24,7 @@ import { SpeedometerComponent } from '../hud/speedometer/speedometer.component';
 @Component({
   selector: 'app-circuit',
   standalone: true,
-  imports: [CameraHintComponent, CircuitLeadersComponent, CircuitRoomComponent, PauseMenuComponent, RaceBoardComponent, RaceResultComponent,
+  imports: [CameraHintComponent, CircuitLeadersComponent, CircuitRoomComponent, DevMenuComponent, PauseMenuComponent, RaceBoardComponent, RaceResultComponent,
     SectorSplitComponent, SpeedometerComponent],
   templateUrl: './circuit.component.html',
   styleUrl: './circuit.component.scss',

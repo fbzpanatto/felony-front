@@ -1,0 +1,38 @@
+<div class="head">
+  <button type="button" class="switch" [attr.aria-pressed]="state().on" (click)="toggleAll()">
+    {{ state().on ? 'Efeitos ligados' : 'Efeitos desligados' }}<i aria-hidden="true"></i>
+  </button>
+  <button type="button" (click)="copy()">{{ copied() }}</button>
+  <button type="button" (click)="restoreAll()">Restaurar tudo</button>
+</div>
+@for (group of groups; track group.id) {
+  <details [open]="group.id === 'camera'">
+    <summary>
+      <span>{{ group.name }}</span>
+      @if (group.id !== 'range') {
+        <button type="button" class="switch" [attr.aria-pressed]="state().groups[group.id]" [attr.aria-label]="'Ligar ' + group.name"
+                (click)="toggle(group.id); $event.preventDefault()"><i aria-hidden="true"></i></button>
+      }
+    </summary>
+    @if (group.hint) { <p>{{ group.hint }}</p> }
+    @if (group.id === 'rain') {
+      <div class="kinds" role="group" aria-label="Tipo de chuva">
+        @for (kind of rains; track kind.name) {
+          <button type="button" [attr.aria-pressed]="state().groups.rain && state().downpour === kind.downpour" (click)="pour(kind.downpour)">{{ kind.name }}</button>
+        }
+      </div>
+    }
+    @for (item of group.items; track item.key) {
+      @let level = state().levels[item.key];
+      <label [class.changed]="level !== startOf(item)" [title]="item.hint ?? ''">
+        <span>{{ item.label }}<b>{{ level }}{{ item.unit ?? '%' }}</b></span>
+        <input #slider type="range" min="0" [max]="maxOf(item)" [step]="item.step ?? 5" [value]="level" [attr.aria-label]="item.label"
+               (pointerdown)="grab()" (mousedown)="$event.stopPropagation()" (keydown)="key($event)"
+               (input)="adjust(item.key, slider.valueAsNumber)" (change)="release(slider)" (pointerup)="release(slider)"
+               (dblclick)="adjust(item.key, startOf(item))">
+      </label>
+    }
+    <button type="button" class="back" (click)="restore(group)">Voltar ao padrão</button>
+  </details>
+}
+<p class="tip">Clique duas vezes numa barra para voltar ao padrão. Tudo fica salvo neste navegador.</p>

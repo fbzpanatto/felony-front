@@ -63,8 +63,12 @@ describe('Drift menu', () => {
     expect(game.vehicleEntry().id).toBe('escort');
     await game.ghost.select(row);
     expect(ghost).not.toHaveBeenCalled();
+    const trials = () => fixture.nativeElement.querySelector('app-dev-menu');
+    expect(trials()).not.toBeNull();
     game.open('drift');
+    fixture.detectChanges();
     expect(game.vehicleEntry().id).toBe('kanjo');
+    expect(trials()).not.toBeNull();
   });
 
   it('filters the board and loads only the selected ghost', async () => {

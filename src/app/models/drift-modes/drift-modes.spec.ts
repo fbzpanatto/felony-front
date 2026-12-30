@@ -1,13 +1,11 @@
 import { Vector2 } from 'three';
 import { factorySpec } from '../../services/api/vehicle-spec';
-import { driftFeel, DriftFeel, setDriftFeel } from '../../services/game/drift-feel-trial';
 import { CONFIG } from '../constants';
 import type { VehicleSpec, VehicleType } from '../types';
 import { wrapAngle } from '../utils';
 import { Vehicle } from '../vehicle';
 
 const dt = CONFIG.FIXED_DT, DEG = 180 / Math.PI;
-const modes: readonly DriftFeel[] = ['pendulum', 'swift', 'weighty', 'swing'];
 
 class Drive {
   offroad = 0;
@@ -51,127 +49,71 @@ class Drive {
   }
 }
 
-describe('trial drift modes', () => {
-  afterEach(() => setDriftFeel('weighty'));
+describe("the player's drift", () => {
+  afterEach(() => { CONFIG.PLAYER_DRIFT = true; });
 
-  for (const mode of modes) for (const type of ['bavarian', 'tofu86', 'delta', 'sedan'] as const) {
-    it(`${mode} opens with the handbrake, holds by steering and closes with ${type}`, () => {
-      setDriftFeel(mode);
-      const drive = new Drive(type, 65).enter().hold(30, 2.5);
+  for (const type of ['bavarian', 'tofu86', 'delta', 'sedan'] as const) it(`opens with the handbrake, holds by steering and closes with ${type}`, () => {
+    const drive = new Drive(type, 65).enter().hold(30, 2.5);
+    expect(drive.spun).toBeFalse();
+    expect(drive.car.drifting).toBeTrue();
+    expect(drive.car.slipAngle * DEG).toBeGreaterThan(10);
+    for (let i = 0; i < 4 / dt; i++) drive.tick(0, 0);
+    expect(drive.car.drifting).toBeFalse();
+    expect(Math.abs(drive.car.slipAngle) * DEG).toBeLessThan(5);
+  });
+
+  it('changes sides without a jolt', () => {
+    const drive = new Drive('bavarian', 50).enter().hold(32, 1.5), from = drive.turns.length + 12;
+    for (let i = 0; i < 2.6 / dt && drive.angles[drive.angles.length - 1] > -15; i++) drive.tick(-1, 1);
+    expect(drive.angles[drive.angles.length - 1]).toBeLessThan(-14);
+    const turns = drive.turns.slice(from);
+    expect(Math.max(...turns.slice(10).map((turn, i) => Math.abs(turn - 2 * turns[i + 5] + turns[i])))).toBeLessThan(20);
+  });
+
+  it('keeps its grip until the handbrake is really held', () => {
+    for (const kmh of [45, 65, 95]) {
+      const drive = new Drive('bavarian', kmh);
+      for (let i = 0; i < 50; i++) drive.tick(1, 1);
+      for (let i = 0; i < 40; i++) drive.tick(-1, 0);
+      for (let i = 0; i < 30; i++) drive.tick(1, 0, false, 0.6);
+      for (let i = 0; i < 60; i++) drive.tick(1, 1);
+      expect(Math.max(...drive.angles.map(Math.abs))).toBeLessThan(8);
+      const tap = new Drive('bavarian', kmh).enter(0.13);
+      for (let i = 0; i < 60; i++) tap.tick(0, 0.5);
+      expect(Math.max(...tap.angles)).toBeLessThan(14);
+      expect(tap.car.slipAngle * DEG).toBeLessThan(8);
+    }
+  });
+
+  it('never throws the car sideways from a wide angle at low speed', () => {
+    const tyres = CONFIG.VEHICLES.bavarian.maxLateralG! * 9.81;
+    for (const kmh of [28, 35, 45]) for (const pull of [0.4, 0.8]) for (const deep of [0, 0.6]) for (const steer of [-1, 0, 1]) for (const throttle of [0, 1]) {
+      const drive = new Drive('bavarian', kmh).enter(pull);
+      for (let i = 0; i < deep / dt; i++) drive.tick(1, 1);
+      for (let i = 0; i < 1.8 / dt; i++) drive.tick(steer, throttle);
+      expect(Math.max(...drive.shoves)).toBeLessThan(2 * tyres);
+      expect(Math.max(...drive.angles.map(Math.abs))).toBeLessThan(95);
       expect(drive.spun).toBeFalse();
-      expect(drive.car.drifting).toBeTrue();
-      expect(drive.car.slipAngle * DEG).toBeGreaterThan(10);
-      for (let i = 0; i < 4 / dt; i++) drive.tick(0, 0);
-      expect(drive.car.drifting).toBeFalse();
-      expect(Math.abs(drive.car.slipAngle) * DEG).toBeLessThan(5);
-    });
-  }
-
-  for (const mode of modes) {
-    it(`${mode} changes sides without a jolt`, () => {
-      setDriftFeel(mode);
-      const drive = new Drive('bavarian', 50).enter().hold(32, 1.5), from = drive.turns.length + 12;
-      for (let i = 0; i < 2.6 / dt && drive.angles[drive.angles.length - 1] > -15; i++) drive.tick(-1, 1);
-      expect(drive.angles[drive.angles.length - 1]).toBeLessThan(-14);
-      const turns = drive.turns.slice(from);
-      expect(Math.max(...turns.slice(10).map((turn, i) => Math.abs(turn - 2 * turns[i + 5] + turns[i])))).toBeLessThan(20);
-    });
-
-    it(`${mode} keeps its grip until the handbrake is really held`, () => {
-      setDriftFeel(mode);
-      for (const kmh of [45, 65, 95]) {
-        const drive = new Drive('bavarian', kmh);
-        for (let i = 0; i < 50; i++) drive.tick(1, 1);
-        for (let i = 0; i < 40; i++) drive.tick(-1, 0);
-        for (let i = 0; i < 30; i++) drive.tick(1, 0, false, 0.6);
-        for (let i = 0; i < 60; i++) drive.tick(1, 1);
-        expect(Math.max(...drive.angles.map(Math.abs))).toBeLessThan(8);
-        const tap = new Drive('bavarian', kmh).enter(0.13);
-        for (let i = 0; i < 60; i++) tap.tick(0, 0.5);
-        expect(Math.max(...tap.angles)).toBeLessThan(14);
-        expect(tap.car.slipAngle * DEG).toBeLessThan(8);
-      }
-    });
-
-    it(`${mode} never throws the car sideways from a wide angle at low speed`, () => {
-      setDriftFeel(mode);
-      const tyres = CONFIG.VEHICLES.bavarian.maxLateralG! * 9.81;
-      for (const kmh of [28, 35, 45]) for (const pull of [0.4, 0.8]) for (const deep of [0, 0.6]) for (const steer of [-1, 0, 1]) for (const throttle of [0, 1]) {
-        const drive = new Drive('bavarian', kmh).enter(pull);
-        for (let i = 0; i < deep / dt; i++) drive.tick(1, 1);
-        for (let i = 0; i < 1.8 / dt; i++) drive.tick(steer, throttle);
-        expect(Math.max(...drive.shoves)).toBeLessThan(2 * tyres);
-        expect(Math.max(...drive.angles.map(Math.abs))).toBeLessThan(95);
-        expect(drive.spun).toBeFalse();
-      }
-    });
-  }
-
-  it('keeps the approved pendulum exactly as it was driven', () => {
-    setDriftFeel('pendulum');
-    const { car } = new Drive('bavarian', 65).enter().hold(32, 2);
-    for (const [value, approved] of [[car.pos.x, 17.181880826093586], [car.pos.y, 38.10542709051853], [car.slipAngle, 0.5633166195557007], [car.speed, 18.368201626998154]]) expect(value).toBeCloseTo(approved, 6);
+    }
   });
 
-  it('swift gains speed in a slow slide and keeps it on a tighter line in a fast one', () => {
-    const slide = (mode: DriftFeel, kmh: number) => {
-      setDriftFeel(mode);
-      const { car } = new Drive('bavarian', kmh).enter(0.6).hold(32, 3, 1), heading = Math.atan2(car.vel.x, car.vel.y);
-      const kept = car.vel.length() * 3.6;
-      car.step(dt, { steer: -0.3, throttle: 1, brake: 0, handbrake: false }, true, 0, { offroad: 0 });
-      return { kmh: kept, turn: Math.abs(wrapAngle(Math.atan2(car.vel.x, car.vel.y) - heading)) };
-    };
-    expect(slide('swift', 45).kmh).toBeGreaterThan(slide('pendulum', 45).kmh + 20);
-    expect(slide('swift', 95).kmh).toBeGreaterThan(85);
-    expect(slide('swift', 95).turn).toBeGreaterThan(slide('pendulum', 95).turn * 1.3);
-  });
-
-  it('weighty changes sides slower than the swift one on a fast road, pays for it and never pulls past its tyres', () => {
-    const swing = (mode: DriftFeel) => {
-      setDriftFeel(mode);
-      const drive = new Drive('bavarian', 120).enter().hold(32, 1.5), { car } = drive, start = car.vel.length();
-      let pull = 0, jump = 0, ticks = 0;
-      const pulls: number[] = [];
-      while (car.slipAngle * DEG > -25 && ticks++ < 4 / dt) {
-        const heading = Math.atan2(car.vel.x, car.vel.y);
-        drive.tick(-1, 1);
-        pulls.push(wrapAngle(Math.atan2(car.vel.x, car.vel.y) - heading) / dt * car.vel.length() / 9.81);
-        pull = Math.max(pull, Math.abs(pulls[pulls.length - 1]));
-        jump = Math.max(jump, Math.abs(pulls[pulls.length - 1] - pulls[Math.max(0, pulls.length - 10)]));
-      }
-      return { seconds: ticks * dt, lost: start - car.vel.length(), pull, jump };
-    };
-    const swift = swing('swift'), weighty = swing('weighty');
-    expect(weighty.seconds).toBeGreaterThan(swift.seconds * 1.6);
-    expect(weighty.lost).toBeGreaterThan(swift.lost + 0.5);
-    expect(weighty.pull).toBeLessThan(CONFIG.VEHICLES.bavarian.maxLateralG! * 1.25);
-    expect(weighty.jump).toBeLessThan(swift.jump);
-  });
-
-  it('leaves police cars alone and gives the game its own drift back', () => {
+  it('leaves police cars on the base physics', () => {
     const slide = (role: 'player' | 'police') => new Drive('bavarian', 60, role).enter().hold(30, 1).car.slipAngle;
-    setDriftFeel('now');
     const player = slide('player'), police = slide('police');
-    setDriftFeel('weighty');
+    CONFIG.PLAYER_DRIFT = false;
     expect(slide('police')).toBe(police);
     expect(slide('player')).not.toBe(player);
-    setDriftFeel('now');
-    expect(slide('player')).toBe(player);
   });
-});
-
-describe('the drift players get', () => {
-  it('ships the firm pendulum', () => expect(driftFeel()).toBe('weighty'));
 
   it('drives exactly like the base physics until the handbrake is pulled at speed', () => {
-    const lap = (mode: DriftFeel) => {
-      setDriftFeel(mode);
+    const lap = () => {
       const drive = new Drive('muscle', 90);
       for (let i = 0; i < 600; i++) drive.tick(Math.sin(i / 25), i % 200 < 150 ? 1 : 0, false, i % 200 < 170 ? 0 : 1);
       return [drive.car.pos.x, drive.car.pos.y, drive.car.angle, drive.car.speed];
     };
-    const base = lap('now');
-    expect(lap('weighty')).toEqual(base);
+    const own = lap();
+    CONFIG.PLAYER_DRIFT = false;
+    expect(own).toEqual(lap());
   });
 
   for (const type of ['muscle', 'pickup', 'bavarian'] as const) it(`holds a slow slide on dirt after a short pull with ${type}`, () => {
@@ -215,55 +157,44 @@ describe('the drift players get', () => {
     expect(hit.drifting).toBeFalse();
     expect(hit.gained).toBeLessThan(0);
   });
-});
 
-describe('the live tail trial', () => {
-  afterEach(() => setDriftFeel('weighty'));
+  for (const type of ['bavarian', 'muscle', 'sedan'] as const) for (const kmh of [60, 120]) {
+    it(`takes its time to change sides with ${type} at ${kmh} km/h, tail included, and does not swing past the driver`, () => {
+      const drive = new Drive(type, kmh).enter().hold(30, 1.5), { car } = drive, half = car.wheelbase / 2;
+      const track: { front: Vector2; rear: Vector2; slip: number; line: number }[] = [];
+      for (let i = 0; i < 4 / dt && car.slipAngle * DEG > -20; i++) {
+        drive.hold(-30, dt);
+        const nose = new Vector2(Math.sin(car.angle), Math.cos(car.angle)).multiplyScalar(half);
+        track.push({ front: car.pos.clone().add(nose), rear: car.pos.clone().sub(nose), slip: car.slipAngle * DEG, line: Math.atan2(car.vel.x, car.vel.y) });
+      }
+      expect(track.length * dt).toBeGreaterThan(1.4);
+      expect(track.length * dt).toBeLessThan(2.2);
+      // Metres each end crosses, seen from a frame that keeps the line of the middle of the swing.
+      const { line } = track.find(p => p.slip < 0)!, across = new Vector2(Math.cos(line), -Math.sin(line)), last = track[track.length - 1];
+      const widest = track.reduce((best, p, i) => p.slip > track[best].slip ? i : best, 0), first = track.slice(widest).find(p => p.slip < 14)!;
+      const crossed = (end: 'front' | 'rear') => Math.abs(last[end].clone().sub(first[end]).dot(across));
+      expect(crossed('rear') / crossed('front')).toBeGreaterThan(0.35);
+      const from = drive.angles.length;
+      drive.hold(-28, 2);
+      expect(Math.min(...drive.angles.slice(from))).toBeGreaterThan(-55);
+      expect(drive.spun).toBeFalse();
+    });
 
-  /** Metres each end crosses while the body swings from one side to the other, seen from a frame that keeps the line of the middle of the swing. */
-  const swings = (type: VehicleType, kmh: number, feel: DriftFeel) => {
-    setDriftFeel(feel);
-    const drive = new Drive(type, kmh).enter().hold(30, 1.5), { car } = drive, half = car.wheelbase / 2;
-    const track: { front: Vector2; rear: Vector2; slip: number; line: number }[] = [];
-    for (let i = 0; i < 4 / dt && car.slipAngle * DEG > -20; i++) {
-      drive.hold(-30, dt);
-      const nose = new Vector2(Math.sin(car.angle), Math.cos(car.angle)).multiplyScalar(half);
-      track.push({ front: car.pos.clone().add(nose), rear: car.pos.clone().sub(nose), slip: car.slipAngle * DEG, line: Math.atan2(car.vel.x, car.vel.y) });
-    }
-    const { line } = track.find(p => p.slip < 0)!, across = new Vector2(Math.cos(line), -Math.sin(line));
-    const last = track[track.length - 1], first = track.find((p, i) => p.slip < 20 && i > 10)!;
-    return { front: Math.abs(last.front.clone().sub(first.front).dot(across)), rear: Math.abs(last.rear.clone().sub(first.rear).dot(across)) };
-  };
-
-  for (const type of ['bavarian', 'muscle', 'sedan'] as const) it(`swings the tail of ${type} as far as its nose in a side change`, () => {
-    const live = swings(type, 120, 'swing'), firm = swings(type, 120, 'weighty');
-    expect(live.rear / live.front).toBeGreaterThan(0.7);
-    expect(live.rear / live.front).toBeGreaterThan(2 * firm.rear / firm.front);
-  });
-});
-
-describe('the rally trial', () => {
-  afterEach(() => setDriftFeel('weighty'));
-
-  const corner = (type: VehicleType, offroad: number, inputs: (tick: number) => [steer: number, throttle: number, brake: number]) => {
-    const drive = new Drive(type, 70);
-    drive.offroad = offroad;
-    for (let i = 0; i < 2 / dt; i++) {
-      const [steer, throttle, brake] = inputs(i);
-      drive.tick(steer, throttle, false, brake);
-    }
-    return Math.max(...drive.angles.map(Math.abs));
-  };
-  const braked = (tick: number): [number, number, number] => tick < 30 ? [0.8, 0, 0.8] : [0.5, 0.7, 0];
-
-  for (const type of ['delta', 'escort'] as const) it(`lets ${type} slide on gravel when provoked, without the handbrake, and never by itself`, () => {
-    setDriftFeel('rally');
-    expect(corner(type, CONFIG.OFFROAD_GRAVEL, braked)).toBeGreaterThan(14);
-    expect(corner(type, CONFIG.OFFROAD_GRAVEL, braked)).toBeLessThan(35);
-    expect(corner(type, CONFIG.OFFROAD_GRAVEL, () => [0, 1, 0])).toBeLessThan(0.5);
-    expect(corner(type, CONFIG.OFFROAD_GRAVEL, () => [0.25, 0.5, 0])).toBeLessThan(10);
-    const tarmac = corner(type, 0, braked);
-    setDriftFeel('weighty');
-    expect(corner(type, 0, braked)).toBe(tarmac);
-  });
+    it(`follows the bend with ${type} at ${kmh} km/h, and weaving on a straight costs speed`, () => {
+      const alone = new Drive(type, kmh).enter(), line = ({ vel }: Vehicle) => Math.atan2(vel.x, vel.y);
+      let turned = 0;
+      for (let i = 0; i < 3 / dt; i++) {
+        const before = line(alone.car);
+        alone.tick(0, 0.9);
+        turned += wrapAngle(line(alone.car) - before) * DEG;
+      }
+      expect(Math.abs(turned)).toBeGreaterThan(40);
+      const weave = new Drive(type, kmh).enter();
+      for (let i = 0, way = 1; i < 8 / dt; i++) {
+        if (weave.angles[weave.angles.length - 8] * way > 24) way = -way;
+        weave.tick(way, 1);
+      }
+      expect(weave.car.vel.length()).toBeLessThan(new Drive(type, kmh).enter().hold(30, 8, 1).car.vel.length() - 2);
+    });
+  }
 });

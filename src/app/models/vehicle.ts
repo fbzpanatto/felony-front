@@ -3,6 +3,7 @@ import { repairFinish } from './paint-scuffs';
 import * as THREE from 'three';
 import { VEHICLE_PAINTS } from './vehicle-paints';
 import { BUS_WHEELBASE_RATIO, CONFIG, KANJO_WHEELBASE_RATIO } from './constants';
+import { playerBrake } from './player-brake';
 import { stepImpactSlide, stepSpin } from './vehicle-impact';
 import { ReverseTurn } from './reverse-turn';
 import { DriftModePhysics, type VehicleControls, type VehicleDriveAdapter } from './drift-modes/drift-mode-physics';
@@ -153,6 +154,7 @@ export class Vehicle {
   private flats?: Map<number, number>;
 
   get wheelContacts() { return this.visuals.wheelContacts; }
+  get wheelTurn() { return this.visuals.turn; }
   get flatTires(): number { return this.flats?.size ?? 0; }
   set flatTires(count: number) {
     const n = Math.max(0, Math.min(32, Math.trunc(count)));
@@ -202,6 +204,9 @@ export class Vehicle {
   public signalT: number = 0;
   public braking: boolean = false;
   public wheelspin = 0;
+  /** The handbrake is holding the rear wheels still. */
+  public rearLocked = false;
+  public engineLife = 1;
   public suspension?: import('./suspension/chassis').ChassisSuspension;
   public pitch: number = 0;
   public roll: number = 0;
@@ -217,7 +222,6 @@ export class Vehicle {
   /** Ground height last seen by `groundAt`; a change is a curb crossing. */
   public curbLevel = 0;
   public readonly push = new THREE.Vector2();
-  
   public radius: number;
   public halfLen: number;
   public wheelbase: number;
@@ -353,6 +357,7 @@ export class Vehicle {
 
   public step(dt: number, ctl: VehicleControls, isOnRoad: boolean, grade: number = 0, adapter?: VehicleDriveAdapter): number {
     this.driveForce = this.wheelspin = 0;
+    this.rearLocked = playerBrake.locks && this.role === 'player' && ctl.handbrake;
     if (!this.suspension?.contactDriven) adapter = headlessSuspension.standaloneStep(this, dt, adapter);
     if (this.impactSliding) {
       this.reverseTurn.reset();
@@ -379,6 +384,7 @@ export class Vehicle {
   public respawn(): void {
     repairFinish(this);
     this.hp = this.maxHp;
+    this.engineLife = 1;
     this.alive = true;
     this.clearSupport();
     this.viaIntent = 0;
@@ -391,19 +397,14 @@ export class Vehicle {
     this.roll = 0;
     this.vel.set(0, 0);
     this.push.set(0, 0);
-    this.flatTires = 0;
-    this.tireHealT = 0;
-    this.punctureTimer = 0;
+    this.flatTires = this.tireHealT = this.punctureTimer = 0;
     this.contact = 0;
     this.speedMult = 1;
     this.limiter = false;
     this.drifting = false;
     this.driftCarry = 0;
     this.driftThrottle = 0;
-    this.driftKickT = 0;
-    this.driftSide = 0;
-    this.driftSpinT = 0;
-    this.traumaTimer = 0;
+    this.driftKickT = this.driftSide = this.driftSpinT = this.traumaTimer = 0;
     this.reverseTurn.reset();
     this.physics.resetDrift();
     this.braking = false;
@@ -469,7 +470,6 @@ export class Vehicle {
       this.hp = 0;
       this.alive = false;
     }
-    
     const hpRatio = this.hp / this.maxHp;
     if (this.visuals.applyDamageTint(this, hpRatio)) {
       if (hpRatio < 0.2) {

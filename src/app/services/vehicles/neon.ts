@@ -108,7 +108,11 @@ export function cycleNeon(v: Vehicle): NeonMode {
   return s.mode;
 }
 
+/** The ground of the mode being played, which hands it over in every frame. */
+export const drivenGround: { at?: WheelSurfaceAt } = {};
+
 export function updateNeon(v: Vehicle, dt: number, surfaceAt: WheelSurfaceAt): void {
+  drivenGround.at = surfaceAt;
   const s = states.get(v);
   if (!s || s.mode === 'off' || !v.mesh) return;
   let k = 1;

@@ -37,6 +37,8 @@ export const FIXED_COLORS: Readonly<Partial<Record<VehicleType, readonly number[
   powerrage: [0xe3e8f0],
   ttrscup:   [0xffdf12],
   chevette:  [0x2e74b5],
+  deora:     [0xf2f4f7],
+  mach6:     [0xe2e2e2],
 };
 
 export function fixedCarPaint(type: VehicleType): number | undefined {

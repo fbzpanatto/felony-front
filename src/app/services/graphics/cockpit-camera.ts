@@ -23,6 +23,8 @@ const RATTLE = 0.0055, RATTLE_TURN = 0.006, SHAKE_MAX = 1.6;
 
 /** The hood view, which can move to the driver's seat in cars that have an interior. */
 export class CockpitCamera extends HoodCamera {
+  /** Moves the head of whoever sits here. Set by the speed trial. */
+  sway?: (inside: boolean, dt: number) => void;
   private seated = false;
   private cabin?: Cabin;
   private glass?: Object3D;
@@ -63,13 +65,14 @@ export class CockpitCamera extends HoodCamera {
   override follow(car: CockpitCar, vx: number, vz: number, dt: number, nitro: boolean, shaking = 0): void {
     super.follow(car, vx, vz, dt, nitro);
     const cabin = this.seated ? this.enter(car) : undefined;
-    if (!cabin) return;
+    if (!cabin) return this.sway?.(false, dt);
     // The body keeps its rest offset inside the chassis pivot, so its origin is the road under the car.
     cabin.root.position.copy(car.body.position);
     cabin.root.rotation.set(0, 0, 0);
     cabin.root.updateWorldMatrix(true, false);
     this.position.copy(cabin.eye).applyMatrix4(cabin.root.matrixWorld);
     this.rotation.x -= DOWN;
+    this.sway?.(true, dt);
     this.updateMatrixWorld();
     cabinView.value.copy(cabin.root.matrixWorld).invert().multiply(this.matrixWorld);
 

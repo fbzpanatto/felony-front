@@ -8,6 +8,7 @@ import { PostProcessingService } from '../post-processing.service';
 import { dashInView, dashReadings, engineDial } from '../powertrain.service';
 import { ART } from '../vehicles/cockpit/bavarian-art';
 import { cabinOf } from '../vehicles/cockpit/cabins';
+import { feelDefaults, speedFeel } from '../game/speed-feel';
 import { CameraRig } from './camera-rig';
 import { CockpitCamera } from './cockpit-camera';
 import { HOOD_SHINE, playerShine } from './anime-coat';
@@ -30,7 +31,7 @@ function glbCar(type: VehicleType): HoodCar & { type: VehicleType; steer: number
 }
 
 class Rig extends CameraRig {
-  readonly post = jasmine.createSpyObj<PostProcessingService>('post', ['setCamera', 'setSpeedBlur']);
+  readonly post = jasmine.createSpyObj<PostProcessingService>('post', ['setCamera', 'setSpeedBlur', 'pixelArt']);
   readonly batchCull = jasmine.createSpyObj<BatchCuller>('batch', ['releaseView']);
   protected readonly gameState = { speedBlur: signal(true) };
   protected pixelRatio(): number { return 1; }
@@ -50,6 +51,10 @@ const glassOf = (car: HoodCar) => car.body.getObjectByName('glb_glass')!;
 const drawn = (car: HoodCar) => glassOf(car).layers.test(new T.PerspectiveCamera().layers);
 
 describe('Cockpit view on key 5', () => {
+  // The forces of the speed trial move the head; here the view must hold still.
+  beforeEach(() => speedFeel.set({ ...feelDefaults(), on: false }));
+  afterEach(() => speedFeel.set(feelDefaults()));
+
   afterEach(() => {
     dashInView.set(false);
     playerShine.value = 1;

@@ -4,6 +4,7 @@ import { mouseSteering } from '../../game/mouse-steering';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { CONFIG } from '../../../models/constants';
+import { WRECK } from '../../../models/engine-wear';
 import { SUPERBIKE_RACE_PAINTS } from '../../../models/vehicle-paints';
 import { SerraFog } from '../../graphics/campos-atmosphere';
 import { mountainAssets, type ForestAssets } from '../../places/campos-town/forest-assets';
@@ -40,6 +41,7 @@ import { RaceRoom, type RaceView } from './race-room.service';
 import { Sectors, lapSplits } from '../sectors';
 
 type Screen = 'closed' | 'list' | 'drive' | 'paused' | 'result';
+const push = new THREE.Vector2();
 const DRIVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyX', 'KeyZ'];
 
 @Injectable({ providedIn: 'root' })
@@ -92,7 +94,7 @@ export class CircuitService implements RaceHost {
   private readonly hp = signal(100);
   private readonly maxHp = signal(100);
   readonly health = integrity(this.hp, this.maxHp);
-  readonly failure = computed(() => this.hp() <= 0 ? 'Carro destruído' : '');
+  readonly failure = computed(() => this.hp() > 0 ? '' : this.run?.controls.powertrain.broken ? 'Motor quebrado' : 'Carro destruído');
 
   private stage?: CircuitStage;
   private forest?: ForestAssets;
@@ -109,6 +111,7 @@ export class CircuitService implements RaceHost {
   private previousFar = this.graphics.chaseFar;
   private readonly audioState: AudioState = {
     driving: true, speed: 0, skid: false, heat: 0, copDist: Infinity, copPan: 0, heliDist: Infinity, heliPan: 0,
+    solid: (x, z) => !!this.stage?.route.rails.push(x, z, .75, push),
   };
   private race?: CircuitRace;
   private readonly wheelSurface = (x: number, z: number) => {
@@ -268,6 +271,7 @@ export class CircuitService implements RaceHost {
         const { approach } = timer, laps = timer.laps.length;
         const key = encodeKeys(this.keys, run.throttle.manual, mouseSteering.drive(gamepad.drive));
         circuitTick(stage.route, run, timer, key);
+        if (controls.powertrain.broken > WRECK) car.damage(car.hp);
         if (this.sectors.lap(timer, run.timeMs)) this.audio.blip('checkpoint');
         this.effects.step(CONFIG.FIXED_DT, quality, run.flight.airborne);
         this.tyres.effects.landing(run.flight.landing, this.audio, this.graphics);

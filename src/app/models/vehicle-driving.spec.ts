@@ -3,6 +3,7 @@ import { attachTrailer, followTrailer, uncoupleTrailer } from '../services/traff
 import { CONFIG } from './constants';
 import { useBaseDrift } from './drift-modes/base-drift.fixture';
 import { ORGANIC_FACTORY_SPECS } from './organic-vehicle-balance';
+import { playerBrake } from './player-brake';
 import { Vehicle } from './vehicle';
 
 describe('Vehicle driving', () => {
@@ -19,6 +20,22 @@ describe('Vehicle driving', () => {
       expect(vehicle.pos.length()).toBeGreaterThan(2);
     });
   }
+
+  it('stops the player later with a weaker brake and leaves the traffic alone', () => {
+    const metres = (role: 'player' | 'traffic', share: number) => {
+      const car = new Vehicle(role, 'sedan', 0xffffff), from = car.pos.clone();
+      car.speed = 28;
+      playerBrake.share = share;
+      try {
+        for (let i = 0; i < 900 && car.speed > .3; i++) car.step(CONFIG.FIXED_DT, { throttle: 0, brake: 1, steer: 0, handbrake: false }, true);
+      } finally {
+        playerBrake.share = 1;
+      }
+      return car.pos.distanceTo(from);
+    };
+    expect(metres('player', .7)).toBeGreaterThan(metres('player', 1) * 1.15);
+    expect(metres('traffic', .7)).toBeCloseTo(metres('traffic', 1), 5);
+  });
 
   it('adds 25% drive acceleration only when applying throttle alone while reversing', () => {
     const speedAfterStep = (speed: number, controls: typeof accelerate) => {

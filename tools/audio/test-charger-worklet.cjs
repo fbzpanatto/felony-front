@@ -30,10 +30,10 @@ function measure(signal) {
   return { finite, rms: Math.sqrt(total / signal.length), peak };
 }
 
-async function createEngine(context, vehicle, rpm = 3000) {
+async function createEngine(context, vehicle, rpm = 3000, trial = 0) {
   await context.audioWorklet.addModule(moduleUrl);
   const node = new AudioWorkletNode(context, 'charger-engine', {
-    numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { vehicle },
+    numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { vehicle, trial },
   });
   node.addEventListener('processorerror', () => errors.push('processorerror'));
   node.parameters.get('rpm').value = rpm;
@@ -41,9 +41,9 @@ async function createEngine(context, vehicle, rpm = 3000) {
   return node;
 }
 
-async function offline(rate, vehicle, rpm) {
+async function offline(rate, vehicle, rpm, trial) {
   const context = new OfflineAudioContext(1, Math.round(rate * 1.15), rate);
-  const node = await createEngine(context, vehicle, rpm);
+  const node = await createEngine(context, vehicle, rpm, trial);
   node.connect(context.destination);
   const gate = node.parameters.get('gate');
   gate.setValueAtTime(1, 0.13);
@@ -85,7 +85,9 @@ async function probe(gesture) {
   const renders = [];
   for (const [vehicle, entry] of Object.entries(vehicleAudio)) {
     if (!entry.transmission) continue;
-    for (const rate of [44100, 48000]) renders.push(await offline(rate, vehicle, entry.transmission.redlineRpm));
+    for (let trial = 0; trial <= (entry.trials?.length ?? 0); trial++) {
+      for (const rate of [44100, 48000]) renders.push(await offline(rate, vehicle, entry.transmission.redlineRpm, trial));
+    }
   }
 
   return {
@@ -100,12 +102,16 @@ document.querySelector('button').addEventListener('click', event => {
 }, { once: true });
 </script>`;
 
+const modules = ['charger-engine', 'vehicle-audio', 'pipe-engine-dsp', 'pipe-engine-parts', 'pipe-engine-exhaust', 'pipe-engine-voices',
+  'pipe-engine-fours', 'pipe-engine-sixes', 'pipe-engine-eights', 'pipe-engine-work']
+  .map((name) => `/pvae/${name}.js`);
+
 const server = createServer((request, response) => {
   requested.push(request.url);
   if (request.url === '/') {
     response.writeHead(200, { 'content-type': 'text/html' });
     response.end(page);
-  } else if (request.url === '/pvae/charger-engine.js' || request.url === '/pvae/charger-dsp.js' || request.url === '/pvae/vehicle-audio.js') {
+  } else if (modules.includes(request.url)) {
     response.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
     fs.createReadStream(path.join(assets, request.url.slice(1))).pipe(response);
   } else {
@@ -221,9 +227,7 @@ async function run() {
         assert.ok(probe.sounding.rms > 0.01);
         assert.ok(probe.sounding.peak < 10 ** (-1 / 20));
       }
-      assert.ok(requested.includes('/pvae/charger-engine.js'));
-      assert.ok(requested.includes('/pvae/charger-dsp.js'));
-      assert.ok(requested.includes('/pvae/vehicle-audio.js'));
+      for (const module of modules) assert.ok(requested.includes(module), module);
       return { browser: version.Browser, browserOrigin, requested, ...report };
     })()]);
   } catch (error) {

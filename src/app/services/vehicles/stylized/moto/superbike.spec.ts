@@ -5,6 +5,7 @@ import { buildPrewarmTargets, fixedCarPaint } from '../../factory/vehicle-mix';
 import { wheelSlotsFor } from '../../factory/wheels';
 import { repaintRig } from '../kaido/glb';
 import { getStylizedRigModule } from '../registry';
+import { CAR_REARS } from '../../car-rears';
 import { MOTO_EXHAUST_NAME } from './glb';
 
 describe('Superbike', () => {
@@ -59,7 +60,9 @@ describe('Superbike', () => {
     expect(raceMaterials.size).toBe(5);
     expect(repaintRig(a.root, VEHICLE_PAINTS.superbike[0])).toBeTrue();
     expect(body.material).toBe(factory);
-    expect(a.root.getObjectByName(MOTO_EXHAUST_NAME)?.parent).toBe(a.root);
+    const outlet = a.root.getObjectByName(MOTO_EXHAUST_NAME)!;
+    expect(outlet.parent).toBe(a.root);
+    outlet.position.toArray().forEach((at, axis) => expect(CAR_REARS.superbike.exhaust.tips[0][axis]).toBeCloseTo(at, 2));
     const [front, rear] = a.refs.wheels;
     expect(front.scale.x).toBeLessThan(rear.scale.x);
     for (const wheel of [front, rear]) {

@@ -6,6 +6,9 @@ import type { Vehicle } from '../models/vehicle';
 import type { VehicleType } from '../models/types';
 import { loadMusicSamples, musicStepSeconds, playMusicStep } from './audio/music';
 import { ProceduralEngine, supportsProceduralEngine, type ProceduralEngineTelemetry } from './audio/procedural-engine';
+import { NitroSound } from './audio/nitro-sound';
+import { bavarianSound, realNitro, realTyres } from './game/dev-trials';
+import { afterfire } from './graphics/afterfire';
 import { PursuitAmbience } from './audio/pursuit-ambience';
 import { loopedNoise, makeNoise, playBlip, playCrash, playGutter, playKerb, playExplosion, playNitroBurst, playScrape, playTapeSnap, playWhoosh } from './audio/sfx';
 import { playTrafficHorn, playVehicleHorn } from './audio/vehicle-horn';
@@ -13,7 +16,11 @@ import { RallyCrowd, type CrowdSound } from './audio/rally-crowd';
 import type { Powertrain } from './powertrain-physics';
 import { PowertrainService } from './powertrain.service';
 import { TunnelEcho } from './audio/tunnel-echo';
+import type { Solid } from './audio/passing';
+import { SpeedSound } from './audio/speed-sound';
 import { TyreNoise, type TyreSound } from './audio/tyre-noise';
+import { feelOn } from './game/speed-feel';
+import { readSlide, TyreSqueal, type TyreSlide } from './audio/tyre-squeal';
 
 export interface AudioState {
   speed: number;
@@ -27,6 +34,8 @@ export interface AudioState {
   skid: boolean;
   boosting?: boolean;
   tunnel?: boolean;
+  /** Where walls, rails and posts stand, for the air they throw back. */
+  solid?: Solid;
   proceduralEngine?: ProceduralEngineTelemetry;
 }
 
@@ -55,6 +64,8 @@ export class AudioService {
   private skidFilter!: BiquadFilterNode;
   private noiseBuf!: AudioBuffer;
   private tyres?: TyreNoise;
+  private squeal?: TyreSqueal;
+  private readonly slide: TyreSlide = { front: 0, rear: 0, spin: 0, speed: 0, side: 0 };
   private crowd?: RallyCrowd;
   private loadingCrowd = false;
   private musicTimer: ReturnType<typeof setInterval> | null = null;
@@ -67,6 +78,9 @@ export class AudioService {
   private intensity = 0;
   private boostGain!: GainNode;
   private wasBoosting = false;
+  private nitro?: NitroSound;
+  private speedSound?: SpeedSound;
+  private engineBus!: GainNode;
   private windGain!: GainNode;
   private windFilter!: BiquadFilterNode;
   
@@ -111,8 +125,11 @@ export class AudioService {
     const tau = 0.03; // 30 ms: rápido o bastante para não arrastar a nota, suave o bastante para não estalar
     this.silencePursuit();
     this.skidGain.gain.setTargetAtTime(0, t, tau);
+    this.squeal?.stop();
     this.boostGain.gain.setTargetAtTime(0, t, tau);
     this.windGain.gain.setTargetAtTime(0, t, tau);
+    this.nitro?.hush(tau);
+    this.speedSound?.hush();
     this.proceduralEngine?.stop();
   }
 
@@ -189,7 +206,9 @@ export class AudioService {
 
       this.noiseBuf = makeNoise(this.ctx);
 
-      this.proceduralEngine = new ProceduralEngine(this.ctx, this.world);
+      this.engineBus = this.ctx.createGain();
+      this.engineBus.connect(this.world);
+      this.proceduralEngine = new ProceduralEngine(this.ctx, this.engineBus, power => afterfire.pop(power));
 
       this.sirenGain = this.ctx.createGain(); this.sirenGain.gain.value = 0;
       this.sirenOsc = this.ctx.createOscillator(); this.sirenOsc.type = 'triangle';
@@ -319,7 +338,7 @@ export class AudioService {
   }
 
   whoosh(power: number) {
-    if (!this.canPlay()) return;
+    if (!this.canPlay() || feelOn()) return;
     playWhoosh(this.ctx!, this.world!, this.noiseBuf, power);
   }
 
@@ -329,13 +348,17 @@ export class AudioService {
   }
 
   private readonly instruments = inject(PowertrainService);
+  private blown = false;
   private readonly engineTelemetry: ProceduralEngineTelemetry = {
-    id: '', vehicle: 'charger69', rpm: 0, load: 0, simulationSeconds: 0,
+    id: '', vehicle: 'charger69', rpm: 0, load: 0, gear: 0, trial: 0, simulationSeconds: 0,
   };
 
   vehicleTelemetry(player: Vehicle, powertrain: Powertrain, elapsed: number): ProceduralEngineTelemetry | undefined {
+    readSlide(player, this.slide);
+    this.instruments.handbrake.set(!player.rearLocked ? 0 : Math.abs(player.speed) < .3 && powertrain.mount(player).load > .2 ? 2 : 1);
     if (!player.alive || !supportsProceduralEngine(player.type)) {
       this.instruments.show();
+      this.instruments.life.set(undefined);
       return undefined;
     }
     const sample = this.engineTelemetry;
@@ -343,8 +366,13 @@ export class AudioService {
     sample.vehicle = player.type;
     sample.simulationSeconds = elapsed;
     const transmission = powertrain.mount(player);
+    this.instruments.life.set(powertrain.wears ? player.engineLife : undefined);
+    if (powertrain.broken && !this.blown) this.explosion();
+    this.blown = powertrain.broken > 0;
     sample.rpm = transmission.rpm;
     sample.load = transmission.load;
+    sample.gear = transmission.gear ?? 0;
+    sample.trial = bavarianSound();
     this.instruments.show(transmission);
     return sample;
   }
@@ -353,7 +381,10 @@ export class AudioService {
     if (!this.ready || !this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     const engine = s.driving && !this.pausado && this.soundEnabled() ? s.proceduralEngine : undefined;
-    this.proceduralEngine?.update(engine ?? null, t);
+    const feeling = feelOn();
+    if (feeling) this.speedSound ??= new SpeedSound(this.ctx, this.world!, this.master!, this.noiseBuf, this.engineBus);
+    const heard = feeling ? this.speedSound!.engine(dt, engine, this.instruments.redline()) : engine;
+    this.proceduralEngine?.update(heard ?? null, t);
     const revs = engine ? clamp(engine.rpm / Math.max(1, this.instruments.redline()), 0, 1) : 0;
 
     this.echo?.set(!!s.tunnel);
@@ -375,25 +406,35 @@ export class AudioService {
       this.lastSirenCyc = cyc;
     }
 
-    if (s.skid !== this.lastSkid || Math.abs(revs - this.lastRevs) > 0.015) {
-      this.skidGain.gain.setTargetAtTime(s.skid ? 0.16 : 0, t, 0.05);
+    if (realTyres()) this.squeal ??= new TyreSqueal(this.ctx, this.world!);
+    const simulated = realTyres() && !!this.squeal?.ready;
+    if (simulated && s.skid) this.squeal!.update(this.slide);
+    else this.squeal?.stop();
+    const hiss = s.skid && !simulated;
+    if (hiss !== this.lastSkid || Math.abs(revs - this.lastRevs) > 0.015) {
+      this.skidGain.gain.setTargetAtTime(hiss ? 0.16 : 0, t, 0.05);
       this.skidFilter.frequency.setTargetAtTime(1800 + revs * 2200, t, 0.1);
-      this.lastSkid = !!s.skid;
+      this.lastSkid = hiss;
       this.lastRevs = revs;
     }
 
-    if (s.boosting && !this.wasBoosting) {
+    const real = realNitro();
+    if (real) this.nitro ??= new NitroSound(this.ctx, this.world!, this.noiseBuf);
+    this.nitro?.update(real && !!s.boosting);
+    if (s.boosting && !this.wasBoosting && !real) {
       // Pssht! Explosão inicial da válvula do nitro (Fast & Furious style)
       playNitroBurst(this.ctx, this.world!, this.noiseBuf);
     }
     this.wasBoosting = !!s.boosting;
     if (s.boosting !== this.lastBoosting) {
-      this.boostGain.gain.setTargetAtTime(s.boosting ? 0.34 : 0, t, 0.05);
+      this.boostGain.gain.setTargetAtTime(s.boosting && !real ? 0.34 : 0, t, 0.05);
       this.lastBoosting = !!s.boosting;
     }
 
-    const wind = s.driving ? Math.min(1, Math.max(0, (Math.abs(s.speed) - 10) / 45)) : 0;
-    this.windGain.gain.setTargetAtTime(wind * wind * 0.22 + (s.boosting ? 0.0425 : 0), t, 0.15);
+    if (feeling) this.speedSound!.update(dt, !!s.tunnel, s.solid);
+    else this.speedSound?.hush();
+    const wind = s.driving && !feeling ? Math.min(1, Math.max(0, (Math.abs(s.speed) - 10) / 45)) : 0;
+    this.windGain.gain.setTargetAtTime(wind * wind * 0.22 + (s.boosting && !feeling ? 0.0425 : 0), t, 0.15);
     this.windFilter.frequency.setTargetAtTime(350 + wind * 1600, t, 0.15);
 
     this.intensity += (clamp(s.heat / CONFIG.HEAT_MAX, 0, 1) - this.intensity) * Math.min(1, dt * 1.5);

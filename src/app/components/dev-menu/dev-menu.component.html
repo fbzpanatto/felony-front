@@ -21,15 +21,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
         </button>
       </header>
-      @if (!drivingOnly()) {
       <nav aria-label="Ferramentas de desenvolvimento">
-        @for (name of tabs; track name) {
-          <button type="button" [attr.aria-pressed]="tab() === name" (click)="tab.set(name); content.scrollTop = 0">{{ name }}</button>
+        @for (name of tabs(); track name) {
+          <button type="button" [attr.aria-pressed]="shown() === name" (click)="tab.set(name); content.scrollTop = 0">{{ name }}</button>
         }
       </nav>
-      }
       <div #content class="content">
-        @switch (drivingOnly() ? 'Drift' : tab()) {
+        @switch (shown()) {
+          @case ('Velocidade') { <app-dev-speed /> }
           @case ('Luz') {
             <h3 id="dev-style">Estilo visual</h3>
             <div class="visual-styles" role="group" aria-labelledby="dev-style">
@@ -192,22 +191,21 @@
               <button type="button" class="dev-row" (click)="clearPreview()">Remover veículo</button>
             }
           }
-          @case ('Drift') {
-            <h3>Comportamento do drift</h3>
-            <div class="shadows" role="group" aria-label="Comportamento do drift">
-              @for (choice of driftFeels; track choice.id) {
-                <button type="button" [attr.aria-pressed]="driftFeel() === choice.id" (click)="setDriftFeel(choice.id)">
-                  <span>{{ choice.name }}<small>{{ choice.detail }}</small></span>
+          @case ('Direção') {
+            <h3>Volante, faíscas, pneus, lanternas e fumaça</h3>
+            <div class="shadows" role="group" aria-label="Volante, faíscas, pneus, lanternas e fumaça">
+              @for (trial of trials; track trial.name) {
+                <button type="button" [attr.aria-pressed]="trial.on()" (click)="trial.on.set(!trial.on())">
+                  <span>{{ trial.name }}<small>{{ trial.detail }}</small></span>
                   <i aria-hidden="true"></i>
                 </button>
               }
             </div>
-            <p class="dev-note">Fora do Pêndulo firme, os tempos e pontos dos desafios não vão para o ranking.</p>
-            <h3>Volante e faíscas</h3>
-            <div class="shadows" role="group" aria-label="Volante e faíscas">
-              @for (trial of trials; track trial.name) {
-                <button type="button" [attr.aria-pressed]="trial.on()" (click)="trial.on.set(!trial.on())">
-                  <span>{{ trial.name }}<small>{{ trial.detail }}</small></span>
+            <h3>Som do Bavarian</h3>
+            <div class="shadows" role="group" aria-label="Som do Bavarian">
+              @for (sound of bavarianSounds; track sound.id) {
+                <button type="button" [attr.aria-pressed]="bavarianSound() === sound.id" (click)="bavarianSound.set(sound.id)">
+                  <span>{{ sound.name }}<small>{{ sound.detail }}</small></span>
                   <i aria-hidden="true"></i>
                 </button>
               }

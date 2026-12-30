@@ -7,6 +7,8 @@ import { newStoredVehicle } from '../../../garage/stored-vehicle';
 import { PlayerReflections } from '../../../graphics/player-reflections';
 import { MUSCLE_COBRA_PAINT } from '../../factory/vehicle-mix';
 import { wheelSlotsFor } from '../../factory/wheels';
+import type { Exhaust } from '../../car-rears';
+import { mountExhaust, PIPES } from '../../exhaust-pipes';
 import { CLEARCOAT_ROUGHNESS_MIN, PAINT_FINISH } from '../finish';
 import { getStylizedRigModule } from '../registry';
 import { archWidth, profiles } from './profiles';
@@ -15,10 +17,10 @@ import { BodyKitPreview } from './preview';
 import { mountBodyKit, repaintBodyKit, syncBodyKit } from './live';
 
 describe('Workshop fleet', () => {
-  it('offers kits on passenger cars, including the taxi and pickup, excluding all police vehicles', () => {
+  it('offers kits on passenger cars, including the taxi and pickup, excluding all police vehicles, the Deora and the Mach 6', () => {
     expect(BODY_KITS).toEqual(['Original','Street','Sport'] as const);
     for (const [type,spec] of Object.entries(VEHICLE_SPECS)) {
-      const eligible = spec.cls === 'car' && !['interceptor','interceptor-c5','swat'].includes(type);
+      const eligible = spec.cls === 'car' && !['interceptor','interceptor-c5','swat','deora','mach6'].includes(type);
       expect(supportsBodyKits(type)).withContext(type).toBe(eligible);
     }
     expect(supportsBodyKits(undefined)).toBeFalse();
@@ -54,6 +56,29 @@ describe('Workshop fleet', () => {
       }
       rig.show('Original',PAINT.red);
       expect(root.children.length).toBe(0);
+    }
+  });
+
+  it('blows the nitro through the pipes of the kit and hides the factory ones', () => {
+    for (const type of KIT_CARS) {
+      const root = new T.Group();
+      mountExhaust(type,root);
+      const factory = root.getObjectByName(PIPES);
+      const preview = new BodyKitPreview(type,root,[],[]);
+      for (const kit of ['Street','Sport'] as const) {
+        preview.show(kit,PAINT.blue);
+        const own = root.getObjectByName(type+'-kit-'+kit)!.userData['exhaust'] as Exhaust | undefined;
+        expect(!own).withContext(type+' '+kit).toBe(type === 'countach');
+        for (const [x,y,z,r] of own?.tips ?? []) {
+          expect(Math.abs(x)).withContext(type+' '+kit+' x').toBeLessThan(1.3);
+          expect(y-r).withContext(type+' '+kit+' y').toBeGreaterThan(.05);
+          expect(z).withContext(type+' '+kit+' z').toBeLessThan(own?.aim ? -.6 : -1.9);
+        }
+        if (factory) expect(factory.visible).withContext(type+' '+kit).toBe(!own);
+      }
+      preview.show('Original',PAINT.blue);
+      expect(root.children).toEqual(factory ? [factory] : []);
+      if (factory) expect(factory.visible).withContext(type).toBeTrue();
     }
   });
 

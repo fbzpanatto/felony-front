@@ -36,6 +36,7 @@ import type { ServiceLamp } from './graphics/service-light';
 import { PlayerReflections } from './graphics/player-reflections';
 import { streetSirens } from './graphics/asphalt-siren';
 import { LampHalo } from './graphics/lamp-halo';
+import { tailTrails } from './game/dev-trials';
 import { camposHaze, mountainWeight, SerraFog } from './graphics/campos-atmosphere';
 import { DriveSky } from './graphics/drive-sky';
 import { ShadowCache } from './graphics/shadow-cache';
@@ -50,7 +51,7 @@ import { PlayerMarker } from './graphics/player-marker';
 import { SightLines } from './graphics/sight-lines';
 import { TrafficTexturePrewarm } from './graphics/traffic-texture-prewarm';
 import { warmShadersWith } from './graphics/tile-shaders';
-import { drivenAxle, sliding } from '../models/drift-wheelspin';
+import { drivenAxle, sliding, smokeShare } from '../models/drift-wheelspin';
 import type { Vehicle } from '../models/vehicle';
 import { CameraRig } from './graphics/camera-rig';
 
@@ -58,7 +59,6 @@ export type { Particle };
 
 @Injectable({ providedIn: 'root' })
 export class GraphicsService extends CameraRig implements OnDestroy {
-
   public tex: Record<string, THREE.Texture> = {};
   public geo: Record<string, THREE.BufferGeometry> = {};
   public mat: Record<string, THREE.Material> = {};
@@ -163,9 +163,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
   }
 
   setAnimationLoop(callback: ((time: number) => void) | null) {
-    if (this.renderer) {
-      this.renderer.setAnimationLoop(callback);
-    }
+    this.renderer?.setAnimationLoop(callback);
   }
 
   precompile(root: THREE.Object3D, camera: THREE.Camera): Promise<void> {
@@ -184,8 +182,12 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.fx.fluxFlames(x, y, z, angle, groundY);
   }
 
+  /** What the last picture showed, for the photo mode to draw again. */
+  shot: Parameters<GraphicsService['render']> = [];
+
   render(dt: number = 0.016, vehicle: Vehicle | null = null, traffic?: readonly Vehicle[], police?: readonly Vehicle[],
       incoming?: IncomingHeadlights, parked?: Vehicle, services: readonly ServiceLamp[] = []) {
+    this.shot = [dt, vehicle, traffic, police, incoming, parked, services];
     const anime = this.post.enabled && this.post.visualStyle() === 'anime';
     const subject = vehicle ?? (anime ? visibleParkedCar(parked, this.scene) : null);
     this.shadowCache.setVehicle(subject?.mesh?.visible && subject.mesh.parent === this.scene ? subject : null);
@@ -196,7 +198,10 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     const challenge = fog instanceof SerraFog;
     this.driveSky.prepare(this.activeCamera, this.skyDome, this.skyMat, this.foliageTime.value,
       challenge ? 1 : mountainWeight(this.camFocus.x, this.camFocus.z), challenge, fog?.color, anime ? this.sun : undefined);
+    if (anime) this.speed.overcast(this.sun);
+    this.speed.frame(this.scene, this.activeCamera as THREE.PerspectiveCamera, this.chaseView ? null : this.camFocus, this.activeCamera === this.camHood ? this.camHood : undefined, this.post, this._daylight.street, dt, vehicle, traffic, police);
     waterPhase.value = (this.foliageTime.value / 128) % 1;
+    this.fx.tires.light(this.sun, this.hemi);
     const probe = perfIsOn();
     this.renderer.info.autoReset = !probe;
     if (probe) this.renderer.info.reset();
@@ -220,7 +225,10 @@ export class GraphicsService extends CameraRig implements OnDestroy {
       this.contact.add(subject, distance);
       this.lampHalo.begin(anime);
       if (distance < 64 ** 2) this.lampHalo.add(subject, this.activeCamera, this.tier === 'low', 1 - THREE.MathUtils.smoothstep(distance, 42 ** 2, 64 ** 2));
-      this.lampHalo.streak(vehicle, this.post.speedBlurLevel());
+      const trails = tailTrails();
+      if (!trails) this.lampHalo.streak(vehicle, this.post.speedBlurLevel());
+      // From inside the car its own trail would only fill the mirrors.
+      this.lampHalo.follow(trails && this.activeCamera !== this.camHood ? vehicle : null, dt, this._daylight.street);
       this.reflections.applyPlayer(distance < 42 ** 2 ? subject : null, this.skyMat, anime, incoming);
       if (vehicle && pixelArt) this.pixelWheels.apply(vehicle.wheels, this.skyMat);
       this.pixelLife.update(pixelArt, this.camFocus);
@@ -266,9 +274,7 @@ export class GraphicsService extends CameraRig implements OnDestroy {
 
   ngOnDestroy(): void { this.pixelWheels.dispose(); this.pixelLife.dispose(); this.reflections.dispose(); this.lampHalo.dispose(); this.contact.dispose(); }
 
-  get renderInfo(): PerfRenderInfo | null {
-    return this.renderer ? this.renderer.info : null;
-  }
+  get renderInfo(): PerfRenderInfo | null { return this.renderer?.info ?? null; }
 
   private readonly stationLights = new StationLights();
   private readonly _daylight = makePilotDaylight();
@@ -335,10 +341,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     return pilotAsphaltKey(this.mat);
   }
   static readonly STOP_BAR = STOP_BAR;
-
   static readonly SIGNAL = SIGNAL;
   static readonly STREET_LAMP = STREET_LAMP;
-
   static readonly BUSH_VARIANTS = 4;
 
   private readonly foliageTime = { value: 0 };
@@ -443,8 +447,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
     this.fx.engineSmoke(x, y, z, isFire, vx, vz);
   }
 
-  nitroJet(anchor: THREE.Object3D, x: number, y: number, z: number, slot: number) {
-    this.fx.nitroJet(anchor, x, y, z, slot);
+  nitroJet(anchor: THREE.Object3D, x: number, y: number, z: number, slot: number, aim?: THREE.Vector3, size = 1) {
+    this.fx.nitroJet(anchor, x, y, z, slot, aim, size);
   }
 
   nitroSmoke(x: number, y: number, z: number, direction: THREE.Vector3, speed: number, scale = 1): void {
@@ -461,7 +465,8 @@ export class GraphicsService extends CameraRig implements OnDestroy {
 
   driftMarks(car: Vehicle, surfaceAt: WheelSurfaceAt, shown?: THREE.Group): void {
     if (!sliding(car)) return this.fx.endWheelMarks();
-    this.fx.wheelMarks(shown?.position.x ?? car.pos.x, shown?.position.z ?? car.pos.y, shown ? renderedYaw(shown) : car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt, car.suspension, car.drifting ? undefined : front => drivenAxle(car.spec.drivetrain, front));
+    this.fx.tires.feed = smokeShare(car);
+    this.fx.wheelMarks(shown?.position.x ?? car.pos.x, shown?.position.z ?? car.pos.y, shown ? renderedYaw(shown) : car.angle, car.wheelbase, car.spec.wid * .84, surfaceAt, car.suspension, car.drifting ? undefined : front => car.rearLocked ? !front : drivenAxle(car.spec.drivetrain, front));
   }
 
   addShake(v: number) {

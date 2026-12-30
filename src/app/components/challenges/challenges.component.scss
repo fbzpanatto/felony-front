@@ -105,4 +105,4 @@ footer button { min-width: 200px; }
 .race { width: min(820px, 100%); text-align: center; }
 .race .primary + button { margin-left: 8px; }
 app-circuit-room .pair { margin: 10px 0; }
-app-dev-menu { position: fixed; z-index: 2001; left: calc(50% - 38px); bottom: 14px; }
+app-dev-menu { position: fixed; z-index: 2001; left: 14px; top: 50%; }

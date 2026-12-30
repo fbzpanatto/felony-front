@@ -1,10 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { DriftApiService, type DriftBoard, type DriftBody, type DriftResult } from '../api/drift-api.service';
-import { onTrial } from '../game/drift-feel-trial';
 import { AuthService } from '../auth.service';
 import { RACE_LIMIT_MS, RANK_LIMIT_MS } from './course';
 import type { Allocation } from './drift-build';
 import type { DriftRun } from './drift-run';
+import { playerBrake } from '../../models/player-brake';
 import { rallyTracks } from './mountain/mountain-tracks';
 
 const RETRY_MS = 2000;
@@ -24,15 +24,16 @@ export class DriftRanking {
   readonly revision = signal(0);
   private owner?: string;
   private body?: DriftBody;
-  private trial = false;
   private refused?: () => void;
+  /** The server drives every run again with the real brake, so one with another brake can only be refused. */
+  private tested = false;
 
   /** `race` is the green light of an online race; `refused` hears that the server did not accept its run. */
   start(board: DriftBoard, levels: Allocation, run: DriftRun, race?: number, refused?: () => void): void {
     this.owner = this.auth.usuario()?.id;
     this.body = this.owner ? { ...board, levels, throttle: run.throttle, inputs: '', race } : undefined;
     this.refused = refused;
-    this.trial = false;
+    this.tested = false;
     this.message.set('');
     this.retry.set(false);
   }
@@ -44,14 +45,15 @@ export class DriftRanking {
   }
 
   append(key: string, run: DriftRun): void {
-    this.trial ||= onTrial();
     if (run.timeMs >= (this.body?.race ? RACE_LIMIT_MS : RANK_LIMIT_MS)) this.body = undefined;
+    this.tested ||= playerBrake.share !== 1;
     if (this.body) this.body.inputs += key;
   }
 
   finish(run: DriftRun): void {
-    if (this.trial) {
-      this.message.set('Direção de teste. Este resultado não vai para o ranking.');
+    if (this.tested) {
+      this.message.set('Fora do ranking: freio alterado no painel DEV.');
+      this.refused?.();
       return;
     }
     if (run.timeMs >= RANK_LIMIT_MS && !this.body?.race) {

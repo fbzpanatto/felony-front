@@ -105,6 +105,15 @@
           </span>
           <span class="toggle" [class.on]="gameState.perfPanel()"><span class="knob"></span></span>
         </button>
+        <div class="steer-linearity">
+          <span class="row-name" id="rain-label">CHUVA</span>
+          <span class="row-desc">Só visual e som, com raios e trovões. Não muda a aderência</span>
+          <div class="quality-options rain-options" role="group" aria-labelledby="rain-label">
+            @for (kind of rains; track kind.id) {
+              <button type="button" class="quality-option" [class.active]="rainNow() === kind.id" [attr.aria-pressed]="rainNow() === kind.id" (click)="setRain(kind.id)"><span class="q-name">{{ kind.name }}</span></button>
+            }
+          </div>
+        </div>
       </section>
 
       </div>

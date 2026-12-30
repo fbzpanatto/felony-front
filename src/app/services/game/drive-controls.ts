@@ -4,6 +4,7 @@ import type { Vehicle } from '../../models/vehicle';
 import type { Throttle } from '../challenges/drift-run';
 import { Powertrain } from '../powertrain-physics';
 import type { PadDrive } from './gamepad';
+import { HandbrakeLatch } from './handbrake-latch';
 
 function pedalTime(base: number, linearity: number): number {
   return (base + linearity * (100 - base) / 100) / 100;
@@ -15,6 +16,7 @@ export class DriveControls {
   boosting = false;
   readonly input: VehicleControls = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   readonly powertrain = new Powertrain();
+  private readonly handbrake = new HandbrakeLatch();
   private lever?: number;
   private throttleHeldFor = 0;
   private throttleTime = 0;
@@ -22,6 +24,7 @@ export class DriveControls {
   private brakeHeldFor = 0;
 
   reset(): void {
+    this.handbrake.reset();
     this.boost = 100;
     this.boostExhausted = false;
     this.throttleHeldFor = 0;
@@ -30,7 +33,7 @@ export class DriveControls {
   }
 
   read(dt: number, keys: Readonly<Record<string, boolean>>, onFoot: boolean,
-    settings: { keyboardThrottle(): Throttle }, player: Pick<Vehicle, 'usesDriftBrake' | 'drifting'>, pad?: PadDrive): void {
+    settings: { keyboardThrottle(): Throttle }, player: Pick<Vehicle, 'usesDriftBrake' | 'drifting' | 'speed'>, pad?: PadDrive): void {
     const { linearity, saturation, steer = 0, manual } = settings.keyboardThrottle();
     this.lever = manual ? (keys['KeyX'] ? 1 : 0) - (keys['KeyZ'] ? 1 : 0) : undefined;
     const wheel = (keys['ArrowLeft'] || keys['KeyA'] ? 1 : 0) - (keys['ArrowRight'] || keys['KeyD'] ? 1 : 0);
@@ -64,7 +67,7 @@ export class DriveControls {
       }
       if (this.brakeHeldFor === 0) this.input.brake = pad.brake;
     }
-    this.input.handbrake = !!keys['Space'];
+    this.input.handbrake = onFoot ? !!keys['Space'] : this.handbrake.step(dt, !!keys['Space'], this.input.throttle, player);
     this.boosting = !!(keys['ShiftLeft'] || keys['ShiftRight']) && this.boost > 0 && !this.boostExhausted && !onFoot
       && this.input.throttle > 0 && (!this.input.handbrake || player.usesDriftBrake);
   }
@@ -72,6 +75,7 @@ export class DriveControls {
   /** Turns this tick's pedals and shifter into drive and engine braking, before the car steps. */
   engage(dt: number, player: Vehicle): void {
     this.powertrain.step(dt, player, this.input, this.lever);
+    if (player.engineLife <= 0) this.boosting = false;
   }
 
   protected clearInput(): void {

@@ -41,6 +41,7 @@ import { challengeVehicleSpec } from './challenge-vehicle';
 import { courseMarkers } from './course-markers';
 import { mountainOrigin, type SerraDirection } from './mountain/campos-data';
 import { driftRules, type MountainRoute } from './mountain/campos-route';
+import { pastRail } from '../audio/passing';
 import { roadBends } from '../places/real-road/real-road';
 import { loadTrack, mountainSurvey, rallyTracks, runSurface, tracks, type ChallengeMode, type DriftTrack } from './mountain/mountain-tracks';
 import { mountainStage } from './mountain/campos-scene';
@@ -135,6 +136,7 @@ export class ChallengeService implements RaceHost {
   private readonly audio = inject(AudioService);
   private readonly audioState: AudioState = {
     driving: true, speed: 0, skid: false, heat: 0, copDist: Infinity, copPan: 0, heliDist: Infinity, heliPan: 0,
+    solid: (x, z) => !this.run?.rally && pastRail(this.stage?.route.sample(x, z)),
   };
   private readonly graphics = inject(GraphicsService);
   readonly cameraExperiment = this.graphics.mountainCameraExperiment.asReadonly();

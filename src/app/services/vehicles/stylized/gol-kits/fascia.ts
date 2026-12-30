@@ -92,6 +92,7 @@ function tail(p: Panels): void {
     trim.disc(graphite,[x,y,-2010],street ? 53 : 65,-90);
     trim.disc(alloy,[x,y,-2100],street ? 47 : 56,-28);
     trim.disc(recess,[x,y,-2128],street ? 39 : 47,-2);
+    p.exhaust.tips.push([x/1000,y/1000,-2.13,street ? .047 : .056]);
   }
 }
 

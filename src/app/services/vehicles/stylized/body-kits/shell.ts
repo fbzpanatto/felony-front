@@ -1,10 +1,12 @@
 import { Surface, type Kit } from '../gol-kits/surface';
+import type { Exhaust, Tip } from '../../car-rears';
 import type { Livery } from './paint';
 import { archWidth, type Profile } from './profiles';
 
 export class Shell {
   readonly paint = new Surface();
   readonly trim = new Surface();
+  exhaust: Exhaust & { tips: Tip[] } = { tips: [] };
   readonly street: boolean;
   readonly a: number;
   readonly b: number;

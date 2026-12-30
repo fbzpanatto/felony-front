@@ -1,9 +1,11 @@
+import type { Tip } from '../../car-rears';
 import { alloy, recess, type Point } from '../gol-kits/surface';
 import { archWidth } from './profiles';
 import { blade, carbon, exhaust, flares, rail, sides, steel, white } from './coachwork';
 import type { Shell } from './shell';
 
 function sidePipes(p: Shell, x: number): void {
+  p.exhaust = {tips:sides.map((s): Tip=>[s*(x+71)/1000,.227,-.729,.064]),aim:[.82,0,-.57]};
   for(const s of sides) {
     const contour = (u: number,y: number,z:number,bend: number,r:number):Point[] =>
       Array.from({length:16},(_,i)=>{

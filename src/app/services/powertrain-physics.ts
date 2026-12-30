@@ -1,6 +1,7 @@
 import { vehicleAudio } from '../../../public/pvae/vehicle-audio.js';
 import { CONFIG, VEHICLE_SPECS } from '../models/constants';
 import { specificPower } from '../models/drive-power';
+import { BURST, enginePull, engineWear, overrunDrag, wearRate } from '../models/engine-wear';
 import { clamp } from '../models/utils';
 import type { VehicleSpec } from '../models/types';
 import type { Vehicle } from '../models/vehicle';
@@ -55,14 +56,19 @@ export class Powertrain {
   private power = 0;
   private lever = 0;
   private spin = 0;
+  /** Seconds since the engine broke, 0 while it runs. */
+  broken = 0;
+  /** The driver picks the gears and the engine wears. */
+  wears = false;
 
   mount(car: Vehicle): VirtualTransmission {
-    const { transmission: profile, timbre } = vehicleAudio[car.type];
+    const audio = vehicleAudio[car.type];
+    const profile = audio.transmission;
     if (this.car === car && this.transmission.profile === profile) return this.transmission;
     const stock = this.stock = factorySpec(car.type, VEHICLE_SPECS[car.type]);
     this.car = car;
-    this.spin = 0;
-    this.power = specificPower(stock.accel, stock.maxSpeed, stock.cls) / (1 + TURBO_RELIEF * timbre.turbo);
+    this.spin = this.broken = 0;
+    this.power = specificPower(stock.accel, stock.maxSpeed, stock.cls) / (1 + TURBO_RELIEF * ('turbo' in audio ? audio.turbo : 0));
     this.transmission = new VirtualTransmission(profile);
     this.transmission.update(car.speed, 0, 0, false, 0, this.gearing(car));
     return this.transmission;
@@ -74,6 +80,8 @@ export class Powertrain {
     const { profile } = transmission;
     const gearing = this.gearing(car);
     const gearSpeed = Math.abs(car.speed) / gearing;
+    this.wears = engineWear.on && lever !== undefined && car.role === 'player';
+    transmission.ceiling = this.wears ? BURST : 1;
     transmission.manualGear = lever === undefined ? null : this.select(transmission, lever, gearSpeed);
     const throttle = clamp(input.throttle, 0, 1);
     const brake = clamp(input.brake, 0, 1);
@@ -83,13 +91,30 @@ export class Powertrain {
     input.gearDrive = lever === undefined ? 1 : manualDrive(profile, gear, gearSpeed);
     this.spinWheels(dt, car, throttle * input.gearDrive);
     input.engineBrake = 0;
+    if (this.wear(dt, car, input, throttle, gear, gearSpeed)) return;
     // The handbrake goes with the clutch pedal; a full brake pedal already asks for everything the tyres have.
     if (input.handbrake) return;
+    const strain = this.wears && gear >= 0 ? overrunDrag(gearSpeed / profile.gearRedlineSpeedsMps[gear]) : 1;
     const { mass, maxLateralG, drivetrain = 'rwd' } = car.spec;
-    const wheel = engineBrake(profile, this.power, gear, gearSpeed) / gearing * this.stock.mass / mass;
+    const wheel = strain * engineBrake(profile, this.power, gear, gearSpeed) / gearing * this.stock.mass / mass;
     const held = Math.min(wheel, LIFT_LOAD[drivetrain] * maxLateralG * 9.81);
     const applied = held * transmission.engagement * (1 - throttle) * (1 - brake);
     input.engineBrake = Math.max(0, applied - (CONFIG.ROLLING_RESIST - TYRE_ROLL));
+  }
+
+  /** Ages the engine and takes its drive as it weakens. Returns true once it is dead: the car only coasts. */
+  private wear(dt: number, car: Vehicle, input: VehicleControls, throttle: number, gear: number, gearSpeed: number): boolean {
+    const { transmission } = this;
+    if (this.wears && car.engineLife > 0 && gear >= 0 && !input.handbrake) {
+      car.engineLife = Math.max(0, car.engineLife - wearRate(gearSpeed / transmission.profile.gearRedlineSpeedsMps[gear], throttle) * transmission.engagement * dt);
+    }
+    if (car.engineLife >= 1) return false;
+    const pull = enginePull(car.engineLife);
+    input.gearDrive! *= pull;
+    this.broken = pull ? 0 : this.broken + dt;
+    if (pull) return false;
+    transmission.rpm = transmission.load = 0;
+    return true;
   }
 
   /** Driven wheels spinning in a slide or a launch outrun the road. Only the dial and the engine voice read this rpm; drive and shifts follow road speed. */
@@ -109,8 +134,9 @@ export class Powertrain {
     const moved = lever !== this.lever;
     this.lever = lever;
     if (!moved || next < 0 || next >= speeds.length) return gear;
-    // A sequential box refuses the downshift that would throw the engine past its redline.
-    return lever < 0 && gearSpeed > speeds[next] ? gear : next;
+    if (lever > 0 || gearSpeed <= speeds[next]) return next;
+    // A sequential box refuses the downshift that would throw the engine past its redline. An older one lets the driver break it.
+    return this.wears ? next : gear;
   }
 
   /** Tuned top speed stretches or shortens every ratio. */

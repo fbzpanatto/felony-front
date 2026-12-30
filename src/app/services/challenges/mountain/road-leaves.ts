@@ -5,6 +5,7 @@ import { foliageShadow, foliageVertex, vegetationShadow, vegetationUniforms } fr
 import { RAIL_OFFSET, type RealRoad } from '../../places/real-road/real-road';
 import { ROAD_DEPTH } from '../../graphics/road-depth';
 import { leafHeap } from '../../places/real-road/leaf-litter';
+import type { LeafSpots } from '../../places/real-road/leaf-spots';
 import { blades, heading, leafFragment, leafVertex, type Shed } from './leaf-blades';
 
 const { smoothstep, lerp, clamp } = T.MathUtils;
@@ -113,9 +114,9 @@ export function roadLeaves(shed: Shed, road: RealRoad) {
     slot: NaN, state: State.Rest, hidden: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, ground: 0,
     cling: hash2(i, 71), loft: hash2(i, 139), covered: false,
   }));
-  const spots = at.array, turns = pose.array;
+  const places = at.array, turns = pose.array;
   const wake: Wake = { x: 0, y: 0, z: 0, speed: 0, ux: 0, uz: 1, halfLength: 0, halfWidth: 0, slide: 0 };
-  let driver: Vehicle | undefined, along = 0, time = 0, frame = 0;
+  let driver: Vehicle | undefined, spots: LeafSpots | undefined, along = 0, time = 0, frame = 0;
 
   function groundAt(x: number, z: number): number {
     const near = road.surfaceSample(x, z);
@@ -130,12 +131,13 @@ export function roadLeaves(shed: Shed, road: RealRoad) {
     const kind = dice(2), far = dice(3), heaped = kind < .92;
     let s = even;
     if (heaped) for (let n = 7; n < 13; n += 2) {
-      s = even + 16 * (dice(n) - .5);
-      if (leafHeap(side, s) > dice(n + 1)) break;
+      s = even + (spots ? 44 : 16) * (dice(n) - .5);
+      if (leafHeap(side, s) * (spots?.at(side, s) ?? 1) > dice(n + 1)) break;
     }
+    const spot = spots?.at(side, s) ?? 1, rich = spots ? smoothstep(spot, .55, .95) : 0;
     leaf.slot = slot;
     leaf.state = State.Rest;
-    leaf.hidden = s < sections[0].meters || s > sections[sections.length - 1].meters;
+    leaf.hidden = s < sections[0].meters || s > sections[sections.length - 1].meters || dice(14) > spot;
     if (leaf.hidden) return;
     let low = 0, high = sections.length - 1;
     while (high - low > 1) {
@@ -144,8 +146,8 @@ export function roadLeaves(shed: Shed, road: RealRoad) {
       else low = middle;
     }
     const a = sections[low], b = sections[high], t = (s - a.meters) / (b.meters - a.meters);
-    const radius = lerp(a.radius, b.radius, t), heap = leafHeap(side, s), spread = far ** 1.8;
-    const reach = side * (heaped ? radius + RAIL_OFFSET - .06 - (.4 + 1.1 * heap) * spread : kind < .95 ? .5 * far : radius * far);
+    const radius = lerp(a.radius, b.radius, t), heap = leafHeap(side, s) * spot, spread = far ** 1.8;
+    const reach = side * (heaped ? radius + RAIL_OFFSET - .06 - (.4 + 1.1 * heap + 1.3 * rich * dice(15)) * spread : kind < .95 ? .5 * far : radius * far);
     leaf.x = lerp(a.p.x, b.p.x, t) + a.tz * reach;
     leaf.z = lerp(a.p.z, b.p.z, t) - a.tx * reach;
     leaf.ground = groundAt(leaf.x, leaf.z);
@@ -206,11 +208,12 @@ export function roadLeaves(shed: Shed, road: RealRoad) {
     return leaf.y - wake.y < car.spec.hgt && Math.abs(dx * fx + dz * fz) < car.halfLen && Math.abs(dx * fz - dz * fx) < .5 * car.spec.wid;
   }
 
-  function advance(dt: number, car: Vehicle): void {
+  function advance(dt: number, car: Vehicle, laid?: LeafSpots): void {
     time += dt;
     frame++;
-    if (car !== driver) {
+    if (car !== driver || laid !== spots) {
       driver = car;
+      spots = laid;
       for (const leaf of leaves) leaf.slot = NaN;
     }
     const near = road.surfaceSample(car.pos.x, car.pos.y);
@@ -232,10 +235,10 @@ export function roadLeaves(shed: Shed, road: RealRoad) {
       if (!leaf.hidden && dt > 0) blow(leaf, i, dt);
       leaf.covered = !leaf.hidden && insideCar(leaf, car);
       const k = i * 4;
-      spots[k] = leaf.x - root.position.x;
-      spots[k + 1] = leaf.y - root.position.y;
-      spots[k + 2] = leaf.z - root.position.z;
-      spots[k + 3] = leaf.hidden || leaf.covered ? 0 : .75 + .5 * leaf.loft;
+      places[k] = leaf.x - root.position.x;
+      places[k + 1] = leaf.y - root.position.y;
+      places[k + 2] = leaf.z - root.position.z;
+      places[k + 3] = leaf.hidden || leaf.covered ? 0 : .75 + .5 * leaf.loft;
       turns[k] = leaf.yaw;
       turns[k + 1] = leaf.pitch;
       turns[k + 2] = leaf.roll;
@@ -249,5 +252,5 @@ export function roadLeaves(shed: Shed, road: RealRoad) {
       attribute.needsUpdate = true;
     }
   }
-  return { root, advance, leaves: leaves as readonly Readonly<Leaf>[] };
+  return { root, advance, along: () => along, leaves: leaves as readonly Readonly<Leaf>[] };
 }

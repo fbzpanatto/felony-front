@@ -4,6 +4,7 @@ import { ORIGINAL } from './graphics/pixel-art-settings';
 import { PixelArtPass } from './graphics/pixel-art';
 import { computed, Injectable, signal } from '@angular/core';
 import { AnimeOutput } from './graphics/anime-output';
+import { HeadlightPass, headlights } from './graphics/headlight-pass';
 import { animeCoat } from './graphics/anime-coat';
 import { setCharacterStyle } from './graphics/anime-character';
 import { sceneDepth } from './graphics/ground-light';
@@ -19,6 +20,10 @@ import { QualityLevel } from '../models/types';
 import { perfBegin, perfEnd } from '../models/perf-probe';
 import type { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { GradeShader, SpeedBlurShader } from './graphics/post-shaders';
+import { holdBack } from './graphics/over-rain';
+import { RainPass } from './graphics/rain-pass';
+import { PhotoPass } from './graphics/photo-pass';
+import { SpeedScreen } from './graphics/speed-screen';
 import { loadingFrame } from './game/loading-frame';
 
 const BLOOM = { threshold: 1.9, radius: 0.25, strength: { low: 0, medium: 0.08, high: 0.12 } } as const;
@@ -57,11 +62,15 @@ export class PostProcessingService {
   private regularFiltering = '';
   private composer!: EffectComposer;
   private renderPass!: RenderPass;
+  private headlightPass!: HeadlightPass;
   private bloomPass!: UnrealBloomPass;
   private smaaPass!: SMAAPass;
   private ssrPass: SSRPass | null = null;
   private speedBlurPass!: ShaderPass;
   private speedBlur = 0;
+  readonly rainPass = new RainPass();
+  readonly speedScreen = new SpeedScreen();
+  readonly photo = new PhotoPass();
   private outputPass?: ReturnType<typeof sceneOutput>;
   private animePass!: AnimeOutput;
   private gradePass!: ShaderPass;
@@ -76,6 +85,15 @@ export class PostProcessingService {
 
   get enabled(): boolean {
     return this.active;
+  }
+
+  get lowTier(): boolean {
+    return this.tier === 'low';
+  }
+
+  get aspect(): number {
+    const { width, height } = this.renderer.domElement;
+    return width / Math.max(1, height);
   }
 
   async precompile(root: THREE.Object3D, camera: THREE.Camera): Promise<void> {
@@ -137,6 +155,10 @@ export class PostProcessingService {
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
     this.profilePass(this.renderPass, 'post.scene');
+    this.headlightPass = new HeadlightPass();
+    this.composer.addPass(this.headlightPass);
+    this.composer.addPass(this.rainPass);
+    this.profilePass(this.rainPass, 'post.rain');
 
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(bufW / 2, bufH / 2), 0.15, 0.4, BLOOM.threshold);
     guardBloomInput(this.bloomPass);
@@ -155,15 +177,20 @@ export class PostProcessingService {
     // Read the scene depth before speed blur swaps the composer's buffers.
     this.animePass = new AnimeOutput();
     this.composer.addPass(this.animePass);
+    this.composer.addPass(this.photo.lens);
 
     this.speedBlurPass = new ShaderPass(SpeedBlurShader);
     this.composer.addPass(this.speedBlurPass);
     this.profilePass(this.speedBlurPass, 'post.speedBlur');
 
+    this.composer.addPass(this.speedScreen);
+    this.profilePass(this.speedScreen, 'post.speedScreen');
+
     this.outputPass = sceneOutput();
     this.composer.addPass(this.outputPass);
     this.gradePass = new ShaderPass(GradeShader);
     this.composer.addPass(this.gradePass);
+    this.composer.addPass(this.photo.finish);
     this.smaaPass = new SMAAPass();
     this.composer.addPass(this.smaaPass);
 
@@ -211,6 +238,7 @@ export class PostProcessingService {
   /** `after` runs once the picture is done, with the materials still in the same style. */
   render(delta: number, after?: () => void): void {
     setCharacterStyle(this.scene, this.active && this.visualStyle() === 'anime');
+    headlights.ready = false;
     if (this.active && this.pixelArt()) {
       if (this.regularRatio === undefined) {
         const size = this.renderer.getSize(this._size);
@@ -235,6 +263,10 @@ export class PostProcessingService {
       perfEnd('post.scene', start);
       return;
     }
+    this.headlightPass.prepare(this.scene, this.camera);
+    if (this.rainPass.enabled) holdBack(this.scene);
+    if (this.photo.on) this.speedScreen.still();
+    this.photo.lens.uniforms['depthMap'].value = this.composer.readBuffer.depthTexture;
     this.gradePass.uniforms['seed'].value = (this.gradePass.uniforms['seed'].value + 1) % 997;
     if (!anime) {
       this.composer.render(delta);
@@ -272,7 +304,7 @@ export class PostProcessingService {
     const u = this.speedBlurPass.uniforms;
     u['amount'].value = this.speedBlur;
     u['center'].value.set(centerX, centerY);
-    u['aspect'].value = this.renderer.domElement.width / Math.max(1, this.renderer.domElement.height);
+    u['aspect'].value = this.aspect;
   }
 
   /** Smoothed blur level actually on screen (0 when the pass is off). */
@@ -296,6 +328,9 @@ export class PostProcessingService {
       || this.smaaPass.enabled
       || (this.ssrPass?.enabled ?? false)
       || this.speedBlurPass.enabled
+      || this.speedScreen.enabled
+      || this.rainPass.enabled
+      || this.photo.on
       || this.gradePass.enabled;
   }
 
@@ -360,10 +395,14 @@ export class PostProcessingService {
   dispose(): void {
     if (!this.active) return;
     this.restoreOutput();
+    this.headlightPass?.dispose();
     this.bloomPass?.dispose();
     this.smaaPass?.dispose();
     this.ssrPass?.dispose();
     this.speedBlurPass?.dispose();
+    this.speedScreen.dispose();
+    this.rainPass.dispose();
+    this.photo.dispose();
     this.outputPass?.dispose();
     this.animePass?.dispose();
     this.outputPass = undefined;

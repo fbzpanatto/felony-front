@@ -50,6 +50,14 @@ describe('Speedometer', () => {
     expect(read('D')).toBe('2');
     expect(read('N2O')).toBe('2');
     expect(read('PÉ')).toBe('PÉ');
+    expect(fixture.nativeElement.querySelector('.engine-life')).toBeNull();
+    engine.life.set(.4);
+    read('D');
+    expect(fixture.nativeElement.querySelector('.engine-life').textContent).toContain('MOTOR40%');
+    engine.life.set(0);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.alerts').textContent).toContain('MOTOR QUEBRADO');
+    engine.life.set(undefined);
     car.speed = -2;
     powertrain.step(0.1, car, { throttle: 0, brake: 1, steer: 0, handbrake: false });
     engine.show(powertrain.mount(car));

@@ -1,4 +1,5 @@
 import { syncPanelDamage, suspendDamage, type TrafficDamageFrame } from '../../models/paint-scuffs';
+import { showPipes } from './exhaust-pipes';
 import { smoothWheelMaterial } from './stylized/kaido/merged-wheel-tread';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -141,6 +142,7 @@ export function updateTrafficLod(vehicle: Vehicle, distanceSquared: number, fram
   if (distant === lod.distant) return syncPanelDamage(vehicle, distant, frame, distanceSquared);
   if (distant) syncPanelDamage(vehicle, true);
   lod.distant = distant;
+  showPipes(vehicle.body, !distant);
   for (const { mesh, near, far, nearMaterial, farMaterial } of lod.parts) {
     mesh.geometry = distant ? far : near;
     if (nearMaterial && farMaterial) mesh.material = distant ? farMaterial : nearMaterial;

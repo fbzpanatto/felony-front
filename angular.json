@@ -66,6 +66,8 @@
                   "input": "public",
                   "ignore": [
                     "assets/facades/**",
+                    "assets/cars/deora/**",
+                    "assets/cars/mach6/**",
                     "hud/felony-police-badge.svg"
                   ]
                 }

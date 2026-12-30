@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Exhaust, Tip } from '../../car-rears';
 
 export const fitment = {
   Street: { halfWidth: 959, tireWidth: 275 },
@@ -67,6 +68,7 @@ export class Surface {
 export class Panels {
   readonly paint = new Surface();
   readonly trim = new Surface();
+  readonly exhaust: Exhaust & { tips: Tip[] } = { tips: [] };
   readonly street: boolean;
   readonly floor: number;
   readonly width: number;

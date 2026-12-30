@@ -47,9 +47,18 @@ line { stroke: #fffd; stroke-width: 1.6; }
   .shift .rpm-value, .firing .meter-track { animation: rev .3s ease-in-out infinite alternate; }
   @keyframes rev { to { opacity: .65; } }
 }
-.alerts { position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; font-size: 9px; font-weight: 700; letter-spacing: .04em; }
-.alerts span { display: none; padding: 5px 8px; background: #10151ef2; border: 1px solid #596170; }
+.alerts { position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 9px; font-weight: 700; letter-spacing: .04em; }
+.alerts > span { display: none; padding: 5px 8px; background: #10151ef2; border: 1px solid #596170; }
 .alerts .visible { display: block; }
+.engine-life {
+  width: 100%; box-sizing: border-box; padding: 5px 8px 6px; background: #10151ef2; border: 1px solid #596170; color: white; text-shadow: none;
+  .meter-track { color: #ffc24a; }
+  &.critical { color: #ff8495; }
+  &.overrun { border-color: var(--danger); background: #6d1020f2; color: white; .meter-track { color: white; } }
+}
+.handbrake { width: 44px; height: 30px; box-sizing: border-box; padding: 2px; background: #10151ef2; border: 1px solid #ff3b4e; fill: none; stroke: #ff3b4e; stroke-width: 2.4; stroke-linecap: round; }
+.refusing { animation: refuse .28s steps(2, jump-none) infinite alternate; }
+@keyframes refuse { to { background: #ff3b4e; stroke: white; } }
 
 
 .alerts .health-alert { background: #9d1229; border-color: ui.$accent; }
@@ -65,4 +74,4 @@ line { stroke: #fffd; stroke-width: 1.6; }
 #hud-wrong-way { display: none; position: fixed; top: 14%; left: 50%; transform: translateX(-50%); z-index: 160; padding: 10px 28px; background: #c0142e; color: #fff; border: 2px solid #ff8495; font: 700 clamp(22px, 4vw, 40px) 'Chakra Petch', Arial, sans-serif; letter-spacing: .12em; pointer-events: none; animation: wrong-way-pulse .6s ease-in-out infinite alternate; }
 #hud-wrong-way.visible { display: block; }
 @keyframes wrong-way-pulse { from { opacity: .65; box-shadow: none; } to { opacity: 1; box-shadow: 0 0 24px #ff1e2d; } }
-@media (prefers-reduced-motion: reduce) { #hud-wrong-way { animation: none; } .fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #hud-wrong-way { animation: none; } .refusing { animation: none; background: #ff3b4e; stroke: white; } .fill { transition: none; } }

@@ -1,4 +1,4 @@
-import { provideExperimentalZonelessChangeDetection, signal } from '@angular/core';
+import { Component, input, provideExperimentalZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { VEHICLE_SPECS } from '../../models/constants';
@@ -15,7 +15,11 @@ import { DriftSetup } from '../../services/challenges/drift-setup';
 import { GameStateService } from '../../services/game-state.service';
 import { GraphicsService } from '../../services/graphics.service';
 import { VehicleFactoryService } from '../../services/vehicle-factory.service';
+import { DevMenuComponent } from '../dev-menu/dev-menu.component';
 import { CircuitComponent } from './circuit.component';
+
+@Component({ selector: 'app-dev-menu', standalone: true, template: '' })
+class DevMenuStub { readonly drivingOnly = input(false); }
 
 describe('Circuit menu', () => {
   beforeAll(async () => { await loadCircuit(); });
@@ -28,6 +32,7 @@ describe('Circuit menu', () => {
       { code: 'ASDFG', track: 'interlagos', direction: 'down', host: 'Caio', laps: 10, players: 4, racing: true },
     ] }));
     const getIcon = jasmine.createSpy('getIcon').and.returnValue('data:,');
+    TestBed.overrideComponent(CircuitComponent, { remove: { imports: [DevMenuComponent] }, add: { imports: [DevMenuStub] } });
     TestBed.configureTestingModule({ imports: [CircuitComponent], providers: [
       provideExperimentalZonelessChangeDetection(),
       { provide: AuthService, useValue: { autenticado: signal(loggedIn) } },
@@ -73,6 +78,15 @@ describe('Circuit menu', () => {
     expect(game.vehicleSpec().accel).toBeGreaterThan(stock);
     panel.querySelector<HTMLButtonElement>('.reset')!.click();
     expect(game.vehicleSpec().accel).toBe(stock);
+  });
+
+  it('offers the driving trials alone and never in an online race', () => {
+    const { fixture, game } = menu();
+    const trials = () => fixture.nativeElement.querySelector('app-dev-menu');
+    expect(trials()).not.toBeNull();
+    game.racing.set(true);
+    fixture.detectChanges();
+    expect(trials()).toBeNull();
   });
 
   it('uses each racing livery for the preview and start, and filters the Interlagos board', async () => {

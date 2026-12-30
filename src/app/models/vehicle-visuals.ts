@@ -2,6 +2,8 @@ import { clearScuffs, repairFinish } from './paint-scuffs';
 import * as THREE from 'three';
 import { clamp } from './utils';
 import { drivenAxle } from './drift-wheelspin';
+import { CasterWheels, looseRearWheels } from './caster-wheels';
+import { WheelTurn, wheelShow } from './wheel-turn';
 import type { Vehicle } from './vehicle';
 import type { WheelSuspension } from './suspension/wheel';
 import type { WheelContact } from './vehicle-physics';
@@ -27,7 +29,9 @@ export class VehicleVisuals {
   /** Material do corpo próprio, criado só quando o veículo sofre avaria (copy-on-write). */
   private bodyMatOwn: THREE.MeshStandardMaterial | null = null;
   private spinAngle = 0;
+  readonly turn = new WheelTurn();
   private prevAngle?: number;
+  private casters?: CasterWheels;
 
   public get wheelContacts(): readonly WheelContact[] {
     return this.wheelRest;
@@ -274,14 +278,20 @@ export class VehicleVisuals {
       vehicle.wheelAngle += deltaRot;
 
       this.spinAngle += vehicle.wheelspin * WHEELSPIN_RATE * dt;
+      const shown = wheelShow.on && vehicle.role === 'player';
+      if (shown) this.turn.step(vehicle, wr, vehicle.wheels[0].geometry.userData['spokes'] ?? 5, dt);
       for (let i = 0; i < vehicle.wheels.length; i++) {
-        vehicle.wheels[i].rotation.x = vehicle.wheelAngle + (drivenAxle(vehicle.spec.drivetrain, vehicle.suspension?.corners[i]?.front ?? false) ? this.spinAngle : 0);
+        const front = vehicle.frontWheelPivots.some(pivot => pivot === vehicle.wheels[i].parent);
+        if (vehicle.rearLocked && !front) continue;
+        if (shown) vehicle.wheels[i].rotation.x = front ? this.turn.frontAngle : this.turn.rearAngle;
+        else vehicle.wheels[i].rotation.x = vehicle.wheelAngle + (drivenAxle(vehicle.spec.drivetrain, vehicle.suspension?.corners[i]?.front ?? false) ? this.spinAngle : 0);
       }
       if (vehicle.frontWheelPivots && vehicle.frontWheelPivots.length > 0) {
         for (let i = 0; i < vehicle.frontWheelPivots.length; i++) {
           vehicle.frontWheelPivots[i].rotation.y = vehicle.steer;
         }
       }
+      if (looseRearWheels(vehicle)) (this.casters ??= new CasterWheels()).follow(vehicle, wr, dt);
     }
 
     const brakeOn = vehicle.braking || (vehicle.role === 'player' && (vehicle.speed > 0.4 && vehicle.braking));
@@ -311,7 +321,7 @@ export class VehicleVisuals {
 
   public drawEffects(vehicle: Vehicle, graphics: VehicleEngineEffects): void {
     if (!vehicle.alive && vehicle.fireTimer <= 0) return;
-    const hpRatio = vehicle.hp / vehicle.maxHp;
+    const hpRatio = Math.min(vehicle.hp / vehicle.maxHp, vehicle.engineLife);
     if (hpRatio < 0.5 || vehicle.fireTimer > 0) {
       const isFire = hpRatio < 0.2 || vehicle.fireTimer > 0;
       const fx = Math.sin(vehicle.angle);

@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../models/constants';
 import type { Vehicle } from '../../models/vehicle';
+import { realRears } from '../game/dev-trials';
+import { MODEL_LENS, tailLenses, type Lens } from '../vehicles/car-rears';
 import { lampOverlay } from '../vehicles/stylized/kaido/glb-texture-lamps';
 import { renderOrigin } from './render-origin';
+import { overRain } from './over-rain';
+import { TailTrail } from './tail-trail';
 
 const centers = new WeakMap<THREE.BufferGeometry, THREE.Vector3[]>();
 
@@ -43,10 +47,16 @@ function lensCenters(lamp: THREE.Mesh, sign: number): THREE.Vector3[] {
 }
 
 const capacity = 2 * (1 + CONFIG.MAX_TRAFFIC + CONFIG.MAX_POLICE_HARD);
+/** Half size of the glow around a lamp, m. The light spreads the same distance past the edge of a small lamp and of a big one. */
+const GLOW = [0.82, 0.52] as const;
+const SPREAD = 1.6;
 const STREAK_LENGTH = 4.2;
 const STREAK_WIDTH = 0.22;
 const STREAK_GAIN = 1.1;
-type Car = Pick<Vehicle, 'mesh' | 'body' | 'headLamp' | 'tailLamp' | 'braking'>;
+type Car = Pick<Vehicle, 'type' | 'mesh' | 'body' | 'headLamp' | 'tailLamp' | 'braking' | 'tractor' | 'trailer'>;
+
+/** Lamps lit in this picture, the driven car first. Wet ground mirrors them. */
+export const litLamps: { count: number; centers?: THREE.BufferAttribute; colors?: THREE.BufferAttribute } = { count: 0 };
 
 export class LampHalo {
   private readonly direction = new THREE.Vector3();
@@ -54,11 +64,13 @@ export class LampHalo {
   private readonly point = new THREE.Vector3();
   private readonly centers = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
   private readonly colors = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  private readonly sizes = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(THREE.DynamicDrawUsage);
   private readonly batch = new THREE.Mesh(new THREE.InstancedBufferGeometry(), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     vertexShader: `
       attribute vec3 lampCenter;
       attribute vec4 lampColor;
+      attribute vec2 lampSize;
       varying vec2 offset;
       varying vec4 glowColor;
       void main() {
@@ -66,7 +78,7 @@ export class LampHalo {
         glowColor = lampColor;
         vec4 p = viewMatrix * vec4(lampCenter, 1.0);
         p.z += 0.75;
-        p.xy += offset * vec2(0.82, 0.52);
+        p.xy += offset * lampSize;
         gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: `
@@ -119,8 +131,11 @@ export class LampHalo {
       }`,
   }));
 
+  private readonly trail = new TailTrail();
+
   constructor() {
-    for (const { material } of [this.batch, this.streaks]) {
+    for (const mesh of [this.batch, this.streaks, this.trail.mesh]) {
+      const { material } = overRain(mesh);
       material.blendSrc = THREE.SrcAlphaFactor;
       material.blendDst = THREE.OneFactor;
       material.blendSrcAlpha = THREE.ZeroFactor;
@@ -140,6 +155,7 @@ export class LampHalo {
     geometry.setIndex([0,1,2, 0,2,3]);
     geometry.setAttribute('lampCenter', this.centers);
     geometry.setAttribute('lampColor', this.colors);
+    geometry.setAttribute('lampSize', this.sizes);
     this.batch.frustumCulled = false;
     this.batch.renderOrder = 5;
     this.batch.name = 'vehicle-lamp-halos';
@@ -147,8 +163,8 @@ export class LampHalo {
 
   begin(anime = false): void {
     const blend = anime ? THREE.CustomBlending : THREE.AdditiveBlending;
-    this.batch.material.blending = this.streaks.material.blending = blend;
-    this.batch.geometry.instanceCount = 0;
+    this.batch.material.blending = this.streaks.material.blending = this.trail.mesh.material.blending = blend;
+    this.batch.geometry.instanceCount = litLamps.count = 0;
     this.batch.visible = false;
     this.streaks.geometry.instanceCount = 0;
     this.streaks.visible = false;
@@ -175,6 +191,13 @@ export class LampHalo {
     }
   }
 
+  /** Light left along the path of the tail lamps. Called every frame, lit or not, so the path has no holes; null forgets it. */
+  follow(vehicle: Car | null, dt: number, night: number): void {
+    const rear = vehicle?.trailer ?? vehicle;
+    if (rear?.mesh?.visible && rear.body?.visible) this.trail.update(rear, rear.body, tailLenses(rear), dt, night);
+    else this.trail.clear();
+  }
+
   add(vehicle: Car | null, camera: THREE.Camera, low: boolean, fade = 1): void {
     if (!vehicle?.mesh?.visible || !vehicle.body?.visible || this.batch.geometry.instanceCount >= capacity) return;
     this.forward.set(0, 0, 1).applyQuaternion(vehicle.mesh.quaternion);
@@ -188,7 +211,10 @@ export class LampHalo {
     const gain = THREE.MathUtils.smoothstep(Math.abs(facing), 0.24, 0.9);
     if (!gain) return;
     const rear = facing < 0;
-    const lamp = lampOverlay(vehicle.body, rear ? 'tail' : 'head');
+    // The lamps of a tractor are out of sight under its trailer.
+    if (rear && realRears() && vehicle.trailer) return;
+    const lenses: readonly Lens[] | undefined = rear && realRears() ? tailLenses(vehicle) : undefined;
+    const lamp = lenses ? vehicle.body : lampOverlay(vehicle.body, rear ? 'tail' : 'head');
     if (!lamp?.visible) return;
     let power: number;
     if (rear) {
@@ -200,15 +226,18 @@ export class LampHalo {
       power = Math.min(1, driver.emissiveIntensity / 2.5);
     }
     const strength = gain * power * fade * (low ? 1.3 : 1);
-    const points = lensCenters(lamp, rear ? -1 : 1);
+    const points: readonly (THREE.Vector3 | Lens)[] = lenses ?? lensCenters(lamp as THREE.Mesh, rear ? -1 : 1);
     if (!points.length) return;
+    const share = points.length > 2 ? 0.7 : 1;
     lamp.updateWorldMatrix(true, false);
     for (const point of points) {
       const i = this.batch.geometry.instanceCount;
       if (i >= capacity) break;
       this.point.copy(point).applyMatrix4(lamp.matrixWorld);
       this.centers.setXYZ(i, this.point.x, this.point.y, this.point.z);
-      this.colors.setXYZW(i, 1, rear ? 0.022 : 0.89, rear ? 0.009 : 0.71, strength);
+      this.colors.setXYZW(i, 1, rear ? 0.022 : 0.89, rear ? 0.009 : 0.71, strength * share);
+      const { w, h } = lenses ? point as Lens : MODEL_LENS;
+      this.sizes.setXY(i, GLOW[0] + SPREAD * (w - MODEL_LENS.w), GLOW[1] + SPREAD * (h - MODEL_LENS.h));
       this.batch.geometry.instanceCount++;
     }
   }
@@ -216,10 +245,11 @@ export class LampHalo {
   /** In the scene while the game loads, so their shaders are ready for the first lit lamp. */
   mount(scene: THREE.Scene): void {
     this.batch.visible = this.streaks.visible = false;
-    scene.add(this.batch, this.streaks);
+    scene.add(this.batch, this.streaks, this.trail.mesh);
   }
 
   submit(scene: THREE.Scene): void {
+    Object.assign(litLamps, { count: this.batch.geometry.instanceCount, centers: this.centers, colors: this.colors });
     if (this.streaks.geometry.instanceCount) {
       if (this.streaks.parent !== scene) scene.add(this.streaks);
       this.streakStart.needsUpdate = true;
@@ -231,10 +261,12 @@ export class LampHalo {
     if (this.batch.parent !== scene) scene.add(this.batch);
     this.centers.needsUpdate = true;
     this.colors.needsUpdate = true;
+    this.sizes.needsUpdate = true;
     this.batch.visible = true;
   }
 
   dispose(): void {
+    this.trail.dispose();
     this.batch.removeFromParent();
     this.batch.geometry.dispose();
     this.batch.material.dispose();

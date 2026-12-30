@@ -112,7 +112,7 @@ describe('Hood camera', () => {
 });
 
 class HoodRig extends CameraRig {
-  readonly post = jasmine.createSpyObj<PostProcessingService>('post', ['setCamera', 'setSpeedBlur']);
+  readonly post = jasmine.createSpyObj<PostProcessingService>('post', ['setCamera', 'setSpeedBlur', 'pixelArt']);
   readonly batchCull = jasmine.createSpyObj<BatchCuller>('batch', ['releaseView']);
   protected readonly gameState = { speedBlur: signal(true) };
   protected pixelRatio(): number { return 1; }

@@ -1,0 +1,32 @@
+<div class="glass" [class.thirds]="thirds()" (pointerdown)="press($event)" (pointermove)="drag($event)" (pointerup)="lift($event)"
+     (pointercancel)="from = undefined" (wheel)="photo.approach(exp($event.deltaY * .001)); $event.preventDefault()"></div>
+@if (shown()) {
+  <aside aria-label="Modo foto">
+    <header><h2>Modo foto</h2><button type="button" (click)="closed.emit()">Voltar</button></header>
+    <div class="filters" role="group" aria-label="Filtros">
+      @for (filter of filters; track filter.name) {
+        <button type="button" [attr.aria-pressed]="wears(filter)" (click)="photo.change(filter.paint)">{{ filter.name }}</button>
+      }
+    </div>
+    @for (group of groups; track group.name) {
+      <h3>{{ group.name }}</h3>
+      @for (item of group.items; track item.key) {
+        @let level = photo.look()[item.key];
+        <label>
+          <span>{{ item.label }}<b>{{ level }}{{ item.unit ?? '' }}</b></span>
+          <input #slider type="range" [min]="item.min" [max]="item.max" step="1" [value]="level" [attr.aria-label]="item.label"
+                 (input)="slide(item.key, slider.valueAsNumber)" (dblclick)="slide(item.key, start[item.key])">
+        </label>
+      }
+    }
+    <div class="row">
+      <button type="button" [disabled]="!photo.spot()" (click)="photo.focus(null)">Focar no carro</button>
+      <button type="button" (click)="photo.recenter()">Centrar o carro</button>
+      <button type="button" [attr.aria-pressed]="thirds()" (click)="thirds.set(!thirds())">Linhas guia</button>
+      <button type="button" (click)="photo.change(start)">Zerar tudo</button>
+    </div>
+    <button type="button" class="primary" [disabled]="saving()" (click)="save()">Salvar foto</button>
+    <p role="status">{{ message() }}</p>
+  </aside>
+  <p class="help"><b>Arrastar</b> gira · <b>Roda</b> aproxima · <b>Clique</b> escolhe o foco · <b>WASD Q E</b> move · <b>H</b> esconde o painel · <b>Esc</b> volta</p>
+}

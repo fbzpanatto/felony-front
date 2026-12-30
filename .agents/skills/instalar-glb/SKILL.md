@@ -430,6 +430,22 @@ Tofu86 AE86 (2026-11-27). `stylized/kaido/glb-popups.ts`, config `popups`: the l
 - Trap: the lens facing test must use the face normal oriented forward when open, not "down undone by the rotation" (that is down again when open); the right lens faced backward and vanished. `glb-popups.spec.ts` checks both lenses face +z and both front edges rise.
 - In the drawing (vistas-tripo): lids closed, each outlined by a dark panel gap.
 
+## 11c. Exhaust and tail lamps (`CAR_REARS`)
+
+The headlight beam reads the front lens from [car-heads.ts](../../../src/app/services/vehicles/car-heads.ts). Measure that row again too: centre and half size of the lit left lens, in body metres.
+
+The nitro flame, the red glow and the light trail read each car's own rear from [car-rears.ts](../../../src/app/services/vehicles/car-rears.ts): exhaust mouths (centre and radius) and red lenses (centre and half size), in body metres. Every installed or replaced GLB needs its row measured again. The `Record` type makes a missing row fail the typecheck, but it cannot tell that a row is stale.
+
+- **Measure on the mounted rig, not on the raw GLB.** `fitArches` scales each axis on its own. Photograph the rear orthographically, draw the lens boxes over it, and correct until each box sits on the red. Leave amber and white out of the box: it sizes the red light only. Round lamps get one entry each, up to four.
+- **+x is the car's left**, which is the left side of a photo taken from behind.
+- **A drawn pipe can be only a painted disc.** Look at a three-quarter view. When there is no pipe with depth, add `made` and the game builds one: `steel` for plain cars, `chrome` for muscle cars and trucks, `titanium` for tuned ones, `black` for vans and police. Match the number and side of the real car.
+- A made pipe starts under the bumper and ends just behind it. When the tip covers a painted disc, keep `length` short: its throat depth follows the length, and a deep throat shows the paint inside the pipe.
+- Trucks: a side elbow ahead of the rear wheels (`aim` out and back) or stacks behind the cab (`aim` up). Check the stacks against the front corner of the trailer in a full turn.
+- Body kits bring their own pipes. `coachwork.ts` records them while it draws, so the flame follows the kit and the factory pipe hides. A kit that draws pipes by hand must push its tips to `p.exhaust.tips`. A kit without any keeps the factory pipe.
+- Keep the flame root as wide as the pipe (`PIPE` in `nitro-exhaust.ts`). A wider flame swallowed the small pipes. Anchor it to `vehicle.body`, not `vehicle.mesh`, or it leaves the pipe when the suspension moves.
+- Tests: `nitro-exhaust.spec.ts` keeps every mouth and lens inside its car, `fleet.spec.ts` covers the kits.
+- **Backfire (standing order from the owner, 2026-12-29).** When you install a car whose engine sound pops after a lift, and the real car would spit fire there, give it the fire without asking. Nothing has to be wired: [afterfire.ts](../../../src/app/services/graphics/afterfire.ts) draws a flame on every pop the engine voice reports, at the mouths of the car's `CAR_REARS` row or its kit. So measure that row, lift off at night and check that the fire leaves the pipe. An electric car or a quiet family car gets no pop, so it gets no fire. The pop itself belongs to the [sonorizacao](../sonorizacao/SKILL.md) skill.
+
 ## 12. Baked liveries
 
 A multi-colour racing livery can't come from a hue shift. `tools/glb-bench/bake_livery.py -- <installed model.glb> <out.jpg>` rasterises every body triangle in UV at a working resolution of 2048 before the mandatory 1024 × 1024 export, interpolates each texel's 3D point and normal, and repaints paint texels with a design function in car space (Blender axes), so graphics stay continuous across UV seams. For the Bavarian, align the bonnet inset, side wedges and rear arch to the wheel centres and beltline in the reference views. Inspect both flanks and the bumper transitions on the loaded rig. Resolve the base colour image from the material input when the GLB also embeds a finish map. Preserve wheel UV islands during gutter padding. Check both the catalogue and traffic colour codes, then regenerate the catalogue portrait.
@@ -448,6 +464,38 @@ Interceptor (2026-11-28): `glbRigModule(glbKitModule(['interceptor'], 0), INTERC
 - With `sirens`, `splitGlass` runs only on `body`, so the bar's black middle doesn't turn to glass.
 - Zones on every lamp role: white hood stripes pass the head test, red deck stripes the tail test, gold POLICE letters the amber test. The C5's outer round tails also blink (5th zone entry `'red'`).
 - The siren flash is not on the bench; check it in game.
+
+## 14. Hand-made GLB with a tiny flat texture (Deora II, 2026-12-29)
+
+Fan model from Sketchfab: named meshes, no baked light, flat colours, wheels as separate meshes. The owner loved the shape and paint and asked for a sharper texture. The scripts are in `output/veiculos-glb/deora/` (`install.py` runs everything in seconds without Blender; `atlas.py` caches its slow part in `sheet.png`).
+
+- Measure texels per metre before enlarging. The sheet was 2048, but a 5 m flank had 370 texels and 40% of the sheet was empty. Enlarging alone would only blur it. Repack the UV islands: painted panels at 4 times the scale, hidden and flat parts smaller.
+- Flat artwork sharpens well with ffmpeg `xbr=4` followed by a smooth contour per colour class (white, black, orange, blue). Keep shaded parts (chrome, engine, lenses) out of the classes, or they turn into posters.
+- The source fades to grey at the edge of every painted area. Drop one texel from each edge before filling the gutters, or a beige line shows around the arches.
+- No filter saves a lamp drawn with 30 texels. Redraw ovals, vents and stripes as formulas in car space (`details.py`): take each texel's 3D point, limit by the way the face points, and blend over one texel. Read positions off a flat front and rear projection with a grid in car units. A stripe that turns the corner must start at the height measured on each flank, which can differ from side to side.
+- The base colour stays at 2048 for this car because the owner asked for resolution. Finish map and lamp masks stay at 1024.
+- Windows whose faces all point at one texel can be exported directly as a mesh named `glb_glass`. That gives them the shared glass and its reflection.
+- Body reflections need `paintIndex` on the geometry. `glb.ts` sets it when `glass` or `textureLamps` is on, so a car with neither reflects nothing.
+- Procedural wheels: read `rimRatio` from the source wheel. Coloured rubber goes in `rimMaterials` as a clone of `WHEEL_MATERIALS[0]`. Use it only when the colour belongs to the approved design.
+- A car for dev mode only: catalogue entry behind `dev` (`dev-trials.ts`), out of the backend seed, out of the body kits (`fleet.spec.ts`), and `assets/cars/<type>/**` ignored in the production assets of `angular.json`. Prove it by building to a temporary folder and listing `assets/cars`. A model with a licence that asks for credit, or of a brand design, also stays out of git.
+- In-game photos without the owner's Chrome: headless Chrome with `--use-angle=vulkan --ignore-gpu-blocklist`, driven over CDP. Empty `navigator.getGamepads` and replace `WebSocket` before the page loads, or the owner's gamepad drives and a save in another session reloads the page. `ng.getComponent(app-root).challenges` opens the drift room, picks the car and starts. Wrap `graphics.render` to place the camera beside the car. A blank bench shot is random, so repeat it alone.
+
+## 15. Dense film model without a texture (Mach 6, 2026-12-29)
+
+Source: flat colours per material, no texture, far too many triangles, body and wheels posed at an angle. Scripts in `output/veiculos-glb/mach6/` (`model_io.py`, `simplify.mjs`, `shade.py`, `install.py`).
+
+- Straighten first. Level the body and square each wheel from its own hub before measuring slots, or every scale comes out wrong.
+- Reduce with meshoptimizer `simplifyWithAttributes`, with the normals as attributes, and read the reported error in millimetres. Keep the original normals on the vertices that survive.
+- Do not simplify stripes and stickers together with the body. Remove them, reduce the body, then lay them back 5 mm above it. Otherwise they sink into the paint.
+- Flat colours need no unwrapping: point every UV of a material at the centre of its own tile in a small atlas. Give the sticker its own area and each lamp its own cell, so every lamp mask is exact.
+- One plain colour reads as plastic in the hollows. Bake contact shading per vertex into `COLOR_0` on the body. Buried corners come out black, so take their value from the neighbours.
+- A fork or guard that hugs the wheel goes in a mesh named `wheel_fork`. `hangForks` in `stylized/kaido/glb.ts` hangs one under each wheel: it steers and rides the bumps but does not spin.
+- `rim: 'drilled'` is the solid dish with six round holes. `rimMaterials` carries the copper and the slick tyre.
+- The light trail (`graphics/tail-trail.ts`) follows two lamps on each side. A third entry in `CAR_REARS.tail` stops the game from drawing the car at all, with no failing test. Join small lamps into one lens.
+- The rear wheels hang loose like a shopping cart's (`src/app/models/caster-wheels.ts`, called from `syncMesh`). It only draws: it reads the car's velocity and turns the wheel meshes, and nothing in the physics reads it back. Prove that with `npm run handling:measure` before and after. Another car joins through `looseRearWheels`.
+- A loose wheel needs friction at rest. The road's pull and damping both fall to zero with the speed, so without it the wheel kept spinning on a parked car. Check a full turn on the bench first: these arches clear all 360 degrees, which reverse needs.
+- `smokeShare` in `src/app/models/drift-wheelspin.ts` thins the tyre smoke for one car. It lowers both the number of puffs and their opacity.
+- On the bench pass `w=` and `h=` in the query too, or the photo is cropped. Take in-game photos one at a time: two game windows together run out of video memory.
 
 ## 10. Known limits
 

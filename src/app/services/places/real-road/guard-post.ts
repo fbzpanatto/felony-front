@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pilotNightUniforms } from '../../graphics/pilot-night';
 import { bindSceneInk } from '../../graphics/anime-light';
+import { rainMark } from '../../graphics/anime-output';
 import { onChunkView } from '../../graphics/chunk-view-cull';
 import { applyRailLights } from '../../graphics/rail-headlights';
 import { bindPlace } from '../../graphics/serra-place';
@@ -38,11 +39,13 @@ export function loadGuardPost() {
     }
     post.material.onBeforeCompile = shader => {
       shader.uniforms['uStreet'] = pilotNightUniforms.uStreet;
-      shader.fragmentShader = 'uniform float uStreet;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      shader.uniforms['reflectorRain'] = rainMark;
+      // Rain greys the picture, and a marker that glows by itself then flies past as a white square. It waits for the headlights there.
+      shader.fragmentShader = 'uniform float uStreet, reflectorRain;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
         #include <emissivemap_fragment>
         float marker = step(.45, vColor.r - vColor.b);
         float proximity = 1. - smoothstep(35., 100., length(vViewPosition));
-        totalEmissiveRadiance += vec3(1.,.43,.065) * marker * uStreet * (.22 + 1.12 * proximity);
+        totalEmissiveRadiance += vec3(1.,.43,.065) * marker * uStreet * (.22 + 1.12 * proximity) * (1. - .94 * min(1., reflectorRain));
       `);
     };
     return post as GuardPost;

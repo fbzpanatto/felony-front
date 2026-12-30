@@ -4,6 +4,7 @@ import { TestDriveComponent } from '../test-drive/test-drive.component';
 import { ChangeDetectionStrategy, Component, inject, signal, computed, HostListener, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ChallengeService } from '../../services/challenges/challenge.service';
+import { dev } from '../../services/game/dev-trials';
 import { CircuitService } from '../../services/challenges/circuit/circuit.service';
 import { AudioService } from '../../services/audio.service';
 import { GameLoopService } from '../../services/game-loop.service';
@@ -96,6 +97,8 @@ export class MainMenuComponent {
     { id: 'superbike', name: 'Superbike' },
     { id: 'esprit', name: 'Flower Esprit' }
   ];
+  /** Kept out of `cars`: the test pilot panel asks the server for those, and it does not know these. */
+  private readonly devCars: CarOption[] = dev ? [{ id: 'deora', name: 'Deora II' }, { id: 'mach6', name: 'Mach 6' }] : [];
 
   currentCarIndex = signal<number>(0);
 
@@ -107,7 +110,7 @@ export class MainMenuComponent {
   ownedCars = computed(() => {
     return this.garage.storedCars()
       .map(stored => {
-        const base = this.cars.find(car => car.id === stored.type);
+        const base = [...this.cars, ...this.devCars].find(car => car.id === stored.type);
         if (!base) return null; // tipo novo ainda sem entrada visual no menu
         return { ...base, instanceId: stored.id, upgrades: stored.upgrades };
       })

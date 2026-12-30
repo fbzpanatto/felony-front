@@ -199,7 +199,7 @@
   <app-dev-telemetry-dialog [gameOver]="gameState.isGameOver()"
     (download)="dev.downloadPolice()" (dismiss)="gameLoop.closeTelemetryPrompt()" />
 } @else if (gameState.isPaused() && !gameState.isShopOpen() && !mission.isPhoneOpen()) {
-  <app-pause-menu (mousedown)="gameLoop.testDrive() && $event.stopPropagation()">
+  <app-pause-menu [scenery]="!gameLoop.homeVisit.inside()" (mousedown)="gameLoop.testDrive() && $event.stopPropagation()">
     @if (gameLoop.testDrive()) {
       <app-test-drive />
       <button class="go-btn" (click)="backToMenu()">Encerrar teste</button>

@@ -10,6 +10,7 @@ import { AudioService } from '../../services/audio.service';
 import { AuthService } from '../../services/auth.service';
 import { GameLoopService } from '../../services/game-loop.service';
 import { destinations, DriveSettings } from '../../services/game/test-drive';
+import { bavarianSound, bavarianSounds } from '../../services/game/dev-trials';
 import { FIXED_COLORS } from '../../services/vehicles/factory/vehicle-mix';
 
 @Component({
@@ -45,6 +46,8 @@ export class TestDriveComponent {
     return { hour, label: `${clockText(hour)} · ${daySegment(hour).toLocaleLowerCase('pt-BR')}` };
   });
   readonly destinations = destinations;
+  readonly bavarianSound = bavarianSound;
+  readonly bavarianSounds = bavarianSounds;
   readonly busy = signal(false);
   readonly error = signal('');
   readonly settings: DriveSettings = {

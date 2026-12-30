@@ -35,6 +35,11 @@ export function moveFocus(dx: number, dy: number): void {
     all[0]?.focus();
     return;
   }
+  if (dx && from instanceof HTMLInputElement && from.type === 'range' && from.closest('app-photo-mode')) {
+    from.valueAsNumber += 5 * dx;
+    from.dispatchEvent(new Event('input'));
+    return;
+  }
   const a = from.getBoundingClientRect();
   let best: HTMLElement | undefined, bestCost = Infinity;
   for (const el of all) {
