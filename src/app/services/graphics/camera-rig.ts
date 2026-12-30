@@ -7,7 +7,7 @@ import { BatchCuller } from '../city/batch-cull';
 import { renderOrigin } from './render-origin';
 import { applyIsoFrustum } from './scene-rig';
 import { angleDamp, clamp } from '../../models/utils';
-import { ThreatIndicator, ThreatPoint } from './threat-indicator';
+import { GpsIndicator } from './gps-indicator';
 import { BustMeter } from './bust-meter';
 import { MIN_PERSPECTIVE_ZOOM, MOUNTAIN_FAR, MountainCamera, minimumDriveElevation } from './mountain-camera';
 import { THIRD_PERSON_FAR, ThirdPersonCamera } from './third-person-camera';
@@ -30,10 +30,8 @@ export abstract class CameraRig {
   protected abstract readonly gameState: Pick<GameStateService, 'speedBlur'>;
   protected abstract pixelRatio(): number;
   protected readonly speed = new SpeedFx();
-  private readonly threatIndicator = new ThreatIndicator();
   private readonly bustMeter = new BustMeter();
-  private readonly copIndicator = new ThreatIndicator({ variant: 'cop' });
-  private readonly gpsIndicator = new ThreatIndicator({ variant: 'gps', range: Infinity, maxMarks: 1, edgeMargin: 220 });
+  private readonly gpsIndicator = new GpsIndicator();
   private readonly showcasePose = { x: 0, z: 0, angle: 0 };
 
   public activeCamera!: THREE.Camera;
@@ -325,17 +323,8 @@ export abstract class CameraRig {
     this.bustMeter.update(this.renderer?.domElement, this.activeCamera, px, py, pz, active, capture, escape);
   }
 
-  updateThreatIndicators(threats: readonly ThreatPoint[], px: number, py: number, pz: number, active: boolean, fmt: (m: number) => string): void {
-    this.threatIndicator.update(this.renderer?.domElement, this.activeCamera, threats, px, py, pz, active, fmt);
-  }
-
-  updateCopIndicators(cops: readonly ThreatPoint[], px: number, py: number, pz: number, active: boolean, fmt: (m: number) => string): void {
-    this.copIndicator.update(this.renderer?.domElement, this.activeCamera, cops, px, py, pz, active, fmt);
-  }
-
-  updateGpsIndicator(target: readonly ThreatPoint[], icon: string, px: number, py: number, pz: number, active: boolean, fmt: (m: number) => string): void {
-    this.gpsIndicator.setIcon(icon);
-    this.gpsIndicator.update(this.renderer?.domElement, this.activeCamera, target, px, py, pz, active, fmt);
+  updateGpsIndicator(target: THREE.Vector2, icon: string, px: number, py: number, pz: number, active: boolean, fmt: (m: number) => string): void {
+    this.gpsIndicator.update(this.renderer?.domElement, this.activeCamera, target, icon, py, Math.hypot(target.x - px, target.y - pz), active, fmt);
   }
 
   protected followPlayer(dt: number, px: number, pz: number, vx: number, vz: number, onFoot: boolean, angle: number, py: number, shadowGroundY: number, menu = false, car?: CockpitCar): void {

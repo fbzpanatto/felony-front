@@ -49,7 +49,6 @@ export class GameLoopService extends GameSession {
     unsupported: () => this.gameState.toast('CONTROLE NÃO RECONHECIDO POR ESTE NAVEGADOR. TENTE CHROME OU EDGE.', '#ff8a3d'),
   };
   private hiddenChallengeVehicles: THREE.Object3D[] | null = null;
-  private readonly copMarks: Vehicle[] = [];
 
   private drawSightLines(px: number, pz: number): void {
     const lines = this.graphics.sightLines, y = (this.player?.roadY ?? 0) + 1.5;
@@ -62,12 +61,12 @@ export class GameLoopService extends GameSession {
   setHour(hour: number): void { this.sky.setHour(hour); }
 
   private readonly fmtDist = (m: number) => this.gameState.formatDistance(m);
-  private readonly gpsMark = [{ pos: new THREE.Vector2() }];
+  private readonly gpsMark = new THREE.Vector2();
 
   private updateGps(px: number, pz: number): void {
     const target = this.gameState.gpsTarget();
     if (target) {
-      this.gpsMark[0].pos.set(target.x, target.z);
+      this.gpsMark.set(target.x, target.z);
       const street = this.city.streetWorld;
       const arrived = street && target.accessYaw !== undefined
         ? streetServiceGpsArrived(street.lanes, target, px, pz)
@@ -306,14 +305,10 @@ export class GameLoopService extends GameSession {
     } else this.trafficHeadlights.hide();
     this.graphics.updatePlayerMarker(dt, this.state !== 'MENU' && !this.onFoot && !!this.player,
       px, (this.player?.roadY ?? 0) + (this.player?.spec.hgt ?? 0), pz);
-    this.copMarks.length = 0;
     for (const cop of this.police.list()) {
       if (cop.mesh?.visible) updateTrafficLod(cop, (px - cop.pos.x) ** 2 + (py - cop.roadY) ** 2 + (pz - cop.pos.y) ** 2, this.damageFrame);
-      if (cop.alive && !cop.isBlock) this.copMarks.push(cop);
     }
     this.damageFrame.flush();
-    this.graphics.updateCopIndicators(this.copMarks, px, this.player?.roadY ?? 0, pz, !this.onFoot && this.state === 'PLAYING' && this.heat < 1, this.fmtDist);
-    this.graphics.updateThreatIndicators(this.police.headOn(), px, this.player?.roadY ?? 0, pz, !this.onFoot && this.state === 'PLAYING' && this.heat >= 1, this.fmtDist);
     this.updateGps(px, pz);
     if (this.devTools) this.drawSightLines(px, pz);
 
