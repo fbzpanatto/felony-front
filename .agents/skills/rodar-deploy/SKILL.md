@@ -19,6 +19,8 @@ Treat an explicit request to run this full workflow as a request to commit, merg
 
 - **Small change, no deploy:** run only the tests of the part that changed. For driving constants that means the vehicle physics, challenge and police specs plus `npm run test:drift`. Skip image, building and place specs that never read the changed values.
 - **Deploy:** run the full round once, meaning `npm run test:drift`, the backend type check and unit tests, and the Karma suite in parts. Reuse a round that already passed on the exact revision being released.
+- **Before the push:** run `npm run build:street-world -- --local` and then `npm run test:street-release` (about a minute). Karma and the production build do not cover it. On 2026-12-30 a file that read `matchMedia` while loading passed both and stopped the release after the push, because the street checks load the game without a browser. Read browser objects inside a function or behind `typeof`.
+- **Exit code:** the deploy command must be the last one in its shell, or save its code. A `tail` after it reports success for a failed release.
 - **Packaging check:** do not run `-- --check` before publishing. `npm run deploy:production` repeats the same build, street checks and MySQL tests and stops before any upload when one fails. The accepted risk is that such a failure appears after the push. Run `-- --check` alone only when the owner asks for a package without publishing, or to confirm a fix after a failed release.
 - **Load:** never run the MySQL tests beside Karma, because they time out at 60 s on a busy machine. Run two Karma parts at a time.
 - **Shared folder:** when another session is editing the checkout, test an exported copy of the revision plus the intended files.

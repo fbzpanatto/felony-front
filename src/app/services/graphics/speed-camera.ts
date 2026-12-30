@@ -2,6 +2,7 @@ import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { clamp } from '../../models/utils';
 import { feel } from '../game/speed-feel';
 import type { SpeedSense } from './speed-sense';
+import { lessMotion } from './less-motion';
 
 /** What each slider does at 100%. Angles in degrees, distances in metres. */
 const WIDEN = 15, WIDEN_NITRO = 5;
@@ -21,7 +22,6 @@ const GOLDEN = 2.39996;
 const THROW = .42, STIFF = 95, DAMP = 9.5, REACH = 1.15;
 const ROLL = 1.15, ROLL_MAX = 9;
 
-const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 const damp = MathUtils.damp;
 
 /** A head in the seat: metres it travels per metre of throw, inside and over the hood, and degrees it turns per metre. */
@@ -87,14 +87,14 @@ export class SpeedCamera {
 
     this.gear = sense.shift || this.gear * Math.exp(-SHIFT_FADE * dt);
     this.hit = Math.max(this.hit * Math.exp(-5 * dt), Math.min(1.4, rattle));
-    const shake = still.matches ? 0
+    const shake = lessMotion.matches ? 0
       : f.shakeSpeed * TREMOR.speed * pace * pace
         + f.shakeLaunch * TREMOR.launch * Math.min(1, push * push + .55 * nitro)
         + f.shakeBrake * TREMOR.brake * stop * stop
         + f.shakeGear * TREMOR.gear * Math.abs(this.gear)
         + f.shakeHit * TREMOR.hit * this.hit;
     const t = this.clock, angle = MathUtils.DEG2RAD * shake;
-    camera.rotateX(angle * tremor(t, 1.3) - (still.matches ? 0 : MathUtils.DEG2RAD * f.shakeGear * NOD * this.gear));
+    camera.rotateX(angle * tremor(t, 1.3) - (lessMotion.matches ? 0 : MathUtils.DEG2RAD * f.shakeGear * NOD * this.gear));
     camera.rotateY(angle * .8 * tremor(t, 5.7));
     camera.rotateZ(MathUtils.DEG2RAD * (this.tilt + this.lean) + angle * .7 * tremor(t, 9.2));
     camera.translateY(.05 * shake * tremor(t, 3.1));
@@ -110,7 +110,7 @@ export class SpeedCamera {
   /** The same forces on a head strapped into a seat: it moves little and turns a lot. Runs after the camera took its calm place. */
   sway(camera: PerspectiveCamera, inside: boolean, sense: SpeedSense, rattle: number, dt: number): void {
     if (!sense.driving) return this.settle();
-    const f = feel(), { ahead, aside, nitro, pace, course } = sense, quiet = still.matches ? 0 : 1;
+    const f = feel(), { ahead, aside, nitro, pace, course } = sense, quiet = lessMotion.matches ? 0 : 1;
     this.clock += dt;
     const push = clamp(ahead / FULL.launch, 0, 1.3), stop = clamp(-ahead / FULL.brake, 0, 1.3);
     this.back = damp(this.back, BOW.launch * push - BOW.brake * stop, 6, dt);
@@ -139,7 +139,7 @@ export class SpeedCamera {
   private knock(camera: PerspectiveCamera, limiter: number, force: number, rate: number, dt: number): void {
     this.revs = damp(this.revs, limiter, 12, dt);
     this.knocks += rate * dt;
-    if (still.matches || this.revs * force < .01) return;
+    if (lessMotion.matches || this.revs * force < .01) return;
     const n = Math.floor(this.knocks), kick = MathUtils.DEG2RAD * KNOCK * force * this.revs * Math.exp(-KNOCK_FADE * (this.knocks - n));
     camera.rotateX(kick * Math.cos(GOLDEN * n));
     camera.rotateY(kick * Math.sin(GOLDEN * n));
@@ -156,7 +156,7 @@ export class SpeedCamera {
 
   /** The car stops at the wall and the head goes on, then swings back. */
   private throwHead(sense: SpeedSense, jolt: number, dt: number): void {
-    if (sense.blow && jolt && !still.matches) {
+    if (sense.blow && jolt && !lessMotion.matches) {
       const k = -THROW * jolt * Math.sqrt(STIFF);
       this.fling.x += sense.blowX * k;
       this.fling.z += sense.blowZ * k;
@@ -165,7 +165,7 @@ export class SpeedCamera {
       const spin = Math.sign(across || 1) * Math.min(12, .6 * Math.abs(across) + .4 * sense.blow);
       this.tiltRate += ROLL * jolt * spin * Math.sqrt(STIFF);
     }
-    if (sense.drop && jolt && !still.matches) this.fling.y -= Math.min(6, sense.drop) * .28 * jolt * Math.sqrt(STIFF);
+    if (sense.drop && jolt && !lessMotion.matches) this.fling.y -= Math.min(6, sense.drop) * .28 * jolt * Math.sqrt(STIFF);
     this.fling.clampLength(0, 1.7 * REACH * Math.max(1, jolt) * Math.sqrt(STIFF));
     // Small steps keep the spring stable through a slow frame.
     for (let left = Math.min(dt, .1); left > 1e-6; left -= 1 / 120) {

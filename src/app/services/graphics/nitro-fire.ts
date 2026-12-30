@@ -4,6 +4,7 @@ import { sceneInk } from './anime-light';
 import { NitroFlame } from './nitro-flame';
 import { overRain } from './over-rain';
 import { renderOrigin } from './render-origin';
+import { lessMotion } from './less-motion';
 
 /** Pipe whose lip is as wide as the root of the flame, m. */
 const PIPE = .085;
@@ -245,7 +246,6 @@ class NitroFire {
 
 const lit = new Set<NitroFire>();
 const point = new T.Vector3();
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Puts the middle of the nitro fire in `target` and returns how bright it lights the road and the tail of the car. */
 export function nitroGlare(target: T.Vector3): number {
@@ -256,7 +256,7 @@ export function nitroGlare(target: T.Vector3): number {
     most = Math.max(most, fire.power);
   }
   // Daylight drowns it.
-  return most * (calm.matches ? .3 : .34 + .1 * Math.random()) * (.12 + .88 * sceneInk.inkNight.value);
+  return most * (lessMotion.matches ? .3 : .34 + .1 * Math.random()) * (.12 + .88 * sceneInk.inkNight.value);
 }
 
 /** The jet of one pipe, painted or burning. */

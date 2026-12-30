@@ -6,6 +6,7 @@ import { jetDirection } from '../vehicles/exhaust-pipes';
 import { hotSparks } from './hot-sparks';
 import { overRain } from './over-rain';
 import { renderOrigin } from './render-origin';
+import { lessMotion } from './less-motion';
 
 /** Pops weaker than this stay inside the pipe. */
 const FAINT = .16;
@@ -170,7 +171,6 @@ export class Afterfire {
   private body?: T.Object3D;
   private bursts: Burst[] = [];
   private readonly middle = new T.Vector3();
-  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   pop(power: number): void {
     if (this.level > 0) this.waiting = Math.max(this.waiting, power);
@@ -219,7 +219,7 @@ export class Afterfire {
 
   /** Puts the middle of the fire in `target`, as the scene draws it, and returns how bright it lights its surroundings. */
   glare(target: T.Vector3): number {
-    if (!this.body || this.calm.matches) return 0;
+    if (!this.body || lessMotion.matches) return 0;
     const light = this.flash * this.bursts.reduce((most, burst) => Math.max(most, burst.light), 0);
     if (light > 0) this.body.localToWorld(target.copy(this.middle));
     return light;

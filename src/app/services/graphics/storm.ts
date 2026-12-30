@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { lessMotion } from './less-motion';
 
 /** Thunder on its way: the bang of a strike comes later than its light. */
 export interface Thunder { wait: number; far: number }
@@ -36,7 +37,6 @@ export class Storm {
   private strong = 0;
   private bare = false;
   private strokes: readonly { at: number; power: number }[] = [];
-  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   rest(): void {
     this.flash = this.bolt = this.thunder.length = 0;
@@ -63,7 +63,7 @@ export class Storm {
       return;
     }
     // Whoever asked the system for less motion gets one soft swell.
-    if (this.calm.matches) {
+    if (lessMotion.matches) {
       this.flash = .3 * strong * Math.sin(Math.PI * age / LAST) ** 2;
       this.bolt = 0;
       return;
