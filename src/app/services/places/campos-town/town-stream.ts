@@ -33,6 +33,7 @@ import { disposeRoadTile, serraPavementSteps, roadTileSteps } from '../real-road
 import { townTexture } from './town-surface';
 import { townGround, townGroundMaterial } from './town-ground';
 import { summitMeadow } from './summit-meadow';
+import { mountFieldGrass } from '../real-road/serra-field';
 import { mountSlopeGrass } from '../real-road/serra-slope';
 import { townRoad } from './town-road';
 import { townPavement } from './town-pavement';
@@ -171,11 +172,13 @@ export class TownStream {
           const rect = { ix, iz, sizeX: W/2, sizeZ: D/2 };
           if (iz >= 0 && this.assets) {
             const available = canPlant;
-            yield* mountSlopeGrass(group, {
+            const site = {
               road: route, rect, floor,
-              allowed: (x, z, gap) => (gap < 12 || this.world.blend.weight(x,z) > .8)
+              allowed: (x: number, z: number, gap: number) => (gap < 12 || this.world.blend.weight(x,z) > .8)
                 && available(x,z,4) && !this.world.water.sample(x,z),
-            });
+            };
+            yield* mountSlopeGrass(group, site);
+            yield* mountFieldGrass(group, group, site);
           }
           const plants = this.assets === undefined ? undefined : new ForestPlanting(this.assets?.groundCover);
           const forest = townForest(tile, pack.manifest.transform.altitudeOffsetM, this.world.blend, plants);

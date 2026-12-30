@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { camposStage, HORIZON_RING } from '../../challenges/mountain/campos-scene';
 import { REACH } from '../../challenges/mountain/far-view';
 import type { SerraDirection } from '../../challenges/mountain/campos-data';
+import { FIELD_GRASS } from './serra-field';
 
 const EXPECTED: Record<string, string> = {
   'down-false': '3908915d',
@@ -46,6 +47,8 @@ function fingerprint(direction: SerraDirection, short: boolean): string {
   const { position, rotation } = stage.mesh;
   hash.numbers([position.x, position.y, position.z, rotation.x, rotation.y, rotation.z]);
   for (const tile of core) tile.traverse(part => {
+    // The living grass came later and has its own spec.
+    if (part.name === FIELD_GRASS) return;
     hash.numbers([part.position.x, part.position.y, part.position.z, part.rotation.x, part.rotation.y, part.rotation.z]);
     if (!(part instanceof THREE.Mesh)) return;
     const geometry = part.geometry as THREE.BufferGeometry;

@@ -1,9 +1,6 @@
 export const slopeLight = (grade: string) =>
   `smoothstep(.19,.68, .89*field.r + .11*field.g + .06*smoothstep(.119,.178,${grade}))`;
 
-export const breeze = (point: string) =>
-  `sin(clock * 1.75 + dot(${point}, vec2(.4,.53)))`;
-
 export const serraMeadow = `
   float foliageShade = 1. - smoothstep(.065,.144,vColor.g);
   #ifdef SERRA_PILOT

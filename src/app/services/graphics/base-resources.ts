@@ -173,6 +173,8 @@ export function buildSky(): SkyResources {
         float above = max(h, 0.0);
         vec3 sunN = normalize(sunDir);
         vec3 moonN = normalize(moonDir);
+        float sd = max(dot(dir, sunN), 0.0);
+        float md = max(dot(dir, moonN), 0.0);
 
         // Gradiente zênite → horizonte. A faixa azul desce até ~10° de elevação para
         // o céu ler como azul no enquadramento baixo da câmera de 3ª pessoa.
@@ -191,25 +193,27 @@ export function buildSky(): SkyResources {
           col = paintedSky(dir, az, twilight(sunN.y), cover);
           if (starA > 0.) col += stars(dir) * starA * (1. - cover);
         } else {
-          vec2 cuv = dir.xz / max(h + 0.12, 0.12);
-          vec2 drift = vec2(time * 0.0050, time * 0.0024);
-          float shape = fbm(cuv * 0.9 + drift);
-          float detail = fbm(cuv * 2.1 - drift * 0.55 + vec2(3.7, 9.1));
-          float threshold = mix(0.78, 0.46, cloudCover);
-          cover = smoothstep(threshold, threshold + 0.13, shape * 0.72 + detail * 0.38);
-          cover *= smoothstep(0.020, 0.16, h);
+          // The anime sky paints over all of this by day: these clouds and stars cost more than the rest of the dome.
+          if (h > 0.02 && camposAnime * cloudVisibility(h, max(sd, md), night) < 0.99) {
+            vec2 cuv = dir.xz / max(h + 0.12, 0.12);
+            vec2 drift = vec2(time * 0.0050, time * 0.0024);
+            float shape = fbm(cuv * 0.9 + drift);
+            float detail = fbm(cuv * 2.1 - drift * 0.55 + vec2(3.7, 9.1));
+            float threshold = mix(0.78, 0.46, cloudCover);
+            cover = smoothstep(threshold, threshold + 0.13, shape * 0.72 + detail * 0.38);
+            cover *= smoothstep(0.020, 0.16, h);
 
-          vec3 lit = mix(vec3(0.012, 0.015, 0.022), vec3(0.95, 0.96, 1.0), dayF);
-          lit = mix(lit, sunColor * 1.05, sunLow * dayF * 0.55);
-          lit += moonColor * night * 0.03;
-          vec3 shade = lit * 0.52 + topColor * 0.10;
-          vec3 cloudCol = mix(shade, lit, 0.28 + 0.72 * smoothstep(0.22, 0.78, detail));
-          col += stars(dir) * starA * (1.0 - cover * 0.9);
-          col = mix(col, cloudCol, cover * 0.92);
+            vec3 lit = mix(vec3(0.012, 0.015, 0.022), vec3(0.95, 0.96, 1.0), dayF);
+            lit = mix(lit, sunColor * 1.05, sunLow * dayF * 0.55);
+            lit += moonColor * night * 0.03;
+            vec3 shade = lit * 0.52 + topColor * 0.10;
+            vec3 cloudCol = mix(shade, lit, 0.28 + 0.72 * smoothstep(0.22, 0.78, detail));
+            if (starA > 0.) col += stars(dir) * starA * (1.0 - cover * 0.9);
+            col = mix(col, cloudCol, cover * 0.92);
+          }
         }
 
         // Sol: disco + halo.
-        float sd = max(dot(dir, sunN), 0.0);
         float sunDisc = smoothstep(0.99970, 0.99982, sd) * sunVis;
         float sunHalo = pow(sd, 1100.0) * 0.9 + pow(sd, 140.0) * 0.08;
         vec3 sunTint = mix(sunColor, vec3(1.0, 0.96, 0.88), 0.5);
@@ -225,11 +229,12 @@ export function buildSky(): SkyResources {
         col += sunTint * sunDisc * 5.0;
 
         // Lua: disco com crateras, halo prateado.
-        float md = max(dot(dir, moonN), 0.0);
         float moonVis = smoothstep(-0.015, 0.06, moonN.y) * (0.35 + night * 0.65);
         float moonDisc = smoothstep(0.99958, 0.99980, md) * moonVis;
-        float craters = 0.80 + 0.14 * hash13(floor(dir * 620.0)) + 0.06 * hash13(floor(dir * 1400.0));
-        col += moonColor * craters * moonDisc * 2.0;
+        if (moonDisc > 0.) {
+          float craters = 0.80 + 0.14 * hash13(floor(dir * 620.0)) + 0.06 * hash13(floor(dir * 1400.0));
+          col += moonColor * craters * moonDisc * 2.0;
+        }
         col += moonColor * (pow(md, 520.0) * 0.55 + pow(md, 36.0) * 0.06) * moonVis;
 
         float ridgeCover = 0.0;

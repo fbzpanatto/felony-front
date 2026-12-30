@@ -38,4 +38,21 @@ describe('Campos illustrated tree distance', () => {
       cull.show();
     }
   });
+
+  it('hands the video card only the stretches of valley inside the picture', async () => {
+    const assets = await forestAssets();
+    const scene = new T.Scene();
+    const valley = new T.Mesh(new T.PlaneGeometry(), new T.ShaderMaterial({ uniforms: { streetFar: { value: 220 } } }));
+    scene.add(valley);
+    const tree = (x: number, z: number) => ({ x, y: 0, z, height: 9, yaw: 0, girth: 1, model: 0 as const, r: 1, g: 1, b: 1 });
+    farForest(valley, assets, [tree(100, -900), tree(120, -910), tree(100, 900), tree(2200, -300), tree(100, -4200)]);
+    const camera = new T.PerspectiveCamera(60, 1, .1, 220);
+    scene.updateMatrixWorld(true);
+    const cull = new ChunkViewCull();
+    cull.hide(scene, camera, undefined, false, true);
+    const stands = valley.children as T.InstancedMesh[];
+    expect(stands.map(s => s.count)).toEqual([2, 1, 1, 1]);
+    expect(stands.map(s => s.visible)).toEqual([true, false, false, false]);
+    cull.show();
+  });
 });

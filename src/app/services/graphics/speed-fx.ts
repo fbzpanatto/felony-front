@@ -15,6 +15,7 @@ import type { CockpitCamera } from './cockpit-camera';
 import { hotSparks } from './hot-sparks';
 import { RainSpray } from './rain-spray';
 import { SpeedCamera } from './speed-camera';
+import { blowGrass } from '../places/real-road/grass-wind';
 import { speedSense } from './speed-sense';
 import { storm } from './storm';
 import type { ThirdPersonCamera } from './third-person-camera';
@@ -99,6 +100,7 @@ export class SpeedFx {
     player: Vehicle | null, traffic?: readonly Vehicle[], police?: readonly Vehicle[]): void {
     const { speedScreen, rainPass } = post;
     speedSense.cars = [traffic, police];
+    blowGrass(player, traffic, police);
     const { wheelSpin, wheelBlur, sparks, sparksGlow, sparksReach, footBrake, flame, flameTime, flameSparks, flameFlash } = feel(), { groups } = speedFeel();
     playerBrake.share = feelOn() && groups.brake ? Math.max(.2, footBrake / 100) : 1;
     Object.assign(afterfire, { level: flame, time: flameTime, sparks: flameSparks, flash: flameFlash });

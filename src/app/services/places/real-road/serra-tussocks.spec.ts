@@ -50,9 +50,9 @@ describe('Illustrated grass', () => {
     fine.setAttribute('drySoil', attr(0,0,.5,.3));
     fine.setAttribute('drySlope', attr(.3,0));
     const dry = new T.InstancedMesh(fine, bladeInk(), 1);
-    scene.add(new T.Mesh(near, bladeInk()), new T.Mesh(hill, bladeInk(true)), dry);
+    scene.add(new T.Mesh(near, bladeInk()), new T.Mesh(hill, bladeInk('hill')), dry);
     try {
-      expect(bladeInk(true).uniforms['plumes']).toBeUndefined();
+      expect(bladeInk('hill').uniforms['plumes']).toBeUndefined();
       renderer.render(scene, camera);
       expect(shaderError).not.toHaveBeenCalled();
       expect(renderer.info.render.calls).toBe(3);

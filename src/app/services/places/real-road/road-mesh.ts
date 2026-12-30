@@ -2,6 +2,7 @@ import { surfaceNormals } from './surface-normals';
 import { bankCoverSteps } from './understory';
 import { mountSerraMeadow } from './serra-clearing';
 import { mountSlopeGrass } from './serra-slope';
+import { mountFieldGrass } from './serra-field';
 import type { SerraOrigin } from './serra-spot';
 import { inSerraPilot, mountSerraPilot } from './serra-pilot';
 import { kilometerSigns } from './kilometer-signs';
@@ -441,6 +442,7 @@ export function* roadTileSteps(road: RealRoad, rect: RoadRect, key: string, chun
     else if (rally) fafeMeadow(root, ground.mesh);
     else mountSerraMeadow(root, ground.mesh, origin);
     yield* mountSlopeGrass(root, { road, rect, floor: ground.floor, origin });
+    yield* mountFieldGrass(tile, root, { road, rect, floor: ground.floor, origin });
   }
   yield;
   if (local) {

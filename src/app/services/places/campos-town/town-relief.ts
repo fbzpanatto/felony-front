@@ -13,7 +13,9 @@ const STEP = 40;
 const NX = W / STEP, NZ = D / STEP;
 const STRIDE = NX + 1;
 const PER_TILE = 6 * NX * NZ;
-
+const STRETCH = 500;
+/** Half the card of the tallest tree. */
+const TALLEST = 16;
 
 export function townRelief(pack: TownPack, scene: T.Scene) {
   if (pack.campos) registerCampos(scene, (i,j) => !!pack.tile(i,j));
@@ -66,10 +68,7 @@ export function townRelief(pack: TownPack, scene: T.Scene) {
     // The near plane looks straight ahead.
     const depth = point.subVectors(center, eye).dot(planes[5].normal);
     if (depth + radius < 105 || depth - radius >= RANGE) return false;
-    point.addVectors(center, offset);
-    // The four side planes apply to both cameras. The chase camera clips the street at 220 m.
-    for (let i = 0; i < 4; i++) if (planes[i].distanceToPoint(point) < -radius) return false;
-    return true;
+    return besideView({ planes }, point.addVectors(center, offset), radius);
   };
   afterChunkViews(scene, (camera, frustum) => {
     mesh.visible = false;
@@ -104,6 +103,12 @@ export function townRelief(pack: TownPack, scene: T.Scene) {
   return mesh;
 }
 
+/** The four side planes apply to both cameras. The chase camera clips the street at 220 m. */
+function besideView({ planes }: Pick<T.Frustum, 'planes'>, center: T.Vector3, radius: number): boolean {
+  for (let i = 0; i < 4; i++) if (planes[i].distanceToPoint(center) < -radius) return false;
+  return true;
+}
+
 export function farForest(relief: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, assets: ForestAssets, trees: FarTree[]) {
   const material = assets.material.clone();
   const base = assets.material.onBeforeCompile;
@@ -119,31 +124,49 @@ export function farForest(relief: T.Mesh<T.BufferGeometry, T.ShaderMaterial>, as
       `if (reliefDepth > ${RANGE.toFixed(1)} || distance(treeBase, forestOrigin) < forestReach) gl_Position = vec4(0., 0., 2., 1.);\n`);
   };
   if (!trees.length) return;
-  const mesh = new T.InstancedMesh<T.BufferGeometry, T.Material>(assets.quad, material, trees.length);
-  let ink: T.ShaderMaterial | undefined;
-  if (relief.parent instanceof T.Scene) {
-    afterChunkViews(relief.parent, (_, __, anime) => {
-      if (!relief.visible) return;
-      if (anime) ink ??= animeTreeCards({ streetFar: relief.material.uniforms['streetFar'], ...forestHandoff });
-      mesh.material = anime ? ink! : material;
-    });
-    skipInMirrors(relief.parent, mesh);
+  // The video card reads every tree it is handed, in the picture or not, so each stretch of valley is its own mesh.
+  const stretches = new Map<string, FarTree[]>();
+  for (const t of trees) {
+    const key = Math.floor(t.x / STRETCH) + ',' + Math.floor(t.z / STRETCH);
+    const stretch = stretches.get(key);
+    if (stretch) stretch.push(t);
+    else stretches.set(key, [t]);
   }
-  mesh.name = 'Campos · Far forest';
-  mesh.frustumCulled = false;
-  mesh.renderOrder = relief.renderOrder + 1;
-  const matrix = new T.Matrix4(), tone = new T.Color();
-  trees.forEach((t, n) => {
-    const m = matrix.makeRotationY(t.yaw).setPosition(t.x, t.y, t.z);
-    // The billboard shader reads atlas row, height and girth from the unused Y basis.
-    m.elements[11] = 1;
-    m.elements[4] = 3 * t.model;
-    m.elements[5] = t.height;
-    m.elements[6] = 0;
-    m.elements[7] = t.girth;
-    m.elements[13] += t.height * .5;
-    mesh.setMatrixAt(n, m);
-    mesh.setColorAt(n, tone.setRGB(t.r, t.g, t.b));
+  const matrix = new T.Matrix4(), tone = new T.Color(), box = new T.Box3(), point = new T.Vector3();
+  const stands = [...stretches.values()].map(stand => {
+    const mesh = new T.InstancedMesh<T.BufferGeometry, T.Material>(assets.quad, material, stand.length);
+    mesh.name = 'Campos · Far forest';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = relief.renderOrder + 1;
+    box.makeEmpty();
+    stand.forEach((t, n) => {
+      const m = matrix.makeRotationY(t.yaw).setPosition(t.x, t.y, t.z);
+      // The billboard shader reads atlas row, height and girth from the unused Y basis.
+      m.elements[11] = 1;
+      m.elements[4] = 3 * t.model;
+      m.elements[5] = t.height;
+      m.elements[6] = 0;
+      m.elements[7] = t.girth;
+      m.elements[13] += t.height * .5;
+      mesh.setMatrixAt(n, m);
+      mesh.setColorAt(n, tone.setRGB(t.r, t.g, t.b));
+      box.expandByPoint(point.set(t.x, t.y + t.height * .5, t.z));
+    });
+    relief.add(mesh);
+    return { mesh, sphere: box.expandByScalar(TALLEST).getBoundingSphere(new T.Sphere()) };
   });
-  relief.add(mesh);
+  if (!(relief.parent instanceof T.Scene)) return;
+  let ink: T.ShaderMaterial | undefined;
+  const origin = new T.Vector3(), eye = new T.Vector3();
+  afterChunkViews(relief.parent, (camera, frustum, anime) => {
+    if (!relief.visible) return;
+    if (anime) ink ??= animeTreeCards({ streetFar: relief.material.uniforms['streetFar'], ...forestHandoff });
+    origin.setFromMatrixPosition(relief.matrixWorld);
+    eye.setFromMatrixPosition(camera.matrixWorld).sub(origin);
+    for (const { mesh, sphere } of stands) {
+      mesh.material = anime ? ink! : material;
+      mesh.visible = sphere.distanceToPoint(eye) < RANGE && besideView(frustum, point.addVectors(sphere.center, origin), sphere.radius);
+    }
+  });
+  for (const { mesh } of stands) skipInMirrors(relief.parent, mesh);
 }

@@ -41,6 +41,17 @@ Choose species by region, altitude, moisture, exposure and land use. Change the 
 - Give foliage a cool deep interior, mid-green masses and yellow-green sunlit tips. Vary by species and season. Ground the trunk with contact shade. Group grass, shrubs, flowers and bare soil along habitat edges. Keep leaf detail stable as the camera moves.
 - Study [tree models](../../../src/app/services/places/campos-town/anime-trees.ts), [forest paint](../../../src/app/services/places/campos-town/anime-forest.ts) and [vegetation lighting](../../../src/app/services/graphics/vegetation-light.ts). Match the near silhouette, color and footing in the [distant atlas](../../../src/app/services/places/campos-town/anime-tree-atlas.ts). Preserve clearings at every detail level.
 
+### Grass that lives
+
+The owner called the painted ground "a green texture moulded to the terrain". Paint alone never fixes that: near the road the ground needs real blades that move.
+
+- [serra-field](../../../src/app/services/places/real-road/serra-field.ts) plants the grass, [serra-blades](../../../src/app/services/places/real-road/serra-blades.ts) paints it and [grass-wind](../../../src/app/services/places/real-road/grass-wind.ts) moves it. Give each tuft the colour of the ground under it (`meadowPaint`), or the field looks like stickers. When the ground paint changes, change `meadowPaint` with it.
+- Leave uneven patches: height and density follow the same noise as the paint. Give each blade its own tone, or a tuft reads as one solid fan.
+- Turn blades to the camera in the shader and keep a minimum width near the tip. A flat blade seen from the side is thinner than a pixel and breaks into dots.
+- Show wind as a gust that crosses the field and turns the pale side of the blades up. Let a passing car bend the grass beside and behind it.
+- Stop where the ground paint turns to bare earth, and keep off bridges, water, lots and the road edge.
+- Check noon, dusk and night. The ground keeps more night light than the trees, so blades lit like trees become black stains.
+
 ### Give each mountain its own identity
 
 - Shared materials repeat one place everywhere. Before painting a second mountain, list what it inherits: tree rule, ground cover, meadow and rock paint, skyline, haze, hour, rails, pavement and signs. All of these made the three drift tracks look like Campos.

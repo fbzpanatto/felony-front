@@ -8,7 +8,7 @@ const range = 148;
 const attribute = () => new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
 
 export class SerraHillside {
-  private readonly mesh = new T.Mesh(paintBlades(new T.InstancedBufferGeometry(), 'slope'), bladeInk(true));
+  private readonly mesh = new T.Mesh(paintBlades(new T.InstancedBufferGeometry(), 'slope'), bladeInk('hill'));
   private readonly tuft = attribute();
   private readonly spread = attribute();
   private readonly grade = attribute();

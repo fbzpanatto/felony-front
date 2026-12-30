@@ -53,6 +53,10 @@ For a detached strip on a bank, trace from the receiver toward the sun. Identify
 
 **Do** reuse shared assets and stable instance ordering. Skip unchanged buffers. Preserve species, seeds, transforms, density, trunks, canopy volume, grass, outlines and contact shadows. Check alpha-test coverage across mipmaps. Avoid blended foliage sorting and unapproved impostors. Hold representation at screen edges to prevent flicker. Never remove a procedural fallback without explicit scope and proof that no map, loader or test needs it.
 
+**Split** wide instanced sets by area. The video card runs the vertex shader for every instance it is handed, even behind the camera, and rejecting them in that shader saves nothing. Give each stretch its own mesh and hide it by range and side planes on the CPU (`farForest`). To tell shapes from pixels, time the same draw once with a one-pixel scissor.
+
+**Fade** dense grass by rank. Sort the tufts of a block by a random rank, let the shader shrink the high ranks with distance and send only the count that can still show. Nothing pops, the buffers never change and the CPU only sets a count per block (`mountFieldGrass`). Drop the extra blades of far tufts with the draw range.
+
 **Verify** pan across dense stands and tile edges, approach and retreat through LOD transitions and inspect wide zoom, slopes and stationary frames. Compare alpha coverage, silhouette, shadows, draw counts, uploads and overdraw. Reject disappearing leaves or changes in species and shape.
 
 ## FG-14 — Bound unloading and avoid repeated scans
